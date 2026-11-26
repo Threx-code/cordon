@@ -1,0 +1,133 @@
+"""RubyGems' fix writer: Gemfile.lock (specs, an exact DEPENDENCIES requirement, CHECKSUMS) and an exactly pinned Gemfile move;
+a new version with other runtime dependencies is refused with bundler's own command."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from cordon_scanner.cloud.fixer import DependencyFixer, FixRefused, FixSpec
+from support import ROOT
+
+OLD, NEW = "13.2.0", "13.2.1"
+SUM_OLD, SUM_NEW = "a" * 64, "b" * 64
+LOCK = f"""GEM
+  remote: https://rubygems.org/
+  specs:
+    rails (7.0.0)
+      rake (>= 12.2)
+    rake ({OLD})
+    rake-compiler (1.0)
+      rake
+
+PLATFORMS
+  ruby
+
+DEPENDENCIES
+  rails
+  rake (= {OLD})
+  rake-compiler
+
+CHECKSUMS
+  rails (7.0.0) sha256={"c" * 64}
+  rake ({OLD}) sha256={SUM_OLD}
+  rake-compiler (1.0) sha256={"d" * 64}
+
+BUNDLED WITH
+   2.6.0
+"""
+
+
+def options(**over: Any) -> dict[str, Any]:
+    payload = {"checksum": SUM_NEW, "dependencies_from": [], "dependencies_to": []}
+    payload.update(over)
+    return {
+        "ecosystem": "rubygems",
+        "name": "rake",
+        "from_version": OLD,
+        "to_version": NEW,
+        "branch": f"cordon/fix-rake-{NEW}",
+        "commit_message": f"Bump rake from {OLD} to {NEW}",
+        "payload": payload,
+    }
+
+
+class TestRubygems:
+    def test_the_gems_lines_move_and_another_gem_with_the_same_prefix_does_not(
+        self, tmp_path: Path
+    ) -> None:
+        (tmp_path / "Gemfile.lock").write_text(LOCK)
+        assert DependencyFixer.apply(tmp_path, FixSpec.from_options(options())) == ["Gemfile.lock"]
+        text = (tmp_path / "Gemfile.lock").read_text()
+        assert f"    rake ({NEW})\n" in text and f"  rake (= {NEW})\n" in text
+        assert f"  rake ({NEW}) sha256={SUM_NEW}\n" in text
+        assert "rake-compiler (1.0)" in text and "      rake (>= 12.2)" in text, (
+            "a dependency line is not a spec"
+        )
+        assert OLD not in text and SUM_OLD not in text
+
+    def test_an_exact_pin_in_the_gemfile_moves_and_a_pessimistic_one_does_not(
+        self, tmp_path: Path
+    ) -> None:
+        (tmp_path / "Gemfile.lock").write_text(LOCK)
+        (tmp_path / "Gemfile").write_text(
+            f'source "https://rubygems.org"\ngem "rake", "{OLD}"\ngem "rails", "~> 7.0"\n'
+        )
+        DependencyFixer.apply(tmp_path, FixSpec.from_options(options()))
+        assert f'gem "rake", "{NEW}"' in (tmp_path / "Gemfile").read_text()
+
+    def test_a_pessimistic_requirement_admits_the_new_version_and_is_left_alone(
+        self, tmp_path: Path
+    ) -> None:
+        (tmp_path / "Gemfile.lock").write_text(LOCK)
+        (tmp_path / "Gemfile").write_text("gem 'rake', '~> 13.2.0'\n")
+        DependencyFixer.apply(tmp_path, FixSpec.from_options(options()))
+        assert (tmp_path / "Gemfile").read_text() == "gem 'rake', '~> 13.2.0'\n"
+
+    def test_a_lock_without_a_checksums_section_is_written_without_one(
+        self, tmp_path: Path
+    ) -> None:
+        (tmp_path / "Gemfile.lock").write_text(
+            LOCK.split("CHECKSUMS")[0] + "BUNDLED WITH\n   2.4.0\n"
+        )
+        DependencyFixer.apply(tmp_path, FixSpec.from_options(options()))
+        text = (tmp_path / "Gemfile.lock").read_text()
+        assert "CHECKSUMS" not in text and f"    rake ({NEW})" in text
+
+    def test_crlf_endings_stay_crlf(self, tmp_path: Path) -> None:
+        (tmp_path / "Gemfile.lock").write_bytes(LOCK.replace("\n", "\r\n").encode())
+        DependencyFixer.apply(tmp_path, FixSpec.from_options(options()))
+        text = (tmp_path / "Gemfile.lock").read_bytes().decode()
+        assert text.count("\n") == text.count("\r\n")
+
+    def test_different_runtime_dependencies_are_refused_with_bundlers_command(self) -> None:
+        with pytest.raises(FixRefused, match=r"bundle update --conservative rake"):
+            FixSpec.from_options(options(dependencies_to=["rack:>= 2"]))
+
+    def test_nothing_that_pins_the_old_version_is_refused(self, tmp_path: Path) -> None:
+        (tmp_path / "Gemfile.lock").write_text(LOCK.replace(OLD, "13.1.0"))
+        with pytest.raises(FixRefused, match=r"pins rake 13\.2\.0"):
+            DependencyFixer.apply(tmp_path, FixSpec.from_options(options()))
+
+    @pytest.mark.parametrize(
+        "over", [{"checksum": "x"}, {"checksum": "A" * 64}, {"dependencies_from": "x"}]
+    )
+    def test_a_payload_that_is_not_what_the_registry_gives_is_refused(self, over) -> None:
+        with pytest.raises(FixRefused):
+            FixSpec.from_options(options(**over))
+
+    def test_the_payload_the_platform_builds_from_the_registrys_answer_is_applied(
+        self, tmp_path: Path
+    ) -> None:
+        shared = json.loads((ROOT / "tests/unit/cloud/fixes/payloads/rubygems.json").read_text())
+        (tmp_path / "Gemfile.lock").write_text(LOCK)
+        document = options()
+        document["payload"] = shared["payload"]
+        DependencyFixer.apply(tmp_path, FixSpec.from_options(document))
+        assert (
+            f"  rake ({NEW}) sha256={shared['payload']['checksum']}\n"
+            in (tmp_path / "Gemfile.lock").read_text()
+        )
