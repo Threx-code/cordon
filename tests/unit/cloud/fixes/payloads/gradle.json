@@ -1,0 +1,6 @@
+{
+  "from_version": "2.0.8",
+  "name": "org.slf4j:slf4j-api",
+  "payload": {},
+  "to_version": "2.0.9"
+}

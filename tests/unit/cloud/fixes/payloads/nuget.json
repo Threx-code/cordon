@@ -1,14 +1,24 @@
 {
-  "from_version": "13.0.1",
-  "name": "Newtonsoft.Json",
+  "from_version": "3.0.8",
+  "name": "Humanizer.Core",
   "payload": {
-    "content_hash": "qlTe+eC7EcHrv8l6nuY6+elcT98dAysd3MDyFmH3SGUdKyuPuU6a4EF4BVTbKYFdqhwP6ZHdrlTv8MTCjNnSDA==",
+    "content_hash": "86jRQVvMLU7xxsdHrK87TSqu5kL0lg4EiRjvTBglkrtLw242dMON4vTrFbGKr2CRjqbThBuIpodF2MWbCFKZYA==",
     "dependencies_from": [
-      "net6.0|System.Memory:4.5.4"
+      ".NETFramework4.8|System.Collections.Immutable:9.0.10",
+      ".NETFramework4.8|System.ComponentModel.Annotations:5.0.0",
+      ".NETFramework4.8|System.Memory:4.6.3",
+      ".NETStandard2.0|System.Collections.Immutable:9.0.10",
+      ".NETStandard2.0|System.ComponentModel.Annotations:5.0.0",
+      ".NETStandard2.0|System.Memory:4.6.3"
     ],
     "dependencies_to": [
-      "net6.0|System.Memory:4.5.4"
+      ".NETFramework4.8|System.Collections.Immutable:9.0.10",
+      ".NETFramework4.8|System.ComponentModel.Annotations:5.0.0",
+      ".NETFramework4.8|System.Memory:4.6.3",
+      ".NETStandard2.0|System.Collections.Immutable:9.0.10",
+      ".NETStandard2.0|System.ComponentModel.Annotations:5.0.0",
+      ".NETStandard2.0|System.Memory:4.6.3"
     ]
   },
-  "to_version": "13.0.2"
+  "to_version": "3.0.10"
 }
