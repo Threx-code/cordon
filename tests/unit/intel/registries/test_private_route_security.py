@@ -48,6 +48,12 @@ class TestTheRewrittenPathStaysUnderTheBase:
             "/a%0ax",
             "/a\x00x",
             "/%2e%2e%2fx",
+            "/a/..;x/b",
+            "/..;/",
+            "/%2e%2e;/x",
+            "/;x/y",
+            "/%252e%252e/x",
+            "/a%2525b",
         ],
     )
     def test_a_name_that_climbs_out_is_refused(self, rest: str) -> None:
