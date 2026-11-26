@@ -29,6 +29,9 @@ class Names:
         "composer": "acme/widget",
         "terraform": "acme/widget/aws",
         "actions": "acme/widget",
+        "swift": "acme.widget",
+        "vscode": "acme.widget",
+        "nix": "a" * 32,
     }
 
     @classmethod
@@ -90,13 +93,19 @@ class TestEveryEcosystemWithAReader:
             url.startswith("https://registry.acme.example/") for url, _ in recording.requests
         ), ecosystem
 
-    def test_an_ecosystem_with_no_reader_says_so_and_asks_nothing(self, monkeypatch) -> None:
+    def test_every_ecosystem_has_a_reader(self) -> None:
+        from cordon_scanner.ecosystems.registry import EcosystemRegistry
+
+        assert PrivateRegistries.supported() == frozenset(EcosystemRegistry.BY_ID) | {"vscode"}
+
+    def test_an_ecosystem_the_scanner_does_not_know_says_so_and_asks_nothing(
+        self, monkeypatch
+    ) -> None:
         recording = Recording()
         monkeypatch.setattr("urllib.request.build_opener", recording.opener)
         monkeypatch.setenv("ACME_TOKEN", TOKEN)
-        for ecosystem in ("nix", "swift", "vscode"):
-            with pytest.raises(RegistryError, match="no private-registry reader"):
-                PrivateRegistries.facts(REGISTRY, ecosystem, "widget", "1.0.0")
+        with pytest.raises(RegistryError, match="no private-registry reader"):
+            PrivateRegistries.facts(REGISTRY, "nosuch", "widget", "1.0.0")
         assert recording.requests == []
 
 

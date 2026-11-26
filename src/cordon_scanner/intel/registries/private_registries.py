@@ -169,7 +169,7 @@ class PrivateRegistries:
 
         return frozenset(
             e
-            for e in EcosystemRegistry.BY_ID
+            for e in (*EcosystemRegistry.BY_ID, "vscode")
             if e in ALIASES or hasattr(PrivateRegistries, f"_{e}")
         )
 
