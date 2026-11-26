@@ -17,7 +17,7 @@ HOSTS: Final = {
     "rubygems": "https://rubygems.org",
     "nuget": "https://api.nuget.org",
     "gomod": "https://proxy.golang.org",
-    "gosum": "https://sum.golang.org",
+    "gomod-sum": "https://sum.golang.org",
     "maven": "https://repo.maven.apache.org",
     "composer": "https://repo.packagist.org",
     "pub": "https://pub.dev",

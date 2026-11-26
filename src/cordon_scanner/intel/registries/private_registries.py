@@ -93,7 +93,7 @@ class PrivateRegistries:
         if ecosystem == "image":
             host = name.split("/", 1)[0].lower() if "/" in name else ""
             return next((r for r in configured if r.host == host), None)
-        reference = (resolved_from or "").removeprefix("registry:")
+        reference = (resolved_from or "").removeprefix("registry:").removeprefix("registry+")
         if not reference.startswith("https://"):
             return None
         parsed = urllib.parse.urlsplit(reference)
@@ -161,21 +161,67 @@ class PrivateRegistries:
         return body
 
     @staticmethod
+    def supported() -> frozenset[str]:
+        """The ecosystems a private registry can be asked about: npm, Python and container images by their own
+        protocols, every other one through its public reader pointed at the private registry."""
+        from cordon_scanner.ecosystems.registry import EcosystemRegistry
+        from cordon_scanner.intel.registries.registry_hosts import ALIASES
+
+        return frozenset(
+            e
+            for e in EcosystemRegistry.BY_ID
+            if e in ALIASES or hasattr(PrivateRegistries, f"_{e}")
+        )
+
+    @staticmethod
+    def origins(alias: str) -> frozenset[str]:
+        """The public origins the reader for `alias` asks: each is answered by the private registry."""
+        from cordon_scanner.intel.registries.registry_hosts import HOSTS
+
+        return frozenset(
+            HOSTS[k].rstrip("/") for k in HOSTS if k == alias or k.startswith(alias + "-")
+        )
+
+    @staticmethod
     def facts(
-        registry: PrivateRegistry, ecosystem: str, name: str, version: str | None
+        registry: PrivateRegistry,
+        ecosystem: str,
+        name: str,
+        version: str | None,
+        source: str | None = None,
     ) -> PackageFacts:
+        from cordon_scanner.intel.registries.more_registries import MoreRegistries
+        from cordon_scanner.intel.registries.private_route import PrivateRoute, Route
         from cordon_scanner.intel.registries.registry_client import RegistryError
+        from cordon_scanner.intel.registries.registry_hosts import ALIASES
 
         credential = PrivateRegistries.credential(registry)
         if credential is None:
             raise RegistryError(f"{registry.variable} is not set, so {registry.host} was not asked")
-        if ecosystem == "npm":
-            return PrivateRegistries._npm(registry, credential, name, version)
-        if ecosystem == "pypi":
-            return PrivateRegistries._pypi(registry, credential, name, version)
-        if ecosystem == "image":
-            return PrivateRegistries._image(registry, credential, name, version)
-        raise RegistryError(f"no private-registry protocol for {ecosystem} is spoken here")
+        own = getattr(PrivateRegistries, f"_{ecosystem}", None)
+        if own is not None:
+            return own(registry, credential, name, version)
+        alias = ALIASES.get(ecosystem)
+        if alias is None:
+            raise RegistryError(
+                f"no private-registry reader for {ecosystem}: the scanner reads no registry for it, public or private"
+            )
+        # A Helm chart's repository is its own address, so the registry stands for itself; every
+        # other reader asks the public registry's origin, which the private registry answers.
+        origins = (
+            frozenset({f"https://{registry.host}"})
+            if alias == "helm"
+            else PrivateRegistries.origins(alias)
+        )
+        route = Route(
+            base=registry.base,
+            host=registry.host,
+            authorization=PrivateRegistries._authorization(credential),
+            origins=origins,
+            variable=registry.variable,
+        )
+        with PrivateRoute.use(route):
+            return MoreRegistries.facts(ecosystem, name, version, source)
 
     @staticmethod
     def _npm(
