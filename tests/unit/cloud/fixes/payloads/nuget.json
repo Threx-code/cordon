@@ -1,0 +1,14 @@
+{
+  "from_version": "13.0.1",
+  "name": "Newtonsoft.Json",
+  "payload": {
+    "content_hash": "qlTe+eC7EcHrv8l6nuY6+elcT98dAysd3MDyFmH3SGUdKyuPuU6a4EF4BVTbKYFdqhwP6ZHdrlTv8MTCjNnSDA==",
+    "dependencies_from": [
+      "net6.0|System.Memory:4.5.4"
+    ],
+    "dependencies_to": [
+      "net6.0|System.Memory:4.5.4"
+    ]
+  },
+  "to_version": "13.0.2"
+}
