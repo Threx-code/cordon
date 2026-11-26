@@ -283,7 +283,7 @@ class TestTheScanAsksThem:
 
         asked: list[str] = []
 
-        def facts(registry, ecosystem, name, version):
+        def facts(registry, ecosystem, name, version, source=None):
             asked.append(f"{registry.host} {name} {version}")
             return PackageFacts(name=name, version=version, digests=("sha512-" + "B" * 86 + "==",))
 

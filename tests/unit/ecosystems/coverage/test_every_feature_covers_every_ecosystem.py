@@ -70,6 +70,12 @@ class Coverage:
         return frozenset(CONFUSABLE_ECOSYSTEMS)
 
     @staticmethod
+    def private_registries() -> frozenset[str]:
+        from cordon_scanner.intel.registries.private_registries import PrivateRegistries
+
+        return PrivateRegistries.supported()
+
+    @staticmethod
     def release_compare() -> frozenset[str]:
         from cordon_scanner.cli.commands.review import COMPARABLE
 
@@ -92,6 +98,10 @@ class Features:
         "the previous release from the registry archive": (Coverage.previous_release, dict),
         "look-alike names": (Coverage.confusable_names, dict),
         "old-versus-new release compare in the pre-merge gate": (Coverage.release_compare, dict),
+        "private registries asked with the operator's credential": (
+            Coverage.private_registries,
+            dict,
+        ),
     }
     #: Features being built now: expected to fail until they cover every ecosystem; the entry comes off when they do.
     BUILDING: ClassVar[frozenset[str]] = frozenset(
@@ -104,6 +114,7 @@ class Features:
             "the previous release from the registry archive",
             "look-alike names",
             "old-versus-new release compare in the pre-merge gate",
+            "private registries asked with the operator's credential",
         }
     )
 
