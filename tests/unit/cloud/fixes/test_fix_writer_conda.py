@@ -125,6 +125,7 @@ class TestConda:
             apply(
                 tmp_path,
                 {
+                    "channel": "conda-forge",
                     "files": [
                         other,
                         {
@@ -133,10 +134,12 @@ class TestConda:
                             "basename": "tzdata-2026e-py_0.conda",
                             "url": NEW["url"].replace("h5d301ff_0", "py_0"),
                         },
-                    ]
+                    ],
                 },
             )
-        assert apply(tmp_path, {"files": [other, NEW]}) == ["conda-linux-64.lock"]
+        assert apply(tmp_path, {"channel": "conda-forge", "files": [other, NEW]}) == [
+            "conda-linux-64.lock"
+        ]
         assert (tmp_path / "conda-linux-64.lock").read_text().startswith(NEW["url"])
 
     @pytest.mark.parametrize(
@@ -156,8 +159,113 @@ class TestConda:
         self, change: dict
     ) -> None:
         with pytest.raises(FixRefused):
-            FixSpec.from_options(options({"files": [{**NEW, **change}]}))
+            FixSpec.from_options(options({"channel": "conda-forge", "files": [{**NEW, **change}]}))
 
     def test_a_payload_with_no_files_is_refused(self) -> None:
         with pytest.raises(FixRefused, match="no package files"):
-            FixSpec.from_options(options({"files": []}))
+            FixSpec.from_options(options({"channel": "conda-forge", "files": []}))
+
+
+BIO_URL = "https://conda.anaconda.org/bioconda/linux-64/samtools-1.19-h50ea8bc_0.tar.bz2"
+
+
+def bio_files(depends: list[str]) -> dict[str, Any]:
+    new = "https://conda.anaconda.org/bioconda/linux-64/samtools-1.20-h50ea8bc_0.tar.bz2"
+    entry = {
+        "subdir": "linux-64",
+        "basename": "samtools-1.20-h50ea8bc_0.tar.bz2",
+        "url": new,
+        "md5": "c" * 32,
+        "sha256": "d" * 64,
+        "size": 1,
+        "build": "h50ea8bc_0",
+        "build_number": 0,
+        "depends": depends,
+    }
+    return {"channel": "bioconda", "files": [entry]}
+
+
+def bio_options(payload: dict[str, Any]) -> dict[str, Any]:
+    return {
+        **options(payload),
+        "name": "samtools",
+        "from_version": "1.19",
+        "to_version": "1.20",
+        "branch": "cordon/fix-samtools-1.20",
+        "commit_message": "Bump samtools from 1.19 to 1.20",
+    }
+
+
+BIO_LOCK = f"""package:
+- name: samtools
+  version: '1.19'
+  manager: conda
+  platform: linux-64
+  dependencies:
+    libgcc-ng: '>=12'
+    version: '1'
+    zlib: ''
+  url: {BIO_URL}
+  hash:
+    md5: {OLD_MD5}
+    sha256: {OLD_SHA}
+  category: main
+- name: zlib
+  version: '1.3'
+  manager: conda
+  platform: linux-64
+  dependencies: {{}}
+  url: https://conda.anaconda.org/conda-forge/linux-64/zlib-1.3-h0.conda
+  hash:
+    md5: {OLD_MD5}
+    sha256: {OLD_SHA}
+"""
+
+
+class TestCondaChannelsAndDependencies:
+    def test_another_public_channel_is_read_from_the_entry_and_the_dependencies_map_follows_the_new_file(
+        self, tmp_path: Path
+    ) -> None:
+        (tmp_path / "conda-lock.yml").write_text(BIO_LOCK)
+        payload = bio_files(
+            ["libgcc-ng >=12", "htslib 1.20.*", "zlib", "ncurses >=6.4 h0_0", "htslib 1.20.*"]
+        )
+        DependencyFixer.apply(tmp_path, FixSpec.from_options(bio_options(payload)))
+        text = (tmp_path / "conda-lock.yml").read_text()
+        assert (
+            "  dependencies:\n    libgcc-ng: '>=12'\n    htslib: '1.20.*'\n    zlib: ''\n    ncurses: '>=6.4'\n  url: "
+            in text
+        )
+        assert "version: '1'" not in text and "version: 1.20" in text
+        assert (
+            "name: zlib\n  version: '1.3'\n  manager: conda\n  platform: linux-64\n  dependencies: {}"
+            in text
+        )
+
+    def test_a_new_file_with_no_dependencies_leaves_an_empty_map(self, tmp_path: Path) -> None:
+        (tmp_path / "conda-lock.yml").write_text(BIO_LOCK)
+        DependencyFixer.apply(tmp_path, FixSpec.from_options(bio_options(bio_files([]))))
+        assert (
+            "  dependencies: {}\n  url: " + bio_files([])["files"][0]["url"]
+            in (tmp_path / "conda-lock.yml").read_text()
+        )
+
+    def test_an_entry_on_another_channel_than_the_fix_reads_is_refused_and_nothing_is_written(
+        self, tmp_path: Path
+    ) -> None:
+        (tmp_path / "conda-lock.yml").write_text(BIO_LOCK.replace("/bioconda/", "/conda-forge/"))
+        before = (tmp_path / "conda-lock.yml").read_text()
+        with pytest.raises(FixRefused, match="conda-forge channel and the fix reads bioconda"):
+            DependencyFixer.apply(tmp_path, FixSpec.from_options(bio_options(bio_files([]))))
+        assert (tmp_path / "conda-lock.yml").read_text() == before
+
+    @pytest.mark.parametrize("depends", [["bad'quote"], ["x\ny"], ["a" * 300], [3]])
+    def test_a_dependency_that_is_not_a_conda_spec_is_refused(self, depends: list) -> None:
+        with pytest.raises(FixRefused, match="not conda specs"):
+            FixSpec.from_options(bio_options(bio_files(depends)))
+
+    def test_a_channel_that_is_not_a_channel_name_is_refused(self) -> None:
+        payload = bio_files([])
+        payload["channel"] = "../x"
+        with pytest.raises(FixRefused, match="no usable channel"):
+            FixSpec.from_options(bio_options(payload))
