@@ -100,3 +100,96 @@ class TestCran:
             json.loads((tmp_path / "renv.lock").read_text())["Packages"]["R6"]["Hash"]
             == shared["payload"]["hash"]
         )
+
+
+SHA_OLD, SHA_NEW = "1" * 40, "f00e6b10e5500b3186a9c8983ab44f73594a661c"
+
+
+def github_options(**over: Any) -> dict[str, Any]:
+    remote = {
+        "type": "github",
+        "host": "api.github.com",
+        "username": "r-lib",
+        "repo": "R6",
+        "subdir": "",
+        "ref": "v2.5.1",
+        "sha": SHA_NEW,
+    }
+    remote.update(over)
+    return {**options(), "from_version": "2.5.0", "payload": {"hash": HASH_NEW, "remote": remote}}
+
+
+def github_lock(**over: Any) -> str:
+    entry = {
+        "Package": "R6",
+        "Version": "2.5.0",
+        "Source": "GitHub",
+        "RemoteType": "github",
+        "RemoteHost": "api.github.com",
+        "RemoteUsername": "r-lib",
+        "RemoteRepo": "R6",
+        "RemoteRef": "v2.5.0",
+        "RemoteSha": SHA_OLD,
+        "Hash": HASH_OLD,
+    }
+    entry.update(over)
+    return json.dumps({"R": {"Version": "4.3.0"}, "Packages": {"R6": entry}}, indent=2) + "\n"
+
+
+class TestCranGitHub:
+    def test_a_github_entry_takes_the_new_version_ref_commit_and_hash(self, tmp_path: Path) -> None:
+        (tmp_path / "renv.lock").write_text(github_lock())
+        assert DependencyFixer.apply(tmp_path, FixSpec.from_options(github_options())) == [
+            "renv.lock"
+        ]
+        entry = json.loads((tmp_path / "renv.lock").read_text())["Packages"]["R6"]
+        assert (entry["Version"], entry["RemoteRef"], entry["RemoteSha"], entry["Hash"]) == (
+            "2.5.1",
+            "v2.5.1",
+            SHA_NEW,
+            HASH_NEW,
+        )
+        assert entry["RemoteUsername"] == "r-lib" and entry["Source"] == "GitHub"
+
+    @pytest.mark.parametrize(
+        "over",
+        [
+            {"RemoteUsername": "someone"},
+            {"RemoteRepo": "other"},
+            {"RemoteSubdir": "pkg"},
+            {"RemoteHost": "ghe.example"},
+        ],
+    )
+    def test_an_entry_from_another_repository_host_or_subdirectory_is_not_touched(
+        self, tmp_path: Path, over: dict
+    ) -> None:
+        (tmp_path / "renv.lock").write_text(github_lock(**over))
+        with pytest.raises(FixRefused, match=r"pins R6 2\.5\.0"):
+            DependencyFixer.apply(tmp_path, FixSpec.from_options(github_options()))
+
+    def test_a_cran_entry_is_not_moved_by_a_github_fix_and_a_github_entry_not_by_a_cran_fix(
+        self, tmp_path: Path
+    ) -> None:
+        (tmp_path / "renv.lock").write_text(lock())
+        with pytest.raises(FixRefused):
+            DependencyFixer.apply(tmp_path, FixSpec.from_options(github_options()))
+        (tmp_path / "renv.lock").write_text(github_lock())
+        with pytest.raises(FixRefused):
+            DependencyFixer.apply(
+                tmp_path, FixSpec.from_options({**options(), "from_version": "2.5.0"})
+            )
+
+    @pytest.mark.parametrize(
+        "over",
+        [
+            {"host": "evil.example"},
+            {"sha": "abc"},
+            {"ref": "../x"},
+            {"username": "-x"},
+            {"subdir": "../x"},
+            {"type": "git"},
+        ],
+    )
+    def test_a_remote_that_is_not_a_plain_github_one_is_refused(self, over: dict) -> None:
+        with pytest.raises(FixRefused):
+            FixSpec.from_options(github_options(**over))

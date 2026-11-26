@@ -16,6 +16,13 @@ if TYPE_CHECKING:
     from cordon_scanner.cloud.fixer import FixSpec
 
 HASH = re.compile(r"^[0-9a-f]{32}$")
+USER = re.compile(r"^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$")
+REPO = re.compile(r"^(?!\.{1,2}$)[A-Za-z0-9._-]{1,100}$")
+REF = re.compile(r"^(?!/)(?!.*\.\.)(?!.*//)(?!.*/$)[A-Za-z0-9._/+-]{1,200}$")
+SUBDIR = re.compile(
+    r"^$|^(?!(?:.*/)?\.{1,2}(?:/|$))(?:[A-Za-z0-9._-]{1,100}/)*[A-Za-z0-9._-]{1,100}$"
+)
+SHA = re.compile(r"^[0-9a-f]{40}$")
 
 
 class CranWriter(FixWriter):
@@ -25,6 +32,29 @@ class CranWriter(FixWriter):
     def check(self, name: str, new: str, payload: dict[str, Any]) -> None:
         if not isinstance(payload.get("hash"), str) or not HASH.match(payload["hash"]):
             raise FixRefused("the fix's hash is not an MD5 digest")
+        remote = payload.get("remote")
+        if remote is None:
+            return
+        if (
+            not isinstance(remote, dict)
+            or remote.get("type") != "github"
+            or remote.get("host") != "api.github.com"
+        ):
+            raise FixRefused("the fix's remote is not a GitHub one on api.github.com")
+        checks = (
+            ("username", USER),
+            ("repo", REPO),
+            ("subdir", SUBDIR),
+            ("ref", REF),
+            ("sha", SHA),
+        )
+        if not all(
+            isinstance(remote.get(key), str) and pattern.match(remote[key])
+            for key, pattern in checks
+        ):
+            raise FixRefused(
+                "the fix's remote names a user, repository, subdirectory, ref or commit that is not valid"
+            )
 
     def write(self, repo: Path, spec: FixSpec) -> list[Path]:
         changed: list[Path] = []
@@ -46,13 +76,25 @@ class CranWriter(FixWriter):
         document = json.loads(original)
         packages = document.get("Packages") if isinstance(document.get("Packages"), dict) else {}
         entry = packages.get(spec.name)
-        if not (
-            isinstance(entry, dict)
-            and entry.get("Version") == spec.from_version
-            and entry.get("Source") == "Repository"
-            and entry.get("Repository") == "CRAN"
-        ):
+        if not (isinstance(entry, dict) and entry.get("Version") == spec.from_version):
             return False
+        remote = spec.payload.get("remote")
+        if remote is None:
+            if not (entry.get("Source") == "Repository" and entry.get("Repository") == "CRAN"):
+                return False
+        else:
+            same = (
+                entry.get("Source") == "GitHub"
+                and entry.get("RemoteType") == "github"
+                and entry.get("RemoteHost", "api.github.com") == remote["host"]
+                and entry.get("RemoteUsername") == remote["username"]
+                and entry.get("RemoteRepo") == remote["repo"]
+                and entry.get("RemoteSubdir", "") == remote["subdir"]
+            )
+            if not same:
+                return False
+            entry["RemoteRef"] = remote["ref"]
+            entry["RemoteSha"] = remote["sha"]
         entry["Version"] = spec.to_version
         entry["Hash"] = spec.payload["hash"]
         path.write_text(RepoFiles.dump_json(original, document), encoding="utf-8", newline="")
