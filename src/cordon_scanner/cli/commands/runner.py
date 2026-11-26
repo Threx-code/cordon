@@ -55,6 +55,18 @@ class RunnerCommand:
             help="let jobs ask for registry lookups (off: the cloud cannot turn on network use here)",
         )
         runner.add_argument(
+            "--registry-token",
+            dest="registry_tokens",
+            action="append",
+            metavar="URL=VARIABLE",
+            default=[],
+            help=(
+                "with --make-fixes, build a fix's versions and values from this private registry, for a package "
+                "that came from it, presenting the token held in the environment variable named (repeatable; "
+                "never the token itself). The platform is told what was built, never the token"
+            ),
+        )
+        runner.add_argument(
             "--make-fixes",
             action="store_true",
             help=(
@@ -99,6 +111,12 @@ class RunnerCommand:
                     hint="Pass the credential in the environment, never as a flag.",
                 )
             credentials.append(runner.CloudRunner.git_credential(host, value))
+        from cordon_scanner.intel.registries.private_registries import PrivateRegistries
+
+        try:
+            registries = PrivateRegistries.parse(args.registry_tokens)
+        except ValueError as exc:
+            raise ConfigError(str(exc)) from exc
         config = runner.RunnerConfig(
             url=url,
             token=token,
@@ -108,6 +126,7 @@ class RunnerCommand:
             work_dir=Path(args.work_dir) if args.work_dir else Path(tempfile.gettempdir()),
             git_credentials=tuple(credentials),
             make_fixes=bool(getattr(args, "make_fixes", False)),
+            registries=registries,
             allow_online=bool(getattr(args, "allow_online", False)),
         )
         print(f"{PROGRAM}: runner {config.runner_id} polling {url}", file=sys.stderr)

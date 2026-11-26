@@ -64,9 +64,12 @@ class FixSpec:
     payload: dict[str, Any] = field(default_factory=dict)
 
     @classmethod
-    def from_options(cls, options: dict[str, Any]) -> FixSpec:
+    def from_options(
+        cls, options: dict[str, Any], private_hosts: frozenset[str] = frozenset()
+    ) -> FixSpec:
         """The job's options, every field checked. A value that is not exactly what it should be is
-        a refusal, before anything is cloned."""
+        a refusal, before anything is cloned. `private_hosts` are the registries this runner is configured for: a
+        package that came from one may have its address there."""
         ecosystem = str(options.get("ecosystem", ""))
         name = str(options.get("name", ""))
         old, new = str(options.get("from_version", "")), str(options.get("to_version", ""))
@@ -90,11 +93,13 @@ class FixSpec:
         if writer is not None:
             writer().check(name, new, payload)
         else:
-            getattr(cls, FixSpec.FIXABLE[ecosystem][1])(name, new, payload)
+            getattr(cls, FixSpec.FIXABLE[ecosystem][1])(name, new, payload, private_hosts)
         return cls(ecosystem, name, old, new, branch, message, dict(payload))
 
     @staticmethod
-    def _npm_payload(name: str, new: str, payload: dict[str, Any]) -> None:
+    def _npm_payload(
+        name: str, new: str, payload: dict[str, Any], private_hosts: frozenset[str] = frozenset()
+    ) -> None:
         """npm's fix carries the registry's tarball URL and its sha512, and the two dependency lists."""
         resolved, integrity = (
             str(payload.get("resolved", "")),
@@ -102,13 +107,16 @@ class FixSpec:
         )
         bare = name.split("/")[-1]
         parts = urlsplit(resolved)
-        if (
-            parts.scheme != "https"
-            or parts.hostname != "registry.npmjs.org"
-            or parts.query
-            or parts.fragment
-            or parts.path != f"/{name}/-/{bare}-{new}.tgz"
-        ):
+        tarball = f"/{name}/-/{bare}-{new}.tgz"
+        public = parts.hostname == "registry.npmjs.org" and parts.path == tarball
+        # A package from one of this runner's own registries: its tarball is on that registry, under its base.
+        own = (
+            parts.netloc.lower() in private_hosts
+            and not parts.username
+            and parts.path.endswith(tarball)
+            and ".." not in parts.path.split("/")
+        )
+        if parts.scheme != "https" or parts.query or parts.fragment or not (public or own):
             raise FixRefused(
                 "the fix's resolved URL is not the registry's tarball for this version"
             )
@@ -123,7 +131,9 @@ class FixSpec:
                 raise FixRefused("the fix's dependency lists are malformed")
 
     @staticmethod
-    def _pypi_payload(name: str, new: str, payload: dict[str, Any]) -> None:
+    def _pypi_payload(
+        name: str, new: str, payload: dict[str, Any], private_hosts: frozenset[str] = frozenset()
+    ) -> None:
         """PyPI's fix carries the new version's file hashes."""
         hashes = payload.get("hashes")
         if (

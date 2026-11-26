@@ -37,6 +37,7 @@ from cordon_scanner.cloud.transport import CloudTransport, Response, Transport
 from cordon_scanner.foundation.files.trees import Trees
 from cordon_scanner.foundation.network.downloads import Download
 from cordon_scanner.foundation.network.redirects import ClosedErrors
+from cordon_scanner.intel.base import PrivateRegistry
 from cordon_scanner.version import PROGRAM
 
 MAX_ARTIFACT_BYTES: Final = 2 << 30
@@ -83,6 +84,11 @@ class RunnerConfig:
     allow_online: bool = False
     """Let a job ask for registry lookups (`--allow-online`). Off unless the operator turns it on:
     the control plane does not decide that a customer's machine makes outbound requests."""
+
+    registries: tuple[PrivateRegistry, ...] = ()
+    """The organisation's own registries (`--registry-token URL=VARIABLE`) this runner builds a fix's versions and values
+    from, for a package that came from one of them. The credential stays in this machine's environment; Cordon is
+    told only what was built."""
 
 
 #: The user name a bare token is sent with, by host. Anything else takes `user:token`.
@@ -361,6 +367,8 @@ class CloudRunner:
     ) -> dict[str, Any]:
         """Run one job to an outcome. Never raises: every failure becomes a reported outcome."""
         if job.kind == "fix":
+            if job.options.get("stage") in ("versions", "payload"):
+                return CloudRunner.execute_build(job, config)
             return CloudRunner.execute_fix(
                 job, config, transport=transport, fetchers=fetchers, alive=alive
             )
@@ -468,6 +476,48 @@ class CloudRunner:
         }
 
     @staticmethod
+    def execute_build(job: Job, config: RunnerConfig) -> dict[str, Any]:
+        """A fix job that builds, not applies: the versions its registry holds for the package, or the values for one of
+        them, read from the organisation's own registry with the credential in this machine's environment. Never raises."""
+        from cordon_scanner.cloud.fix_builders import BuildRefused, RunnerBuilders
+
+        try:
+            options = job.options
+            if not config.make_fixes:
+                raise JobRefused("this runner does not make fixes (start it with --make-fixes)")
+            builder_class = RunnerBuilders.TABLE.get(str(options.get("ecosystem", "")))
+            if builder_class is None:
+                raise JobRefused(
+                    f"this runner builds fixes for {', '.join(sorted(RunnerBuilders.TABLE))}, not that"
+                )
+            host = (urllib.parse.urlsplit(str(options.get("source", ""))).hostname or "").lower()
+            matches = [r for r in config.registries if r.host.split(":")[0] == host]
+            if not matches:
+                raise JobRefused(
+                    f"no registry on {host or 'an unnamed host'} is configured on this runner (--registry-token)"
+                )
+            if len(matches) > 1:
+                raise JobRefused(f"more than one registry on {host} is configured on this runner")
+            name, current = str(options.get("name", "")), str(options.get("from_version", ""))
+            builder = builder_class(matches[0])
+            found = builder.versions(name)
+            if options["stage"] == "versions":
+                return {"status": "succeeded", "built": {"versions": sorted(found)[:5000]}}
+            target = str(options.get("to_version", ""))
+            if target not in found:
+                raise JobRefused(f"{host} does not hold {name} {target}")
+            return {
+                "status": "succeeded",
+                "built": {"payload": builder.payload(found, current, target)},
+            }
+        except (JobRefused, BuildRefused) as exc:
+            return {"status": "refused", "error": str(exc)[:500]}
+        except CloudError as exc:
+            return {"status": "failed", "error": str(exc)[:500]}
+        except Exception as exc:  # noqa: BLE001
+            return {"status": "failed", "error": f"{type(exc).__name__} while building the fix"}
+
+    @staticmethod
     def execute_fix(
         job: Job,
         config: RunnerConfig,
@@ -486,7 +536,9 @@ class CloudRunner:
         try:
             if not config.make_fixes:
                 raise JobRefused("this runner does not make fixes (start it with --make-fixes)")
-            spec = FixSpec.from_options(job.options)
+            spec = FixSpec.from_options(
+                job.options, private_hosts=frozenset(r.host for r in config.registries)
+            )
             if str(job.target.get("type", "")) != "git" or job.target.get("ref"):
                 raise JobRefused("a fix starts from a repository's default branch")
             parsed = CloudRunner._check_host(str(job.target.get("url", "")), config)
