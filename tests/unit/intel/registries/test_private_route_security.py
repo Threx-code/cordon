@@ -189,3 +189,35 @@ class TestTheSchemeOfTheCredentialIsTheOperators:
     def test_any_other_scheme_is_refused_without_repeating_the_value(self, value: str) -> None:
         with pytest.raises(ValueError):
             PrivateRegistries.parse([value])
+
+
+class TestAWorkerPoolStartedUnderARouteIsCaught:
+    def test_a_thread_pool_submit_starts_a_thread_and_the_guard_sees_it(self, monkeypatch) -> None:
+        """`ThreadPoolExecutor` makes its workers through `Thread.start`, so the guard the per-reader test uses covers a pool: the
+        submit below fails the way a reader that handed its question to a pool would."""
+        from concurrent.futures import ThreadPoolExecutor
+
+        def refuse(self, *args, **kwargs):
+            raise AssertionError("a thread was started while a private route was set")
+
+        monkeypatch.setattr(threading.Thread, "start", refuse)
+        with (
+            PrivateRoute.use(route()),
+            ThreadPoolExecutor(max_workers=1) as pool,
+            pytest.raises(AssertionError),
+        ):
+            pool.submit(PrivateRoute.apply, "https://registry.npmjs.org/left-pad")
+
+    def test_a_thread_that_does_run_has_no_route_and_so_cannot_be_given_the_credential(
+        self,
+    ) -> None:
+        seen: list[tuple[str, dict[str, str]]] = []
+        with PrivateRoute.use(route()):
+            worker = threading.Thread(
+                target=lambda: seen.append(PrivateRoute.apply("https://registry.npmjs.org/x"))
+            )
+            worker.start()
+            worker.join()
+        assert seen == [("https://registry.npmjs.org/x", {})], (
+            "no credential reaches a thread the route was not set in"
+        )
