@@ -9,6 +9,8 @@ from __future__ import annotations
 import re
 
 from cordon_scanner.intel.base import PackageFacts
+from cordon_scanner.intel.registries.openvsx import OpenVsx
+from cordon_scanner.intel.registries.private_route import PrivateRoute
 from cordon_scanner.intel.registries.registry_hosts import HOSTS
 from cordon_scanner.intel.registries.registry_http import RegistryHttp
 from cordon_scanner.intel.registries.registry_request import RegistryError
@@ -40,6 +42,10 @@ class ExtensionRegistries:
             document = RegistryHttp.mapping(RegistryHttp.json(f"{base}/{version}"))
             address = RegistryHttp.mapping(document.get("files")).get("sha256")
             if isinstance(address, str) and address.startswith("https://"):
+                # Public: the file link is held to the file hosts, never fetched wherever the document points. Private:
+                # the route refuses any address that is not the private registry's own.
+                if PrivateRoute.current() is None:
+                    address = OpenVsx.on_file_host(address)
                 digest = RegistryHttp.text(address).split()
                 if digest and re.fullmatch(r"[0-9a-f]{64}", digest[0]):
                     digests = (f"sha256:{digest[0]}",)

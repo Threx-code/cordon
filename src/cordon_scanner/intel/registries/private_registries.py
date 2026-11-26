@@ -38,6 +38,7 @@ from cordon_scanner.intel.registries.challenge import Challenge
 if TYPE_CHECKING:
     from collections.abc import Iterable
 
+    from cordon_scanner.intel.registries.private_route import Route
     from cordon_scanner.intel.registries.registry_client import PackageFacts
 
 MAX_BYTES: Final = 32 << 20
@@ -55,7 +56,10 @@ class PrivateRegistries:
                 if not item:
                     continue
                 url, equals, variable = item.rpartition("=")
-                if not equals or not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]{0,127}", variable):
+                named = re.fullmatch(
+                    r"(?:(basic|bearer):)?([A-Za-z_][A-Za-z0-9_]{0,127})", variable
+                )
+                if not equals or not named:
                     # Not repeated: the commonest mistake is the token itself where its variable's
                     # name belongs, and an error message is the last place it should appear.
                     raise ValueError(
@@ -74,7 +78,9 @@ class PrivateRegistries:
                     )
                 out.append(
                     PrivateRegistry(
-                        f"https://{parsed.netloc.lower()}{parsed.path.rstrip('/')}", variable
+                        f"https://{parsed.netloc.lower()}{parsed.path.rstrip('/')}",
+                        named[2],
+                        named[1] or "",
                     )
                 )
         return tuple(out)
@@ -108,8 +114,10 @@ class PrivateRegistries:
         return value or None
 
     @staticmethod
-    def _authorization(credential: str) -> str:
-        if ":" in credential:
+    def _authorization(credential: str, scheme: str = "") -> str:
+        """`Basic` or `Bearer` as the operator stated (`basic:VARIABLE`, `bearer:VARIABLE`); unstated, a secret with a
+        colon is `user:token` (Basic) and any other is a bearer token."""
+        if scheme == "basic" or (scheme == "" and ":" in credential):
             import base64
 
             return "Basic " + base64.b64encode(credential.encode()).decode()
@@ -138,7 +146,8 @@ class PrivateRegistries:
             headers={
                 "User-Agent": base.USER_AGENT,
                 "Accept": accept,
-                "Authorization": authorization or PrivateRegistries._authorization(credential),
+                "Authorization": authorization
+                or PrivateRegistries._authorization(credential, registry.scheme),
             },
         )
         opener = urllib.request.build_opener(NoRedirects)
@@ -169,17 +178,46 @@ class PrivateRegistries:
 
         return frozenset(
             e
-            for e in (*EcosystemRegistry.BY_ID, "vscode")
+            for e in (*EcosystemRegistry.BY_ID, EcosystemRegistry.EXTENSIONS)
             if e in ALIASES or hasattr(PrivateRegistries, f"_{e}")
         )
 
     @staticmethod
-    def origins(alias: str) -> frozenset[str]:
-        """The public origins the reader for `alias` asks: each is answered by the private registry."""
+    def origins(alias: str) -> dict[str, str]:
+        """The public origins the reader for `alias` asks, each with the path under the private registry's base that
+        answers it. A checksum database (`<alias>-sum`) is answered under `/sumdb/<its host>`, where a proxy that
+        mirrors it serves it; a private proxy that does not leaves the checksum unverifiable."""
         from cordon_scanner.intel.registries.registry_hosts import HOSTS
 
-        return frozenset(
-            HOSTS[k].rstrip("/") for k in HOSTS if k == alias or k.startswith(alias + "-")
+        found: dict[str, str] = {}
+        for key, origin in HOSTS.items():
+            if key == alias or key.startswith(alias + "-"):
+                under = (
+                    f"/sumdb/{urllib.parse.urlsplit(origin).netloc}" if key.endswith("-sum") else ""
+                )
+                found[origin.rstrip("/")] = under
+        return found
+
+    @staticmethod
+    def route(registry: PrivateRegistry, ecosystem: str, credential: str) -> Route:
+        """The route that points an ecosystem's public reader at this registry: a Helm chart's repository is its own
+        address, so the registry stands for itself; every other reader asks the public registry's origin, which the
+        private registry answers."""
+        from cordon_scanner.intel.registries.private_route import Route
+        from cordon_scanner.intel.registries.registry_hosts import ALIASES
+
+        alias = ALIASES.get(ecosystem, ecosystem)
+        origins = (
+            {f"https://{registry.host}": ""}
+            if alias == "helm"
+            else PrivateRegistries.origins(alias)
+        )
+        return Route(
+            base=registry.base,
+            host=registry.host,
+            authorization=PrivateRegistries._authorization(credential, registry.scheme),
+            origins=origins,
+            variable=registry.variable,
         )
 
     @staticmethod
@@ -191,7 +229,7 @@ class PrivateRegistries:
         source: str | None = None,
     ) -> PackageFacts:
         from cordon_scanner.intel.registries.more_registries import MoreRegistries
-        from cordon_scanner.intel.registries.private_route import PrivateRoute, Route
+        from cordon_scanner.intel.registries.private_route import PrivateRoute
         from cordon_scanner.intel.registries.registry_client import RegistryError
         from cordon_scanner.intel.registries.registry_hosts import ALIASES
 
@@ -206,21 +244,7 @@ class PrivateRegistries:
             raise RegistryError(
                 f"no private-registry reader for {ecosystem}: the scanner reads no registry for it, public or private"
             )
-        # A Helm chart's repository is its own address, so the registry stands for itself; every
-        # other reader asks the public registry's origin, which the private registry answers.
-        origins = (
-            frozenset({f"https://{registry.host}"})
-            if alias == "helm"
-            else PrivateRegistries.origins(alias)
-        )
-        route = Route(
-            base=registry.base,
-            host=registry.host,
-            authorization=PrivateRegistries._authorization(credential),
-            origins=origins,
-            variable=registry.variable,
-        )
-        with PrivateRoute.use(route):
+        with PrivateRoute.use(PrivateRegistries.route(registry, ecosystem, credential)):
             return MoreRegistries.facts(ecosystem, name, version, source)
 
     @staticmethod
@@ -376,7 +400,7 @@ class PrivateRegistries:
         from cordon_scanner.intel.registries import registry_request as base
         from cordon_scanner.intel.registries.registry_client import RegistryError
 
-        direct = PrivateRegistries._authorization(credential)
+        direct = PrivateRegistries._authorization(credential, registry.scheme)
         request = urllib.request.Request(
             f"https://{registry.host}/v2/",
             headers={"User-Agent": base.USER_AGENT, "Authorization": direct},
