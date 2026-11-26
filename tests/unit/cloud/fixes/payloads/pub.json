@@ -1,0 +1,10 @@
+{
+  "from_version": "1.8.3",
+  "name": "path",
+  "payload": {
+    "dependencies_from": [],
+    "dependencies_to": [],
+    "sha256": "087ce49c3f0dc39180befefc60fdb4acd8f8620e5682fe2476afd0b3688bb4af"
+  },
+  "to_version": "1.9.0"
+}
