@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from typing import ClassVar
 
+from cordon_scanner.cloud.fix_writers.ansible import AnsibleWriter
 from cordon_scanner.cloud.fix_writers.base import FixRefused, FixWriter, RepoFiles
 from cordon_scanner.cloud.fix_writers.cargo import CargoWriter
 from cordon_scanner.cloud.fix_writers.composer import ComposerWriter
@@ -22,6 +23,7 @@ class FixWriters:
     TABLE: ClassVar[dict[str, type[FixWriter]]] = {
         CargoWriter.ecosystem: CargoWriter,
         ComposerWriter.ecosystem: ComposerWriter,
+        AnsibleWriter.ecosystem: AnsibleWriter,
         GoWriter.ecosystem: GoWriter,
         HackageWriter.ecosystem: HackageWriter,
         GradleWriter.ecosystem: GradleWriter,
