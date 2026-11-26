@@ -30,7 +30,7 @@ from pathlib import Path
 from typing import Any, ClassVar, Final
 from urllib.parse import urlsplit
 
-from cordon_scanner.cloud import JobRefused
+from cordon_scanner.cloud.fix_writers import FixRefused, FixWriters, RepoFiles
 
 _NPM_NAME: Final = re.compile(r"^(@[a-z0-9][a-z0-9._~-]*/)?[a-z0-9][a-z0-9._~-]*$")
 _PYPI_NAME: Final = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
@@ -44,10 +44,6 @@ SKIP_DIRS: Final = frozenset(
     {"node_modules", ".git", ".venv", "venv", "env", "__pycache__", "vendor", "dist", "build"}
 )
 MAX_FILES: Final = 200
-
-
-class FixRefused(JobRefused):
-    """This change cannot be made safely here; the message says what to do instead."""
 
 
 @dataclass(frozen=True)
@@ -78,9 +74,12 @@ class FixSpec:
         message = str(options.get("commit_message", ""))[:200].replace("\n", " ").strip()
         raw_payload = options.get("payload")
         payload: dict[str, Any] = raw_payload if isinstance(raw_payload, dict) else {}
-        if ecosystem not in FixSpec.FIXABLE:
-            raise FixRefused(f"this runner makes fixes for npm and PyPI, not {ecosystem!r}")
-        if not FixSpec.FIXABLE[ecosystem][0].match(name):
+        writer = FixWriters.TABLE.get(ecosystem)
+        if writer is None and ecosystem not in FixSpec.FIXABLE:
+            known = sorted({*FixSpec.FIXABLE, *FixWriters.TABLE})
+            raise FixRefused(f"this runner makes fixes for {', '.join(known)}, not {ecosystem!r}")
+        pattern = writer.NAME if writer is not None else FixSpec.FIXABLE[ecosystem][0]
+        if not pattern.match(name):
             raise FixRefused("the fix names a package this runner will not write into a lockfile")
         if not _VERSION.match(old) or not _VERSION.match(new) or old == new:
             raise FixRefused("the fix's versions are not two different versions")
@@ -88,7 +87,10 @@ class FixSpec:
             raise FixRefused("the fix's branch is not a cordon/fix-* branch")
         if not message:
             raise FixRefused("the fix has no commit message")
-        getattr(cls, FixSpec.FIXABLE[ecosystem][1])(name, new, payload)
+        if writer is not None:
+            writer().check(name, new, payload)
+        else:
+            getattr(cls, FixSpec.FIXABLE[ecosystem][1])(name, new, payload)
         return cls(ecosystem, name, old, new, branch, message, dict(payload))
 
     @staticmethod
@@ -148,23 +150,7 @@ class DependencyFixer:
     def _files(
         repo: Path, names: tuple[str, ...], pattern: re.Pattern[str] | None = None
     ) -> list[Path]:
-        found: list[Path] = []
-        stack = [(repo, 0)]
-        while stack and len(found) < MAX_FILES:
-            directory, depth = stack.pop()
-            try:
-                entries = sorted(directory.iterdir())
-            except OSError:
-                continue
-            for entry in entries:
-                if entry.is_symlink():
-                    continue  # never follow a link out of the clone
-                if entry.is_dir():
-                    if depth < MAX_DEPTH and entry.name not in SKIP_DIRS:
-                        stack.append((entry, depth + 1))
-                elif entry.name in names or (pattern is not None and pattern.match(entry.name)):
-                    found.append(entry)
-        return sorted(found)
+        return RepoFiles.find(repo, names, pattern)
 
     @staticmethod
     def _dump(original: str, document: Any) -> str:
@@ -339,7 +325,11 @@ class DependencyFixer:
 
     @staticmethod
     def apply(repo: Path, spec: FixSpec) -> list[str]:
-        changed = getattr(DependencyFixer, DependencyFixer.WRITERS[spec.ecosystem])(repo, spec)
+        writer = FixWriters.TABLE.get(spec.ecosystem)
+        if writer is not None:
+            changed = writer().write(repo, spec)
+        else:
+            changed = getattr(DependencyFixer, DependencyFixer.WRITERS[spec.ecosystem])(repo, spec)
         return sorted({p.relative_to(repo).as_posix() for p in changed})
 
 

@@ -70,6 +70,13 @@ class Coverage:
         return frozenset(CONFUSABLE_ECOSYSTEMS)
 
     @staticmethod
+    def fixes() -> frozenset[str]:
+        from cordon_scanner.cloud.fix_writers import FixWriters
+        from cordon_scanner.cloud.fixer import FixSpec
+
+        return frozenset(FixSpec.FIXABLE) | frozenset(FixWriters.TABLE)
+
+    @staticmethod
     def private_registries() -> frozenset[str]:
         from cordon_scanner.intel.registries.private_registries import PrivateRegistries
 
@@ -102,6 +109,7 @@ class Features:
             Coverage.private_registries,
             dict,
         ),
+        "dependency fixes written into the repository's own pins": (Coverage.fixes, dict),
     }
     #: Features being built now: expected to fail until they cover every ecosystem; the entry comes off when they do.
     BUILDING: ClassVar[frozenset[str]] = frozenset(
@@ -110,6 +118,7 @@ class Features:
             "registry record (publisher, history, withdrawals)",
             "campaign fingerprints",
             # Not yet built for every ecosystem:
+            "dependency fixes written into the repository's own pins",
             "provenance (signed build attestations)",
             "the previous release from the registry archive",
             "look-alike names",

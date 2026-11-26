@@ -104,7 +104,7 @@ class TestFixSpec:
     @pytest.mark.parametrize(
         "over",
         [
-            {"ecosystem": "cargo"},
+            {"ecosystem": "no-such-ecosystem"},
             {"name": "../../etc"},
             {"name": "Lodash Evil"},
             {"to_version": "4.17.20"},
