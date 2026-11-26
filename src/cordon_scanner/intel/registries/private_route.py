@@ -63,17 +63,23 @@ class PrivateRoute:
     @staticmethod
     def clean(rest: str) -> bool:
         """Whether a path (and query) stays where it says: no dot segment, empty segment, backslash or control
-        character, after one level of percent-decoding."""
+        character, after one level of percent-decoding. A `%` left after that (a double-encoded dot) is refused: a
+        package name or version never carries one. A segment is judged without its path parameters (`..;x` is `..` to
+        a server that strips them)."""
         path = rest.partition("?")[0]
         decoded = urllib.parse.unquote(path)
-        if "\\" in decoded or any(ord(c) < 0x20 or ord(c) == 0x7F for c in rest + decoded):
+        if (
+            "%" in decoded
+            or "\\" in decoded
+            or any(ord(c) < 0x20 or ord(c) == 0x7F for c in rest + decoded)
+        ):
             return False
         segments = decoded.split("/")
         if segments and segments[0] == "":
             segments = segments[1:]
         if segments and segments[-1] == "":
             segments = segments[:-1]
-        return all(s not in ("", ".", "..") for s in segments)
+        return all(s.partition(";")[0] not in ("", ".", "..") for s in segments)
 
     @classmethod
     def apply(cls, url: str) -> tuple[str, dict[str, str]]:

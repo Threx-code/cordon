@@ -114,9 +114,16 @@ class PrivateRegistries:
         return value or None
 
     @staticmethod
-    def _authorization(credential: str, scheme: str = "") -> str:
+    def _authorization(credential: str, scheme: str = "", variable: str = "") -> str:
         """`Basic` or `Bearer` as the operator stated (`basic:VARIABLE`, `bearer:VARIABLE`); unstated, a secret with a
-        colon is `user:token` (Basic) and any other is a bearer token."""
+        colon is `user:token` (Basic) and any other is a bearer token. `basic:` with a secret that has no colon is
+        refused, naming the variable (never its value): it would send the token alone and be answered with a 401."""
+        if scheme == "basic" and ":" not in credential:
+            from cordon_scanner.intel.registries.registry_client import RegistryError
+
+            raise RegistryError(
+                f"basic: needs user:token in {variable or 'the variable'}, and it holds no colon"
+            )
         if scheme == "basic" or (scheme == "" and ":" in credential):
             import base64
 
@@ -147,7 +154,7 @@ class PrivateRegistries:
                 "User-Agent": base.USER_AGENT,
                 "Accept": accept,
                 "Authorization": authorization
-                or PrivateRegistries._authorization(credential, registry.scheme),
+                or PrivateRegistries._authorization(credential, registry.scheme, registry.variable),
             },
         )
         opener = urllib.request.build_opener(NoRedirects)
@@ -215,7 +222,9 @@ class PrivateRegistries:
         return Route(
             base=registry.base,
             host=registry.host,
-            authorization=PrivateRegistries._authorization(credential, registry.scheme),
+            authorization=PrivateRegistries._authorization(
+                credential, registry.scheme, registry.variable
+            ),
             origins=origins,
             variable=registry.variable,
         )
@@ -400,7 +409,7 @@ class PrivateRegistries:
         from cordon_scanner.intel.registries import registry_request as base
         from cordon_scanner.intel.registries.registry_client import RegistryError
 
-        direct = PrivateRegistries._authorization(credential, registry.scheme)
+        direct = PrivateRegistries._authorization(credential, registry.scheme, registry.variable)
         request = urllib.request.Request(
             f"https://{registry.host}/v2/",
             headers={"User-Agent": base.USER_AGENT, "Authorization": direct},
