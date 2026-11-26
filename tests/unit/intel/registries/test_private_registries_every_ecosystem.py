@@ -132,7 +132,7 @@ class TestTheRouteStaysWhereItWasSet:
             REGISTRY.base,
             REGISTRY.host,
             f"Bearer {TOKEN}",
-            frozenset({"https://crates.io"}),
+            {"https://crates.io": ""},
             "ACME_TOKEN",
         )
         with PrivateRoute.use(route):
@@ -152,7 +152,7 @@ class TestTheRouteStaysWhereItWasSet:
             REGISTRY.base,
             REGISTRY.host,
             f"Bearer {TOKEN}",
-            frozenset({"https://crates.io"}),
+            {"https://crates.io": ""},
             "ACME_TOKEN",
         )
         with PrivateRoute.use(route), pytest.raises(RegistryError) as refused:
@@ -166,7 +166,7 @@ class TestTheRouteStaysWhereItWasSet:
             REGISTRY.base,
             REGISTRY.host,
             f"Bearer {TOKEN}",
-            frozenset({"https://crates.io"}),
+            {"https://crates.io": ""},
             "ACME_TOKEN",
         )
         with PrivateRoute.use(route):

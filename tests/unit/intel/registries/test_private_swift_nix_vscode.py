@@ -156,6 +156,6 @@ class TestOpenVsx:
         answers = self.answers()
         answers[f"{self.ROOT}/1.0.0"] = {"files": {"sha256": "https://elsewhere.example/x.sha256"}}
         fake = network(answers)
-        with pytest.raises(Exception, match="refusing to ask elsewhere.example"):
+        with pytest.raises(Exception, match=r"refusing to ask elsewhere\.example"):
             PrivateRegistries.facts(EXTENSIONS, "vscode", "acme.theme", "1.0.0")
         assert all("elsewhere" not in url for url, _ in fake.requests)
