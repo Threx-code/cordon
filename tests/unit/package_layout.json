@@ -1316,6 +1316,7 @@
   "test_fixer.py": "cloud/fixes",
   "test_fix_writers.py": "cloud/fixes",
   "test_fix_writer_composer.py": "cloud/fixes",
+  "test_fix_end_to_end.py": "cloud/fixes",
   "test_formats.py": "detect/binary",
   "test_not_a_pickle.py": "detect/binary",
   "test_function_reachability.py": "intel/advisories",
