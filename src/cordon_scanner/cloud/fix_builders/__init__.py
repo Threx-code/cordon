@@ -1,0 +1,23 @@
+"""The Runner's builders of a fix's values from its own registry, one class per ecosystem: the table a fix job's `versions`
+and `payload` stages decide by. The platform checks what they build (`scans/helpers/fix/runner_shapes.py`) before anything is
+applied."""
+
+from __future__ import annotations
+
+from typing import ClassVar
+
+from cordon_scanner.cloud.fix_builders.base import BuildRefused, RunnerBuilder
+from cordon_scanner.cloud.fix_builders.cargo import CargoBuilder
+from cordon_scanner.cloud.fix_builders.maven import MavenBuilder
+from cordon_scanner.cloud.fix_builders.npm import NpmBuilder
+from cordon_scanner.cloud.fix_builders.pypi import PypiBuilder
+
+
+class RunnerBuilders:
+    TABLE: ClassVar[dict[str, type[RunnerBuilder]]] = {
+        builder.ecosystem: builder
+        for builder in (NpmBuilder, PypiBuilder, CargoBuilder, MavenBuilder)
+    }
+
+
+__all__ = ["BuildRefused", "RunnerBuilder", "RunnerBuilders"]
