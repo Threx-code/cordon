@@ -8,7 +8,9 @@ from cordon_scanner.cloud.fix_writers.base import FixRefused, FixWriter, RepoFil
 from cordon_scanner.cloud.fix_writers.cargo import CargoWriter
 from cordon_scanner.cloud.fix_writers.composer import ComposerWriter
 from cordon_scanner.cloud.fix_writers.gomod import GoWriter
+from cordon_scanner.cloud.fix_writers.hex import HexWriter
 from cordon_scanner.cloud.fix_writers.nuget import NugetWriter
+from cordon_scanner.cloud.fix_writers.pub import PubWriter
 from cordon_scanner.cloud.fix_writers.rubygems import RubygemsWriter
 
 
@@ -19,6 +21,8 @@ class FixWriters:
         ComposerWriter.ecosystem: ComposerWriter,
         GoWriter.ecosystem: GoWriter,
         NugetWriter.ecosystem: NugetWriter,
+        HexWriter.ecosystem: HexWriter,
+        PubWriter.ecosystem: PubWriter,
         RubygemsWriter.ecosystem: RubygemsWriter,
     }
 
