@@ -114,7 +114,6 @@ class Features:
             "the previous release from the registry archive",
             "look-alike names",
             "old-versus-new release compare in the pre-merge gate",
-            "private registries asked with the operator's credential",
         }
     )
 
