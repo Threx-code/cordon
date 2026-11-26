@@ -9,6 +9,7 @@ from cordon_scanner.cloud.fix_writers.cargo import CargoWriter
 from cordon_scanner.cloud.fix_writers.composer import ComposerWriter
 from cordon_scanner.cloud.fix_writers.gomod import GoWriter
 from cordon_scanner.cloud.fix_writers.gradle import GradleWriter
+from cordon_scanner.cloud.fix_writers.hackage import HackageWriter
 from cordon_scanner.cloud.fix_writers.hex import HexWriter
 from cordon_scanner.cloud.fix_writers.maven import MavenWriter
 from cordon_scanner.cloud.fix_writers.nuget import NugetWriter
@@ -22,6 +23,7 @@ class FixWriters:
         CargoWriter.ecosystem: CargoWriter,
         ComposerWriter.ecosystem: ComposerWriter,
         GoWriter.ecosystem: GoWriter,
+        HackageWriter.ecosystem: HackageWriter,
         GradleWriter.ecosystem: GradleWriter,
         MavenWriter.ecosystem: MavenWriter,
         NugetWriter.ecosystem: NugetWriter,
