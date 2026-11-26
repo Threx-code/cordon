@@ -2,6 +2,7 @@
   "from_version": "2026c",
   "name": "tzdata",
   "payload": {
+    "channel": "conda-forge",
     "current_builds": [
       "h151e31d_0"
     ],
