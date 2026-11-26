@@ -8,6 +8,7 @@ from cordon_scanner.cloud.fix_writers.ansible import AnsibleWriter
 from cordon_scanner.cloud.fix_writers.base import FixRefused, FixWriter, RepoFiles
 from cordon_scanner.cloud.fix_writers.cargo import CargoWriter
 from cordon_scanner.cloud.fix_writers.composer import ComposerWriter
+from cordon_scanner.cloud.fix_writers.cran import CranWriter
 from cordon_scanner.cloud.fix_writers.gomod import GoWriter
 from cordon_scanner.cloud.fix_writers.gradle import GradleWriter
 from cordon_scanner.cloud.fix_writers.hackage import HackageWriter
@@ -24,6 +25,7 @@ class FixWriters:
         CargoWriter.ecosystem: CargoWriter,
         ComposerWriter.ecosystem: ComposerWriter,
         AnsibleWriter.ecosystem: AnsibleWriter,
+        CranWriter.ecosystem: CranWriter,
         GoWriter.ecosystem: GoWriter,
         HackageWriter.ecosystem: HackageWriter,
         GradleWriter.ecosystem: GradleWriter,
