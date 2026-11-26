@@ -8,6 +8,7 @@ tool may rewrite is refused with the command a person would run instead."""
 
 from __future__ import annotations
 
+import json
 import re
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, ClassVar, Final
@@ -69,6 +70,13 @@ class RepoFiles:
     @staticmethod
     def ending(line: str) -> str:
         return "\r\n" if line.endswith("\r\n") else "\n"
+
+    @staticmethod
+    def dump_json(original: str, document: Any) -> str:
+        """JSON written back with the file's own indentation, slashes as they were, and its trailing newline."""
+        match = re.search(r"\n([ \t]+)\"", original)
+        text = json.dumps(document, indent=match.group(1) if match else "    ", ensure_ascii=False)
+        return text + ("\n" if original.endswith("\n") else "")
 
 
 class FixWriter:
