@@ -91,7 +91,7 @@ class FixSpec:
         if not message:
             raise FixRefused("the fix has no commit message")
         if writer is not None:
-            writer().check(name, new, payload)
+            writer(private_hosts).check(name, new, payload)
         else:
             getattr(cls, FixSpec.FIXABLE[ecosystem][1])(name, new, payload, private_hosts)
         return cls(ecosystem, name, old, new, branch, message, dict(payload))

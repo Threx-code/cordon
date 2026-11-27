@@ -142,3 +142,51 @@ class TestTheFactsJob:
 
         out = runner.CloudRunner.execute_fix(job, config, fetchers={"git": fetch})
         assert out == {"status": "succeeded", "built": {"facts": {"type": "github", "ref": "main"}}}
+
+
+class TestGitLabAndSourcehutInputs:
+    """A lock written by Nix 2.24.10 itself (`nix flake lock`, two `flake = false` inputs: gitlab-org/cli on GitLab and
+    ~sircmpwn/scdoc on sourcehut). Each input is moved from a commit that is not the real one to the real one, whose hash
+    and time are the lock's own (the platform proves them from each host's archive)."""
+
+    REAL = json.loads((FIXES / "captured" / "nix-gitlab-sourcehut-flake.lock").read_text())
+
+    @pytest.mark.parametrize("key", ["glab", "scdoc"])
+    def test_the_input_moves_and_the_written_lock_is_the_real_one(
+        self, tmp_path: Path, key: str
+    ) -> None:
+        locked = self.REAL["nodes"][key]["locked"]
+        name = f"{locked['owner']}/{locked['repo']}".lower()
+        document = json.loads(json.dumps(self.REAL))
+        document["nodes"][key]["locked"].update(rev=OLD, narHash=OLD_HASH, lastModified=1)
+        (tmp_path / "flake.lock").write_text(json.dumps(document, indent=2) + "\n")
+        wanted = {
+            **options(),
+            "name": name,
+            "to_version": locked["rev"],
+            "payload": {
+                "rev": locked["rev"],
+                "nar_hash": locked["narHash"],
+                "last_modified": locked["lastModified"],
+            },
+        }
+        # the other input stays as the real lock has it
+        other = "scdoc" if key == "glab" else "glab"
+        document["nodes"][other] = self.REAL["nodes"][other]
+        (tmp_path / "flake.lock").write_text(json.dumps(document, indent=2) + "\n")
+        DependencyFixer.apply(tmp_path, FixSpec.from_options(wanted))
+        assert (
+            json.loads((tmp_path / "flake.lock").read_text())["nodes"][key]
+            == self.REAL["nodes"][key]
+        )
+
+    @pytest.mark.parametrize(("key", "kind"), [("glab", "gitlab"), ("scdoc", "sourcehut")])
+    def test_the_refs_reader_reports_the_hosts_type(
+        self, tmp_path: Path, key: str, kind: str
+    ) -> None:
+        locked = self.REAL["nodes"][key]["locked"]
+        (tmp_path / "flake.lock").write_text(json.dumps(self.REAL))
+        found = FactReaders.TABLE["nix"]().read(
+            tmp_path, f"{locked['owner']}/{locked['repo']}", locked["rev"]
+        )
+        assert found == {"type": kind, "ref": ""}

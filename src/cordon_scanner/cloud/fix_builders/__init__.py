@@ -8,11 +8,15 @@ from typing import ClassVar
 
 from cordon_scanner.cloud.fix_builders.base import BuildRefused, RunnerBuilder
 from cordon_scanner.cloud.fix_builders.cargo import CargoBuilder
+from cordon_scanner.cloud.fix_builders.composer import ComposerBuilder
 from cordon_scanner.cloud.fix_builders.conan import ConanBuilder
+from cordon_scanner.cloud.fix_builders.gomod import GomodBuilder
 from cordon_scanner.cloud.fix_builders.gradle import GradleBuilder
+from cordon_scanner.cloud.fix_builders.hex import HexBuilder
 from cordon_scanner.cloud.fix_builders.maven import MavenBuilder
 from cordon_scanner.cloud.fix_builders.npm import NpmBuilder
 from cordon_scanner.cloud.fix_builders.nuget import NugetBuilder
+from cordon_scanner.cloud.fix_builders.pub import PubBuilder
 from cordon_scanner.cloud.fix_builders.pypi import PypiBuilder
 from cordon_scanner.cloud.fix_builders.rubygems import RubygemsBuilder
 
@@ -28,6 +32,10 @@ class RunnerBuilders:
             GradleBuilder,
             RubygemsBuilder,
             NugetBuilder,
+            ComposerBuilder,
+            GomodBuilder,
+            HexBuilder,
+            PubBuilder,
         )
     }
 

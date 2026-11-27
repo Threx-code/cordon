@@ -1,7 +1,7 @@
-"""Nix: a GitHub input of `flake.lock` locked at the old commit. The node's `rev`, `narHash` and `lastModified` become
-the new commit's (which the fix carries: the commit, the hash of its source tree and the tree's time), as `nix flake
-update` writes them; the input's `original` (its owner, repo and ref) is never touched. An input whose `original` names
-a commit is pinned in `flake.nix` too and is left to the author."""
+"""Nix: an input of `flake.lock` on GitHub, GitLab or sourcehut, locked at the old commit. The node's `rev`, `narHash`
+and `lastModified` become the new commit's (which the fix carries: the commit, the hash of its source tree and the tree's
+time), as `nix flake update` writes them; the input's `original` (its owner, repo and ref) is never touched. An input
+whose `original` names a commit is pinned in `flake.nix` too and is left to the author."""
 
 from __future__ import annotations
 
@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, ClassVar
 
 from cordon_scanner.cloud.fix_writers.base import FixRefused, FixWriter, RepoFiles
+from cordon_scanner.ecosystems.packages.nix import FlakeRef
 
 if TYPE_CHECKING:
     from cordon_scanner.cloud.fixer import FixSpec
@@ -22,14 +23,14 @@ COMMIT = re.compile(r"^[0-9a-f]{40}$")
 class FlakeInputs:
     @staticmethod
     def matching(document: Any, name: str, rev: str) -> list[dict[str, Any]]:
-        """The lock nodes for GitHub input `name` (`owner/repo`) locked at `rev`."""
+        """The lock nodes for the code host input `name` (`owner/repo`) locked at `rev`."""
         nodes = document.get("nodes") if isinstance(document, dict) else None
         found = []
         for node in (nodes or {}).values():
             locked = node.get("locked") if isinstance(node, dict) else None
             if (
                 not isinstance(locked, dict)
-                or locked.get("type") != "github"
+                or locked.get("type") not in FlakeRef.FORGES
                 or locked.get("rev") != rev
             ):
                 continue
@@ -45,7 +46,7 @@ class FlakeInputs:
 class NixWriter(FixWriter):
     ecosystem = "nix"
     NAME: ClassVar[re.Pattern[str]] = re.compile(
-        r"^[A-Za-z0-9][A-Za-z0-9._-]{0,99}/[A-Za-z0-9._-]{1,100}$"
+        r"^~?[A-Za-z0-9][A-Za-z0-9._-]{0,99}/[A-Za-z0-9._-]{1,100}$"
     )
 
     def check(self, name: str, new: str, payload: dict[str, Any]) -> None:

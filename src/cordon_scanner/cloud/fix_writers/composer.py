@@ -37,7 +37,7 @@ class ComposerWriter(FixWriter):
         url = urlsplit(str(payload.get("dist_url", "")))
         if (
             url.scheme != "https"
-            or url.hostname not in DIST_HOSTS
+            or not (url.hostname in DIST_HOSTS or url.netloc.lower() in self.private_hosts)
             or url.query
             or url.fragment
             or url.username
