@@ -13,6 +13,7 @@ from cordon_scanner.cloud.fix_writers.cran import CranWriter
 from cordon_scanner.cloud.fix_writers.gomod import GoWriter
 from cordon_scanner.cloud.fix_writers.gradle import GradleWriter
 from cordon_scanner.cloud.fix_writers.hackage import HackageWriter
+from cordon_scanner.cloud.fix_writers.helm import HelmWriter
 from cordon_scanner.cloud.fix_writers.hex import HexWriter
 from cordon_scanner.cloud.fix_writers.maven import MavenWriter
 from cordon_scanner.cloud.fix_writers.nuget import NugetWriter
@@ -32,6 +33,7 @@ class FixWriters:
         CondaWriter.ecosystem: CondaWriter,
         GoWriter.ecosystem: GoWriter,
         HackageWriter.ecosystem: HackageWriter,
+        HelmWriter.ecosystem: HelmWriter,
         GradleWriter.ecosystem: GradleWriter,
         MavenWriter.ecosystem: MavenWriter,
         NugetWriter.ecosystem: NugetWriter,
