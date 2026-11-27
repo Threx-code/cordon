@@ -1,0 +1,9 @@
+Package: R6
+Version: 2.6.1
+Depends: R (>= 3.6)
+Suggests: lobstr, testthat (>= 3.0.0)
+License: MIT + file LICENSE
+MD5sum: f01b1787f12797c29194d63c9afd5d70
+NeedsCompilation: no
+Published: 2025-02-15 00:50:02 UTC
+
