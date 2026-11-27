@@ -23,6 +23,7 @@ from cordon_scanner.cloud.fix_writers.infra.vscode import VscodeWriter
 from cordon_scanner.cloud.fix_writers.julia import JuliaWriter
 from cordon_scanner.cloud.fix_writers.maven import MavenWriter
 from cordon_scanner.cloud.fix_writers.native.cocoapods import CocoapodsWriter
+from cordon_scanner.cloud.fix_writers.native.conan import ConanWriter
 from cordon_scanner.cloud.fix_writers.native.nix import NixWriter
 from cordon_scanner.cloud.fix_writers.native.swift import SwiftWriter
 from cordon_scanner.cloud.fix_writers.native.vcpkg import VcpkgWriter
@@ -46,6 +47,7 @@ class FixWriters:
         BazelWriter.ecosystem: BazelWriter,
         CargoWriter.ecosystem: CargoWriter,
         CocoapodsWriter.ecosystem: CocoapodsWriter,
+        ConanWriter.ecosystem: ConanWriter,
         ComposerWriter.ecosystem: ComposerWriter,
         ActionsWriter.ecosystem: ActionsWriter,
         AnsibleWriter.ecosystem: AnsibleWriter,

@@ -479,16 +479,18 @@ class CloudRunner:
     def execute_build(job: Job, config: RunnerConfig) -> dict[str, Any]:
         """A fix job that builds, not applies: the versions its registry holds for the package, or the values for one of
         them, read from the organisation's own registry with the credential in this machine's environment. Never raises."""
-        from cordon_scanner.cloud.fix_builders import BuildRefused, RunnerBuilders
+        from cordon_scanner.cloud.fix_builders import BuildRefused, ClientBuilders, RunnerBuilders
 
         try:
             options = job.options
             if not config.make_fixes:
                 raise JobRefused("this runner does not make fixes (start it with --make-fixes)")
+            if str(options.get("ecosystem", "")) in ClientBuilders.TABLE:
+                return CloudRunner._build_with_client(job)
             builder_class = RunnerBuilders.TABLE.get(str(options.get("ecosystem", "")))
             if builder_class is None:
                 raise JobRefused(
-                    f"this runner builds fixes for {', '.join(sorted(RunnerBuilders.TABLE))}, not that"
+                    f"this runner builds fixes for {', '.join(sorted({*RunnerBuilders.TABLE, *ClientBuilders.TABLE}))}, not that"
                 )
             host = (urllib.parse.urlsplit(str(options.get("source", ""))).hostname or "").lower()
             matches = [r for r in config.registries if r.host.split(":")[0] == host]
@@ -516,6 +518,25 @@ class CloudRunner:
             return {"status": "failed", "error": str(exc)[:500]}
         except Exception as exc:  # noqa: BLE001
             return {"status": "failed", "error": f"{type(exc).__name__} while building the fix"}
+
+    @staticmethod
+    def _build_with_client(job: Job) -> dict[str, Any]:
+        """`execute_build` for an ecosystem read with its own client on this machine (conan): the same stages, no token."""
+        from cordon_scanner.cloud.fix_builders import ClientBuilders
+
+        options = job.options
+        builder = ClientBuilders.TABLE[str(options["ecosystem"])](str(options.get("source", "")))
+        name, current = str(options.get("name", "")), str(options.get("from_version", ""))
+        found = builder.versions(name)
+        if options["stage"] == "versions":
+            return {"status": "succeeded", "built": {"versions": sorted(found)[:5000]}}
+        target = str(options.get("to_version", ""))
+        if target not in found:
+            raise JobRefused(f"the remote does not hold {name} {target}")
+        return {
+            "status": "succeeded",
+            "built": {"payload": builder.payload(found, current, target)},
+        }
 
     @staticmethod
     def _facts(

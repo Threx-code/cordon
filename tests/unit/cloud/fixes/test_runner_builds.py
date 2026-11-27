@@ -278,7 +278,7 @@ class TestWhatIsRefused:
         )
         assert (
             out["status"] == "refused"
-            and "cargo, gradle, maven, npm, nuget, pypi, rubygems" in out["error"]
+            and "cargo, conan, gradle, maven, npm, nuget, pypi, rubygems" in out["error"]
         )
 
     def test_nothing_the_runner_reports_holds_the_credential(self, monkeypatch, tmp_path) -> None:
