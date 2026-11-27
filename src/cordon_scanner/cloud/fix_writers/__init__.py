@@ -18,6 +18,7 @@ from cordon_scanner.cloud.fix_writers.maven import MavenWriter
 from cordon_scanner.cloud.fix_writers.nuget import NugetWriter
 from cordon_scanner.cloud.fix_writers.pub import PubWriter
 from cordon_scanner.cloud.fix_writers.rubygems import RubygemsWriter
+from cordon_scanner.cloud.fix_writers.vscode import VscodeWriter
 
 
 class FixWriters:
@@ -36,6 +37,7 @@ class FixWriters:
         HexWriter.ecosystem: HexWriter,
         PubWriter.ecosystem: PubWriter,
         RubygemsWriter.ecosystem: RubygemsWriter,
+        VscodeWriter.ecosystem: VscodeWriter,
     }
 
 
