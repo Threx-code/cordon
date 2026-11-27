@@ -68,7 +68,9 @@ class TestTheRealLock:
         after = (project / "opam-monorepo.opam.locked").read_text().splitlines()
         changed = [(a, b) for a, b in zip(before, after, strict=True) if a != b]
         assert len(before) == len(after) and len(changed) == 6
-        assert all("result" in a or (a.strip().startswith('"') and len(a) < 140) for a, _ in changed)
+        assert all(
+            "result" in a or (a.strip().startswith('"') and len(a) < 140) for a, _ in changed
+        )
 
     def test_a_package_whose_name_only_starts_the_same_is_left_alone(self, project: Path) -> None:
         DependencyFixer.apply(project, FixSpec.from_options(options()))
