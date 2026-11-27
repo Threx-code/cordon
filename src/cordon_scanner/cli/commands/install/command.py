@@ -34,7 +34,7 @@ class InstallGuardCommand:
         "npm", "pnpm", "yarn", "pip", "pip3", "uv", "poetry", "cargo", "go", "gem", "bundler",
         "dotnet", "dart", "flutter", "conda", "mamba", "composer", "mvn",
         "terraform", "tofu", "helm", "ansible-galaxy", "mix", "docker", "podman",
-        "code", "codium", "cursor", "brew", "gradle", "conan",
+        "code", "codium", "cursor", "brew", "gradle", "conan", "opam",
     )  # fmt: skip
     #: The executable each tool runs, where its name here differs (`bundle` is Cordon's own command).
     EXECUTABLES: ClassVar[dict[str, str]] = {"bundler": "bundle"}
@@ -96,6 +96,7 @@ class InstallGuardCommand:
         from cordon_scanner.cli.commands.install.maven import MavenTools
         from cordon_scanner.cli.commands.install.native import NativeTools
         from cordon_scanner.cli.commands.install.node import NodeTools
+        from cordon_scanner.cli.commands.install.opam import OpamTools
         from cordon_scanner.cli.commands.install.python import PythonTools
         from cordon_scanner.cli.commands.install.vscode import VscodeTools
 
@@ -131,6 +132,7 @@ class InstallGuardCommand:
             "brew": (HomebrewTools.installs, HomebrewTools.brew),
             "gradle": (GradleTools.installs, GradleTools.gradle),
             "conan": (ConanTools.installs, ConanTools.conan),
+            "opam": (OpamTools.installs, OpamTools.opam),
         }
 
 
