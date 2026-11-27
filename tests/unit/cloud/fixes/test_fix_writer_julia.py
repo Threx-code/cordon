@@ -1,0 +1,179 @@
+"""Julia's fix writer on a real project: SciML/LinearSolve.jl's Project.toml and Manifest.toml (one commit, 248 locked
+packages). A registered package's version and tree hash move; a package whose dependencies change, one outside the project's
+[compat] range, an exact [compat] pin and an unregistered entry are refused. The new tree hashes are test values: the platform
+proves the tree hash and the dependency list against this manifest."""
+
+from __future__ import annotations
+
+import shutil
+import tomllib
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from cordon_scanner.cloud.fix_writers.julia import JuliaCompat
+from cordon_scanner.cloud.fixer import DependencyFixer, FixRefused, FixSpec
+from support import ROOT
+
+CAPTURED = ROOT / "tests" / "unit" / "cloud" / "fixes" / "captured"
+TREE = "c" * 40
+JSON_DEPS = ["Dates", "Mmap", "Parsers", "Unicode"]
+BENCH_DEPS = [
+    "Compat",
+    "JSON",
+    "Logging",
+    "PrecompileTools",
+    "Printf",
+    "Profile",
+    "Statistics",
+    "UUIDs",
+]
+
+
+def options(name: str, old: str, new: str, deps: list[str], **over: Any) -> dict[str, Any]:
+    return {
+        "ecosystem": "julia",
+        "name": name,
+        "from_version": old,
+        "to_version": new,
+        "branch": f"cordon/fix-{name}-{new}",
+        "commit_message": f"Bump {name} from {old} to {new}",
+        "payload": {
+            "git_tree_sha1": TREE,
+            "dependencies_from": deps,
+            "dependencies_to": deps,
+            **over,
+        },
+    }
+
+
+@pytest.fixture
+def project(tmp_path: Path) -> Path:
+    shutil.copy(CAPTURED / "Manifest.toml", tmp_path / "Manifest.toml")
+    shutil.copy(CAPTURED / "Project.toml", tmp_path / "Project.toml")
+    return tmp_path
+
+
+def entry(folder: Path, name: str) -> dict[str, Any]:
+    return tomllib.loads((folder / "Manifest.toml").read_text())["deps"][name][0]
+
+
+class TestTheRealProject:
+    def test_a_transitive_package_moves_its_version_and_tree_hash_and_nothing_else_changes(
+        self, project: Path
+    ) -> None:
+        assert DependencyFixer.apply(
+            project, FixSpec.from_options(options("JSON", "0.21.4", "0.21.5", JSON_DEPS))
+        ) == ["Manifest.toml"]
+        moved = entry(project, "JSON")
+        assert (moved["version"], moved["git-tree-sha1"]) == ("0.21.5", TREE)
+        before = (CAPTURED / "Manifest.toml").read_text().splitlines()
+        after = (project / "Manifest.toml").read_text().splitlines()
+        assert (
+            len(before) == len(after)
+            and sum(a != b for a, b in zip(before, after, strict=True)) == 2
+        )
+        assert (project / "Project.toml").read_text() == (CAPTURED / "Project.toml").read_text()
+
+    def test_a_direct_package_moves_when_the_projects_compat_admits_the_new_version(
+        self, project: Path
+    ) -> None:
+        DependencyFixer.apply(
+            project, FixSpec.from_options(options("BenchmarkTools", "1.8.0", "1.9.0", BENCH_DEPS))
+        )
+        assert entry(project, "BenchmarkTools")["version"] == "1.9.0"
+
+    def test_a_new_version_outside_the_projects_compat_is_refused_and_nothing_is_written(
+        self, project: Path
+    ) -> None:
+        with pytest.raises(FixRefused, match=r"outside Project.toml's \[compat\] \(1\)"):
+            DependencyFixer.apply(
+                project,
+                FixSpec.from_options(options("BenchmarkTools", "1.8.0", "2.0.0", BENCH_DEPS)),
+            )
+        assert (project / "Manifest.toml").read_text() == (CAPTURED / "Manifest.toml").read_text()
+
+    def test_an_exact_compat_pin_is_refused_because_only_pkg_computes_the_project_hash(
+        self, project: Path
+    ) -> None:
+        text = (
+            (project / "Project.toml")
+            .read_text()
+            .replace('BenchmarkTools = "1"', 'BenchmarkTools = "=1.8.0"')
+        )
+        (project / "Project.toml").write_text(text)
+        with pytest.raises(FixRefused, match="project_hash"):
+            DependencyFixer.apply(
+                project,
+                FixSpec.from_options(options("BenchmarkTools", "1.8.0", "1.8.1", BENCH_DEPS)),
+            )
+
+    def test_a_version_whose_dependencies_differ_from_the_locked_ones_is_refused(
+        self, project: Path
+    ) -> None:
+        with pytest.raises(FixRefused, match="depends on other packages"):
+            DependencyFixer.apply(
+                project,
+                FixSpec.from_options(
+                    options("JSON", "0.21.4", "0.21.5", [*JSON_DEPS, "New"], dependencies_from=None)
+                ),
+            )
+
+    def test_a_platform_report_of_changed_dependencies_is_refused_before_anything_is_cloned(
+        self,
+    ) -> None:
+        with pytest.raises(FixRefused, match=r"Pkg\.update"):
+            FixSpec.from_options(
+                options("JSON", "0.21.4", "0.21.5", JSON_DEPS, dependencies_to=[*JSON_DEPS, "New"])
+            )
+
+    def test_a_package_not_locked_at_that_version_is_refused(self, project: Path) -> None:
+        with pytest.raises(FixRefused, match=r"holds JSON 0\.0\.1"):
+            DependencyFixer.apply(
+                project, FixSpec.from_options(options("JSON", "0.0.1", "0.0.2", JSON_DEPS))
+            )
+
+    def test_an_entry_with_no_tree_hash_is_not_a_registered_package(self, project: Path) -> None:
+        text = (
+            (project / "Manifest.toml")
+            .read_text()
+            .replace('git-tree-sha1 = "31e996f0a15c7b280ba9f76636b3ff9e2ae58c9a"\n', "", 1)
+        )
+        (project / "Manifest.toml").write_text(text)
+        with pytest.raises(FixRefused, match="not a registered package"):
+            DependencyFixer.apply(
+                project, FixSpec.from_options(options("JSON", "0.21.4", "0.21.5", JSON_DEPS))
+            )
+
+    @pytest.mark.parametrize("tree", ["", "abc", "C" * 40, None])
+    def test_a_tree_hash_that_is_not_a_sha1_is_refused(self, tree: Any) -> None:
+        with pytest.raises(FixRefused, match="SHA-1"):
+            FixSpec.from_options(options("JSON", "0.21.4", "0.21.5", JSON_DEPS, git_tree_sha1=tree))
+
+
+class TestCompat:
+    @pytest.mark.parametrize(
+        ("compat", "version", "admitted"),
+        [
+            ("1", "1.9.0", True),
+            ("1", "2.0.0", False),
+            ("0.21", "0.21.9", True),
+            ("0.21", "0.22.0", False),
+            ("0.0.3", "0.0.3", True),
+            ("0.0.3", "0.0.4", False),
+            ("~1.2", "1.2.9", True),
+            ("~1.2", "1.3.0", False),
+            ("=1.2.3", "1.2.3", True),
+            ("=1.2.3", "1.2.4", False),
+            ("0.5.4, 1", "1.3.0", True),
+            ("0.5.4, 1", "0.6.0", False),
+            ("1.2 - 1.4", "1.4.9", True),
+            ("1.2 - 1.4", "1.5.0", False),
+            ("junk", "1.0.0", False),
+        ],
+    )
+    def test_each_form_reads_as_pkg_reads_it(
+        self, compat: str, version: str, admitted: bool
+    ) -> None:
+        assert JuliaCompat.admits(compat, version) is admitted
