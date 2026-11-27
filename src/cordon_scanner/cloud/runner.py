@@ -518,6 +518,39 @@ class CloudRunner:
             return {"status": "failed", "error": f"{type(exc).__name__} while building the fix"}
 
     @staticmethod
+    def _facts(
+        job: Job,
+        config: RunnerConfig,
+        workspace: Path,
+        *,
+        transport: Transport | None,
+        fetchers: dict[str, Callable[..., Path]] | None,
+    ) -> dict[str, Any]:
+        """A fix job that reports what the repository says (a vcpkg baseline): a read-only clone, one reader of the
+        ecosystem's, nothing written, nothing pushed."""
+        from cordon_scanner.cloud.fix_facts import FactReaders
+
+        options = job.options
+        reader = FactReaders.TABLE.get(str(options.get("ecosystem", "")))
+        name, version = str(options.get("name", "")), str(options.get("from_version", ""))
+        if (
+            reader is None
+            or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._/+-]{0,199}", name)
+            or not version
+        ):
+            raise JobRefused(
+                "this runner reads facts for " + ", ".join(sorted(FactReaders.TABLE)) + ", not that"
+            )
+        if str(job.target.get("type", "")) != "git" or job.target.get("ref"):
+            raise JobRefused("facts are read from a repository's default branch")
+        CloudRunner._check_host(str(job.target.get("url", "")), config)
+        if not CloudRunner.heartbeat(config, job, transport=transport, stage="fetching"):
+            return {"status": "abandoned", "error": "the lease was lost before the fetch"}
+        fetch: Callable[..., Path] = (fetchers or {}).get("git", CloudRunner.fetch_git)
+        repo = fetch(job.target, config, workspace)
+        return {"status": "succeeded", "built": {"facts": reader().read(repo, name, version)}}
+
+    @staticmethod
     def execute_fix(
         job: Job,
         config: RunnerConfig,
@@ -536,6 +569,10 @@ class CloudRunner:
         try:
             if not config.make_fixes:
                 raise JobRefused("this runner does not make fixes (start it with --make-fixes)")
+            if job.options.get("stage") == "facts":
+                return CloudRunner._facts(
+                    job, config, workspace, transport=transport, fetchers=fetchers
+                )
             spec = FixSpec.from_options(
                 job.options, private_hosts=frozenset(r.host for r in config.registries)
             )
