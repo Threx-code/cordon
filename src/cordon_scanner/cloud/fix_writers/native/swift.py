@@ -1,0 +1,94 @@
+"""Swift packages: a package's pin in `Package.resolved` (its `state.version` and `state.revision`, the commit the fix
+carries, in the file's own layout; the v1 file's `repositoryURL` and the v2/v3 `location` are both read) and an exact
+requirement in `Package.swift` (`exact: "1.2.3"`, `.exact("1.2.3")`) on that package. A range (`from:`, `upToNextMajor`) admits
+the new version and is left as it is. The package is named by its repository's `owner/repo`, as the registry's advisories are."""
+
+from __future__ import annotations
+
+import re
+from pathlib import Path
+from typing import TYPE_CHECKING, Any, ClassVar
+
+from cordon_scanner.cloud.fix_writers.base import FixRefused, FixWriter, RepoFiles
+
+if TYPE_CHECKING:
+    from cordon_scanner.cloud.fixer import FixSpec
+
+SHA1 = re.compile(r"^[0-9a-f]{40}$")
+
+
+class SwiftWriter(FixWriter):
+    ecosystem = "swift"
+    NAME: ClassVar[re.Pattern[str]] = re.compile(r"^[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}$")
+
+    def check(self, name: str, new: str, payload: dict[str, Any]) -> None:
+        if not (isinstance(payload.get("revision"), str) and SHA1.match(payload["revision"])):
+            raise FixRefused("the fix's revision is not a 40-character commit")
+        if not isinstance(payload.get("tag"), str) or payload["tag"].removeprefix("v") != new:
+            raise FixRefused("the fix's tag is not the version it moves to")
+
+    def write(self, repo: Path, spec: FixSpec) -> list[Path]:
+        changed: list[Path] = []
+        for path in RepoFiles.find(repo, ("Package.resolved",)):
+            if self._resolved(path, spec):
+                changed.append(path)
+        for path in RepoFiles.find(repo, ("Package.swift",)):
+            if self._manifest(path, spec):
+                changed.append(path)
+        if not changed:
+            raise FixRefused(
+                f"no Package.resolved or Package.swift here pins {spec.name} {spec.from_version}"
+            )
+        return changed
+
+    @staticmethod
+    def _repository(spec: FixSpec) -> str:
+        return rf"(?:[a-z]+://[^\"/]+/|git@[^\"/:]+:)(?i:{re.escape(spec.name)})(?:\.git)?"
+
+    @classmethod
+    def _resolved(cls, path: Path, spec: FixSpec) -> bool:
+        text = path.read_text(encoding="utf-8")
+        pin = re.compile(
+            r'(\{\s*"identity"[^{}]*?"(?:location|repositoryURL)"\s*:\s*"'
+            + cls._repository(spec)
+            + r'"[^{}]*?"state"\s*:\s*\{)([^{}]*)(\})'
+        )
+        moved = False
+
+        def swap(found: re.Match[str]) -> str:
+            nonlocal moved
+            state = found.group(2)
+            version = re.search(r'("version"\s*:\s*")' + re.escape(spec.from_version) + '"', state)
+            if version is None:
+                return found.group(0)
+            state = state.replace(version.group(0), f'{version.group(1)}{spec.to_version}"', 1)
+            state = re.sub(
+                r'("revision"\s*:\s*")[0-9a-f]{40}(")',
+                rf"\g<1>{spec.payload['revision']}\g<2>",
+                state,
+                count=1,
+            )
+            moved = True
+            return found.group(1) + state + found.group(3)
+
+        updated = pin.sub(swap, text)
+        if moved:
+            path.write_text(updated, encoding="utf-8", newline="")
+        return moved
+
+    @classmethod
+    def _manifest(cls, path: Path, spec: FixSpec) -> bool:
+        text = path.read_text(encoding="utf-8")
+        exact = re.compile(
+            r'(\.package\(\s*(?:name:\s*"[^"]*",\s*)?url:\s*"'
+            + cls._repository(spec)
+            + r'"\s*,\s*(?:exact:\s*|\.exact\(\s*))"'
+            + re.escape(spec.from_version)
+            + '"'
+        )
+        updated = exact.sub(
+            lambda m: m.group(0)[: -len(spec.from_version) - 1] + spec.to_version + '"', text
+        )
+        if updated != text:
+            path.write_text(updated, encoding="utf-8", newline="")
+        return updated != text
