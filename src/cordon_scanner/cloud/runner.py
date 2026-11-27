@@ -502,6 +502,7 @@ class CloudRunner:
                 raise JobRefused(f"more than one registry on {host} is configured on this runner")
             name, current = str(options.get("name", "")), str(options.get("from_version", ""))
             builder = builder_class(matches[0])
+            builder.source = str(options.get("source", ""))
             found = builder.versions(name)
             if options["stage"] == "versions":
                 return {"status": "succeeded", "built": {"versions": sorted(found)[:5000]}}

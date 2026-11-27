@@ -20,6 +20,8 @@ class BuildRefused(JobRefused):
 
 class RunnerBuilder:
     ecosystem: ClassVar[str] = ""
+    #: Where the dependency came from, as the platform kept it (set before `versions`): a chart repository's address.
+    source: str = ""
 
     def __init__(self, registry: PrivateRegistry) -> None:
         self.registry = registry

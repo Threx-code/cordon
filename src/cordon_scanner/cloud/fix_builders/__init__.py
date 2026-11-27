@@ -17,7 +17,9 @@ from cordon_scanner.cloud.fix_builders.cran import CranBuilder
 from cordon_scanner.cloud.fix_builders.gomod import GomodBuilder
 from cordon_scanner.cloud.fix_builders.gradle import GradleBuilder
 from cordon_scanner.cloud.fix_builders.hackage import HackageBuilder
+from cordon_scanner.cloud.fix_builders.helm import HelmBuilder
 from cordon_scanner.cloud.fix_builders.hex import HexBuilder
+from cordon_scanner.cloud.fix_builders.image import ImageBuilder
 from cordon_scanner.cloud.fix_builders.maven import MavenBuilder
 from cordon_scanner.cloud.fix_builders.npm import NpmBuilder
 from cordon_scanner.cloud.fix_builders.nuget import NugetBuilder
@@ -48,6 +50,8 @@ class RunnerBuilders:
             CondaBuilder,
             TerraformBuilder,
             BazelBuilder,
+            HelmBuilder,
+            ImageBuilder,
         )
     }
 
