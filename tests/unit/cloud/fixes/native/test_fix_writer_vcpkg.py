@@ -197,7 +197,7 @@ class TestTheFactsJob:
         out = runner.CloudRunner.execute_fix(
             self.job(ecosystem="npm"), self.config(tmp_path), fetchers=self.clone(MANIFEST)
         )
-        assert out["status"] == "refused" and "reads facts for vcpkg" in out["error"]
+        assert out["status"] == "refused" and "reads facts for nix, vcpkg" in out["error"]
 
     def test_a_repository_that_says_nothing_is_a_refusal_with_the_reason(
         self, tmp_path: Path
