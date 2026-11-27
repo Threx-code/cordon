@@ -13,6 +13,7 @@ from typing import Any
 import pytest
 
 from cordon_scanner.cloud.fix_writers.julia import JuliaCompat
+from cordon_scanner.cloud.fix_writers.julia_hash import CompatSpec, ProjectHash
 from cordon_scanner.cloud.fixer import DependencyFixer, FixRefused, FixSpec
 from support import ROOT
 
@@ -94,7 +95,7 @@ class TestTheRealProject:
             )
         assert (project / "Manifest.toml").read_text() == (CAPTURED / "Manifest.toml").read_text()
 
-    def test_an_exact_compat_pin_is_refused_because_only_pkg_computes_the_project_hash(
+    def test_an_exact_compat_pin_moves_and_the_manifests_project_hash_is_recomputed_as_pkg_computes_it(
         self, project: Path
     ) -> None:
         text = (
@@ -103,11 +104,13 @@ class TestTheRealProject:
             .replace('BenchmarkTools = "1"', 'BenchmarkTools = "=1.8.0"')
         )
         (project / "Project.toml").write_text(text)
-        with pytest.raises(FixRefused, match="project_hash"):
-            DependencyFixer.apply(
-                project,
-                FixSpec.from_options(options("BenchmarkTools", "1.8.0", "1.8.1", BENCH_DEPS)),
-            )
+        spec = FixSpec.from_options(options("BenchmarkTools", "1.8.0", "1.8.1", BENCH_DEPS))
+        assert DependencyFixer.apply(project, spec) == ["Manifest.toml", "Project.toml"]
+        moved = (project / "Project.toml").read_text()
+        assert 'BenchmarkTools = "=1.8.1"' in moved and moved.replace("=1.8.1", "=1.8.0") == text
+        wanted = ProjectHash.of(tomllib.loads(moved))
+        assert f'project_hash = "{wanted}"' in (project / "Manifest.toml").read_text()
+        assert wanted != "ae03568a85b60791264ccc649bf5572ed1b16f5f"
 
     def test_a_version_whose_dependencies_differ_from_the_locked_ones_is_refused(
         self, project: Path
@@ -177,3 +180,46 @@ class TestCompat:
         self, compat: str, version: str, admitted: bool
     ) -> None:
         assert JuliaCompat.admits(compat, version) is admitted
+
+
+class TestProjectHash:
+    def test_pkgs_own_hash_of_the_real_project_is_the_real_manifests_project_hash(self) -> None:
+        project = tomllib.loads((CAPTURED / "Project.toml").read_text())
+        manifest = tomllib.loads((CAPTURED / "Manifest.toml").read_text())
+        assert (
+            ProjectHash.of(project)
+            == manifest["project_hash"]
+            == "ae03568a85b60791264ccc649bf5572ed1b16f5f"
+        )
+
+    def test_a_compat_entry_changes_the_hash_and_removing_it_changes_it_again(self) -> None:
+        project = tomllib.loads((CAPTURED / "Project.toml").read_text())
+        base = ProjectHash.of(project)
+        project["compat"]["BenchmarkTools"] = "1.8"
+        changed = ProjectHash.of(project)
+        del project["compat"]["BenchmarkTools"]
+        assert len({base, changed, ProjectHash.of(project)}) == 3
+
+    @pytest.mark.parametrize(
+        ("compat", "printed"),
+        [
+            ("1", "1"),
+            ("0.2", "0.2"),
+            ("5.3", "5.3.0 - 5"),
+            ("0.5.4, 1", "[0.5.4 - 0.5, 1]"),
+            ("0.1, 1", "[0.1, 1]"),
+            ("~1.2.3", "1.2.3 - 1.2"),
+            ("=1.2.3", "1.2.3"),
+            ("1.2 - 1.4", "1.2 - 1.4"),
+            ("1, 1.5", "1"),
+            (None, "*"),
+        ],
+    )
+    def test_each_compat_string_prints_as_pkg_prints_its_parsed_spec(
+        self, compat: str | None, printed: str
+    ) -> None:
+        assert CompatSpec.text(compat) == printed
+
+    def test_a_specifier_pkg_would_refuse_is_refused(self) -> None:
+        with pytest.raises(ValueError, match="invalid version specifier"):
+            CompatSpec.text("junk")

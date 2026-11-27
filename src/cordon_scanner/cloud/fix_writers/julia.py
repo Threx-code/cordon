@@ -1,16 +1,18 @@
 """Julia: a registered package's entry in `Manifest.toml` (its `version` and `git-tree-sha1`, the latter carried by the fix),
 for a package whose dependency names do not change. A package the project asks for in `Project.toml`'s `[compat]` must still be
-admitted by that range; an exact pin there (`=1.2.3`) would change Pkg's `project_hash`, which only Pkg computes, so it is
-refused with the command to run. A package from a path, a repository or a registry the fix was not built from has no
+admitted by that range; an exact pin there (`=1.2.3`) moves with it, and the manifest's `project_hash`, which Pkg computes
+from the compat it parses (`julia_hash.py`, ported from Pkg and proved on a real manifest), is recomputed. A package from a path, a repository or a registry the fix was not built from has no
 `git-tree-sha1` to move and is refused."""
 
 from __future__ import annotations
 
 import re
+import tomllib
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, ClassVar
 
 from cordon_scanner.cloud.fix_writers.base import FixRefused, FixWriter, RepoFiles
+from cordon_scanner.cloud.fix_writers.julia_hash import ProjectHash
 
 if TYPE_CHECKING:
     from cordon_scanner.cloud.fixer import FixSpec
@@ -85,18 +87,23 @@ class JuliaWriter(FixWriter):
         changed: list[Path] = []
         for manifest in RepoFiles.find(repo, ("Manifest.toml",)):
             project = manifest.parent / "Project.toml"
-            if self._manifest(manifest, project, spec):
+            moved, project_text = self._manifest(manifest, project, spec)
+            if moved:
                 changed.append(manifest)
+                if project_text is not None:
+                    changed.append(project)
         if not changed:
             raise FixRefused(f"no Manifest.toml here holds {spec.name} {spec.from_version}")
         return changed
 
     @classmethod
-    def _manifest(cls, manifest: Path, project: Path, spec: FixSpec) -> bool:
+    def _manifest(cls, manifest: Path, project: Path, spec: FixSpec) -> tuple[bool, str | None]:
+        """`(whether the manifest moved, the new Project.toml text when its compat pin moved)`; written together or not at all."""
         lines = RepoFiles.read(manifest)
         header = re.compile(rf"^\[\[(?:deps\.)?{re.escape(spec.name)}\]\]\s*$")
         starts = [i for i, line in enumerate(lines) if line.startswith("[[")]
         touched = False
+        project_text: str | None = None
         for begin, end in zip(starts, [*starts[1:], len(lines)], strict=True):
             if not header.match(lines[begin].rstrip("\r\n")):
                 continue
@@ -120,7 +127,7 @@ class JuliaWriter(FixWriter):
                 raise FixRefused(
                     f"the new version of {spec.name} depends on other packages than the locked one: run Pkg.update"
                 )
-            cls._compat(project, spec)
+            project_text = cls._compat(project, spec)
             ending = RepoFiles.ending(lines[version])
             lines[version] = f'version = "{spec.to_version}"{ending}'
             tree = block["git-tree-sha1"]
@@ -128,14 +135,22 @@ class JuliaWriter(FixWriter):
                 f'git-tree-sha1 = "{spec.payload["git_tree_sha1"]}"{RepoFiles.ending(lines[tree])}'
             )
             touched = True
+        if touched and project_text is not None:
+            digest = ProjectHash.of(tomllib.loads(project_text))
+            for index, line in enumerate(lines):
+                if re.match(r"^project_hash\s*=", line):
+                    lines[index] = f'project_hash = "{digest}"{RepoFiles.ending(line)}'
         if touched:
             RepoFiles.write(manifest, lines)
-        return touched
+            if project_text is not None:
+                project.write_text(project_text, encoding="utf-8", newline="")
+        return touched, project_text
 
     @staticmethod
-    def _compat(project: Path, spec: FixSpec) -> None:
+    def _compat(project: Path, spec: FixSpec) -> str | None:
+        """The Project.toml text with the exact pin on this package moved, or None when its compat stays as it is."""
         if not project.is_file():
-            return
+            return None
         text = project.read_text(encoding="utf-8")
         section = re.search(r"(?ms)^\[compat\]\s*\n(.*?)(?=^\[|\Z)", text)
         held = (
@@ -144,14 +159,14 @@ class JuliaWriter(FixWriter):
             else None
         )
         if held is None:
-            return
-        if "=" in held.group(1).replace("==", "="):
-            raise FixRefused(
-                f"Project.toml pins {spec.name} exactly ({held.group(1)}): moving it changes Pkg's project_hash, which only "
-                "Pkg computes: run Pkg.update"
-            )
+            return None
+        pin = re.fullmatch(r"(=\s*)" + re.escape(spec.from_version), held.group(1))
+        if pin is not None:
+            moved = text[: section.start(1) + held.start(1)] + pin.group(1) + spec.to_version
+            return moved + text[section.start(1) + held.end(1) :]
         if not JuliaCompat.admits(held.group(1), spec.to_version):
             raise FixRefused(
                 f"{spec.name} {spec.to_version} is outside Project.toml's [compat] ({held.group(1)}): change it, then "
                 "run Pkg.update"
             )
+        return None
