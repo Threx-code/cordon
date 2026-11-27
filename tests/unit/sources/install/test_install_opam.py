@@ -1,0 +1,139 @@
+"""opam through Cordon (`sources/install/managers/opam.py`, `cli/commands/install/opam.py`). The package file is dune.3.25.0's opam
+file as opam.ocaml.org serves it; the lock is the one the real opam-monorepo writes for its own project (`opam_captures`)."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+
+from cordon_scanner.sources.install.managers.opam import OpamPlanner
+from cordon_scanner.sources.install.plan import InstallRefused
+from support import ROOT
+
+CAPTURES = ROOT / "tests/unit/sources/install/opam_captures"
+SHA256 = "1d706779fa8405769a1ae667e4baaf4220ed87ec9d8be9d4fea0cf75bd79013b"
+SRC = "https://github.com/ocaml/dune/releases/download/3.25.0/dune-3.25.0.tbz"
+
+
+class Kit:
+    @staticmethod
+    def repository(tmp_path: Path, mangle=None) -> Path:
+        folder = tmp_path / "repo" / "packages" / "dune" / "dune.3.25.0"
+        folder.mkdir(parents=True)
+        text = (CAPTURES / "dune.3.25.0.opam").read_text(encoding="utf-8")
+        (folder / "opam").write_text(mangle(text) if mangle else text, encoding="utf-8")
+        return tmp_path / "repo"
+
+    @staticmethod
+    def project(
+        tmp_path: Path,
+        depends: str = '"dune" {= "3.25.0"}\n  "base-unix" {= "base"}',
+        pins: str = "",
+    ) -> Path:
+        project = tmp_path / "project"
+        project.mkdir(exist_ok=True)
+        (project / "app.opam.locked").write_text(
+            f'opam-version: "2.0"\ndepends: [\n  {depends}\n]\n'
+            + (f"pin-depends: [\n{pins}\n]\n" if pins else ""),
+            encoding="utf-8",
+        )
+        return project
+
+
+class TestWhatInstalls:
+    @pytest.mark.parametrize("args", [["install", "dune"], ["upgrade"], ["reinstall", "x"]])
+    def test_a_command_that_builds_packages_is_guarded(self, args: list[str]) -> None:
+        assert OpamPlanner.installs(args)
+
+    @pytest.mark.parametrize(
+        "args",
+        [
+            [],
+            ["--version"],
+            ["update"],
+            ["list"],
+            ["install", "--show-actions", "x"],
+            ["switch", "list"],
+        ],
+    )
+    def test_a_command_that_builds_nothing_runs_unchanged(self, args: list[str]) -> None:
+        assert not OpamPlanner.installs(args)
+
+
+class TestThePlan:
+    def test_a_locked_package_is_held_to_the_sha256_its_opam_file_carries_and_a_virtual_one_is_left_out(
+        self, tmp_path: Path
+    ) -> None:
+        plan = OpamPlanner.plan(Kit.project(tmp_path), Kit.repository(tmp_path))
+        ((file),) = plan.files
+        assert (file.name, file.version, file.algorithm, file.url) == (
+            "dune",
+            "3.25.0",
+            "sha256",
+            SRC,
+        )
+        assert file.digest.hex() == SHA256
+
+    def test_a_pin_to_the_source_the_opam_file_names_is_accepted_and_to_another_address_is_refused(
+        self, tmp_path: Path
+    ) -> None:
+        good = f'  [\n    "dune.3.25.0"\n    "{SRC}"\n  ]'
+        assert OpamPlanner.plan(Kit.project(tmp_path, pins=good), Kit.repository(tmp_path)).files
+        other = '  [\n    "dune.3.25.0"\n    "https://evil.example/dune.tbz"\n  ]'
+        with pytest.raises(InstallRefused, match="pinned to"):
+            OpamPlanner.plan(Kit.project(tmp_path, pins=other), Kit.repository(tmp_path / "again"))
+
+    def test_a_git_pin_is_refused_because_nothing_pins_its_bytes(self, tmp_path: Path) -> None:
+        git = '  [\n    "dune.3.25.0"\n    "git+https://github.com/ocaml/dune.git#abc"\n  ]'
+        with pytest.raises(InstallRefused, match="git source"):
+            OpamPlanner.plan(Kit.project(tmp_path, pins=git), Kit.repository(tmp_path))
+
+    def test_an_opam_file_with_no_sha256_is_refused(self, tmp_path: Path) -> None:
+        repository = Kit.repository(
+            tmp_path, mangle=lambda t: t.replace("sha256=", "md5=").replace("sha512=", "sha1=")
+        )
+        with pytest.raises(InstallRefused, match="no sha256"):
+            OpamPlanner.plan(Kit.project(tmp_path), repository)
+
+    def test_a_source_that_is_not_https_is_refused(self, tmp_path: Path) -> None:
+        repository = Kit.repository(
+            tmp_path,
+            mangle=lambda t: t.replace(
+                "https://github.com/ocaml/dune/releases", "http://github.com/ocaml/dune/releases"
+            ),
+        )
+        with pytest.raises(InstallRefused, match="not an https address"):
+            OpamPlanner.plan(Kit.project(tmp_path), repository)
+
+    def test_a_package_the_repository_does_not_hold_is_refused_with_the_command_that_refreshes_it(
+        self, tmp_path: Path
+    ) -> None:
+        with pytest.raises(InstallRefused, match="opam update"):
+            OpamPlanner.plan(
+                Kit.project(tmp_path, depends='"nothere" {= "1.0"}'), Kit.repository(tmp_path)
+            )
+
+    def test_no_lock_is_refused_with_the_command_that_writes_it(self, tmp_path: Path) -> None:
+        with pytest.raises(InstallRefused, match="opam lock"):
+            OpamPlanner.plan(tmp_path)
+
+
+class TestTheRealLock:
+    def test_the_locks_dependencies_and_archive_pins_are_read(self, tmp_path: Path) -> None:
+        text = (CAPTURES / "opam-monorepo.opam.locked.txt").read_text(encoding="utf-8")
+        found = OpamPlanner.packages(text)
+        assert ("dune", "3.24.2") in found and ("alcotest", "1.9.1") in found and len(found) > 50
+        pins = OpamPlanner.pins(text)
+        assert pins["alcotest.1.9.1"].startswith("https://github.com/mirage/alcotest/releases/download/")
+
+
+class TestTheCache:
+    def test_the_scanned_bytes_are_placed_under_their_checksum(self, tmp_path: Path) -> None:
+        plan = OpamPlanner.plan(Kit.project(tmp_path), Kit.repository(tmp_path))
+        scanned = tmp_path / "scanned"
+        scanned.mkdir()
+        (scanned / plan.files[0].filename).write_bytes(b"archive")
+        cache = tmp_path / "cache"
+        OpamPlanner.seed(plan.files, scanned, cache)
+        assert (cache / "sha256" / SHA256[:2] / SHA256).read_bytes() == b"archive"

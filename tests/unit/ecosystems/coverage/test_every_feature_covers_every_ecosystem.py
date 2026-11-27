@@ -401,7 +401,7 @@ class TestEveryFeatureCoversEveryEcosystem:
 INSTALL_PENDING = frozenset(
     {
         "bazel", "cocoapods", "cran", "hackage",
-        "julia", "nix", "opam", "swift", "vcpkg",
+        "julia", "nix", "swift", "vcpkg",
     }
 )  # fmt: skip
 
