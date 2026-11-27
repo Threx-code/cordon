@@ -58,8 +58,8 @@ class TestTheRealProject:
         self, project: Path
     ) -> None:
         assert DependencyFixer.apply(project, FixSpec.from_options(options())) == [
-            "Podfile.lock",
             "Podfile",
+            "Podfile.lock",
         ]
         lock, podfile = (project / "Podfile.lock").read_text(), (project / "Podfile").read_text()
         assert "  - SDWebImage (5.19.2):" in lock and "  - SDWebImage (= 5.19.2)" in lock
