@@ -15,6 +15,7 @@ from types import MappingProxyType
 from typing import TYPE_CHECKING, Any, ClassVar
 
 from cordon_scanner.ecosystems.base import BaseEcosystem, Ecosystem, ReleaseFile
+from cordon_scanner.ecosystems.editors.vscode import VsCodeEcosystem
 from cordon_scanner.ecosystems.infra.infra import INFRA_ECOSYSTEMS
 from cordon_scanner.ecosystems.others import (
     BazelEcosystem,
@@ -31,6 +32,7 @@ from cordon_scanner.ecosystems.others import (
     RubyGemsEcosystem,
     SwiftEcosystem,
 )
+from cordon_scanner.ecosystems.own_names import OwnName
 from cordon_scanner.ecosystems.packages.cargo import CargoEcosystem
 from cordon_scanner.ecosystems.packages.go import GoEcosystem
 from cordon_scanner.ecosystems.packages.jvm.maven import MavenEcosystem
@@ -232,6 +234,7 @@ class EcosystemRegistry:
         BazelEcosystem(),
         GitHubActionsEcosystem(),
         *INFRA_ECOSYSTEMS,
+        VsCodeEcosystem(),
     )
 
     BY_ID: ClassVar[dict[str, Ecosystem]] = {eco.id: eco for eco in ECOSYSTEMS}
@@ -257,6 +260,19 @@ class EcosystemRegistry:
                 [(eco.id, eco.lockfile_globs) for eco in cls.ECOSYSTEMS]
             )
         return cls._LOCKFILE_INDEX
+
+    @classmethod
+    def own_name_ecosystems(cls, path: str, preferred: str | None = None) -> list[BaseEcosystem]:
+        """The ecosystems that state a package's own name in the file at `path` (`own_name`), the one named `preferred`
+        first, then the most specific pattern first: `extension/package.json` is an editor extension's, `package.json` npm's."""
+        found = []
+        for ecosystem in cls.ECOSYSTEMS:
+            if not isinstance(ecosystem, BaseEcosystem):
+                continue
+            declared = ecosystem.own_name
+            if isinstance(declared, OwnName) and (depth := declared.matches(path)):
+                found.append((ecosystem.id != preferred, -depth, ecosystem.id, ecosystem))
+        return [ecosystem for *_, ecosystem in sorted(found, key=lambda f: f[:3])]
 
     @staticmethod
     def manifest_ecosystem(path: str) -> str | None:
@@ -307,16 +323,6 @@ class EcosystemRegistry:
         if isinstance(implementation, BaseEcosystem):
             return implementation.declared_dependencies(files)
         return frozenset()
-
-
-class VsCodeExtensionNames(BaseEcosystem):
-    """What an editor extension's name declares (`publisher.name`): its facts only. Extensions are
-    not a registered package ecosystem, but their names have a namespace."""
-
-    id = "vscode"
-
-    def namespace(self, name: str, alias: str | None = None) -> str | None:
-        return name.split(".", 1)[0] if "." in name else None
 
 
 class RegistryPublishing:
@@ -413,9 +419,9 @@ class RegistryFacts(RegistryPublishing):
     (an unknown ecosystem has the defaults: `BaseEcosystem`); installed through the
     `cordon_scanner.ecosystem_facts` entry point."""
 
-    _DECLARED_ONLY: ClassVar[Mapping[str, BaseEcosystem]] = MappingProxyType(
-        {"vscode": VsCodeExtensionNames()}
-    )
+    #: Ecosystems with declarations but no adapter. Empty: editor extensions are a registered ecosystem
+    #: (`VsCodeEcosystem`), so every ecosystem's facts come from its own adapter.
+    _DECLARED_ONLY: ClassVar[Mapping[str, BaseEcosystem]] = MappingProxyType({})
     _UNKNOWN: ClassVar[BaseEcosystem] = BaseEcosystem()
 
     @staticmethod

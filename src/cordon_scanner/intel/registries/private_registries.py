@@ -27,13 +27,14 @@ import re
 import urllib.error
 import urllib.parse
 import urllib.request
-from typing import TYPE_CHECKING, Any, Final
+from typing import TYPE_CHECKING, Any, ClassVar, Final
 
 from cordon_scanner.foundation.network.downloads import Download
 from cordon_scanner.foundation.network.failures import NetworkFailure
 from cordon_scanner.foundation.network.redirects import NoRedirects
 from cordon_scanner.intel.base import PrivateRegistry
 from cordon_scanner.intel.registries.challenge import Challenge
+from cordon_scanner.version import USER_AGENT
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
@@ -45,6 +46,9 @@ MAX_BYTES: Final = 32 << 20
 
 
 class PrivateRegistries:
+    #: Ecosystems whose registry is its own address (a Helm chart repository), so the private registry stands for itself.
+    OWN_ADDRESS: ClassVar[frozenset[str]] = frozenset({"helm"})
+
     """The configured registries, and the questions put to them."""
 
     @staticmethod
@@ -151,7 +155,7 @@ class PrivateRegistries:
         request = urllib.request.Request(  # noqa: S310 (https and the host checked above)
             url,
             headers={
-                "User-Agent": base.USER_AGENT,
+                "User-Agent": USER_AGENT,
                 "Accept": accept,
                 "Authorization": authorization
                 or PrivateRegistries._authorization(credential, registry.scheme, registry.variable),
@@ -216,7 +220,7 @@ class PrivateRegistries:
         alias = ALIASES.get(ecosystem, ecosystem)
         origins = (
             {f"https://{registry.host}": ""}
-            if alias == "helm"
+            if alias in PrivateRegistries.OWN_ADDRESS
             else PrivateRegistries.origins(alias)
         )
         return Route(
@@ -247,7 +251,8 @@ class PrivateRegistries:
             raise RegistryError(f"{registry.variable} is not set, so {registry.host} was not asked")
         own = getattr(PrivateRegistries, f"_{ecosystem}", None)
         if own is not None:
-            return own(registry, credential, name, version)
+            facts: PackageFacts = own(registry, credential, name, version)
+            return facts
         alias = ALIASES.get(ecosystem)
         if alias is None:
             raise RegistryError(
@@ -412,7 +417,7 @@ class PrivateRegistries:
         direct = PrivateRegistries._authorization(credential, registry.scheme, registry.variable)
         request = urllib.request.Request(
             f"https://{registry.host}/v2/",
-            headers={"User-Agent": base.USER_AGENT, "Authorization": direct},
+            headers={"User-Agent": USER_AGENT, "Authorization": direct},
         )
         try:
             with urllib.request.build_opener(NoRedirects).open(

@@ -21,14 +21,19 @@ TOKEN = "s3cr3t-registry-token-value"
 REGISTRY = PrivateRegistry("https://registry.acme.example/artifacts", "ACME_TOKEN")
 
 
-def route(**origins: str) -> Route:
-    return Route(
-        REGISTRY.base,
-        REGISTRY.host,
-        f"Bearer {TOKEN}",
-        {"https://registry.npmjs.org": "", **{k.replace("_", "."): v for k, v in origins.items()}},
-        "ACME_TOKEN",
-    )
+class Routes:
+    @staticmethod
+    def make(**origins: str) -> Route:
+        return Route(
+            REGISTRY.base,
+            REGISTRY.host,
+            f"Bearer {TOKEN}",
+            {
+                "https://registry.npmjs.org": "",
+                **{k.replace("_", "."): v for k, v in origins.items()},
+            },
+            "ACME_TOKEN",
+        )
 
 
 class TestTheRewrittenPathStaysUnderTheBase:
@@ -57,12 +62,12 @@ class TestTheRewrittenPathStaysUnderTheBase:
         ],
     )
     def test_a_name_that_climbs_out_is_refused(self, rest: str) -> None:
-        with PrivateRoute.use(route()), pytest.raises(RegistryError):
+        with PrivateRoute.use(Routes.make()), pytest.raises(RegistryError):
             PrivateRoute.apply(f"https://registry.npmjs.org{rest}")
 
     @pytest.mark.parametrize("rest", ["/../x", "/%2e%2e/x", "//x", "/a\\x"])
     def test_an_address_already_under_the_base_is_held_to_the_same(self, rest: str) -> None:
-        with PrivateRoute.use(route()), pytest.raises(RegistryError):
+        with PrivateRoute.use(Routes.make()), pytest.raises(RegistryError):
             PrivateRoute.apply(f"{REGISTRY.base}{rest}")
 
     @pytest.mark.parametrize(
@@ -77,7 +82,7 @@ class TestTheRewrittenPathStaysUnderTheBase:
         ],
     )
     def test_an_ordinary_name_is_rewritten_under_the_base(self, rest: str) -> None:
-        with PrivateRoute.use(route()):
+        with PrivateRoute.use(Routes.make()):
             url, headers = PrivateRoute.apply(f"https://registry.npmjs.org{rest}")
         assert url == REGISTRY.base + rest and url.startswith(REGISTRY.base)
         assert headers == {"Authorization": f"Bearer {TOKEN}"}
@@ -85,12 +90,12 @@ class TestTheRewrittenPathStaysUnderTheBase:
 
 class TestARouteDoesNotLeakAcrossThreads:
     def test_the_route_is_restored_after_an_exception(self) -> None:
-        with pytest.raises(RuntimeError), PrivateRoute.use(route()):
+        with pytest.raises(RuntimeError), PrivateRoute.use(Routes.make()):
             raise RuntimeError("boom")
         assert PrivateRoute.current() is None
 
     def test_a_nested_route_is_restored_to_the_outer_one(self) -> None:
-        outer, inner = route(), route()
+        outer, inner = Routes.make(), Routes.make()
         with PrivateRoute.use(outer):
             with PrivateRoute.use(inner):
                 assert PrivateRoute.current() is inner
@@ -208,7 +213,7 @@ class TestAWorkerPoolStartedUnderARouteIsCaught:
 
         monkeypatch.setattr(threading.Thread, "start", refuse)
         with (
-            PrivateRoute.use(route()),
+            PrivateRoute.use(Routes.make()),
             ThreadPoolExecutor(max_workers=1) as pool,
             pytest.raises(AssertionError),
         ):
@@ -218,7 +223,7 @@ class TestAWorkerPoolStartedUnderARouteIsCaught:
         self,
     ) -> None:
         seen: list[tuple[str, dict[str, str]]] = []
-        with PrivateRoute.use(route()):
+        with PrivateRoute.use(Routes.make()):
             worker = threading.Thread(
                 target=lambda: seen.append(PrivateRoute.apply("https://registry.npmjs.org/x"))
             )
