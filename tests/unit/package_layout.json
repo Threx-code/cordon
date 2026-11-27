@@ -243,6 +243,7 @@
   "cloud/fix_writers/maven": "cloud/fix_writers/maven",
   "cloud/fix_writers/hex": "cloud/fix_writers/hex",
   "cloud/fix_writers/julia": "cloud/fix_writers/julia",
+  "cloud/fix_writers/julia_hash": "cloud/fix_writers/julia_hash",
   "cloud/fix_writers/pub": "cloud/fix_writers/pub",
   "cloud/fix_writers/nuget": "cloud/fix_writers/nuget",
   "cloud/fix_writers/opam": "cloud/fix_writers/opam",
