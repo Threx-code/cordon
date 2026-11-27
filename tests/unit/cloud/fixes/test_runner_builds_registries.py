@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from test_runner_builds import HOST, FakeRegistry, config, job
+from test_runner_builds import BASE, HOST, FakeRegistry, config, job
 
 from cordon_scanner.cloud import runner
 from support import ROOT
@@ -371,3 +371,69 @@ class TestCondaChannel:
             FixSpec.from_options(options)
         with pytest.raises(FixRefused, match="own address"):
             FixSpec.from_options(options, private_hosts=frozenset({"other.example"}))
+
+
+class TestTerraform:
+    """A private provider registry serving the public registry's own answers for hashicorp/null (the release's checksums
+    file and the linux_amd64 zip are the real ones): the hashes built are the shared fixture's. The addresses in the
+    answers are rewritten from releases.hashicorp.com to the registry's own host, which is all that is derived."""
+
+    def serve(self, monkeypatch: pytest.MonkeyPatch) -> FakeRegistry:
+        own = f"https://{HOST}/repo/files"
+        download = (CAPTURED / "terraform-null-3.2.1-download-linux-amd64.json").read_text()
+        download = download.replace(
+            "https://releases.hashicorp.com/terraform-provider-null/3.2.1", own
+        )
+        registry = FakeRegistry(
+            monkeypatch,
+            {
+                "/v1/providers/hashicorp/null/versions": (
+                    CAPTURED / "terraform-null-provider-versions.json"
+                ).read_bytes(),
+                "/v1/providers/hashicorp/null/3.2.1/download/linux/amd64": download.encode(),
+                "/files/terraform-provider-null_3.2.1_SHA256SUMS": (
+                    CAPTURED / "terraform-provider-null_3.2.1_SHA256SUMS"
+                ).read_bytes(),
+                "/files/terraform-provider-null_3.2.1_linux_amd64.zip": (
+                    CAPTURED / "terraform-provider-null_3.2.1_linux_amd64.zip"
+                ).read_bytes(),
+                "/v1/modules/terraform-aws-modules/vpc/aws/versions": (
+                    CAPTURED / "terraform-vpc-module-versions.json"
+                ).read_bytes(),
+            },
+        )
+        from cordon_scanner.cloud.fix_builders.terraform import TerraformBuilder
+
+        monkeypatch.setattr(TerraformBuilder, "PLATFORMS", (("linux", "amd64"),))
+        return registry
+
+    def test_a_provider_gets_its_zh_hashes_from_the_checksums_and_its_h1_from_the_zip(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        self.serve(monkeypatch)
+        expected = shared("terraform")
+        assert (
+            built(tmp_path, "terraform", "hashicorp/null", "3.2.0", "3.2.1") == expected["payload"]
+        )
+
+    def test_a_module_is_pinned_by_version_alone(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        self.serve(monkeypatch)
+        out = runner.CloudRunner.execute_build(
+            job("versions", "terraform", "terraform-aws-modules/vpc/aws", "5.0.0"), config(tmp_path)
+        )
+        assert out["status"] == "succeeded" and "5.0.0" in out["built"]["versions"]
+        assert built(tmp_path, "terraform", "terraform-aws-modules/vpc/aws", "5.0.0", "5.1.0") == {}
+
+    def test_an_address_on_another_host_in_the_answer_is_never_followed(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        registry = self.serve(monkeypatch)
+        public = (CAPTURED / "terraform-null-3.2.1-download-linux-amd64.json").read_bytes()
+        registry.answers[f"{BASE}/v1/providers/hashicorp/null/3.2.1/download/linux/amd64"] = public
+        out = runner.CloudRunner.execute_build(
+            job("payload", "terraform", "hashicorp/null", "3.2.0", "3.2.1"), config(tmp_path)
+        )
+        assert out["status"] == "refused" and "another host" in out["error"]
+        assert not any("releases.hashicorp.com" in url for url, _ in registry.asked)

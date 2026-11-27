@@ -265,6 +265,7 @@
   "cloud/fix_builders/gradle": "cloud/fix_builders/gradle",
   "cloud/fix_builders/rubygems": "cloud/fix_builders/rubygems",
   "cloud/fix_builders/nuget": "cloud/fix_builders/nuget",
+  "cloud/fix_builders/terraform": "cloud/fix_builders/terraform",
   "cloud/fix_builders/conda": "cloud/fix_builders/conda",
   "cloud/fix_builders/cran": "cloud/fix_builders/cran",
   "cloud/fix_builders/renv_hash": "cloud/fix_builders/renv_hash",
