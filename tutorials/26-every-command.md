@@ -686,6 +686,7 @@ Notification channels: send a test message to each.
 - `cursor`: cursor --install-extension, scanned
 - `brew`: brew install/upgrade, bottles scanned
 - `gradle`: gradle with verified artifacts
+- `conan`: conan with scanned recipes
 
 ## npm
 
@@ -1044,6 +1045,18 @@ Run gradle, scanning every package before anything is installed.
 ```
 ┌────────────────────────────────────────────────────────────────────────────┐
 │ arguments                 gradle's own arguments                           │
+└────────────────────────────────────────────────────────────────────────────┘
+```
+
+## conan
+
+Run conan, scanning every package before anything is installed.
+
+`cordon-scanner conan ...`: resolve without running anything, fetch and verify every file against its registry hash, scan them, and install exactly those files only when nothing is malicious. Other subcommands run unchanged. Cordon's options go first: --cordon-fail-on SEVERITY, --cordon-config PATH, --cordon-registry-token URL=VAR, --cordon-no-cache.
+
+```
+┌────────────────────────────────────────────────────────────────────────────┐
+│ arguments                 conan's own arguments                            │
 └────────────────────────────────────────────────────────────────────────────┘
 ```
 
