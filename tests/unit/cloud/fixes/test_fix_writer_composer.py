@@ -15,59 +15,61 @@ OLD_REF, NEW_REF = "a" * 40, "b" * 40
 DIST = "https://api.github.com/repos/monolog/monolog/zipball/" + NEW_REF
 
 
-def options(**over: Any) -> dict[str, Any]:
-    payload = {
-        "reference": NEW_REF,
-        "dist_url": DIST,
-        "shasum": "",
-        "requires_from": {"php": ">=7"},
-        "requires_to": {"php": ">=7"},
-    }
-    payload.update(over)
-    return {
-        "ecosystem": "composer",
-        "name": "monolog/monolog",
-        "from_version": "2.8.0",
-        "to_version": "2.9.1",
-        "branch": "cordon/fix-monolog-2.9.1",
-        "commit_message": "Bump monolog/monolog from 2.8.0 to 2.9.1",
-        "payload": payload,
-    }
+class Kit:
+    @staticmethod
+    def options(**over: Any) -> dict[str, Any]:
+        payload = {
+            "reference": NEW_REF,
+            "dist_url": DIST,
+            "shasum": "",
+            "requires_from": {"php": ">=7"},
+            "requires_to": {"php": ">=7"},
+        }
+        payload.update(over)
+        return {
+            "ecosystem": "composer",
+            "name": "monolog/monolog",
+            "from_version": "2.8.0",
+            "to_version": "2.9.1",
+            "branch": "cordon/fix-monolog-2.9.1",
+            "commit_message": "Bump monolog/monolog from 2.8.0 to 2.9.1",
+            "payload": payload,
+        }
 
-
-def lock() -> str:
-    document = {
-        "content-hash": "abc",
-        "packages": [
-            {
-                "name": "monolog/monolog",
-                "version": "2.8.0",
-                "source": {
-                    "type": "git",
-                    "url": "https://github.com/Seldaek/monolog.git",
-                    "reference": OLD_REF,
+    @staticmethod
+    def lock() -> str:
+        document = {
+            "content-hash": "abc",
+            "packages": [
+                {
+                    "name": "monolog/monolog",
+                    "version": "2.8.0",
+                    "source": {
+                        "type": "git",
+                        "url": "https://github.com/Seldaek/monolog.git",
+                        "reference": OLD_REF,
+                    },
+                    "dist": {
+                        "type": "zip",
+                        "url": "https://api.github.com/repos/Seldaek/monolog/zipball/" + OLD_REF,
+                        "reference": OLD_REF,
+                        "shasum": "",
+                    },
                 },
-                "dist": {
-                    "type": "zip",
-                    "url": "https://api.github.com/repos/Seldaek/monolog/zipball/" + OLD_REF,
-                    "reference": OLD_REF,
-                    "shasum": "",
-                },
-            },
-            {"name": "psr/log", "version": "2.8.0", "source": {"reference": "c" * 40}},
-        ],
-        "packages-dev": [{"name": "monolog/monolog", "version": "1.0.0"}],
-    }
-    return json.dumps(document, indent=4) + "\n"
+                {"name": "psr/log", "version": "2.8.0", "source": {"reference": "c" * 40}},
+            ],
+            "packages-dev": [{"name": "monolog/monolog", "version": "1.0.0"}],
+        }
+        return json.dumps(document, indent=4) + "\n"
 
 
 class TestComposer:
     def test_the_entry_at_the_old_version_moves_and_nothing_else(self, tmp_path: Path) -> None:
-        (tmp_path / "composer.lock").write_text(lock())
+        (tmp_path / "composer.lock").write_text(Kit.lock())
         (tmp_path / "composer.json").write_text(
             json.dumps({"require": {"monolog/monolog": "^2.8"}})
         )
-        changed = DependencyFixer.apply(tmp_path, FixSpec.from_options(options()))
+        changed = DependencyFixer.apply(tmp_path, FixSpec.from_options(Kit.options()))
         assert changed == ["composer.lock"]
         text = (tmp_path / "composer.lock").read_text()
         document = json.loads(text)
@@ -85,20 +87,20 @@ class TestComposer:
         )
 
     def test_the_manifest_is_never_edited(self, tmp_path: Path) -> None:
-        (tmp_path / "composer.lock").write_text(lock())
+        (tmp_path / "composer.lock").write_text(Kit.lock())
         manifest = json.dumps({"require": {"monolog/monolog": "~2.8.0"}})
         (tmp_path / "composer.json").write_text(manifest)
-        DependencyFixer.apply(tmp_path, FixSpec.from_options(options()))
+        DependencyFixer.apply(tmp_path, FixSpec.from_options(Kit.options()))
         assert (tmp_path / "composer.json").read_text() == manifest
 
     @pytest.mark.parametrize("pin", ["2.8.0", "=2.8.0", "v2.8.0"])
     def test_an_exact_pin_in_the_manifest_is_refused_with_the_command_to_run(
         self, tmp_path: Path, pin: str
     ) -> None:
-        (tmp_path / "composer.lock").write_text(lock())
+        (tmp_path / "composer.lock").write_text(Kit.lock())
         (tmp_path / "composer.json").write_text(json.dumps({"require": {"monolog/monolog": pin}}))
         with pytest.raises(FixRefused, match=r"composer require monolog/monolog:2\.9\.1"):
-            DependencyFixer.apply(tmp_path, FixSpec.from_options(options()))
+            DependencyFixer.apply(tmp_path, FixSpec.from_options(Kit.options()))
         assert (
             json.loads((tmp_path / "composer.lock").read_text())["packages"][0]["version"]
             == "2.8.0"
@@ -107,7 +109,7 @@ class TestComposer:
     def test_a_lock_without_the_package_at_the_old_version_is_refused(self, tmp_path: Path) -> None:
         (tmp_path / "composer.lock").write_text(json.dumps({"packages": []}))
         with pytest.raises(FixRefused, match=r"holds monolog/monolog 2\.8\.0"):
-            DependencyFixer.apply(tmp_path, FixSpec.from_options(options()))
+            DependencyFixer.apply(tmp_path, FixSpec.from_options(Kit.options()))
 
     @pytest.mark.parametrize(
         "over",
@@ -125,10 +127,10 @@ class TestComposer:
     )
     def test_a_payload_that_is_not_what_the_registry_gives_is_refused(self, over) -> None:
         with pytest.raises(FixRefused):
-            FixSpec.from_options(options(**over))
+            FixSpec.from_options(Kit.options(**over))
 
     def test_a_name_that_is_not_vendor_slash_package_is_refused(self) -> None:
-        bad = options()
+        bad = Kit.options()
         bad["name"] = "../x"
         with pytest.raises(FixRefused, match=r"will not write"):
             FixSpec.from_options(bad)

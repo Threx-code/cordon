@@ -12,16 +12,18 @@ from cordon_scanner.cloud.fixer import DependencyFixer, FixRefused, FixSpec
 from support import ROOT
 
 
-def options(payload: dict[str, Any] | None = None, name: str = "random") -> dict[str, Any]:
-    return {
-        "ecosystem": "hackage",
-        "name": name,
-        "from_version": "1.2.0",
-        "to_version": "1.2.1",
-        "branch": "cordon/fix-random-1.2.1",
-        "commit_message": "Bump random from 1.2.0 to 1.2.1",
-        "payload": payload or {},
-    }
+class Kit:
+    @staticmethod
+    def options(payload: dict[str, Any] | None = None, name: str = "random") -> dict[str, Any]:
+        return {
+            "ecosystem": "hackage",
+            "name": name,
+            "from_version": "1.2.0",
+            "to_version": "1.2.1",
+            "branch": "cordon/fix-random-1.2.1",
+            "commit_message": "Bump random from 1.2.0 to 1.2.1",
+            "payload": payload or {},
+        }
 
 
 CABAL = (
@@ -37,7 +39,7 @@ class TestHackage:
     ) -> None:
         (tmp_path / "app.cabal").write_text(CABAL)
         (tmp_path / "cabal.project.freeze").write_text(FREEZE)
-        assert DependencyFixer.apply(tmp_path, FixSpec.from_options(options())) == [
+        assert DependencyFixer.apply(tmp_path, FixSpec.from_options(Kit.options())) == [
             "app.cabal",
             "cabal.project.freeze",
         ]
@@ -56,7 +58,7 @@ class TestHackage:
             "  build-depends: random ^>=1.2.0, random >=1.2.0, random ==1.2.*\n"
         )
         with pytest.raises(FixRefused, match=r"pins random ==1\.2\.0"):
-            DependencyFixer.apply(tmp_path, FixSpec.from_options(options()))
+            DependencyFixer.apply(tmp_path, FixSpec.from_options(Kit.options()))
         assert "^>=1.2.0" in (tmp_path / "app.cabal").read_text()
 
     def test_an_hpack_file_and_a_version_that_only_starts_with_the_old_one(
@@ -65,7 +67,7 @@ class TestHackage:
         (tmp_path / "package.yaml").write_text(
             "dependencies:\n  - random == 1.2.0\n  - text == 1.2.0.1\n"
         )
-        DependencyFixer.apply(tmp_path, FixSpec.from_options(options()))
+        DependencyFixer.apply(tmp_path, FixSpec.from_options(Kit.options()))
         assert "random == 1.2.1" in (tmp_path / "package.yaml").read_text()
 
     def test_a_longer_version_with_the_old_one_as_its_start_is_not_the_old_version(
@@ -73,16 +75,16 @@ class TestHackage:
     ) -> None:
         (tmp_path / "app.cabal").write_text("  build-depends: random ==1.2.0.1\n")
         with pytest.raises(FixRefused):
-            DependencyFixer.apply(tmp_path, FixSpec.from_options(options()))
+            DependencyFixer.apply(tmp_path, FixSpec.from_options(Kit.options()))
 
     def test_a_payload_with_values_and_a_name_that_climbs_are_refused(self) -> None:
         with pytest.raises(FixRefused, match=r"no place"):
-            FixSpec.from_options(options({"sha256": "x"}))
+            FixSpec.from_options(Kit.options({"sha256": "x"}))
         with pytest.raises(FixRefused, match=r"will not write"):
-            FixSpec.from_options(options(name="../x"))
+            FixSpec.from_options(Kit.options(name="../x"))
 
     def test_the_platforms_empty_payload_is_applied(self, tmp_path: Path) -> None:
         shared = json.loads((ROOT / "tests/unit/cloud/fixes/payloads/hackage.json").read_text())
         (tmp_path / "app.cabal").write_text(CABAL)
-        DependencyFixer.apply(tmp_path, FixSpec.from_options(options(shared["payload"])))
+        DependencyFixer.apply(tmp_path, FixSpec.from_options(Kit.options(shared["payload"])))
         assert "random ==1.2.1" in (tmp_path / "app.cabal").read_text()

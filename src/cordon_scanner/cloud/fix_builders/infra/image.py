@@ -8,7 +8,7 @@ import re
 from typing import Any
 
 from cordon_scanner.cloud.fix_builders.base import BuildRefused
-from cordon_scanner.cloud.fix_builders.oci import OciBuilder
+from cordon_scanner.cloud.fix_builders.infra.oci import OciBuilder
 
 VERSION_TAG = re.compile(r"^v?\d+(?:\.\d+){0,3}(?:-[A-Za-z0-9._]+)?$")
 

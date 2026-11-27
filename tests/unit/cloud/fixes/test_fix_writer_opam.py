@@ -20,37 +20,40 @@ NEW_SUMS = ["sha256=" + "a" * 64, "md5=" + "b" * 32]
 OLD_SRC = "https://github.com/janestreet/result/releases/download/1.5/result-1.5.tbz"
 
 
-def options(
-    name: str = "result", old: str = "1.5", new: str = "1.6", **payload: Any
-) -> dict[str, Any]:
-    return {
-        "ecosystem": "opam",
-        "name": name,
-        "from_version": old,
-        "to_version": new,
-        "branch": f"cordon/fix-{name}-{new}",
-        "commit_message": f"Bump {name} from {old} to {new}",
-        "payload": {
-            "src": NEW_SRC,
-            "checksums": NEW_SUMS,
-            "dependencies_from": None,
-            "dependencies_to": ["ocaml"],
-            **payload,
-        },
-    }
+class Kit:
+    @staticmethod
+    def options(
+        name: str = "result", old: str = "1.5", new: str = "1.6", **payload: Any
+    ) -> dict[str, Any]:
+        return {
+            "ecosystem": "opam",
+            "name": name,
+            "from_version": old,
+            "to_version": new,
+            "branch": f"cordon/fix-{name}-{new}",
+            "commit_message": f"Bump {name} from {old} to {new}",
+            "payload": {
+                "src": NEW_SRC,
+                "checksums": NEW_SUMS,
+                "dependencies_from": None,
+                "dependencies_to": ["ocaml"],
+                **payload,
+            },
+        }
 
 
-@pytest.fixture
-def project(tmp_path: Path) -> Path:
-    shutil.copy(CAPTURED / "opam-monorepo-lock.txt", tmp_path / "opam-monorepo.opam.locked")
-    return tmp_path
+class Fixtures:
+    @pytest.fixture
+    def project(self, tmp_path: Path) -> Path:
+        shutil.copy(CAPTURED / "opam-monorepo-lock.txt", tmp_path / "opam-monorepo.opam.locked")
+        return tmp_path
 
 
-class TestTheRealLock:
+class TestTheRealLock(Fixtures):
     def test_the_constraint_the_pin_and_the_duniverse_entry_move_together(
         self, project: Path
     ) -> None:
-        assert DependencyFixer.apply(project, FixSpec.from_options(options())) == [
+        assert DependencyFixer.apply(project, FixSpec.from_options(Kit.options())) == [
             "opam-monorepo.opam.locked"
         ]
         text = (project / "opam-monorepo.opam.locked").read_text()
@@ -63,7 +66,7 @@ class TestTheRealLock:
         assert OLD_SRC not in text and '"result.1.5"' not in text
 
     def test_only_that_packages_lines_change(self, project: Path) -> None:
-        DependencyFixer.apply(project, FixSpec.from_options(options()))
+        DependencyFixer.apply(project, FixSpec.from_options(Kit.options()))
         before = (CAPTURED / "opam-monorepo-lock.txt").read_text().splitlines()
         after = (project / "opam-monorepo.opam.locked").read_text().splitlines()
         changed = [(a, b) for a, b in zip(before, after, strict=True) if a != b]
@@ -73,20 +76,20 @@ class TestTheRealLock:
         )
 
     def test_a_package_whose_name_only_starts_the_same_is_left_alone(self, project: Path) -> None:
-        DependencyFixer.apply(project, FixSpec.from_options(options()))
+        DependencyFixer.apply(project, FixSpec.from_options(Kit.options()))
         text = (project / "opam-monorepo.opam.locked").read_text()
         assert '"rresult" {= "0.7.0+dune" & ?vendor}' in text
 
     def test_a_package_the_files_do_not_pin_at_that_version_is_refused(self, project: Path) -> None:
         with pytest.raises(FixRefused, match=r"pins result 9\.9"):
-            DependencyFixer.apply(project, FixSpec.from_options(options(old="9.9")))
+            DependencyFixer.apply(project, FixSpec.from_options(Kit.options(old="9.9")))
 
     def test_an_opam_file_with_a_range_is_left_as_it_is(self, tmp_path: Path) -> None:
         (tmp_path / "pkg.opam").write_text(
             'depends: [\n  "result" {>= "1.5"}\n  "other" {= "1.5"}\n]\n'
         )
         with pytest.raises(FixRefused, match=r"pins result 1\.5"):
-            DependencyFixer.apply(tmp_path, FixSpec.from_options(options()))
+            DependencyFixer.apply(tmp_path, FixSpec.from_options(Kit.options()))
         assert '"result" {>= "1.5"}' in (tmp_path / "pkg.opam").read_text()
 
     def test_an_exact_constraint_in_an_opam_file_moves_where_there_is_no_lock(
@@ -95,7 +98,7 @@ class TestTheRealLock:
         (tmp_path / "pkg.opam").write_text(
             'depends: [\n  "result" {= "1.5"}\n  "other" {= "1.5"}\n]\n'
         )
-        DependencyFixer.apply(tmp_path, FixSpec.from_options(options()))
+        DependencyFixer.apply(tmp_path, FixSpec.from_options(Kit.options()))
         assert (
             tmp_path / "pkg.opam"
         ).read_text() == 'depends: [\n  "result" {= "1.6"}\n  "other" {= "1.5"}\n]\n'
@@ -105,7 +108,7 @@ class TestTheRealLock:
     ) -> None:
         with pytest.raises(FixRefused, match=r"opam install result\.1\.6"):
             FixSpec.from_options(
-                options(dependencies_from=["ocaml"], dependencies_to=["ocaml", "new"])
+                Kit.options(dependencies_from=["ocaml"], dependencies_to=["ocaml", "new"])
             )
 
     @pytest.mark.parametrize(
@@ -119,4 +122,4 @@ class TestTheRealLock:
     )
     def test_a_source_or_checksum_that_is_not_one_is_refused(self, bad: dict) -> None:
         with pytest.raises(FixRefused):
-            FixSpec.from_options(options(**bad))
+            FixSpec.from_options(Kit.options(**bad))

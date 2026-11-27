@@ -44,41 +44,43 @@ class FakeRegistry:
         return body if isinstance(body, bytes) else json.dumps(body).encode()
 
 
-def config(
-    tmp_path: Path, *, fixes: bool = True, registries: tuple[PrivateRegistry, ...] | None = None
-) -> Any:
-    return runner.RunnerConfig(
-        url="https://cloud.example/api",
-        token="rt",
-        runner_id="r1",
-        allowed_hosts=frozenset({"github.com"}),
-        work_dir=tmp_path,
-        make_fixes=fixes,
-        registries=(PrivateRegistry(BASE, "ACME_TOKEN"),) if registries is None else registries,
-    )
+class Kit:
+    @staticmethod
+    def config(
+        tmp_path: Path, *, fixes: bool = True, registries: tuple[PrivateRegistry, ...] | None = None
+    ) -> Any:
+        return runner.RunnerConfig(
+            url="https://cloud.example/api",
+            token="rt",
+            runner_id="r1",
+            allowed_hosts=frozenset({"github.com"}),
+            work_dir=tmp_path,
+            make_fixes=fixes,
+            registries=(PrivateRegistry(BASE, "ACME_TOKEN"),) if registries is None else registries,
+        )
 
-
-def job(
-    stage: str,
-    ecosystem: str,
-    name: str,
-    current: str,
-    target: str = "",
-    source: str = f"https://{HOST}",
-) -> Any:
-    options = {
-        "stage": stage,
-        "ecosystem": ecosystem,
-        "name": name,
-        "from_version": current,
-        "source": source,
-    }
-    if target:
-        options["to_version"] = target
-    return runner.Job(
-        id="j1", lease_id="l1", lease_seconds=60, target={"type": "git", "url": "https://github.com/acme/app"},
-        options=options, kind="fix",
-    )  # fmt: skip
+    @staticmethod
+    def job(
+        stage: str,
+        ecosystem: str,
+        name: str,
+        current: str,
+        target: str = "",
+        source: str = f"https://{HOST}",
+    ) -> Any:
+        options = {
+            "stage": stage,
+            "ecosystem": ecosystem,
+            "name": name,
+            "from_version": current,
+            "source": source,
+        }
+        if target:
+            options["to_version"] = target
+        return runner.Job(
+            id="j1", lease_id="l1", lease_seconds=60, target={"type": "git", "url": "https://github.com/acme/app"},
+            options=options, kind="fix",
+        )  # fmt: skip
 
 
 PACKUMENT = {
@@ -132,12 +134,12 @@ class TestVersionsAndValues:
     ) -> None:
         registry = FakeRegistry(monkeypatch, {"/widget": PACKUMENT})
         out = runner.CloudRunner.execute_build(
-            job("versions", "npm", "widget", "1.0.0"), config(tmp_path)
+            Kit.job("versions", "npm", "widget", "1.0.0"), Kit.config(tmp_path)
         )
         assert out == {"status": "succeeded", "built": {"versions": ["1.0.0", "1.0.1"]}}
         assert registry.asked == [(f"{BASE}/widget", "application/vnd.npm.install-v1+json")]
         out = runner.CloudRunner.execute_build(
-            job("payload", "npm", "widget", "1.0.0", "1.0.1"), config(tmp_path)
+            Kit.job("payload", "npm", "widget", "1.0.0", "1.0.1"), Kit.config(tmp_path)
         )
         assert out["built"]["payload"] == {
             "resolved": f"{BASE}/widget/-/widget-1.0.1.tgz",
@@ -151,14 +153,14 @@ class TestVersionsAndValues:
     ) -> None:
         registry = FakeRegistry(monkeypatch, {"/simple/widget/": SIMPLE})
         out = runner.CloudRunner.execute_build(
-            job("versions", "pypi", "Widget", "1.0"), config(tmp_path)
+            Kit.job("versions", "pypi", "Widget", "1.0"), Kit.config(tmp_path)
         )
         assert out["built"]["versions"] == [
             "1.0",
             "1.1",
         ]  # yanked, another package and a bad digest are left out
         out = runner.CloudRunner.execute_build(
-            job("payload", "pypi", "Widget", "1.0", "1.1"), config(tmp_path)
+            Kit.job("payload", "pypi", "Widget", "1.0", "1.1"), Kit.config(tmp_path)
         )
         assert out["built"]["payload"] == {"hashes": ["b" * 64, "c" * 64]}
         assert registry.asked[0][1] == "application/vnd.pypi.simple.v1+json"
@@ -168,7 +170,7 @@ class TestVersionsAndValues:
     ) -> None:
         FakeRegistry(monkeypatch, {"/simple/widget/": {"not": "the index"}})
         out = runner.CloudRunner.execute_build(
-            job("versions", "pypi", "widget", "1.0"), config(tmp_path)
+            Kit.job("versions", "pypi", "widget", "1.0"), Kit.config(tmp_path)
         )
         assert out["status"] == "refused" and "JSON simple index" in out["error"]
 
@@ -177,11 +179,11 @@ class TestVersionsAndValues:
     ) -> None:
         FakeRegistry(monkeypatch, {"/wi/dg/widget": CARGO_INDEX})
         out = runner.CloudRunner.execute_build(
-            job("versions", "cargo", "widget", "1.0.0"), config(tmp_path)
+            Kit.job("versions", "cargo", "widget", "1.0.0"), Kit.config(tmp_path)
         )
         assert out["built"]["versions"] == ["1.0.0", "1.0.1"]
         out = runner.CloudRunner.execute_build(
-            job("payload", "cargo", "widget", "1.0.0", "1.0.1"), config(tmp_path)
+            Kit.job("payload", "cargo", "widget", "1.0.0", "1.0.1"), Kit.config(tmp_path)
         )
         assert out["built"]["payload"] == {
             "checksum": "2" * 64,
@@ -192,11 +194,11 @@ class TestVersionsAndValues:
     def test_maven_lists_the_versions_and_builds_no_values(self, monkeypatch, tmp_path) -> None:
         FakeRegistry(monkeypatch, {"/org/acme/widget/maven-metadata.xml": MAVEN})
         out = runner.CloudRunner.execute_build(
-            job("versions", "maven", "org.acme:widget", "1.0"), config(tmp_path)
+            Kit.job("versions", "maven", "org.acme:widget", "1.0"), Kit.config(tmp_path)
         )
         assert out["built"]["versions"] == ["1.0", "1.1"]
         out = runner.CloudRunner.execute_build(
-            job("payload", "maven", "org.acme:widget", "1.0", "1.1"), config(tmp_path)
+            Kit.job("payload", "maven", "org.acme:widget", "1.0", "1.1"), Kit.config(tmp_path)
         )
         assert out["built"]["payload"] == {}
 
@@ -205,7 +207,7 @@ class TestWhatIsRefused:
     def test_a_runner_started_without_fixes_builds_nothing(self, monkeypatch, tmp_path) -> None:
         registry = FakeRegistry(monkeypatch, {"/widget": PACKUMENT})
         out = runner.CloudRunner.execute_build(
-            job("versions", "npm", "widget", "1.0.0"), config(tmp_path, fixes=False)
+            Kit.job("versions", "npm", "widget", "1.0.0"), Kit.config(tmp_path, fixes=False)
         )
         assert (
             out["status"] == "refused" and "--make-fixes" in out["error"] and registry.asked == []
@@ -216,8 +218,8 @@ class TestWhatIsRefused:
     ) -> None:
         registry = FakeRegistry(monkeypatch, {"/widget": PACKUMENT})
         out = runner.CloudRunner.execute_build(
-            job("versions", "npm", "widget", "1.0.0", source="https://other.example"),
-            config(tmp_path),
+            Kit.job("versions", "npm", "widget", "1.0.0", source="https://other.example"),
+            Kit.config(tmp_path),
         )
         assert (
             out["status"] == "refused" and "other.example" in out["error"] and registry.asked == []
@@ -232,7 +234,7 @@ class TestWhatIsRefused:
             PrivateRegistry(f"https://{HOST}/other", "ACME_TOKEN"),
         )
         out = runner.CloudRunner.execute_build(
-            job("versions", "npm", "widget", "1.0.0"), config(tmp_path, registries=twice)
+            Kit.job("versions", "npm", "widget", "1.0.0"), Kit.config(tmp_path, registries=twice)
         )
         assert out["status"] == "refused" and "more than one registry" in out["error"]
 
@@ -241,14 +243,14 @@ class TestWhatIsRefused:
     ) -> None:
         monkeypatch.delenv("ACME_TOKEN", raising=False)
         out = runner.CloudRunner.execute_build(
-            job("versions", "npm", "widget", "1.0.0"), config(tmp_path)
+            Kit.job("versions", "npm", "widget", "1.0.0"), Kit.config(tmp_path)
         )
         assert out["status"] == "refused" and "ACME_TOKEN is not set" in out["error"]
 
     def test_a_version_the_registry_does_not_hold_is_refused(self, monkeypatch, tmp_path) -> None:
         FakeRegistry(monkeypatch, {"/widget": PACKUMENT})
         out = runner.CloudRunner.execute_build(
-            job("payload", "npm", "widget", "1.0.0", "9.9.9"), config(tmp_path)
+            Kit.job("payload", "npm", "widget", "1.0.0", "9.9.9"), Kit.config(tmp_path)
         )
         assert out["status"] == "refused" and "does not hold widget 9.9.9" in out["error"]
 
@@ -257,7 +259,7 @@ class TestWhatIsRefused:
     ) -> None:
         FakeRegistry(monkeypatch, {})
         out = runner.CloudRunner.execute_build(
-            job("versions", "npm", "widget", "1.0.0"), config(tmp_path)
+            Kit.job("versions", "npm", "widget", "1.0.0"), Kit.config(tmp_path)
         )
         assert out["status"] == "refused" and HOST in out["error"]
 
@@ -267,14 +269,14 @@ class TestWhatIsRefused:
     ) -> None:
         registry = FakeRegistry(monkeypatch, {})
         out = runner.CloudRunner.execute_build(
-            job("versions", "npm", name, "1.0.0"), config(tmp_path)
+            Kit.job("versions", "npm", name, "1.0.0"), Kit.config(tmp_path)
         )
         assert out["status"] == "refused" and registry.asked == []
 
     def test_an_ecosystem_with_no_builder_is_refused(self, monkeypatch, tmp_path) -> None:
         FakeRegistry(monkeypatch, {})
         out = runner.CloudRunner.execute_build(
-            job("versions", "julia", "AcmeWidget", "1.0"), config(tmp_path)
+            Kit.job("versions", "julia", "AcmeWidget", "1.0"), Kit.config(tmp_path)
         )
         from cordon_scanner.cloud.fix_builders import ClientBuilders, RunnerBuilders
 
@@ -285,7 +287,7 @@ class TestWhatIsRefused:
         FakeRegistry(monkeypatch, {"/widget": PACKUMENT})
         for stage, target in (("versions", ""), ("payload", "1.0.1")):
             out = runner.CloudRunner.execute_build(
-                job(stage, "npm", "widget", "1.0.0", target), config(tmp_path)
+                Kit.job(stage, "npm", "widget", "1.0.0", target), Kit.config(tmp_path)
             )
             assert SECRET not in json.dumps(out)
 
@@ -344,11 +346,11 @@ class TestRubygemsGradleNuget:
     ) -> None:
         FakeRegistry(monkeypatch, {"/info/widget": RUBYGEMS})
         out = runner.CloudRunner.execute_build(
-            job("versions", "rubygems", "widget", "1.0.0"), config(tmp_path)
+            Kit.job("versions", "rubygems", "widget", "1.0.0"), Kit.config(tmp_path)
         )
         assert out["built"]["versions"] == ["1.0.0", "1.0.1"]
         out = runner.CloudRunner.execute_build(
-            job("payload", "rubygems", "widget", "1.0.0", "1.0.1"), config(tmp_path)
+            Kit.job("payload", "rubygems", "widget", "1.0.0", "1.0.1"), Kit.config(tmp_path)
         )
         assert out["built"]["payload"] == {
             "checksum": "2" * 64,
@@ -361,11 +363,11 @@ class TestRubygemsGradleNuget:
     ) -> None:
         FakeRegistry(monkeypatch, {"/org/acme/widget/maven-metadata.xml": MAVEN})
         out = runner.CloudRunner.execute_build(
-            job("versions", "gradle", "org.acme:widget", "1.0"), config(tmp_path)
+            Kit.job("versions", "gradle", "org.acme:widget", "1.0"), Kit.config(tmp_path)
         )
         assert out["built"]["versions"] == ["1.0", "1.1"]
         out = runner.CloudRunner.execute_build(
-            job("payload", "gradle", "org.acme:widget", "1.0", "1.1"), config(tmp_path)
+            Kit.job("payload", "gradle", "org.acme:widget", "1.0", "1.1"), Kit.config(tmp_path)
         )
         assert out["built"]["payload"] == {}
 
@@ -402,11 +404,11 @@ class TestRubygemsGradleNuget:
             },
         )
         out = runner.CloudRunner.execute_build(
-            job("versions", "nuget", "Widget", "1.0.0"), config(tmp_path)
+            Kit.job("versions", "nuget", "Widget", "1.0.0"), Kit.config(tmp_path)
         )
         assert out["built"]["versions"] == ["1.0.0", "1.0.1"]
         out = runner.CloudRunner.execute_build(
-            job("payload", "nuget", "Widget", "1.0.0", "1.0.1"), config(tmp_path)
+            Kit.job("payload", "nuget", "Widget", "1.0.0", "1.0.1"), Kit.config(tmp_path)
         )
         assert out["built"]["payload"] == {
             "content_hash": base64.b64encode(hashlib.sha512(package).digest()).decode(),
@@ -429,7 +431,7 @@ class TestRubygemsGradleNuget:
             },
         )
         out = runner.CloudRunner.execute_build(
-            job("versions", "nuget", "Widget", "1.0.0"), config(tmp_path)
+            Kit.job("versions", "nuget", "Widget", "1.0.0"), Kit.config(tmp_path)
         )
         assert out["status"] == "refused" and "points outside" in out["error"]
         assert [url for url, _ in registry.asked] == [f"{BASE}/index.json"]

@@ -18,51 +18,54 @@ CAPTURED = ROOT / "tests" / "unit" / "cloud" / "fixes" / "captured"
 REAL_DIGEST = "sha256:90bb914faa525f3b5b11f8a5eaa39a47ee3f3117f9330d0babc78a03001a1663"
 
 
-def options(name: str = "memcached", old: str = "7.9.7", new: str = "7.9.8") -> dict:
-    return {
-        "ecosystem": "helm",
-        "name": name,
-        "from_version": old,
-        "to_version": new,
-        "branch": f"cordon/fix-{name}-{new}",
-        "commit_message": f"Bump {name} from {old} to {new}",
-        "payload": {},
-    }
+class Kit:
+    @staticmethod
+    def options(name: str = "memcached", old: str = "7.9.7", new: str = "7.9.8") -> dict:
+        return {
+            "ecosystem": "helm",
+            "name": name,
+            "from_version": old,
+            "to_version": new,
+            "branch": f"cordon/fix-{name}-{new}",
+            "commit_message": f"Bump {name} from {old} to {new}",
+            "payload": {},
+        }
+
+    @staticmethod
+    def digest_of(folder: Path) -> str:
+        chart = DataYaml.load((folder / "Chart.yaml").read_text())
+        lock = DataYaml.load((folder / "Chart.lock").read_text())
+        return ChartDigest.of(chart["dependencies"], lock["dependencies"])
 
 
-@pytest.fixture
-def chart(tmp_path: Path) -> Path:
-    shutil.copy(CAPTURED / "bitnami-wordpress-Chart.yaml", tmp_path / "Chart.yaml")
-    shutil.copy(CAPTURED / "bitnami-wordpress-Chart.lock", tmp_path / "Chart.lock")
-    return tmp_path
+class Fixtures:
+    @pytest.fixture
+    def chart(self, tmp_path: Path) -> Path:
+        shutil.copy(CAPTURED / "bitnami-wordpress-Chart.yaml", tmp_path / "Chart.yaml")
+        shutil.copy(CAPTURED / "bitnami-wordpress-Chart.lock", tmp_path / "Chart.lock")
+        return tmp_path
 
 
-def digest_of(folder: Path) -> str:
-    chart = DataYaml.load((folder / "Chart.yaml").read_text())
-    lock = DataYaml.load((folder / "Chart.lock").read_text())
-    return ChartDigest.of(chart["dependencies"], lock["dependencies"])
-
-
-class TestTheDigest:
+class TestTheDigest(Fixtures):
     def test_helms_own_digest_of_the_real_chart_and_lock_is_reproduced_exactly(
         self, chart: Path
     ) -> None:
-        assert digest_of(chart) == REAL_DIGEST
+        assert Kit.digest_of(chart) == REAL_DIGEST
 
 
-class TestMovingADependency:
+class TestMovingADependency(Fixtures):
     def test_the_locked_version_and_the_digest_move_and_the_rest_of_the_lock_is_as_it_was(
         self, chart: Path
     ) -> None:
-        assert DependencyFixer.apply(chart, FixSpec.from_options(options())) == ["Chart.lock"]
+        assert DependencyFixer.apply(chart, FixSpec.from_options(Kit.options())) == ["Chart.lock"]
         text = (chart / "Chart.lock").read_text()
         original = (CAPTURED / "bitnami-wordpress-Chart.lock").read_text()
         assert (
             "  version: 7.9.8\n- name: mariadb" in text
             and 'generated: "2025-08-18T16:50:21.811944+02:00"' in text
         )
-        assert digest_of(chart) != REAL_DIGEST and f"digest: {digest_of(chart)}\n" in text
-        assert text.replace("7.9.8", "7.9.7").replace(digest_of(chart), REAL_DIGEST) == original
+        assert Kit.digest_of(chart) != REAL_DIGEST and f"digest: {Kit.digest_of(chart)}\n" in text
+        assert text.replace("7.9.8", "7.9.7").replace(Kit.digest_of(chart), REAL_DIGEST) == original
         assert (chart / "Chart.yaml").read_text() == (
             CAPTURED / "bitnami-wordpress-Chart.yaml"
         ).read_text()
@@ -70,7 +73,7 @@ class TestMovingADependency:
     def test_an_exact_pin_in_chart_yaml_moves_with_the_lock(self, chart: Path) -> None:
         pinned = (chart / "Chart.yaml").read_text().replace("version: 7.x.x", "version: 7.9.7")
         (chart / "Chart.yaml").write_text(pinned)
-        assert DependencyFixer.apply(chart, FixSpec.from_options(options())) == [
+        assert DependencyFixer.apply(chart, FixSpec.from_options(Kit.options())) == [
             "Chart.lock",
             "Chart.yaml",
         ]
@@ -82,7 +85,7 @@ class TestMovingADependency:
         with pytest.raises(
             FixRefused, match=r"outside Chart.yaml's constraint \(7\.x\.x\).*helm dependency update"
         ):
-            DependencyFixer.apply(chart, FixSpec.from_options(options(new="8.0.0")))
+            DependencyFixer.apply(chart, FixSpec.from_options(Kit.options(new="8.0.0")))
         assert (chart / "Chart.lock").read_text() == (
             CAPTURED / "bitnami-wordpress-Chart.lock"
         ).read_text()
@@ -93,22 +96,24 @@ class TestMovingADependency:
         (chart / "charts").mkdir()
         (chart / "charts" / "memcached-7.9.7.tgz").write_bytes(b"x")
         with pytest.raises(FixRefused, match=r"memcached-7\.9\.7\.tgz is committed"):
-            DependencyFixer.apply(chart, FixSpec.from_options(options()))
+            DependencyFixer.apply(chart, FixSpec.from_options(Kit.options()))
 
     def test_a_dependency_the_lock_does_not_hold_at_that_version_is_refused(
         self, chart: Path
     ) -> None:
         with pytest.raises(FixRefused, match=r"locks memcached 7\.0\.0"):
-            DependencyFixer.apply(chart, FixSpec.from_options(options(old="7.0.0")))
+            DependencyFixer.apply(chart, FixSpec.from_options(Kit.options(old="7.0.0")))
         with pytest.raises(FixRefused, match=r"locks nothing 1\.0\.0"):
-            DependencyFixer.apply(chart, FixSpec.from_options(options("nothing", "1.0.0", "1.0.1")))
+            DependencyFixer.apply(
+                chart, FixSpec.from_options(Kit.options("nothing", "1.0.0", "1.0.1"))
+            )
 
     def test_a_fix_with_values_is_refused(self) -> None:
         with pytest.raises(FixRefused, match="carries none"):
-            FixSpec.from_options({**options(), "payload": {"digest": "x"}})
+            FixSpec.from_options({**Kit.options(), "payload": {"digest": "x"}})
 
 
-class TestConstraints:
+class TestConstraints(Fixtures):
     @pytest.mark.parametrize(
         ("constraint", "version", "admitted"),
         [

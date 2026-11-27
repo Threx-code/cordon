@@ -22,35 +22,39 @@ OLD = "a" * 40
 OLD_HASH = "sha256-" + "A" * 43 + "="
 
 
-def options(payload: dict[str, Any] | None = None) -> dict[str, Any]:
-    return {
-        "ecosystem": "nix",
-        "name": SHARED["name"],
-        "from_version": OLD,
-        "to_version": SHARED["to_version"],
-        "branch": "cordon/fix-systems",
-        "commit_message": "Bump nix-systems/default",
-        "payload": SHARED["payload"] if payload is None else payload,
-    }
+class Kit:
+    @staticmethod
+    def options(payload: dict[str, Any] | None = None) -> dict[str, Any]:
+        return {
+            "ecosystem": "nix",
+            "name": SHARED["name"],
+            "from_version": OLD,
+            "to_version": SHARED["to_version"],
+            "branch": "cordon/fix-systems",
+            "commit_message": "Bump nix-systems/default",
+            "payload": SHARED["payload"] if payload is None else payload,
+        }
 
-
-def lock(tmp_path: Path, **original: Any) -> Path:
-    """The real lock with the `systems` input at an older commit (and, when asked, with a ref on its `original`)."""
-    document = json.loads(json.dumps(REAL))
-    node = document["nodes"]["systems"]
-    node["locked"].update(rev=OLD, narHash=OLD_HASH, lastModified=1)
-    node["original"].update(original)
-    path = tmp_path / "flake.lock"
-    path.write_text(json.dumps(document, indent=2) + "\n")
-    return path
+    @staticmethod
+    def lock(tmp_path: Path, **original: Any) -> Path:
+        """The real lock with the `systems` input at an older commit (and, when asked, with a ref on its `original`)."""
+        document = json.loads(json.dumps(REAL))
+        node = document["nodes"]["systems"]
+        node["locked"].update(rev=OLD, narHash=OLD_HASH, lastModified=1)
+        node["original"].update(original)
+        path = tmp_path / "flake.lock"
+        path.write_text(json.dumps(document, indent=2) + "\n")
+        return path
 
 
 class TestTheWriter:
     def test_the_locked_commit_hash_and_time_become_the_real_locks_and_nothing_else_changes(
         self, tmp_path: Path
     ) -> None:
-        path = lock(tmp_path)
-        assert DependencyFixer.apply(tmp_path, FixSpec.from_options(options())) == ["flake.lock"]
+        path = Kit.lock(tmp_path)
+        assert DependencyFixer.apply(tmp_path, FixSpec.from_options(Kit.options())) == [
+            "flake.lock"
+        ]
         assert json.loads(path.read_text()) == REAL
         assert path.read_text() == (FIXES / "captured" / "nix-flake-utils-flake.lock").read_text()
 
@@ -59,14 +63,14 @@ class TestTheWriter:
     ) -> None:
         (tmp_path / "flake.lock").write_text(json.dumps(REAL))
         with pytest.raises(FixRefused, match=r"locks nix-systems/default at"):
-            DependencyFixer.apply(tmp_path, FixSpec.from_options(options()))
+            DependencyFixer.apply(tmp_path, FixSpec.from_options(Kit.options()))
 
     def test_an_input_whose_original_names_a_commit_is_left_to_the_author(
         self, tmp_path: Path
     ) -> None:
-        lock(tmp_path, rev=OLD)
+        Kit.lock(tmp_path, rev=OLD)
         with pytest.raises(FixRefused, match=r"pinned to a commit in flake\.nix"):
-            DependencyFixer.apply(tmp_path, FixSpec.from_options(options()))
+            DependencyFixer.apply(tmp_path, FixSpec.from_options(Kit.options()))
 
     @pytest.mark.parametrize(
         "payload",
@@ -79,7 +83,7 @@ class TestTheWriter:
     )
     def test_a_payload_that_is_not_the_move_is_refused(self, payload: dict) -> None:
         with pytest.raises(FixRefused):
-            FixSpec.from_options(options(payload))
+            FixSpec.from_options(Kit.options(payload))
 
 
 class TestTheRefReader:
@@ -87,11 +91,11 @@ class TestTheRefReader:
         return FactReaders.TABLE["nix"]().read(tmp_path, SHARED["name"], OLD)
 
     def test_an_input_that_names_no_ref_reports_the_empty_ref(self, tmp_path: Path) -> None:
-        lock(tmp_path)
+        Kit.lock(tmp_path)
         assert self.read(tmp_path) == {"type": "github", "ref": ""}
 
     def test_a_branch_or_tag_ref_is_reported_as_written(self, tmp_path: Path) -> None:
-        lock(tmp_path, ref="v1.2.0")
+        Kit.lock(tmp_path, ref="v1.2.0")
         assert self.read(tmp_path) == {"type": "github", "ref": "v1.2.0"}
 
     def test_no_such_input_at_that_commit_is_refused(self, tmp_path: Path) -> None:
@@ -102,7 +106,7 @@ class TestTheRefReader:
     def test_the_same_input_under_two_refs_is_refused_rather_than_guessed(
         self, tmp_path: Path
     ) -> None:
-        path = lock(tmp_path, ref="main")
+        path = Kit.lock(tmp_path, ref="main")
         document = json.loads(path.read_text())
         document["nodes"]["systems_2"] = json.loads(json.dumps(document["nodes"]["systems"]))
         document["nodes"]["systems_2"]["original"]["ref"] = "other"
@@ -137,7 +141,7 @@ class TestTheFactsJob:
         )  # fmt: skip
 
         def fetch(target: dict, config: Any, workspace: Path) -> Path:
-            lock(workspace, ref="main")
+            Kit.lock(workspace, ref="main")
             return workspace
 
         out = runner.CloudRunner.execute_fix(job, config, fetchers={"git": fetch})
@@ -161,7 +165,7 @@ class TestGitLabAndSourcehutInputs:
         document["nodes"][key]["locked"].update(rev=OLD, narHash=OLD_HASH, lastModified=1)
         (tmp_path / "flake.lock").write_text(json.dumps(document, indent=2) + "\n")
         wanted = {
-            **options(),
+            **Kit.options(),
             "name": name,
             "to_version": locked["rev"],
             "payload": {

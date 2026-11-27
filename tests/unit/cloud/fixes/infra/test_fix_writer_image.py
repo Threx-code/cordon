@@ -18,18 +18,20 @@ DIGEST = SHARED["payload"]["digest"]
 OLD = "sha256:" + "a" * 64
 
 
-def options(
-    name: str = "nginx", old: str = "1.27.3", payload: dict | None = None
-) -> dict[str, Any]:
-    return {
-        "ecosystem": "image",
-        "name": name,
-        "from_version": old,
-        "to_version": "1.27.4",
-        "branch": "cordon/fix-nginx-1.27.4",
-        "commit_message": "Bump nginx from 1.27.3 to 1.27.4",
-        "payload": payload or SHARED["payload"],
-    }
+class Kit:
+    @staticmethod
+    def options(
+        name: str = "nginx", old: str = "1.27.3", payload: dict | None = None
+    ) -> dict[str, Any]:
+        return {
+            "ecosystem": "image",
+            "name": name,
+            "from_version": old,
+            "to_version": "1.27.4",
+            "branch": "cordon/fix-nginx-1.27.4",
+            "commit_message": "Bump nginx from 1.27.3 to 1.27.4",
+            "payload": payload or SHARED["payload"],
+        }
 
 
 DOCKERFILE = f"""ARG V=1
@@ -61,7 +63,9 @@ class TestTheReferences:
         self, tmp_path: Path
     ) -> None:
         (tmp_path / "Dockerfile").write_text(DOCKERFILE)
-        assert DependencyFixer.apply(tmp_path, FixSpec.from_options(options())) == ["Dockerfile"]
+        assert DependencyFixer.apply(tmp_path, FixSpec.from_options(Kit.options())) == [
+            "Dockerfile"
+        ]
         lines = (tmp_path / "Dockerfile").read_text().splitlines()
         assert lines[1] == f"FROM --platform=linux/amd64 nginx:1.27.4@{DIGEST} AS web"
         assert lines[2] == "FROM docker.io/library/nginx:1.27.4 AS plain"
@@ -76,7 +80,7 @@ class TestTheReferences:
         (tmp_path / "docker-compose.yml").write_text(COMPOSE)
         (tmp_path / "k8s").mkdir()
         (tmp_path / "k8s" / "pod.yaml").write_text(MANIFEST)
-        assert DependencyFixer.apply(tmp_path, FixSpec.from_options(options())) == [
+        assert DependencyFixer.apply(tmp_path, FixSpec.from_options(Kit.options())) == [
             "docker-compose.yml",
             "k8s/pod.yaml",
         ]
@@ -93,11 +97,11 @@ class TestTheReferences:
     def test_a_repository_with_no_such_reference_is_refused(self, tmp_path: Path) -> None:
         (tmp_path / "Dockerfile").write_text("FROM nginx:1.27.2\n")
         with pytest.raises(FixRefused, match=r"references nginx:1\.27\.3"):
-            DependencyFixer.apply(tmp_path, FixSpec.from_options(options()))
+            DependencyFixer.apply(tmp_path, FixSpec.from_options(Kit.options()))
 
     @pytest.mark.parametrize(
         "payload", [{"digest": "sha256:abc", "tag": "1.27.4"}, {"digest": DIGEST, "tag": "9.9.9"}]
     )
     def test_a_digest_or_tag_that_is_not_the_move_is_refused(self, payload: dict) -> None:
         with pytest.raises(FixRefused):
-            FixSpec.from_options(options(payload=payload))
+            FixSpec.from_options(Kit.options(payload=payload))

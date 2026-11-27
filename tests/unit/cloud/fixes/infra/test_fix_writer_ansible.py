@@ -13,18 +13,20 @@ from cordon_scanner.cloud.fixer import DependencyFixer, FixRefused, FixSpec
 from support import ROOT
 
 
-def options(
-    payload: dict[str, Any] | None = None, name: str = "community.general"
-) -> dict[str, Any]:
-    return {
-        "ecosystem": "ansible",
-        "name": name,
-        "from_version": "14.0.0",
-        "to_version": "14.0.1",
-        "branch": "cordon/fix-community.general-14.0.1",
-        "commit_message": "Bump community.general from 14.0.0 to 14.0.1",
-        "payload": payload or {},
-    }
+class Kit:
+    @staticmethod
+    def options(
+        payload: dict[str, Any] | None = None, name: str = "community.general"
+    ) -> dict[str, Any]:
+        return {
+            "ecosystem": "ansible",
+            "name": name,
+            "from_version": "14.0.0",
+            "to_version": "14.0.1",
+            "branch": "cordon/fix-community.general-14.0.1",
+            "commit_message": "Bump community.general from 14.0.0 to 14.0.1",
+            "payload": payload or {},
+        }
 
 
 REQUIREMENTS = """---
@@ -49,7 +51,7 @@ class TestAnsible:
         self, tmp_path: Path
     ) -> None:
         (tmp_path / "requirements.yml").write_text(REQUIREMENTS)
-        assert DependencyFixer.apply(tmp_path, FixSpec.from_options(options())) == [
+        assert DependencyFixer.apply(tmp_path, FixSpec.from_options(Kit.options())) == [
             "requirements.yml"
         ]
         text = (tmp_path / "requirements.yml").read_text()
@@ -69,7 +71,7 @@ class TestAnsible:
             'collections:\n  - name: community.general\n    version: ">=14.0.0"\n'
         )
         with pytest.raises(FixRefused, match=r"pins community\.general 14\.0\.0"):
-            DependencyFixer.apply(tmp_path, FixSpec.from_options(options()))
+            DependencyFixer.apply(tmp_path, FixSpec.from_options(Kit.options()))
 
     def test_a_dependency_in_galaxy_yml_moves_and_a_url_source_is_matched_by_its_name(
         self, tmp_path: Path
@@ -81,7 +83,7 @@ class TestAnsible:
         (tmp_path / "roles" / "requirements.yaml").write_text(
             "- src: https://github.com/community/community.general\n  version: 14.0.0\n"
         )
-        changed = DependencyFixer.apply(tmp_path, FixSpec.from_options(options()))
+        changed = DependencyFixer.apply(tmp_path, FixSpec.from_options(Kit.options()))
         assert changed == ["galaxy.yml", "roles/requirements.yaml"]
         text = (tmp_path / "galaxy.yml").read_text()
         assert "community.general: '14.0.1'" in text and "ansible.posix: 14.0.0" in text
@@ -93,19 +95,19 @@ class TestAnsible:
             "collections:\n  - name: community.general\n  - name: ansible.posix\n    version: 14.0.0\n"
         )
         with pytest.raises(FixRefused):
-            DependencyFixer.apply(tmp_path, FixSpec.from_options(options()))
+            DependencyFixer.apply(tmp_path, FixSpec.from_options(Kit.options()))
         assert "ansible.posix\n    version: 14.0.0" in (tmp_path / "requirements.yml").read_text()
 
     def test_a_payload_with_values_and_a_name_that_is_not_namespace_dot_name_are_refused(
         self,
     ) -> None:
         with pytest.raises(FixRefused, match=r"no place"):
-            FixSpec.from_options(options({"sha256": "x"}))
+            FixSpec.from_options(Kit.options({"sha256": "x"}))
         with pytest.raises(FixRefused, match=r"will not write"):
-            FixSpec.from_options(options(name="../x"))
+            FixSpec.from_options(Kit.options(name="../x"))
 
     def test_the_platforms_empty_payload_is_applied(self, tmp_path: Path) -> None:
         shared = json.loads((ROOT / "tests/unit/cloud/fixes/payloads/ansible.json").read_text())
         (tmp_path / "requirements.yml").write_text(REQUIREMENTS)
-        DependencyFixer.apply(tmp_path, FixSpec.from_options(options(shared["payload"])))
+        DependencyFixer.apply(tmp_path, FixSpec.from_options(Kit.options(shared["payload"])))
         assert 'version: "14.0.1"' in (tmp_path / "requirements.yml").read_text()

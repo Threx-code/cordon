@@ -33,16 +33,18 @@ DEVCONTAINER = """// A dev container (comments are allowed in this file)
 """
 
 
-def options(payload: dict[str, Any] | None = None) -> dict[str, Any]:
-    return {
-        "ecosystem": "vscode",
-        "name": SHARED["name"],
-        "from_version": SHARED["from_version"],
-        "to_version": SHARED["to_version"],
-        "branch": "cordon/fix-theme-dracula-2.25.1",
-        "commit_message": "Bump theme-dracula from 2.24.2 to 2.25.1",
-        "payload": SHARED["payload"] if payload is None else payload,
-    }
+class Kit:
+    @staticmethod
+    def options(payload: dict[str, Any] | None = None) -> dict[str, Any]:
+        return {
+            "ecosystem": "vscode",
+            "name": SHARED["name"],
+            "from_version": SHARED["from_version"],
+            "to_version": SHARED["to_version"],
+            "branch": "cordon/fix-theme-dracula-2.25.1",
+            "commit_message": "Bump theme-dracula from 2.24.2 to 2.25.1",
+            "payload": SHARED["payload"] if payload is None else payload,
+        }
 
 
 class TestVscode:
@@ -52,7 +54,7 @@ class TestVscode:
         (tmp_path / ".devcontainer").mkdir()
         path = tmp_path / ".devcontainer" / "devcontainer.json"
         path.write_text(DEVCONTAINER)
-        assert DependencyFixer.apply(tmp_path, FixSpec.from_options(options())) == [
+        assert DependencyFixer.apply(tmp_path, FixSpec.from_options(Kit.options())) == [
             ".devcontainer/devcontainer.json"
         ]
         text = path.read_text()
@@ -68,7 +70,7 @@ class TestVscode:
         (tmp_path / ".devcontainer.json").write_text(
             '{"extensions": ["Dracula-Theme.THEME-dracula@2.24.2"]}\n'
         )
-        DependencyFixer.apply(tmp_path, FixSpec.from_options(options()))
+        DependencyFixer.apply(tmp_path, FixSpec.from_options(Kit.options()))
         assert (
             tmp_path / ".devcontainer.json"
         ).read_text() == '{"extensions": ["Dracula-Theme.THEME-dracula@2.25.1"]}\n'
@@ -78,13 +80,13 @@ class TestVscode:
             '{"extensions": ["dracula-theme.theme-dracula"]}\n'
         )
         with pytest.raises(FixRefused, match=r"pins dracula-theme\.theme-dracula@2\.24\.2"):
-            DependencyFixer.apply(tmp_path, FixSpec.from_options(options()))
+            DependencyFixer.apply(tmp_path, FixSpec.from_options(Kit.options()))
 
     @pytest.mark.parametrize("name", ["../x.y", "nopublisher", "a.b c"])
     def test_a_name_that_is_not_an_extension_id_is_refused(self, name: str) -> None:
         with pytest.raises(FixRefused):
-            FixSpec.from_options({**options(), "name": name})
+            FixSpec.from_options({**Kit.options(), "name": name})
 
     def test_a_payload_with_values_is_refused(self) -> None:
         with pytest.raises(FixRefused, match="no values"):
-            FixSpec.from_options(options({"sha256": "x"}))
+            FixSpec.from_options(Kit.options({"sha256": "x"}))

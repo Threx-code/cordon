@@ -16,16 +16,18 @@ from support import ROOT
 NAME = "org.slf4j:slf4j-api"
 
 
-def options(ecosystem: str, payload: dict[str, Any] | None = None) -> dict[str, Any]:
-    return {
-        "ecosystem": ecosystem,
-        "name": NAME,
-        "from_version": "2.0.8",
-        "to_version": "2.0.9",
-        "branch": "cordon/fix-slf4j-api-2.0.9",
-        "commit_message": "Bump org.slf4j:slf4j-api from 2.0.8 to 2.0.9",
-        "payload": payload or {},
-    }
+class Kit:
+    @staticmethod
+    def options(ecosystem: str, payload: dict[str, Any] | None = None) -> dict[str, Any]:
+        return {
+            "ecosystem": ecosystem,
+            "name": NAME,
+            "from_version": "2.0.8",
+            "to_version": "2.0.9",
+            "branch": "cordon/fix-slf4j-api-2.0.9",
+            "commit_message": "Bump org.slf4j:slf4j-api from 2.0.8 to 2.0.9",
+            "payload": payload or {},
+        }
 
 
 POM = """<project>
@@ -47,7 +49,7 @@ class TestMaven:
         self, tmp_path: Path
     ) -> None:
         (tmp_path / "pom.xml").write_text(POM)
-        assert DependencyFixer.apply(tmp_path, FixSpec.from_options(options("maven"))) == [
+        assert DependencyFixer.apply(tmp_path, FixSpec.from_options(Kit.options("maven"))) == [
             "pom.xml"
         ]
         text = (tmp_path / "pom.xml").read_text()
@@ -64,7 +66,7 @@ class TestMaven:
             1,
         )
         (tmp_path / "pom.xml").write_text(pom)
-        DependencyFixer.apply(tmp_path, FixSpec.from_options(options("maven")))
+        DependencyFixer.apply(tmp_path, FixSpec.from_options(Kit.options("maven")))
         text = (tmp_path / "pom.xml").read_text()
         assert (
             "<slf4j.version>2.0.9</slf4j.version>" in text
@@ -88,17 +90,17 @@ class TestMaven:
             FixRefused,
             match=r"mvn versions:set-property -Dproperty=slf4j\.version -DnewVersion=2\.0\.9",
         ):
-            DependencyFixer.apply(tmp_path, FixSpec.from_options(options("maven")))
+            DependencyFixer.apply(tmp_path, FixSpec.from_options(Kit.options("maven")))
         assert "<slf4j.version>2.0.8</slf4j.version>" in (tmp_path / "pom.xml").read_text()
 
     def test_nothing_that_declares_the_old_version_is_refused(self, tmp_path: Path) -> None:
         (tmp_path / "pom.xml").write_text(POM.replace("2.0.8", "1.7.0"))
         with pytest.raises(FixRefused, match=r"declares org\.slf4j:slf4j-api 2\.0\.8"):
-            DependencyFixer.apply(tmp_path, FixSpec.from_options(options("maven")))
+            DependencyFixer.apply(tmp_path, FixSpec.from_options(Kit.options("maven")))
 
     @pytest.mark.parametrize("name", ["slf4j-api", "a:b:c", "../x:y", "g:a b"])
     def test_a_name_that_is_not_group_colon_artifact_is_refused(self, name: str) -> None:
-        bad = options("maven")
+        bad = Kit.options("maven")
         bad["name"] = name
         with pytest.raises(FixRefused, match=r"will not write"):
             FixSpec.from_options(bad)
@@ -107,10 +109,10 @@ class TestMaven:
         self, tmp_path: Path
     ) -> None:
         with pytest.raises(FixRefused, match=r"no place"):
-            FixSpec.from_options(options("maven", {"sha1": "x"}))
+            FixSpec.from_options(Kit.options("maven", {"sha1": "x"}))
         shared = json.loads((ROOT / "tests/unit/cloud/fixes/payloads/maven.json").read_text())
         (tmp_path / "pom.xml").write_text(POM)
-        document = options("maven", shared["payload"])
+        document = Kit.options("maven", shared["payload"])
         DependencyFixer.apply(tmp_path, FixSpec.from_options(document))
         assert "<version>2.0.9</version>" in (tmp_path / "pom.xml").read_text()
 
@@ -138,7 +140,7 @@ class TestGradle:
         (tmp_path / "build.gradle.kts").write_text(
             'dependencies { implementation("org.slf4j:slf4j-api:2.0.8") }\n'
         )
-        assert DependencyFixer.apply(tmp_path, FixSpec.from_options(options("gradle"))) == [
+        assert DependencyFixer.apply(tmp_path, FixSpec.from_options(Kit.options("gradle"))) == [
             "build.gradle",
             "build.gradle.kts",
         ]
@@ -151,7 +153,7 @@ class TestGradle:
     ) -> None:
         (tmp_path / "gradle").mkdir()
         (tmp_path / "gradle" / "libs.versions.toml").write_text(CATALOG)
-        DependencyFixer.apply(tmp_path, FixSpec.from_options(options("gradle")))
+        DependencyFixer.apply(tmp_path, FixSpec.from_options(Kit.options("gradle")))
         text = (tmp_path / "gradle" / "libs.versions.toml").read_text()
         assert 'slf4j = "2.0.9"' in text and 'shared = "2.0.8"' in text
         assert 'version = "2.0.9" }' in text and '"org.slf4j:slf4j-api:2.0.9"' in text
@@ -161,13 +163,13 @@ class TestGradle:
             CATALOG.replace('version.ref = "slf4j"', 'version.ref = "shared"')
         )
         with pytest.raises(FixRefused, match=r"catalog version shared"):
-            DependencyFixer.apply(tmp_path, FixSpec.from_options(options("gradle")))
+            DependencyFixer.apply(tmp_path, FixSpec.from_options(Kit.options("gradle")))
 
     def test_the_lockfile_line_moves_with_its_configurations(self, tmp_path: Path) -> None:
         (tmp_path / "gradle.lockfile").write_text(
             "# comment\norg.slf4j:slf4j-api:2.0.8=compileClasspath,runtimeClasspath\norg.slf4j:slf4j-simple:2.0.8=runtimeClasspath\nempty=\n"
         )
-        DependencyFixer.apply(tmp_path, FixSpec.from_options(options("gradle")))
+        DependencyFixer.apply(tmp_path, FixSpec.from_options(Kit.options("gradle")))
         text = (tmp_path / "gradle.lockfile").read_text()
         assert (
             "org.slf4j:slf4j-api:2.0.9=compileClasspath,runtimeClasspath" in text
@@ -185,7 +187,7 @@ class TestGradle:
         with pytest.raises(
             FixRefused, match=r"\./gradlew --write-verification-metadata sha256 dependencies"
         ):
-            DependencyFixer.apply(tmp_path, FixSpec.from_options(options("gradle")))
+            DependencyFixer.apply(tmp_path, FixSpec.from_options(Kit.options("gradle")))
         assert "2.0.8" in (tmp_path / "build.gradle").read_text(), (
             "nothing is written when the whole fix cannot be"
         )
@@ -193,14 +195,16 @@ class TestGradle:
     def test_nothing_that_declares_the_old_version_is_refused(self, tmp_path: Path) -> None:
         (tmp_path / "build.gradle").write_text("implementation 'org.slf4j:slf4j-api:1.7.0'\n")
         with pytest.raises(FixRefused, match=r"declares org\.slf4j:slf4j-api 2\.0\.8"):
-            DependencyFixer.apply(tmp_path, FixSpec.from_options(options("gradle")))
+            DependencyFixer.apply(tmp_path, FixSpec.from_options(Kit.options("gradle")))
 
     def test_a_payload_with_values_is_refused_and_the_platforms_empty_one_is_applied(
         self, tmp_path: Path
     ) -> None:
         with pytest.raises(FixRefused, match=r"no checksum"):
-            FixSpec.from_options(options("gradle", {"sha256": "x"}))
+            FixSpec.from_options(Kit.options("gradle", {"sha256": "x"}))
         shared = json.loads((ROOT / "tests/unit/cloud/fixes/payloads/gradle.json").read_text())
         (tmp_path / "build.gradle").write_text("implementation 'org.slf4j:slf4j-api:2.0.8'\n")
-        DependencyFixer.apply(tmp_path, FixSpec.from_options(options("gradle", shared["payload"])))
+        DependencyFixer.apply(
+            tmp_path, FixSpec.from_options(Kit.options("gradle", shared["payload"]))
+        )
         assert "2.0.9" in (tmp_path / "build.gradle").read_text()

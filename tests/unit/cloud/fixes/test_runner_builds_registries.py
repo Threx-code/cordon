@@ -12,7 +12,8 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from test_runner_builds import BASE, HOST, FakeRegistry, config, job
+from test_runner_builds import BASE, HOST, FakeRegistry
+from test_runner_builds import Kit as Runs
 
 from cordon_scanner.cloud import runner
 from support import ROOT
@@ -21,36 +22,40 @@ FIXES = ROOT / "tests" / "unit" / "cloud" / "fixes"
 CAPTURED = FIXES / "captured"
 
 
-def shared(ecosystem: str) -> dict[str, Any]:
-    return json.loads((FIXES / "payloads" / f"{ecosystem}.json").read_text())
+class Kit:
+    @staticmethod
+    def shared(ecosystem: str) -> dict[str, Any]:
+        return json.loads((FIXES / "payloads" / f"{ecosystem}.json").read_text())
 
-
-def built(tmp_path: Path, ecosystem: str, name: str, current: str, target: str) -> dict[str, Any]:
-    out = runner.CloudRunner.execute_build(
-        job("payload", ecosystem, name, current, target), config(tmp_path)
-    )
-    assert out["status"] == "succeeded", out
-    return out["built"]["payload"]
+    @staticmethod
+    def built(
+        tmp_path: Path, ecosystem: str, name: str, current: str, target: str
+    ) -> dict[str, Any]:
+        out = runner.CloudRunner.execute_build(
+            Runs.job("payload", ecosystem, name, current, target), Runs.config(tmp_path)
+        )
+        assert out["status"] == "succeeded", out
+        return out["built"]["payload"]
 
 
 class TestComposerGomodHexAndPub:
     def test_composer_reads_the_p2_metadata_and_builds_the_shared_values(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        expected = shared("composer")
+        expected = Kit.shared("composer")
         FakeRegistry(
             monkeypatch,
             {"/p2/monolog/monolog.json": (CAPTURED / "composer-monolog-p2.json").read_bytes()},
         )
         versions = runner.CloudRunner.execute_build(
-            job("versions", "composer", expected["name"], expected["from_version"]),
-            config(tmp_path),
+            Runs.job("versions", "composer", expected["name"], expected["from_version"]),
+            Runs.config(tmp_path),
         )
         assert {expected["from_version"], expected["to_version"]} <= set(
             versions["built"]["versions"]
         )
         assert (
-            built(
+            Kit.built(
                 tmp_path,
                 "composer",
                 expected["name"],
@@ -63,12 +68,12 @@ class TestComposerGomodHexAndPub:
     def test_hex_reads_the_signed_protobuf_registry_and_builds_the_shared_values(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        expected = shared("hex")
+        expected = Kit.shared("hex")
         FakeRegistry(
             monkeypatch, {"/packages/jason": (CAPTURED / "hex-jason-package.bin").read_bytes()}
         )
         assert (
-            built(
+            Kit.built(
                 tmp_path, "hex", expected["name"], expected["from_version"], expected["to_version"]
             )
             == expected["payload"]
@@ -77,11 +82,11 @@ class TestComposerGomodHexAndPub:
     def test_pub_reads_the_package_document_and_builds_the_shared_values(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        expected = shared("pub")
+        expected = Kit.shared("pub")
         text = (CAPTURED / "pub-path-listing.json").read_text().replace("pub.dev", HOST)
         FakeRegistry(monkeypatch, {"/api/packages/path": text.encode()})
         assert (
-            built(
+            Kit.built(
                 tmp_path, "pub", expected["name"], expected["from_version"], expected["to_version"]
             )
             == expected["payload"]
@@ -94,14 +99,14 @@ class TestComposerGomodHexAndPub:
             monkeypatch, {"/api/packages/path": (CAPTURED / "pub-path-listing.json").read_bytes()}
         )
         out = runner.CloudRunner.execute_build(
-            job("versions", "pub", "path", "1.8.3"), config(tmp_path)
+            Runs.job("versions", "pub", "path", "1.8.3"), Runs.config(tmp_path)
         )
         assert out["status"] == "succeeded" and out["built"]["versions"] == []
 
     def test_gomod_computes_both_go_sum_hashes_from_the_archive_and_the_mod_file_it_is_served(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        expected = shared("gomod")
+        expected = Kit.shared("gomod")
         module = "github.com/pkg/errors"
         FakeRegistry(
             monkeypatch,
@@ -111,7 +116,7 @@ class TestComposerGomodHexAndPub:
                 f"/{module}/@v/v0.9.1.mod": b"module github.com/pkg/errors\n",
             },
         )
-        assert built(tmp_path, "gomod", module, "v0.9.0", "v0.9.1") == expected["payload"]
+        assert Kit.built(tmp_path, "gomod", module, "v0.9.0", "v0.9.1") == expected["payload"]
 
     def test_gomod_spells_a_capital_in_the_path_as_the_proxy_does(self) -> None:
         from cordon_scanner.cloud.fix_builders.gomod import GomodBuilder
@@ -130,7 +135,7 @@ class TestComposerGomodHexAndPub:
             },
         )
         out = runner.CloudRunner.execute_build(
-            job("payload", "gomod", "a.b/c", "v0.9.0", "v1.0.0"), config(tmp_path)
+            Runs.job("payload", "gomod", "a.b/c", "v0.9.0", "v1.0.0"), Runs.config(tmp_path)
         )
         assert out["status"] == "refused" and "not a zip" in out["error"]
 
@@ -143,14 +148,14 @@ class TestComposerGomodHexAndPub:
     ) -> None:
         registry = FakeRegistry(monkeypatch, {})
         out = runner.CloudRunner.execute_build(
-            job("versions", ecosystem, name, "1.0.0"), config(tmp_path)
+            Runs.job("versions", ecosystem, name, "1.0.0"), Runs.config(tmp_path)
         )
         assert out["status"] == "refused" and registry.asked == []
 
 
 class TestAComposerDistAddressOnTheRunnersOwnRegistry:
     def options(self, dist: str) -> dict[str, Any]:
-        expected = shared("composer")
+        expected = Kit.shared("composer")
         return {
             "ecosystem": "composer",
             "name": expected["name"],
@@ -191,15 +196,15 @@ class TestHackageAndAnsible:
             {"/package/random.json": (CAPTURED / "hackage-random-versions.json").read_bytes()},
         )
         out = runner.CloudRunner.execute_build(
-            job("versions", "hackage", "random", "1.2.0"), config(tmp_path)
+            Runs.job("versions", "hackage", "random", "1.2.0"), Runs.config(tmp_path)
         )
         assert set(out["built"]["versions"]) == {
             v for v, status in listed.items() if status == "normal"
         }
         assert "1.0.1.3" not in out["built"]["versions"] and listed["1.0.1.3"] == "deprecated"
         assert (
-            built(tmp_path, "hackage", "random", "1.2.0", "1.2.1")
-            == shared("hackage")["payload"]
+            Kit.built(tmp_path, "hackage", "random", "1.2.0", "1.2.1")
+            == Kit.shared("hackage")["payload"]
             == {}
         )
 
@@ -225,12 +230,12 @@ class TestHackageAndAnsible:
     ) -> None:
         self.galaxy(monkeypatch)
         out = runner.CloudRunner.execute_build(
-            job("versions", "ansible", "community.general", "14.0.0"), config(tmp_path)
+            Runs.job("versions", "ansible", "community.general", "14.0.0"), Runs.config(tmp_path)
         )
         assert out["status"] == "succeeded" and len(out["built"]["versions"]) >= 10
         assert (
-            built(tmp_path, "ansible", "community.general", "14.0.0", "14.0.1")
-            == shared("ansible")["payload"]
+            Kit.built(tmp_path, "ansible", "community.general", "14.0.0", "14.0.1")
+            == Kit.shared("ansible")["payload"]
             == {}
         )
 
@@ -245,7 +250,7 @@ class TestHackageAndAnsible:
         )
         registry.answers[first] = json.dumps(page).encode()
         out = runner.CloudRunner.execute_build(
-            job("versions", "ansible", "community.general", "14.0.0"), config(tmp_path)
+            Runs.job("versions", "ansible", "community.general", "14.0.0"), Runs.config(tmp_path)
         )
         assert out["status"] == "refused" and "another collection" in out["error"]
 
@@ -273,7 +278,7 @@ class TestCran:
     ) -> None:
         self.serve(monkeypatch)
         out = runner.CloudRunner.execute_build(
-            job("versions", "cran", "R6", "2.5.0"), config(tmp_path)
+            Runs.job("versions", "cran", "R6", "2.5.0"), Runs.config(tmp_path)
         )
         versions = set(out["built"]["versions"])
         assert {"2.6.1", "2.5.0", "2.5.1"} <= versions and len(versions) == 17
@@ -282,8 +287,8 @@ class TestCran:
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         self.serve(monkeypatch)
-        expected = shared("cran")
-        assert built(tmp_path, "cran", "R6", "2.5.0", "2.5.1") == expected["payload"]
+        expected = Kit.shared("cran")
+        assert Kit.built(tmp_path, "cran", "R6", "2.5.0", "2.5.1") == expected["payload"]
 
     def test_a_description_with_remote_fields_is_not_hashed(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
@@ -312,8 +317,8 @@ class TestCondaChannel:
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         self.serve(monkeypatch)
-        expected = shared("conda")
-        got = built(tmp_path, "conda", "tzdata", "2026c", "2026e")
+        expected = Kit.shared("conda")
+        got = Kit.built(tmp_path, "conda", "tzdata", "2026c", "2026e")
         own = f"https://{HOST}/repo/noarch/"
         want = json.loads(
             json.dumps(expected["payload"]).replace(
@@ -329,8 +334,8 @@ class TestCondaChannel:
         from cordon_scanner.cloud.fixer import DependencyFixer, FixSpec
 
         self.serve(monkeypatch)
-        expected = shared("conda")
-        payload = built(tmp_path, "conda", "tzdata", "2026c", "2026e")
+        expected = Kit.shared("conda")
+        payload = Kit.built(tmp_path, "conda", "tzdata", "2026c", "2026e")
         spec = FixSpec.from_options(
             {
                 "ecosystem": "conda",
@@ -357,7 +362,7 @@ class TestCondaChannel:
         from cordon_scanner.cloud.fixer import FixRefused, FixSpec
 
         self.serve(monkeypatch)
-        payload = built(tmp_path, "conda", "tzdata", "2026c", "2026e")
+        payload = Kit.built(tmp_path, "conda", "tzdata", "2026c", "2026e")
         options = {
             "ecosystem": "conda",
             "name": "tzdata",
@@ -402,7 +407,7 @@ class TestTerraform:
                 ).read_bytes(),
             },
         )
-        from cordon_scanner.cloud.fix_builders.terraform import TerraformBuilder
+        from cordon_scanner.cloud.fix_builders.infra.terraform import TerraformBuilder
 
         monkeypatch.setattr(TerraformBuilder, "PLATFORMS", (("linux", "amd64"),))
         return registry
@@ -411,9 +416,10 @@ class TestTerraform:
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         self.serve(monkeypatch)
-        expected = shared("terraform")
+        expected = Kit.shared("terraform")
         assert (
-            built(tmp_path, "terraform", "hashicorp/null", "3.2.0", "3.2.1") == expected["payload"]
+            Kit.built(tmp_path, "terraform", "hashicorp/null", "3.2.0", "3.2.1")
+            == expected["payload"]
         )
 
     def test_a_module_is_pinned_by_version_alone(
@@ -421,10 +427,14 @@ class TestTerraform:
     ) -> None:
         self.serve(monkeypatch)
         out = runner.CloudRunner.execute_build(
-            job("versions", "terraform", "terraform-aws-modules/vpc/aws", "5.0.0"), config(tmp_path)
+            Runs.job("versions", "terraform", "terraform-aws-modules/vpc/aws", "5.0.0"),
+            Runs.config(tmp_path),
         )
         assert out["status"] == "succeeded" and "5.0.0" in out["built"]["versions"]
-        assert built(tmp_path, "terraform", "terraform-aws-modules/vpc/aws", "5.0.0", "5.1.0") == {}
+        assert (
+            Kit.built(tmp_path, "terraform", "terraform-aws-modules/vpc/aws", "5.0.0", "5.1.0")
+            == {}
+        )
 
     def test_an_address_on_another_host_in_the_answer_is_never_followed(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
@@ -433,7 +443,8 @@ class TestTerraform:
         public = (CAPTURED / "terraform-null-3.2.1-download-linux-amd64.json").read_bytes()
         registry.answers[f"{BASE}/v1/providers/hashicorp/null/3.2.1/download/linux/amd64"] = public
         out = runner.CloudRunner.execute_build(
-            job("payload", "terraform", "hashicorp/null", "3.2.0", "3.2.1"), config(tmp_path)
+            Runs.job("payload", "terraform", "hashicorp/null", "3.2.0", "3.2.1"),
+            Runs.config(tmp_path),
         )
         assert out["status"] == "refused" and "another host" in out["error"]
         assert not any("releases.hashicorp.com" in url for url, _ in registry.asked)
@@ -464,13 +475,15 @@ class TestBazel:
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         self.serve(monkeypatch)
-        expected = shared("bazel")
+        expected = Kit.shared("bazel")
         out = runner.CloudRunner.execute_build(
-            job("versions", "bazel", "abseil-cpp", "20240116.1"), config(tmp_path)
+            Runs.job("versions", "bazel", "abseil-cpp", "20240116.1"), Runs.config(tmp_path)
         )
         assert {expected["from_version"], expected["to_version"]} <= set(out["built"]["versions"])
         assert (
-            built(tmp_path, "bazel", "abseil-cpp", expected["from_version"], expected["to_version"])
+            Kit.built(
+                tmp_path, "bazel", "abseil-cpp", expected["from_version"], expected["to_version"]
+            )
             == expected["payload"]
         )
 
@@ -479,7 +492,7 @@ class TestBazel:
     ) -> None:
         registry = self.serve(monkeypatch)
         out = runner.CloudRunner.execute_build(
-            job("versions", "bazel", "../x", "1"), config(tmp_path)
+            Runs.job("versions", "bazel", "../x", "1"), Runs.config(tmp_path)
         )
         assert out["status"] == "refused" and registry.asked == []
 
@@ -494,13 +507,14 @@ class TestHelmAndImages:
         FakeRegistry(
             monkeypatch, {"/index.yaml": (CAPTURED / "helm-metrics-server-index.yaml").read_bytes()}
         )
-        expected = shared("helm")
+        expected = Kit.shared("helm")
         out = runner.CloudRunner.execute_build(
-            job("versions", "helm", "metrics-server", expected["from_version"]), config(tmp_path)
+            Runs.job("versions", "helm", "metrics-server", expected["from_version"]),
+            Runs.config(tmp_path),
         )
         assert {expected["from_version"], expected["to_version"]} <= set(out["built"]["versions"])
         assert (
-            built(
+            Kit.built(
                 tmp_path, "helm", "metrics-server", expected["from_version"], expected["to_version"]
             )
             == {}
@@ -513,12 +527,12 @@ class TestHelmAndImages:
             monkeypatch, {"/index.yaml": (CAPTURED / "helm-metrics-server-index.yaml").read_bytes()}
         )
         out = runner.CloudRunner.execute_build(
-            job("versions", "helm", "other-chart", "1.0.0"), config(tmp_path)
+            Runs.job("versions", "helm", "other-chart", "1.0.0"), Runs.config(tmp_path)
         )
         assert out["status"] == "refused" and "does not list this chart" in out["error"]
 
     def test_an_index_with_yaml_anchors_is_refused(self) -> None:
-        from cordon_scanner.cloud.fix_builders.helm import HelmBuilder
+        from cordon_scanner.cloud.fix_builders.infra.helm import HelmBuilder
 
         with pytest.raises(Exception, match="anchors"):
             HelmBuilder.index_versions("entries:\n  x: &a\n  - version: 1.0.0\n", "x")
@@ -544,15 +558,15 @@ class TestHelmAndImages:
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         self.registry(monkeypatch)
-        expected = shared("image")
+        expected = Kit.shared("image")
         name = f"{HOST}/library/nginx"
         out = runner.CloudRunner.execute_build(
-            job("versions", "image", name, expected["from_version"]), config(tmp_path)
+            Runs.job("versions", "image", name, expected["from_version"]), Runs.config(tmp_path)
         )
         assert {expected["from_version"], expected["to_version"]} <= set(out["built"]["versions"])
         assert "latest" not in out["built"]["versions"]
         assert (
-            built(tmp_path, "image", name, expected["from_version"], expected["to_version"])
+            Kit.built(tmp_path, "image", name, expected["from_version"], expected["to_version"])
             == expected["payload"]
         )
 
@@ -561,6 +575,7 @@ class TestHelmAndImages:
     ) -> None:
         self.registry(monkeypatch)
         out = runner.CloudRunner.execute_build(
-            job("versions", "image", "elsewhere.example/library/nginx", "1.27.3"), config(tmp_path)
+            Runs.job("versions", "image", "elsewhere.example/library/nginx", "1.27.3"),
+            Runs.config(tmp_path),
         )
         assert out["status"] == "refused" and "credential for" in out["error"]

@@ -19,16 +19,22 @@ SHARED = json.loads((ROOT / "tests/unit/cloud/fixes/payloads/vcpkg.json").read_t
 BASELINE = "c" * 40
 
 
-def options(payload: dict[str, Any] | None = None) -> dict[str, Any]:
-    return {
-        "ecosystem": "vcpkg",
-        "name": "zlib",
-        "from_version": SHARED["from_version"],
-        "to_version": SHARED["to_version"],
-        "branch": "cordon/fix-zlib-1.3.2",
-        "commit_message": "Bump zlib from 1.3.1 to 1.3.2",
-        "payload": SHARED["payload"] if payload is None else payload,
-    }
+class Kit:
+    @staticmethod
+    def options(payload: dict[str, Any] | None = None) -> dict[str, Any]:
+        return {
+            "ecosystem": "vcpkg",
+            "name": "zlib",
+            "from_version": SHARED["from_version"],
+            "to_version": SHARED["to_version"],
+            "branch": "cordon/fix-zlib-1.3.2",
+            "commit_message": "Bump zlib from 1.3.1 to 1.3.2",
+            "payload": SHARED["payload"] if payload is None else payload,
+        }
+
+    @staticmethod
+    def write(path: Path, document: dict[str, Any]) -> None:
+        path.write_text(json.dumps(document, indent=2) + "\n")
 
 
 MANIFEST = {
@@ -42,16 +48,14 @@ MANIFEST = {
 }
 
 
-def write(path: Path, document: dict[str, Any]) -> None:
-    path.write_text(json.dumps(document, indent=2) + "\n")
-
-
 class TestTheWriter:
     def test_the_override_moves_with_its_port_version_and_everything_else_stays(
         self, tmp_path: Path
     ) -> None:
-        write(tmp_path / "vcpkg.json", MANIFEST)
-        assert DependencyFixer.apply(tmp_path, FixSpec.from_options(options())) == ["vcpkg.json"]
+        Kit.write(tmp_path / "vcpkg.json", MANIFEST)
+        assert DependencyFixer.apply(tmp_path, FixSpec.from_options(Kit.options())) == [
+            "vcpkg.json"
+        ]
         moved = json.loads((tmp_path / "vcpkg.json").read_text())
         assert moved["overrides"][0] == {"name": "zlib", "version": "1.3.2", "port-version": 3}
         assert (
@@ -61,9 +65,9 @@ class TestTheWriter:
         assert moved["dependencies"] == MANIFEST["dependencies"]
 
     def test_a_port_version_of_zero_leaves_the_key_out(self, tmp_path: Path) -> None:
-        write(tmp_path / "vcpkg.json", MANIFEST)
+        Kit.write(tmp_path / "vcpkg.json", MANIFEST)
         DependencyFixer.apply(
-            tmp_path, FixSpec.from_options(options({**SHARED["payload"], "port_version": 0}))
+            tmp_path, FixSpec.from_options(Kit.options({**SHARED["payload"], "port_version": 0}))
         )
         assert json.loads((tmp_path / "vcpkg.json").read_text())["overrides"][0] == {
             "name": "zlib",
@@ -74,14 +78,14 @@ class TestTheWriter:
         self, tmp_path: Path
     ) -> None:
         document = {**MANIFEST, "overrides": [{"name": "zlib", "version-string": "1.3.1"}]}
-        write(tmp_path / "vcpkg.json", document)
+        Kit.write(tmp_path / "vcpkg.json", document)
         with pytest.raises(FixRefused, match="pinned with version-string"):
-            DependencyFixer.apply(tmp_path, FixSpec.from_options(options()))
+            DependencyFixer.apply(tmp_path, FixSpec.from_options(Kit.options()))
 
     def test_a_manifest_without_that_override_is_refused(self, tmp_path: Path) -> None:
-        write(tmp_path / "vcpkg.json", {**MANIFEST, "overrides": []})
+        Kit.write(tmp_path / "vcpkg.json", {**MANIFEST, "overrides": []})
         with pytest.raises(FixRefused, match=r"overrides zlib at 1\.3\.1"):
-            DependencyFixer.apply(tmp_path, FixSpec.from_options(options()))
+            DependencyFixer.apply(tmp_path, FixSpec.from_options(Kit.options()))
 
     @pytest.mark.parametrize(
         "payload",
@@ -94,7 +98,7 @@ class TestTheWriter:
     )
     def test_a_payload_that_is_not_the_move_is_refused(self, payload: dict) -> None:
         with pytest.raises(FixRefused):
-            FixSpec.from_options(options(payload))
+            FixSpec.from_options(Kit.options(payload))
 
 
 class TestTheBaselineReader:
@@ -102,23 +106,23 @@ class TestTheBaselineReader:
         return FactReaders.TABLE["vcpkg"]().read(tmp_path, "zlib", "1.3.1")
 
     def test_the_manifests_builtin_baseline_is_the_fact(self, tmp_path: Path) -> None:
-        write(tmp_path / "vcpkg.json", MANIFEST)
+        Kit.write(tmp_path / "vcpkg.json", MANIFEST)
         assert self.read(tmp_path) == {"baseline": BASELINE}
 
     def test_a_default_registry_baseline_in_the_configuration_file_is_read_when_the_manifest_has_none(
         self, tmp_path: Path
     ) -> None:
-        write(
+        Kit.write(
             tmp_path / "vcpkg.json", {k: v for k, v in MANIFEST.items() if k != "builtin-baseline"}
         )
-        write(
+        Kit.write(
             tmp_path / "vcpkg-configuration.json",
             {"default-registry": {"kind": "git", "baseline": "d" * 40}},
         )
         assert self.read(tmp_path) == {"baseline": "d" * 40}
 
     def test_an_override_with_no_baseline_anywhere_is_refused(self, tmp_path: Path) -> None:
-        write(
+        Kit.write(
             tmp_path / "vcpkg.json", {k: v for k, v in MANIFEST.items() if k != "builtin-baseline"}
         )
         with pytest.raises(FactsRefused, match="names no baseline commit"):
@@ -127,19 +131,19 @@ class TestTheBaselineReader:
     def test_two_manifests_that_override_the_port_under_different_baselines_are_refused(
         self, tmp_path: Path
     ) -> None:
-        write(tmp_path / "vcpkg.json", MANIFEST)
+        Kit.write(tmp_path / "vcpkg.json", MANIFEST)
         (tmp_path / "sub").mkdir()
-        write(tmp_path / "sub" / "vcpkg.json", {**MANIFEST, "builtin-baseline": "e" * 40})
+        Kit.write(tmp_path / "sub" / "vcpkg.json", {**MANIFEST, "builtin-baseline": "e" * 40})
         with pytest.raises(FactsRefused, match="different baselines"):
             self.read(tmp_path)
 
     def test_a_baseline_that_is_not_a_commit_is_not_taken(self, tmp_path: Path) -> None:
-        write(tmp_path / "vcpkg.json", {**MANIFEST, "builtin-baseline": "main"})
+        Kit.write(tmp_path / "vcpkg.json", {**MANIFEST, "builtin-baseline": "main"})
         with pytest.raises(FactsRefused, match="no baseline commit"):
             self.read(tmp_path)
 
     def test_no_override_means_no_fact(self, tmp_path: Path) -> None:
-        write(tmp_path / "vcpkg.json", {**MANIFEST, "overrides": []})
+        Kit.write(tmp_path / "vcpkg.json", {**MANIFEST, "overrides": []})
         with pytest.raises(FactsRefused, match=r"overrides zlib at 1\.3\.1"):
             self.read(tmp_path)
 
@@ -175,7 +179,7 @@ class TestTheFactsJob:
 
     def clone(self, document: dict[str, Any]):
         def fetch(target: dict, config: Any, workspace: Path) -> Path:
-            write(workspace / "vcpkg.json", document)
+            Kit.write(workspace / "vcpkg.json", document)
             return workspace
 
         return {"git": fetch}

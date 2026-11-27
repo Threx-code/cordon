@@ -15,23 +15,39 @@ from support import ROOT
 INNER_OLD, INNER_NEW, OUTER_OLD, OUTER_NEW = "a" * 64, "b" * 64, "c" * 64, "d" * 64
 
 
-def hex_options(**over: Any) -> dict[str, Any]:
-    payload = {
-        "inner_checksum": INNER_NEW,
-        "outer_checksum": OUTER_NEW,
-        "dependencies_from": ["decimal"],
-        "dependencies_to": ["decimal"],
-    }
-    payload.update(over)
-    return {
-        "ecosystem": "hex",
-        "name": "jason",
-        "from_version": "1.4.0",
-        "to_version": "1.4.1",
-        "branch": "cordon/fix-jason-1.4.1",
-        "commit_message": "Bump jason from 1.4.0 to 1.4.1",
-        "payload": payload,
-    }
+class Kit:
+    @staticmethod
+    def hex_options(**over: Any) -> dict[str, Any]:
+        payload = {
+            "inner_checksum": INNER_NEW,
+            "outer_checksum": OUTER_NEW,
+            "dependencies_from": ["decimal"],
+            "dependencies_to": ["decimal"],
+        }
+        payload.update(over)
+        return {
+            "ecosystem": "hex",
+            "name": "jason",
+            "from_version": "1.4.0",
+            "to_version": "1.4.1",
+            "branch": "cordon/fix-jason-1.4.1",
+            "commit_message": "Bump jason from 1.4.0 to 1.4.1",
+            "payload": payload,
+        }
+
+    @staticmethod
+    def pub_options(**over: Any) -> dict[str, Any]:
+        payload = {"sha256": SHA_NEW, "dependencies_from": [], "dependencies_to": []}
+        payload.update(over)
+        return {
+            "ecosystem": "pub",
+            "name": "path",
+            "from_version": "1.8.3",
+            "to_version": "1.9.0",
+            "branch": "cordon/fix-path-1.9.0",
+            "commit_message": "Bump path from 1.8.3 to 1.9.0",
+            "payload": payload,
+        }
 
 
 MIX_LOCK = (
@@ -47,7 +63,9 @@ class TestHex:
         self, tmp_path: Path
     ) -> None:
         (tmp_path / "mix.lock").write_text(MIX_LOCK)
-        assert DependencyFixer.apply(tmp_path, FixSpec.from_options(hex_options())) == ["mix.lock"]
+        assert DependencyFixer.apply(tmp_path, FixSpec.from_options(Kit.hex_options())) == [
+            "mix.lock"
+        ]
         text = (tmp_path / "mix.lock").read_text()
         assert (
             f'{{:hex, :jason, "1.4.1", "{INNER_NEW}", [:mix]' in text
@@ -65,7 +83,7 @@ class TestHex:
         (tmp_path / "mix.exs").write_text(
             '  defp deps do\n    [{:jason, "== 1.4.0"}, {:plug, "~> 1.4.0"}, {:jason_extra, "1.4.0"}]\n  end\n'
         )
-        DependencyFixer.apply(tmp_path, FixSpec.from_options(hex_options()))
+        DependencyFixer.apply(tmp_path, FixSpec.from_options(Kit.hex_options()))
         text = (tmp_path / "mix.exs").read_text()
         assert (
             '{:jason, "1.4.1"}' in text
@@ -75,22 +93,22 @@ class TestHex:
 
     def test_different_dependencies_are_refused_with_mixs_command(self) -> None:
         with pytest.raises(FixRefused, match=r"mix deps\.update jason"):
-            FixSpec.from_options(hex_options(dependencies_to=["decimal", "extra"]))
+            FixSpec.from_options(Kit.hex_options(dependencies_to=["decimal", "extra"]))
 
     def test_nothing_that_pins_the_old_version_is_refused(self, tmp_path: Path) -> None:
         (tmp_path / "mix.lock").write_text(MIX_LOCK.replace("1.4.0", "1.3.0"))
         with pytest.raises(FixRefused, match=r"pins jason 1\.4\.0"):
-            DependencyFixer.apply(tmp_path, FixSpec.from_options(hex_options()))
+            DependencyFixer.apply(tmp_path, FixSpec.from_options(Kit.hex_options()))
 
     @pytest.mark.parametrize(
         "over", [{"inner_checksum": "x"}, {"outer_checksum": "B" * 64}, {"dependencies_from": "x"}]
     )
     def test_a_payload_that_is_not_what_the_registry_gives_is_refused(self, over) -> None:
         with pytest.raises(FixRefused):
-            FixSpec.from_options(hex_options(**over))
+            FixSpec.from_options(Kit.hex_options(**over))
 
     def test_a_name_that_is_not_a_package_name_is_refused(self) -> None:
-        bad = hex_options()
+        bad = Kit.hex_options()
         bad["name"] = "../x"
         with pytest.raises(FixRefused, match=r"will not write"):
             FixSpec.from_options(bad)
@@ -100,7 +118,7 @@ class TestHex:
     ) -> None:
         shared = json.loads((ROOT / "tests/unit/cloud/fixes/payloads/hex.json").read_text())
         (tmp_path / "mix.lock").write_text(MIX_LOCK)
-        document = hex_options()
+        document = Kit.hex_options()
         document["payload"] = shared["payload"]
         DependencyFixer.apply(tmp_path, FixSpec.from_options(document))
         text = (tmp_path / "mix.lock").read_text()
@@ -111,20 +129,6 @@ class TestHex:
 
 
 SHA_OLD, SHA_NEW = "e" * 64, "f" * 64
-
-
-def pub_options(**over: Any) -> dict[str, Any]:
-    payload = {"sha256": SHA_NEW, "dependencies_from": [], "dependencies_to": []}
-    payload.update(over)
-    return {
-        "ecosystem": "pub",
-        "name": "path",
-        "from_version": "1.8.3",
-        "to_version": "1.9.0",
-        "branch": "cordon/fix-path-1.9.0",
-        "commit_message": "Bump path from 1.8.3 to 1.9.0",
-        "payload": payload,
-    }
 
 
 PUBSPEC_LOCK = f"""# Generated by pub
@@ -155,7 +159,7 @@ class TestPub:
         self, tmp_path: Path
     ) -> None:
         (tmp_path / "pubspec.lock").write_text(PUBSPEC_LOCK)
-        assert DependencyFixer.apply(tmp_path, FixSpec.from_options(pub_options())) == [
+        assert DependencyFixer.apply(tmp_path, FixSpec.from_options(Kit.pub_options())) == [
             "pubspec.lock"
         ]
         text = (tmp_path / "pubspec.lock").read_text()
@@ -170,7 +174,7 @@ class TestPub:
             PUBSPEC_LOCK.replace("https://pub.dev", "https://pub.acme.example", 1)
         )
         with pytest.raises(FixRefused, match=r"pins path 1\.8\.3"):
-            DependencyFixer.apply(tmp_path, FixSpec.from_options(pub_options()))
+            DependencyFixer.apply(tmp_path, FixSpec.from_options(Kit.pub_options()))
 
     def test_an_exact_dependency_in_the_manifest_moves_and_a_caret_does_not(
         self, tmp_path: Path
@@ -179,7 +183,7 @@ class TestPub:
         (tmp_path / "pubspec.yaml").write_text(
             "dependencies:\n  path: 1.8.3 # pinned\n  http: ^1.8.3\n  path_provider: 1.8.3\n"
         )
-        DependencyFixer.apply(tmp_path, FixSpec.from_options(pub_options()))
+        DependencyFixer.apply(tmp_path, FixSpec.from_options(Kit.pub_options()))
         text = (tmp_path / "pubspec.yaml").read_text()
         assert (
             "  path: 1.9.0 # pinned\n" in text
@@ -189,21 +193,21 @@ class TestPub:
 
     def test_different_dependencies_are_refused_with_both_of_pubs_commands(self) -> None:
         with pytest.raises(FixRefused, match=r"dart pub upgrade path.*flutter pub upgrade path"):
-            FixSpec.from_options(pub_options(dependencies_to=["meta"]))
+            FixSpec.from_options(Kit.pub_options(dependencies_to=["meta"]))
 
     @pytest.mark.parametrize(
         "over", [{"sha256": "x"}, {"sha256": "E" * 64}, {"dependencies_to": 3}]
     )
     def test_a_payload_that_is_not_what_the_registry_gives_is_refused(self, over) -> None:
         with pytest.raises(FixRefused):
-            FixSpec.from_options(pub_options(**over))
+            FixSpec.from_options(Kit.pub_options(**over))
 
     def test_the_payload_the_platform_builds_from_the_real_registry_answer_is_applied(
         self, tmp_path: Path
     ) -> None:
         shared = json.loads((ROOT / "tests/unit/cloud/fixes/payloads/pub.json").read_text())
         (tmp_path / "pubspec.lock").write_text(PUBSPEC_LOCK)
-        document = pub_options()
+        document = Kit.pub_options()
         document["payload"] = shared["payload"]
         DependencyFixer.apply(tmp_path, FixSpec.from_options(document))
         assert shared["payload"]["sha256"] in (tmp_path / "pubspec.lock").read_text()

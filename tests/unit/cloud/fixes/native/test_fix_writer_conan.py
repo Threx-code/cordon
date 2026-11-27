@@ -28,35 +28,38 @@ LISTED = json.loads((CAPTURED / "conancenter-list-zlib-1.3.1-latest.json").read_
 OLD = "zlib/1.3#" + "e" * 32 + "%1700000000.1"
 
 
-def options(payload: dict[str, Any] | None = None) -> dict[str, Any]:
-    return {
-        "ecosystem": "conan",
-        "name": "zlib",
-        "from_version": SHARED["from_version"],
-        "to_version": SHARED["to_version"],
-        "branch": "cordon/fix-zlib-1.3.1",
-        "commit_message": "Bump zlib from 1.3 to 1.3.1",
-        "payload": SHARED["payload"] if payload is None else payload,
-    }
+class Kit:
+    @staticmethod
+    def options(payload: dict[str, Any] | None = None) -> dict[str, Any]:
+        return {
+            "ecosystem": "conan",
+            "name": "zlib",
+            "from_version": SHARED["from_version"],
+            "to_version": SHARED["to_version"],
+            "branch": "cordon/fix-zlib-1.3.1",
+            "commit_message": "Bump zlib from 1.3 to 1.3.1",
+            "payload": SHARED["payload"] if payload is None else payload,
+        }
 
 
-@pytest.fixture
-def project(tmp_path: Path) -> Path:
-    lock = (CAPTURED / "conan2-zlib-fmt-cmake-conan.lock").read_text()
-    real = next(e for e in json.loads(lock)["requires"] if e.startswith("zlib/"))
-    (tmp_path / "conan.lock").write_text(lock.replace(real, OLD))
-    shutil.copy(CAPTURED / "conan2-zlib-fmt-cmake-conanfile.txt", tmp_path / "conanfile.txt")
-    (tmp_path / "conanfile.txt").write_text(
-        (tmp_path / "conanfile.txt").read_text().replace("zlib/1.3.1", "zlib/1.3")
-    )
-    return tmp_path
+class Fixtures:
+    @pytest.fixture
+    def project(self, tmp_path: Path) -> Path:
+        lock = (CAPTURED / "conan2-zlib-fmt-cmake-conan.lock").read_text()
+        real = next(e for e in json.loads(lock)["requires"] if e.startswith("zlib/"))
+        (tmp_path / "conan.lock").write_text(lock.replace(real, OLD))
+        shutil.copy(CAPTURED / "conan2-zlib-fmt-cmake-conanfile.txt", tmp_path / "conanfile.txt")
+        (tmp_path / "conanfile.txt").write_text(
+            (tmp_path / "conanfile.txt").read_text().replace("zlib/1.3.1", "zlib/1.3")
+        )
+        return tmp_path
 
 
-class TestTheWriter:
+class TestTheWriter(Fixtures):
     def test_the_lock_and_the_conanfile_become_the_real_projects_and_nothing_else_changes(
         self, project: Path
     ) -> None:
-        assert DependencyFixer.apply(project, FixSpec.from_options(options())) == [
+        assert DependencyFixer.apply(project, FixSpec.from_options(Kit.options())) == [
             "conan.lock",
             "conanfile.txt",
         ]
@@ -73,14 +76,14 @@ class TestTheWriter:
         (tmp_path / "conanfile.py").write_text(
             f'    requires = "zlib/1.3#{"e" * 32}"\n    tool = "zlib/1.30"\n'
         )
-        DependencyFixer.apply(tmp_path, FixSpec.from_options(options()))
+        DependencyFixer.apply(tmp_path, FixSpec.from_options(Kit.options()))
         text = (tmp_path / "conanfile.py").read_text()
         assert f'"zlib/1.3.1#{SHARED["payload"]["revision"]}"' in text and '"zlib/1.30"' in text
 
     def test_a_version_range_is_not_an_exact_reference_and_stays(self, tmp_path: Path) -> None:
         (tmp_path / "conanfile.txt").write_text("[requires]\nzlib/[>=1.2 <2]\n")
         with pytest.raises(FixRefused, match=r"pins zlib/1\.3 exactly"):
-            DependencyFixer.apply(tmp_path, FixSpec.from_options(options()))
+            DependencyFixer.apply(tmp_path, FixSpec.from_options(Kit.options()))
 
     @pytest.mark.parametrize(
         "payload",
@@ -92,7 +95,7 @@ class TestTheWriter:
     )
     def test_a_payload_that_is_not_a_revision_and_its_time_is_refused(self, payload: dict) -> None:
         with pytest.raises(FixRefused):
-            FixSpec.from_options(options(payload))
+            FixSpec.from_options(Kit.options(payload))
 
 
 class FakeClient:
@@ -117,7 +120,7 @@ class FakeClient:
         raise AssertionError(arguments)
 
 
-class TestTheClientBuilder:
+class TestTheClientBuilder(Fixtures):
     @pytest.fixture
     def client(self, monkeypatch: pytest.MonkeyPatch) -> FakeClient:
         fake = FakeClient()
@@ -201,7 +204,7 @@ class TestTheClientBuilder:
             ConanClient.run("search", "x/*")
 
 
-class TestTheBuildJob:
+class TestTheBuildJob(Fixtures):
     def job(self, **over: Any) -> runner.Job:
         options_ = {
             "stage": "versions",

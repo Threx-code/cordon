@@ -15,26 +15,28 @@ from support import ROOT
 SHARED = ROOT / "tests" / "unit" / "cloud" / "fixes" / "payloads"
 
 
-def shared(ecosystem: str) -> dict:
-    return json.loads((SHARED / f"{ecosystem}.json").read_text(encoding="utf-8"))
+class Kit:
+    @staticmethod
+    def shared(ecosystem: str) -> dict:
+        return json.loads((SHARED / f"{ecosystem}.json").read_text(encoding="utf-8"))
 
-
-def options(ecosystem: str) -> dict:
-    document = shared(ecosystem)
-    return {
-        "ecosystem": ecosystem,
-        "name": document["name"],
-        "from_version": document["from_version"],
-        "to_version": document["to_version"],
-        "branch": f"cordon/fix-{document['name'].replace('/', '-')}-{document['to_version']}",
-        "commit_message": f"Bump {document['name']} from {document['from_version']} to {document['to_version']}",
-        "payload": document["payload"],
-    }
+    @staticmethod
+    def options(ecosystem: str) -> dict:
+        document = Kit.shared(ecosystem)
+        return {
+            "ecosystem": ecosystem,
+            "name": document["name"],
+            "from_version": document["from_version"],
+            "to_version": document["to_version"],
+            "branch": f"cordon/fix-{document['name'].replace('/', '-')}-{document['to_version']}",
+            "commit_message": f"Bump {document['name']} from {document['from_version']} to {document['to_version']}",
+            "payload": document["payload"],
+        }
 
 
 class TestEndToEnd:
     def test_cargo(self, tmp_path: Path) -> None:
-        document = shared("cargo")
+        document = Kit.shared("cargo")
         (tmp_path / "Cargo.lock").write_text(
             'version = 3\n\n[[package]]\nname = "serde"\nversion = "1.0.199"\n'
             'source = "registry+https://github.com/rust-lang/crates.io-index"\nchecksum = "'
@@ -44,7 +46,7 @@ class TestEndToEnd:
             'dependencies = [\n "serde_derive",\n]\n'
         )
         (tmp_path / "Cargo.toml").write_text('[dependencies]\nserde = "1.0.199"\n')
-        assert DependencyFixer.apply(tmp_path, FixSpec.from_options(options("cargo"))) == [
+        assert DependencyFixer.apply(tmp_path, FixSpec.from_options(Kit.options("cargo"))) == [
             "Cargo.lock",
             "Cargo.toml",
         ]
@@ -54,11 +56,11 @@ class TestEndToEnd:
         assert 'serde = "1.0.200"' in (tmp_path / "Cargo.toml").read_text()
 
     def test_go(self, tmp_path: Path) -> None:
-        document = shared("gomod")
+        document = Kit.shared("gomod")
         name, old, new = document["name"], document["from_version"], document["to_version"]
         (tmp_path / "go.mod").write_text(f"module example.test/app\n\nrequire {name} {old}\n")
         (tmp_path / "go.sum").write_text(f"{name} {old} h1:old=\n{name} {old}/go.mod h1:oldmod=\n")
-        assert DependencyFixer.apply(tmp_path, FixSpec.from_options(options("gomod"))) == [
+        assert DependencyFixer.apply(tmp_path, FixSpec.from_options(Kit.options("gomod"))) == [
             "go.mod",
             "go.sum",
         ]
@@ -67,7 +69,7 @@ class TestEndToEnd:
         assert f"{name} {new}/go.mod {document['payload']['go_mod_h1']}\n" in total
 
     def test_composer(self, tmp_path: Path) -> None:
-        document = shared("composer")
+        document = Kit.shared("composer")
         payload = document["payload"]
         lock = {
             "packages": [
@@ -90,7 +92,7 @@ class TestEndToEnd:
         }
         (tmp_path / "composer.lock").write_text(json.dumps(lock, indent=4) + "\n")
         (tmp_path / "composer.json").write_text(json.dumps({"require": {document["name"]: "^2.8"}}))
-        assert DependencyFixer.apply(tmp_path, FixSpec.from_options(options("composer"))) == [
+        assert DependencyFixer.apply(tmp_path, FixSpec.from_options(Kit.options("composer"))) == [
             "composer.lock"
         ]
         entry = json.loads((tmp_path / "composer.lock").read_text())["packages"][0]
@@ -100,4 +102,6 @@ class TestEndToEnd:
 
     @pytest.mark.parametrize("ecosystem", ["cargo", "gomod", "composer"])
     def test_the_shared_payload_passes_the_writers_own_checks(self, ecosystem: str) -> None:
-        assert FixSpec.from_options(options(ecosystem)).payload == shared(ecosystem)["payload"]
+        assert (
+            FixSpec.from_options(Kit.options(ecosystem)).payload == Kit.shared(ecosystem)["payload"]
+        )
