@@ -65,7 +65,7 @@ class TestTheWriter:
         self, tmp_path: Path
     ) -> None:
         lock(tmp_path, rev=OLD)
-        with pytest.raises(FixRefused, match="pinned to a commit in flake.nix"):
+        with pytest.raises(FixRefused, match=r"pinned to a commit in flake\.nix"):
             DependencyFixer.apply(tmp_path, FixSpec.from_options(options()))
 
     @pytest.mark.parametrize(
