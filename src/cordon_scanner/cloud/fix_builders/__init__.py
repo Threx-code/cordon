@@ -8,6 +8,7 @@ from typing import ClassVar
 
 from cordon_scanner.cloud.fix_builders.ansible import AnsibleBuilder
 from cordon_scanner.cloud.fix_builders.base import BuildRefused, RunnerBuilder
+from cordon_scanner.cloud.fix_builders.bazel import BazelBuilder
 from cordon_scanner.cloud.fix_builders.cargo import CargoBuilder
 from cordon_scanner.cloud.fix_builders.composer import ComposerBuilder
 from cordon_scanner.cloud.fix_builders.conan import ConanBuilder
@@ -46,6 +47,7 @@ class RunnerBuilders:
             CranBuilder,
             CondaBuilder,
             TerraformBuilder,
+            BazelBuilder,
         )
     }
 
