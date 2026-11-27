@@ -43,17 +43,25 @@ class BazelWriter(FixWriter):
     def write(self, repo: Path, spec: FixSpec) -> list[Path]:
         changed: list[Path] = []
         for module in RepoFiles.find(repo, ("MODULE.bazel",)):
-            if self._module(module, spec):
-                changed.append(module)
-                lock = module.parent / "MODULE.bazel.lock"
-                if lock.is_file() and self._lock(lock, spec):
-                    changed.append(lock)
+            moved = self._module(module, spec)
+            if moved is None:
+                continue
+            lock = module.parent / "MODULE.bazel.lock"
+            locked = (
+                self._lock(lock, spec) if lock.is_file() else None
+            )  # may refuse: nothing is written then
+            module.write_text(moved, encoding="utf-8", newline="")
+            changed.append(module)
+            if locked is not None:
+                lock.write_text(locked, encoding="utf-8", newline="")
+                changed.append(lock)
         if not changed:
             raise FixRefused(f"no MODULE.bazel here depends on {spec.name} {spec.from_version}")
         return changed
 
     @staticmethod
-    def _module(path: Path, spec: FixSpec) -> bool:
+    def _module(path: Path, spec: FixSpec) -> str | None:
+        """The module file with the dependency moved, or None when it does not pin it at the old version."""
         text = path.read_text(encoding="utf-8")
         call = re.compile(r"bazel_dep\((?P<body>[^()]*)\)")
         moved = False
@@ -72,17 +80,16 @@ class BazelWriter(FixWriter):
             return f"bazel_dep({fixed})"
 
         updated = call.sub(swap, text)
-        if moved:
-            path.write_text(updated, encoding="utf-8", newline="")
-        return moved
+        return updated if moved else None
 
     @classmethod
-    def _lock(cls, path: Path, spec: FixSpec) -> bool:
+    def _lock(cls, path: Path, spec: FixSpec) -> str | None:
+        """The lock file with the new version's registry files, or None when it holds no entry for the old one."""
         original = path.read_text(encoding="utf-8")
         document = json.loads(original)
         hashes = document.get("registryFileHashes")
         if not isinstance(hashes, dict):
-            return False
+            return None
         for key in document.get("moduleExtensions") or {}:
             if re.match(rf"@@{re.escape(spec.name)}[+~]", key):
                 raise FixRefused(
@@ -92,7 +99,7 @@ class BazelWriter(FixWriter):
         tail = f"/modules/{spec.name}/{spec.from_version}/MODULE.bazel"
         bases = [key.removesuffix(tail) for key in hashes if key.endswith(tail)]
         if not bases:
-            return False
+            return None
         for base in bases:
             hashes.pop(f"{base}/modules/{spec.name}/{spec.from_version}/source.json", None)
             hashes[f"{base}/modules/{spec.name}/{spec.to_version}/MODULE.bazel"] = spec.payload[
@@ -102,5 +109,4 @@ class BazelWriter(FixWriter):
                 "source_sha256"
             ]
         document["registryFileHashes"] = dict(sorted(hashes.items()))
-        path.write_text(RepoFiles.dump_json(original, document), encoding="utf-8", newline="")
-        return True
+        return RepoFiles.dump_json(original, document)
