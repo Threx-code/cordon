@@ -30,6 +30,14 @@ from cordon_scanner.cloud.fix_writers.rubygems import RubygemsWriter
 
 
 class FixWriters:
+    #: The ecosystems a fix cannot be made for because the thing a fix moves does not exist there, and why.
+    NOT_APPLICABLE: ClassVar[dict[str, str]] = {
+        "homebrew": (
+            "A Brewfile names formulae and never a version: Homebrew installs the formula's current version, so no pin "
+            "exists to move (a versioned formula such as openssl@3 is another formula, not an older version of one)"
+        ),
+    }
+
     #: Each ecosystem a fix is written for (beyond npm and PyPI, whose writers are in `DependencyFixer`), by its id.
     TABLE: ClassVar[dict[str, type[FixWriter]]] = {
         BazelWriter.ecosystem: BazelWriter,

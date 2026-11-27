@@ -77,6 +77,12 @@ class Coverage:
         return frozenset(FixSpec.FIXABLE) | frozenset(FixWriters.TABLE)
 
     @staticmethod
+    def fix_reasons() -> Mapping[str, str]:
+        from cordon_scanner.cloud.fix_writers import FixWriters
+
+        return FixWriters.NOT_APPLICABLE
+
+    @staticmethod
     def private_registries() -> frozenset[str]:
         from cordon_scanner.intel.registries.private_registries import PrivateRegistries
 
@@ -109,7 +115,10 @@ class Features:
             Coverage.private_registries,
             dict,
         ),
-        "dependency fixes written into the repository's own pins": (Coverage.fixes, dict),
+        "dependency fixes written into the repository's own pins": (
+            Coverage.fixes,
+            Coverage.fix_reasons,
+        ),
     }
     #: Features being built now: expected to fail until they cover every ecosystem; the entry comes off when they do.
     BUILDING: ClassVar[frozenset[str]] = frozenset(
