@@ -50,7 +50,7 @@ class TestTheRealPins:
         changed = [(a, b) for a, b in zip(before, after, strict=True) if a != b]
         assert len(before) == len(after) and len(changed) == 2
         assert (
-            changed[0][1].strip() == f'"revision" : "{REVISION}"'
+            changed[0][1].strip() == f'"revision" : "{REVISION}",'
             and changed[1][1].strip() == '"version" : "0.3.0"'
         )
         assert OLD_REVISION in changed[0][0]
