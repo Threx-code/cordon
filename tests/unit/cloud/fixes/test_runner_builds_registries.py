@@ -179,3 +179,72 @@ class TestAComposerDistAddressOnTheRunnersOwnRegistry:
             FixSpec.from_options(
                 self.options("https://elsewhere.example/a.zip"), private_hosts=frozenset({HOST})
             )
+
+
+class TestHackageAndAnsible:
+    def test_hackage_lists_the_normal_versions_and_leaves_out_the_deprecated(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        listed = json.loads((CAPTURED / "hackage-random-versions.json").read_text())
+        FakeRegistry(
+            monkeypatch,
+            {"/package/random.json": (CAPTURED / "hackage-random-versions.json").read_bytes()},
+        )
+        out = runner.CloudRunner.execute_build(
+            job("versions", "hackage", "random", "1.2.0"), config(tmp_path)
+        )
+        assert set(out["built"]["versions"]) == {
+            v for v, status in listed.items() if status == "normal"
+        }
+        assert "1.0.1.3" not in out["built"]["versions"] and listed["1.0.1.3"] == "deprecated"
+        assert (
+            built(tmp_path, "hackage", "random", "1.2.0", "1.2.1")
+            == shared("hackage")["payload"]
+            == {}
+        )
+
+    def galaxy(self, monkeypatch: pytest.MonkeyPatch) -> FakeRegistry:
+        index = (
+            "/api/v3/plugin/ansible/content/published/collections/index/community/general/versions/"
+        )
+        registry = FakeRegistry(monkeypatch, {})
+        origin = f"https://{HOST}"
+        registry.answers[f"{origin}{index}?limit=100"] = (
+            CAPTURED / "galaxy-community-general-versions.json"
+        ).read_bytes()
+        registry.answers[f"{origin}{index}?limit=5&offset=5"] = (
+            CAPTURED / "galaxy-page2.json"
+        ).read_bytes()
+        registry.answers[f"{origin}{index}?limit=5&offset=10"] = (
+            CAPTURED / "galaxy-last.json"
+        ).read_bytes()
+        return registry
+
+    def test_ansible_follows_the_listings_next_links_on_the_server_and_builds_the_empty_payload(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        self.galaxy(monkeypatch)
+        out = runner.CloudRunner.execute_build(
+            job("versions", "ansible", "community.general", "14.0.0"), config(tmp_path)
+        )
+        assert out["status"] == "succeeded" and len(out["built"]["versions"]) >= 10
+        assert (
+            built(tmp_path, "ansible", "community.general", "14.0.0", "14.0.1")
+            == shared("ansible")["payload"]
+            == {}
+        )
+
+    def test_a_next_link_to_another_collection_is_refused(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        registry = self.galaxy(monkeypatch)
+        first = f"https://{HOST}/api/v3/plugin/ansible/content/published/collections/index/community/general/versions/?limit=100"
+        page = json.loads(registry.answers[first])
+        page["links"]["next"] = (
+            "/api/v3/plugin/ansible/content/published/collections/index/other/thing/versions/?offset=5"
+        )
+        registry.answers[first] = json.dumps(page).encode()
+        out = runner.CloudRunner.execute_build(
+            job("versions", "ansible", "community.general", "14.0.0"), config(tmp_path)
+        )
+        assert out["status"] == "refused" and "another collection" in out["error"]
