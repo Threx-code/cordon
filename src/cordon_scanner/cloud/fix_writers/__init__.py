@@ -24,6 +24,7 @@ from cordon_scanner.cloud.fix_writers.julia import JuliaWriter
 from cordon_scanner.cloud.fix_writers.maven import MavenWriter
 from cordon_scanner.cloud.fix_writers.native.cocoapods import CocoapodsWriter
 from cordon_scanner.cloud.fix_writers.native.swift import SwiftWriter
+from cordon_scanner.cloud.fix_writers.native.vcpkg import VcpkgWriter
 from cordon_scanner.cloud.fix_writers.nuget import NugetWriter
 from cordon_scanner.cloud.fix_writers.opam import OpamWriter
 from cordon_scanner.cloud.fix_writers.pub import PubWriter
@@ -62,6 +63,7 @@ class FixWriters:
         PubWriter.ecosystem: PubWriter,
         RubygemsWriter.ecosystem: RubygemsWriter,
         SwiftWriter.ecosystem: SwiftWriter,
+        VcpkgWriter.ecosystem: VcpkgWriter,
         TerraformWriter.ecosystem: TerraformWriter,
         VscodeWriter.ecosystem: VscodeWriter,
     }
