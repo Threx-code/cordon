@@ -17,6 +17,7 @@ from cordon_scanner.cloud.fix_writers.infra.actions import ActionsWriter
 from cordon_scanner.cloud.fix_writers.infra.ansible import AnsibleWriter
 from cordon_scanner.cloud.fix_writers.infra.bazel import BazelWriter
 from cordon_scanner.cloud.fix_writers.infra.helm import HelmWriter
+from cordon_scanner.cloud.fix_writers.infra.image import ImageWriter
 from cordon_scanner.cloud.fix_writers.infra.terraform import TerraformWriter
 from cordon_scanner.cloud.fix_writers.infra.vscode import VscodeWriter
 from cordon_scanner.cloud.fix_writers.julia import JuliaWriter
@@ -51,6 +52,7 @@ class FixWriters:
         GoWriter.ecosystem: GoWriter,
         HackageWriter.ecosystem: HackageWriter,
         HelmWriter.ecosystem: HelmWriter,
+        ImageWriter.ecosystem: ImageWriter,
         GradleWriter.ecosystem: GradleWriter,
         MavenWriter.ecosystem: MavenWriter,
         NugetWriter.ecosystem: NugetWriter,
