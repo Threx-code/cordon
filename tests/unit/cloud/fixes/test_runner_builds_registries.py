@@ -482,3 +482,85 @@ class TestBazel:
             job("versions", "bazel", "../x", "1"), config(tmp_path)
         )
         assert out["status"] == "refused" and registry.asked == []
+
+
+class TestHelmAndImages:
+    """Helm's own `index.yaml` for metrics-server (as the chart repository served it) and nginx's real tag list and index
+    manifests, served as a private repository and registry: the values are the shared fixtures'."""
+
+    def test_a_chart_repositorys_index_lists_the_chart_versions_as_helm_wrote_it(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        FakeRegistry(
+            monkeypatch, {"/index.yaml": (CAPTURED / "helm-metrics-server-index.yaml").read_bytes()}
+        )
+        expected = shared("helm")
+        out = runner.CloudRunner.execute_build(
+            job("versions", "helm", "metrics-server", expected["from_version"]), config(tmp_path)
+        )
+        assert {expected["from_version"], expected["to_version"]} <= set(out["built"]["versions"])
+        assert (
+            built(
+                tmp_path, "helm", "metrics-server", expected["from_version"], expected["to_version"]
+            )
+            == {}
+        )
+
+    def test_a_chart_the_index_does_not_list_is_refused(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        FakeRegistry(
+            monkeypatch, {"/index.yaml": (CAPTURED / "helm-metrics-server-index.yaml").read_bytes()}
+        )
+        out = runner.CloudRunner.execute_build(
+            job("versions", "helm", "other-chart", "1.0.0"), config(tmp_path)
+        )
+        assert out["status"] == "refused" and "does not list this chart" in out["error"]
+
+    def test_an_index_with_yaml_anchors_is_refused(self) -> None:
+        from cordon_scanner.cloud.fix_builders.helm import HelmBuilder
+
+        with pytest.raises(Exception, match="anchors"):
+            HelmBuilder.index_versions("entries:\n  x: &a\n  - version: 1.0.0\n", "x")
+
+    def registry(self, monkeypatch: pytest.MonkeyPatch) -> FakeRegistry:
+        from cordon_scanner.intel.registries.private_registries import PrivateRegistries
+
+        registry = FakeRegistry(monkeypatch, {})
+        monkeypatch.setattr(
+            PrivateRegistries, "_oci_authorization", staticmethod(lambda *a: "Bearer t")
+        )
+        base = f"https://{HOST}/v2/library/nginx"
+        registry.answers[f"{base}/tags/list"] = (
+            CAPTURED / "oci-tags-list-library-nginx.json"
+        ).read_bytes()
+        for version in ("1.27.3", "1.27.4"):
+            registry.answers[f"{base}/manifests/{version}"] = (
+                CAPTURED / f"oci-nginx-{version}-index.json"
+            ).read_bytes()
+        return registry
+
+    def test_an_image_gets_its_version_tags_and_the_digest_of_the_target_tags_index(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        self.registry(monkeypatch)
+        expected = shared("image")
+        name = f"{HOST}/library/nginx"
+        out = runner.CloudRunner.execute_build(
+            job("versions", "image", name, expected["from_version"]), config(tmp_path)
+        )
+        assert {expected["from_version"], expected["to_version"]} <= set(out["built"]["versions"])
+        assert "latest" not in out["built"]["versions"]
+        assert (
+            built(tmp_path, "image", name, expected["from_version"], expected["to_version"])
+            == expected["payload"]
+        )
+
+    def test_an_image_on_another_registry_than_the_configured_one_is_refused(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        self.registry(monkeypatch)
+        out = runner.CloudRunner.execute_build(
+            job("versions", "image", "elsewhere.example/library/nginx", "1.27.3"), config(tmp_path)
+        )
+        assert out["status"] == "refused" and "credential for" in out["error"]
