@@ -437,3 +437,48 @@ class TestTerraform:
         )
         assert out["status"] == "refused" and "another host" in out["error"]
         assert not any("releases.hashicorp.com" in url for url, _ in registry.asked)
+
+
+class TestBazel:
+    """A private Bazel registry serving the Bazel Central Registry's own files for abseil-cpp (its metadata, and the
+    MODULE.bazel and source.json of 20240116.2; the older version's MODULE.bazel was not captured, so its dependencies are
+    reported as unknown, which is what the shared fixture records)."""
+
+    def serve(self, monkeypatch: pytest.MonkeyPatch) -> FakeRegistry:
+        return FakeRegistry(
+            monkeypatch,
+            {
+                "/modules/abseil-cpp/metadata.json": (
+                    CAPTURED / "bazel-abseil-cpp-metadata.json"
+                ).read_bytes(),
+                "/modules/abseil-cpp/20240116.2/MODULE.bazel": (
+                    CAPTURED / "bazel-abseil-cpp-20240116.2-MODULE.bazel"
+                ).read_bytes(),
+                "/modules/abseil-cpp/20240116.2/source.json": (
+                    CAPTURED / "bazel-abseil-cpp-20240116.2-source.json"
+                ).read_bytes(),
+            },
+        )
+
+    def test_the_file_hashes_and_dependencies_are_the_shared_fixtures(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        self.serve(monkeypatch)
+        expected = shared("bazel")
+        out = runner.CloudRunner.execute_build(
+            job("versions", "bazel", "abseil-cpp", "20240116.1"), config(tmp_path)
+        )
+        assert {expected["from_version"], expected["to_version"]} <= set(out["built"]["versions"])
+        assert (
+            built(tmp_path, "bazel", "abseil-cpp", expected["from_version"], expected["to_version"])
+            == expected["payload"]
+        )
+
+    def test_a_module_name_that_is_not_a_bazel_module_is_refused_before_the_registry_is_asked(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        registry = self.serve(monkeypatch)
+        out = runner.CloudRunner.execute_build(
+            job("versions", "bazel", "../x", "1"), config(tmp_path)
+        )
+        assert out["status"] == "refused" and registry.asked == []
