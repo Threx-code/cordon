@@ -6,6 +6,7 @@ from typing import ClassVar
 
 from cordon_scanner.cloud.fix_writers.ansible import AnsibleWriter
 from cordon_scanner.cloud.fix_writers.base import FixRefused, FixWriter, RepoFiles
+from cordon_scanner.cloud.fix_writers.bazel import BazelWriter
 from cordon_scanner.cloud.fix_writers.cargo import CargoWriter
 from cordon_scanner.cloud.fix_writers.cocoapods import CocoapodsWriter
 from cordon_scanner.cloud.fix_writers.composer import ComposerWriter
@@ -27,6 +28,7 @@ from cordon_scanner.cloud.fix_writers.vscode import VscodeWriter
 class FixWriters:
     #: Each ecosystem a fix is written for (beyond npm and PyPI, whose writers are in `DependencyFixer`), by its id.
     TABLE: ClassVar[dict[str, type[FixWriter]]] = {
+        BazelWriter.ecosystem: BazelWriter,
         CargoWriter.ecosystem: CargoWriter,
         CocoapodsWriter.ecosystem: CocoapodsWriter,
         ComposerWriter.ecosystem: ComposerWriter,
