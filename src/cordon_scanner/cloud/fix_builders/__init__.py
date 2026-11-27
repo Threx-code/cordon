@@ -23,6 +23,7 @@ from cordon_scanner.cloud.fix_builders.nuget import NugetBuilder
 from cordon_scanner.cloud.fix_builders.pub import PubBuilder
 from cordon_scanner.cloud.fix_builders.pypi import PypiBuilder
 from cordon_scanner.cloud.fix_builders.rubygems import RubygemsBuilder
+from cordon_scanner.cloud.fix_builders.terraform import TerraformBuilder
 
 
 class RunnerBuilders:
@@ -44,6 +45,7 @@ class RunnerBuilders:
             AnsibleBuilder,
             CranBuilder,
             CondaBuilder,
+            TerraformBuilder,
         )
     }
 
