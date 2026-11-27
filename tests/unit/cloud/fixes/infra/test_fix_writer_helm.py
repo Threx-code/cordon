@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from cordon_scanner.cloud.fix_writers.helm import ChartDigest, SemverConstraints
+from cordon_scanner.cloud.fix_writers.infra.helm import ChartDigest, SemverConstraints
 from cordon_scanner.cloud.fixer import DependencyFixer, FixRefused, FixSpec
 from cordon_scanner.foundation.formats.datayaml import DataYaml
 from support import ROOT

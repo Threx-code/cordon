@@ -274,9 +274,12 @@ class TestWhatIsRefused:
     def test_an_ecosystem_with_no_builder_is_refused(self, monkeypatch, tmp_path) -> None:
         FakeRegistry(monkeypatch, {})
         out = runner.CloudRunner.execute_build(
-            job("versions", "rubygems", "rake", "1.0"), config(tmp_path)
+            job("versions", "composer", "acme/widget", "1.0"), config(tmp_path)
         )
-        assert out["status"] == "refused" and "cargo, maven, npm, pypi" in out["error"]
+        assert (
+            out["status"] == "refused"
+            and "cargo, gradle, maven, npm, nuget, pypi, rubygems" in out["error"]
+        )
 
     def test_nothing_the_runner_reports_holds_the_credential(self, monkeypatch, tmp_path) -> None:
         FakeRegistry(monkeypatch, {"/widget": PACKUMENT})
@@ -324,3 +327,109 @@ class TestApplyingAnAddressOnAConfiguredRegistry:
             hosts = frozenset({HOST}) if bad != own else frozenset()
             with pytest.raises(FixRefused):
                 FixSpec.from_options(self.options(bad), private_hosts=hosts)
+
+
+RUBYGEMS = (
+    "---\n"
+    "1.0.0 rack:>= 1|checksum:" + "1" * 64 + ",ruby:>= 2.5\n"
+    "1.0.1 rack:>= 1|checksum:" + "2" * 64 + ",ruby:>= 2.5\n"
+    "1.0.2-x86_64-linux rack:>= 1|checksum:" + "3" * 64 + "\n"
+    "1.0.3 rack:>= 1|checksum:nothex\n"
+).encode()
+
+
+class TestRubygemsGradleNuget:
+    def test_rubygems_reads_the_compact_index_without_platform_gems_and_bad_checksums(
+        self, monkeypatch, tmp_path
+    ) -> None:
+        FakeRegistry(monkeypatch, {"/info/widget": RUBYGEMS})
+        out = runner.CloudRunner.execute_build(
+            job("versions", "rubygems", "widget", "1.0.0"), config(tmp_path)
+        )
+        assert out["built"]["versions"] == ["1.0.0", "1.0.1"]
+        out = runner.CloudRunner.execute_build(
+            job("payload", "rubygems", "widget", "1.0.0", "1.0.1"), config(tmp_path)
+        )
+        assert out["built"]["payload"] == {
+            "checksum": "2" * 64,
+            "dependencies_from": ["rack:>= 1"],
+            "dependencies_to": ["rack:>= 1"],
+        }
+
+    def test_gradle_reads_a_maven_repository_and_builds_no_values(
+        self, monkeypatch, tmp_path
+    ) -> None:
+        FakeRegistry(monkeypatch, {"/org/acme/widget/maven-metadata.xml": MAVEN})
+        out = runner.CloudRunner.execute_build(
+            job("versions", "gradle", "org.acme:widget", "1.0"), config(tmp_path)
+        )
+        assert out["built"]["versions"] == ["1.0", "1.1"]
+        out = runner.CloudRunner.execute_build(
+            job("payload", "gradle", "org.acme:widget", "1.0", "1.1"), config(tmp_path)
+        )
+        assert out["built"]["payload"] == {}
+
+    def test_nuget_hashes_the_package_it_reads_from_the_feed_with_the_feeds_credential(
+        self, monkeypatch, tmp_path
+    ) -> None:
+        import base64
+        import hashlib
+
+        package = b"PK-a-nupkg"
+        content = f"{BASE}/flat/widget/1.0.1/widget.1.0.1.nupkg"
+        leaf = lambda v: {  # noqa: E731
+            "packageContent": f"{BASE}/flat/widget/{v}/widget.{v}.nupkg"
+            if v == "1.0.1"
+            else content.replace("1.0.1", v),
+            "catalogEntry": {
+                "version": v,
+                "dependencyGroups": [
+                    {
+                        "targetFramework": "net6.0",
+                        "dependencies": [{"id": "Json", "range": "[13.0.1, )"}],
+                    }
+                ],
+            },
+        }
+        registry = FakeRegistry(
+            monkeypatch,
+            {
+                "/index.json": {
+                    "resources": [{"@type": "RegistrationsBaseUrl/3.6.0", "@id": f"{BASE}/reg/"}]
+                },
+                "/reg/widget/index.json": {"items": [{"items": [leaf("1.0.0"), leaf("1.0.1")]}]},
+                "/flat/widget/1.0.1/widget.1.0.1.nupkg": package,
+            },
+        )
+        out = runner.CloudRunner.execute_build(
+            job("versions", "nuget", "Widget", "1.0.0"), config(tmp_path)
+        )
+        assert out["built"]["versions"] == ["1.0.0", "1.0.1"]
+        out = runner.CloudRunner.execute_build(
+            job("payload", "nuget", "Widget", "1.0.0", "1.0.1"), config(tmp_path)
+        )
+        assert out["built"]["payload"] == {
+            "content_hash": base64.b64encode(hashlib.sha512(package).digest()).decode(),
+            "dependencies_from": ["net6.0|Json:13.0.1"],
+            "dependencies_to": ["net6.0|Json:13.0.1"],
+        }
+        assert all(url.startswith(BASE) for url, _ in registry.asked)
+
+    def test_a_feed_document_that_points_off_the_feed_is_refused_and_nothing_is_fetched_there(
+        self, monkeypatch, tmp_path
+    ) -> None:
+        registry = FakeRegistry(
+            monkeypatch,
+            {
+                "/index.json": {
+                    "resources": [
+                        {"@type": "RegistrationsBaseUrl", "@id": "https://evil.example/reg/"}
+                    ]
+                }
+            },
+        )
+        out = runner.CloudRunner.execute_build(
+            job("versions", "nuget", "Widget", "1.0.0"), config(tmp_path)
+        )
+        assert out["status"] == "refused" and "points outside" in out["error"]
+        assert [url for url, _ in registry.asked] == [f"{BASE}/index.json"]

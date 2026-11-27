@@ -8,15 +8,26 @@ from typing import ClassVar
 
 from cordon_scanner.cloud.fix_builders.base import BuildRefused, RunnerBuilder
 from cordon_scanner.cloud.fix_builders.cargo import CargoBuilder
+from cordon_scanner.cloud.fix_builders.gradle import GradleBuilder
 from cordon_scanner.cloud.fix_builders.maven import MavenBuilder
 from cordon_scanner.cloud.fix_builders.npm import NpmBuilder
+from cordon_scanner.cloud.fix_builders.nuget import NugetBuilder
 from cordon_scanner.cloud.fix_builders.pypi import PypiBuilder
+from cordon_scanner.cloud.fix_builders.rubygems import RubygemsBuilder
 
 
 class RunnerBuilders:
     TABLE: ClassVar[dict[str, type[RunnerBuilder]]] = {
         builder.ecosystem: builder
-        for builder in (NpmBuilder, PypiBuilder, CargoBuilder, MavenBuilder)
+        for builder in (
+            NpmBuilder,
+            PypiBuilder,
+            CargoBuilder,
+            MavenBuilder,
+            GradleBuilder,
+            RubygemsBuilder,
+            NugetBuilder,
+        )
     }
 
 
