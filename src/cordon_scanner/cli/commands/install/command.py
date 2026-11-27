@@ -34,7 +34,7 @@ class InstallGuardCommand:
         "npm", "pnpm", "yarn", "pip", "pip3", "uv", "poetry", "cargo", "go", "gem", "bundler",
         "dotnet", "dart", "flutter", "conda", "mamba", "composer", "mvn",
         "terraform", "tofu", "helm", "ansible-galaxy", "mix", "docker", "podman",
-        "code", "codium", "cursor", "brew", "gradle",
+        "code", "codium", "cursor", "brew", "gradle", "conan",
     )  # fmt: skip
     #: The executable each tool runs, where its name here differs (`bundle` is Cordon's own command).
     EXECUTABLES: ClassVar[dict[str, str]] = {"bundler": "bundle"}
@@ -86,6 +86,7 @@ class InstallGuardCommand:
     def _table(cls) -> dict[str, tuple[Callable[[list[str]], bool], Callable[..., int]]]:
         """Each tool: which of its command lines install, and what checks them."""
         from cordon_scanner.cli.commands.install.composer import ComposerTools
+        from cordon_scanner.cli.commands.install.conan import ConanTools
         from cordon_scanner.cli.commands.install.dotnet import DotnetTools
         from cordon_scanner.cli.commands.install.fetched import FetchedTools
         from cordon_scanner.cli.commands.install.gradle import GradleTools
@@ -129,6 +130,7 @@ class InstallGuardCommand:
             "cursor": (VscodeTools.installs, VscodeTools.code),
             "brew": (HomebrewTools.installs, HomebrewTools.brew),
             "gradle": (GradleTools.installs, GradleTools.gradle),
+            "conan": (ConanTools.installs, ConanTools.conan),
         }
 
 
