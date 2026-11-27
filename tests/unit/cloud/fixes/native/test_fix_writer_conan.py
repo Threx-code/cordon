@@ -2,8 +2,8 @@
 and the lock was produced by the real Conan 2.9.3 client in a container (`conan lock create`); the revision and timestamp
 of zlib/1.3.1 are what the same client printed for `conan list "zlib/1.3.1#latest" -r conancenter --format=json`, and
 the versions are its `conan search "zlib/*" -r conancenter --format=json`. The project is moved from zlib/1.3 to the
-real lock's own zlib/1.3.1, so the written files are the real ones; `conan remote list` was not captured, its answer
-below is written to the client's documentation."""
+real lock's own zlib/1.3.1, so the written files are the real ones; `conan remote list` is the same client's
+answer on a fresh install."""
 
 from __future__ import annotations
 
@@ -98,9 +98,9 @@ class TestTheWriter:
 class FakeClient:
     """`ConanClient.run` standing for the client: what it printed for each command."""
 
-    REMOTES: ClassVar[list[dict[str, Any]]] = [
-        {"name": "conancenter", "url": "https://center2.conan.io", "verify_ssl": True}
-    ]
+    REMOTES: ClassVar[list[dict[str, Any]]] = json.loads(
+        (CAPTURED / "conan-remote-list.json").read_text()
+    )
 
     def __init__(self, remotes: Any = None) -> None:
         self.remotes = self.REMOTES if remotes is None else remotes
