@@ -1,0 +1,20 @@
+{
+  "from_version": "0.21.3",
+  "name": "JSON",
+  "payload": {
+    "dependencies_from": [
+      "Dates",
+      "Mmap",
+      "Parsers",
+      "Unicode"
+    ],
+    "dependencies_to": [
+      "Dates",
+      "Mmap",
+      "Parsers",
+      "Unicode"
+    ],
+    "git_tree_sha1": "31e996f0a15c7b280ba9f76636b3ff9e2ae58c9a"
+  },
+  "to_version": "0.21.4"
+}

@@ -87,7 +87,8 @@ class TestTheRealProject:
         self, project: Path
     ) -> None:
         with pytest.raises(
-            FixRefused, match=r"bazel_ci_rules brings the extension rbe_config_extension.*lockfile_mode=update"
+            FixRefused,
+            match=r"bazel_ci_rules brings the extension rbe_config_extension.*lockfile_mode=update",
         ):
             DependencyFixer.apply(
                 project, FixSpec.from_options(options("bazel_ci_rules", "2.1.2", "2.1.3"))

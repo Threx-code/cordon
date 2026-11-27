@@ -17,6 +17,7 @@ from cordon_scanner.cloud.fix_writers.gradle import GradleWriter
 from cordon_scanner.cloud.fix_writers.hackage import HackageWriter
 from cordon_scanner.cloud.fix_writers.helm import HelmWriter
 from cordon_scanner.cloud.fix_writers.hex import HexWriter
+from cordon_scanner.cloud.fix_writers.julia import JuliaWriter
 from cordon_scanner.cloud.fix_writers.maven import MavenWriter
 from cordon_scanner.cloud.fix_writers.nuget import NugetWriter
 from cordon_scanner.cloud.fix_writers.pub import PubWriter
@@ -42,6 +43,7 @@ class FixWriters:
         MavenWriter.ecosystem: MavenWriter,
         NugetWriter.ecosystem: NugetWriter,
         HexWriter.ecosystem: HexWriter,
+        JuliaWriter.ecosystem: JuliaWriter,
         PubWriter.ecosystem: PubWriter,
         RubygemsWriter.ecosystem: RubygemsWriter,
         TerraformWriter.ecosystem: TerraformWriter,
