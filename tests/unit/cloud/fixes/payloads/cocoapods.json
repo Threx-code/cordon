@@ -1,0 +1,10 @@
+{
+  "from_version": "5.7.1",
+  "name": "Alamofire",
+  "payload": {
+    "checksum": "0e92e751b3e9e66d7982db43919d01f313b8eb91",
+    "dependencies_from": null,
+    "dependencies_to": {}
+  },
+  "to_version": "5.8.0"
+}
