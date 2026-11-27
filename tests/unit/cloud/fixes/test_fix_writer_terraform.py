@@ -97,7 +97,9 @@ class TestProviders:
         ]
         text = (tmp_path / ".terraform.lock.hcl").read_text()
         assert (
-            f'  version     = "3.2.1"\n  constraints = "~> 3.2"\n  hashes = [\n    "{HASHES[0]}",\n    "{HASHES[1]}",\n  ]\n}}'
+            '  version     = "3.2.1"\n  constraints = "~> 3.2"\n  hashes = [\n'
+            + "".join(f'    "{h}",\n' for h in HASHES)
+            + "  ]\n}"
             in text
         )
         assert (
