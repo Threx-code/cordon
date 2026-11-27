@@ -33,7 +33,7 @@ class TestTheVerificationMetadata:
 
     def test_the_plan_reads_the_projects_own_file(self, tmp_path: Path) -> None:
         (tmp_path / "gradle").mkdir()
-        (tmp_path / GradlePlanner.METADATA).write_text(REAL)
+        (tmp_path / GradlePlanner.METADATA).write_text(REAL, encoding="utf-8")
         plan = GradlePlanner.plan(tmp_path)
         assert plan.ecosystem == "gradle" and len(plan.files) == 4
 
