@@ -127,7 +127,6 @@ class Features:
             "registry record (publisher, history, withdrawals)",
             "campaign fingerprints",
             # Not yet built for every ecosystem:
-            "dependency fixes written into the repository's own pins",
             "provenance (signed build attestations)",
             "the previous release from the registry archive",
             "look-alike names",

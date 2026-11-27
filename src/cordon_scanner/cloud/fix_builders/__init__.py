@@ -8,6 +8,7 @@ from typing import ClassVar
 
 from cordon_scanner.cloud.fix_builders.base import BuildRefused, RunnerBuilder
 from cordon_scanner.cloud.fix_builders.cargo import CargoBuilder
+from cordon_scanner.cloud.fix_builders.conan import ConanBuilder
 from cordon_scanner.cloud.fix_builders.gradle import GradleBuilder
 from cordon_scanner.cloud.fix_builders.maven import MavenBuilder
 from cordon_scanner.cloud.fix_builders.npm import NpmBuilder
@@ -31,4 +32,12 @@ class RunnerBuilders:
     }
 
 
-__all__ = ["BuildRefused", "RunnerBuilder", "RunnerBuilders"]
+class ClientBuilders:
+    """The ecosystems read with their own client on this machine, which holds the remote and its credential."""
+
+    TABLE: ClassVar[dict[str, type[ConanBuilder]]] = {
+        builder.ecosystem: builder for builder in (ConanBuilder,)
+    }
+
+
+__all__ = ["BuildRefused", "ClientBuilders", "RunnerBuilder", "RunnerBuilders"]
