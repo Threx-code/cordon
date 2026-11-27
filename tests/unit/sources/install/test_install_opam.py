@@ -3,6 +3,7 @@ file as opam.ocaml.org serves it; the lock is the one the real opam-monorepo wri
 
 from __future__ import annotations
 
+import hashlib
 from pathlib import Path
 
 import pytest
@@ -125,7 +126,9 @@ class TestTheRealLock:
         found = OpamPlanner.packages(text)
         assert ("dune", "3.24.2") in found and ("alcotest", "1.9.1") in found and len(found) > 50
         pins = OpamPlanner.pins(text)
-        assert pins["alcotest.1.9.1"].startswith("https://github.com/mirage/alcotest/releases/download/")
+        assert pins["alcotest.1.9.1"].startswith(
+            "https://github.com/mirage/alcotest/releases/download/"
+        )
 
 
 class TestTheCache:
@@ -137,3 +140,30 @@ class TestTheCache:
         cache = tmp_path / "cache"
         OpamPlanner.seed(plan.files, scanned, cache)
         assert (cache / "sha256" / SHA256[:2] / SHA256).read_bytes() == b"archive"
+
+
+class TestTheCacheLayoutIsOpamsOwn:
+    """Proved with real opam 2.1.6 offline (`opam_captures/cache-layout-proof.txt`): an archive placed at
+    `download-cache/sha256/<first two>/<sha256>` is taken from the cache, and opam writes its own entries the same way."""
+
+    def test_the_real_package_is_held_to_the_sha256_its_opam_file_carries_and_seeded_where_opam_looks(
+        self, tmp_path: Path
+    ) -> None:
+        repository = tmp_path / "repo" / "packages" / "ascii85" / "ascii85.0.4"
+        repository.mkdir(parents=True)
+        (repository / "opam").write_text(
+            (CAPTURES / "ascii85.0.4.opam").read_text(encoding="utf-8"), encoding="utf-8"
+        )
+        project = Kit.project(tmp_path, depends='"ascii85" {= "0.4"}')
+        plan = OpamPlanner.plan(project, tmp_path / "repo")
+        (file,) = plan.files
+        archive = (CAPTURES / "ascii85-v0.4.zip").read_bytes()
+        assert file.digest.hex() == hashlib.sha256(archive).hexdigest()
+        scanned = tmp_path / "scanned"
+        scanned.mkdir()
+        (scanned / file.filename).write_bytes(archive)
+        OpamPlanner.seed(plan.files, scanned, tmp_path / "cache")
+        listed = (CAPTURES / "cache-layout-proof.txt").read_text(encoding="utf-8")
+        seeded = tmp_path / "cache" / "sha256" / file.digest.hex()[:2] / file.digest.hex()
+        assert seeded.read_bytes() == archive
+        assert f"download-cache/sha256/{file.digest.hex()[:2]}/{file.digest.hex()}" in listed
