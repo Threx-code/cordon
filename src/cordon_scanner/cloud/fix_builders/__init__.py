@@ -11,6 +11,7 @@ from cordon_scanner.cloud.fix_builders.base import BuildRefused, RunnerBuilder
 from cordon_scanner.cloud.fix_builders.cargo import CargoBuilder
 from cordon_scanner.cloud.fix_builders.composer import ComposerBuilder
 from cordon_scanner.cloud.fix_builders.conan import ConanBuilder
+from cordon_scanner.cloud.fix_builders.cran import CranBuilder
 from cordon_scanner.cloud.fix_builders.gomod import GomodBuilder
 from cordon_scanner.cloud.fix_builders.gradle import GradleBuilder
 from cordon_scanner.cloud.fix_builders.hackage import HackageBuilder
@@ -40,6 +41,7 @@ class RunnerBuilders:
             PubBuilder,
             HackageBuilder,
             AnsibleBuilder,
+            CranBuilder,
         )
     }
 

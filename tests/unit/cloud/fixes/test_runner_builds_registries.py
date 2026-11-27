@@ -248,3 +248,46 @@ class TestHackageAndAnsible:
             job("versions", "ansible", "community.general", "14.0.0"), config(tmp_path)
         )
         assert out["status"] == "refused" and "another collection" in out["error"]
+
+
+class TestCran:
+    """A CRAN-style repository: `PACKAGES` is CRAN's own stanza for R6 (the current release), the listing is CRAN's own
+    `Archive/R6/` directory page, and the tarball is the real R6_2.5.1 whose renv hash the shared fixture carries."""
+
+    def serve(self, monkeypatch: pytest.MonkeyPatch) -> FakeRegistry:
+        return FakeRegistry(
+            monkeypatch,
+            {
+                "/src/contrib/PACKAGES": (CAPTURED / "cran-R6-PACKAGES-stanza.txt").read_bytes(),
+                "/src/contrib/Archive/R6/": (
+                    CAPTURED / "cran-archive-R6-listing.html"
+                ).read_bytes(),
+                "/src/contrib/Archive/R6/R6_2.5.1.tar.gz": (
+                    CAPTURED / "cran-R6_2.5.1.tar.gz"
+                ).read_bytes(),
+            },
+        )
+
+    def test_the_current_and_the_archived_versions_are_listed(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        self.serve(monkeypatch)
+        out = runner.CloudRunner.execute_build(
+            job("versions", "cran", "R6", "2.5.0"), config(tmp_path)
+        )
+        versions = set(out["built"]["versions"])
+        assert {"2.6.1", "2.5.0", "2.5.1"} <= versions and len(versions) == 17
+
+    def test_the_hash_is_renvs_hash_of_the_tarballs_description_as_the_shared_fixture_has_it(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        self.serve(monkeypatch)
+        expected = shared("cran")
+        assert built(tmp_path, "cran", "R6", "2.5.0", "2.5.1") == expected["payload"]
+
+    def test_a_description_with_remote_fields_is_not_hashed(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from cordon_scanner.cloud.fix_builders.renv_hash import RenvHash
+
+        assert RenvHash.of("Package: x\nVersion: 1\nRemoteType: github\n") is None
