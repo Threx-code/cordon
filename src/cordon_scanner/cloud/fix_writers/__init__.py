@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from typing import ClassVar
 
+from cordon_scanner.cloud.fix_writers.actions import ActionsWriter
 from cordon_scanner.cloud.fix_writers.ansible import AnsibleWriter
 from cordon_scanner.cloud.fix_writers.base import FixRefused, FixWriter, RepoFiles
 from cordon_scanner.cloud.fix_writers.bazel import BazelWriter
@@ -34,6 +35,7 @@ class FixWriters:
         CargoWriter.ecosystem: CargoWriter,
         CocoapodsWriter.ecosystem: CocoapodsWriter,
         ComposerWriter.ecosystem: ComposerWriter,
+        ActionsWriter.ecosystem: ActionsWriter,
         AnsibleWriter.ecosystem: AnsibleWriter,
         CranWriter.ecosystem: CranWriter,
         CondaWriter.ecosystem: CondaWriter,
