@@ -44,18 +44,21 @@ class Answers:
         return response
 
 
-@pytest.fixture
-def network(monkeypatch):
-    def install(answers):
-        fake = Answers(answers)
-        monkeypatch.setattr("urllib.request.build_opener", fake.opener)
-        monkeypatch.setenv("ACME_TOKEN", TOKEN)
-        return fake
+class Networked:
+    """What a test of a reader asked through the private registry needs: the network replaced by canned answers."""
 
-    return install
+    @pytest.fixture
+    def network(self, monkeypatch):
+        def install(answers):
+            fake = Answers(answers)
+            monkeypatch.setattr("urllib.request.build_opener", fake.opener)
+            monkeypatch.setenv("ACME_TOKEN", TOKEN)
+            return fake
+
+        return install
 
 
-class TestSwift:
+class TestSwift(Networked):
     ROOT = "https://swift.acme.example/registry/acme/widget"
 
     def answers(self):
@@ -100,7 +103,7 @@ class TestSwift:
             PrivateRegistries.facts(SWIFT, "swift", "acme.widget", "1.0.0")
 
 
-class TestNix:
+class TestNix(Networked):
     def test_a_store_path_gives_the_hashes_the_cache_publishes(self, network):
         narinfo = (
             f"StorePath: /nix/store/{STORE_HASH}-hello-2.12\nURL: nar/x.nar.xz\nFileHash: sha256:aaaa\n"
@@ -127,7 +130,7 @@ class TestNix:
         assert fake.requests == []
 
 
-class TestOpenVsx:
+class TestOpenVsx(Networked):
     ROOT = "https://openvsx.acme.example/api/acme/theme"
 
     def answers(self):
