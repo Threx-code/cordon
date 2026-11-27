@@ -1,0 +1,11 @@
+{
+  "from_version": "3.2.0",
+  "name": "hashicorp/null",
+  "payload": {
+    "hashes": [
+      "h1:FbGfc+muBsC17Ohy5g806iuI1hQc4SIexpYCrQHQd8w=",
+      "zh:74cb22c6700e48486b7cabefa10b33b801dfcab56f1a6ac9b6624531f3d36ea3"
+    ]
+  },
+  "to_version": "3.2.1"
+}
