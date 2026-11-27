@@ -44,6 +44,7 @@ NAMES: dict[str, tuple[str, str]] = {
     "actions": ("GitHub Actions", "workflows and the actions they use, pinned or not"),
     "ansible": ("Ansible Galaxy", "roles and collections a playbook installs"),
     "bazel": ("Bazel", "modules from the Bazel Central Registry"),
+    "vscode": ("VS Code extensions", "editor extensions from the VS Code Marketplace and Open VSX"),
     "cargo": ("Cargo", "Rust crates from crates.io"),
     "cocoapods": ("CocoaPods", "iOS and macOS pods"),
     "composer": ("Composer", "PHP packages from Packagist"),

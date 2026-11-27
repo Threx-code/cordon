@@ -878,6 +878,27 @@ cordon-scanner scan .                      # every file above, in the project
 cordon-scanner scan pkg:vcpkg/<name>@<version> --online
 cordon-scanner deps .                      # every package found, with its findings
 ```
+
+## VS Code extensions
+
+Editor extensions from the VS Code Marketplace and Open VSX. Ecosystem id `vscode`.
+
+```
+┌────────────────────────────────────────────────────────────────────────────┐
+│ MANIFESTS       .vscode/extensions.json, .devcontainer/devcontainer.json,  │
+│                 .devcontainer.json, extension.vsixmanifest                 │
+│ LOCKFILES       none                                                       │
+│                                                                            │
+│ OFFLINE         the dependency graph, lockfile integrity, licences,        │
+│                 install hooks                                              │
+│                 known-malicious and known-vulnerable releases, offline     │
+└────────────────────────────────────────────────────────────────────────────┘
+```
+
+```
+cordon-scanner scan .                      # every file above, in the project
+cordon-scanner deps .                      # every package found, with its findings
+```
 ## Every language
 
 The source Cordon reads inside any of those projects: 39 languages, each identified by its file name or extension, by a script's interpreter line, or by its content. The last column counts the rule-pack rules written for that language. Every file also gets the checks that are not tied to one language (secrets, hidden characters, obfuscation, known-malware signatures), and Dockerfiles, YAML pipelines, manifests and infrastructure are read by their own detectors (tutorials 07 and 08), so a 0 there is not a file left unread. Every rule is in tutorial 28.
