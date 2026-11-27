@@ -334,10 +334,10 @@ class DependencyFixer:
         return changed
 
     @staticmethod
-    def apply(repo: Path, spec: FixSpec) -> list[str]:
+    def apply(repo: Path, spec: FixSpec, private_hosts: frozenset[str] = frozenset()) -> list[str]:
         writer = FixWriters.TABLE.get(spec.ecosystem)
         if writer is not None:
-            changed = writer().write(repo, spec)
+            changed = writer(private_hosts).write(repo, spec)
         else:
             changed = getattr(DependencyFixer, DependencyFixer.WRITERS[spec.ecosystem])(repo, spec)
         return sorted({p.relative_to(repo).as_posix() for p in changed})

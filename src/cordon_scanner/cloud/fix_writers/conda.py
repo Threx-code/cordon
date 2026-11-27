@@ -10,6 +10,7 @@ from __future__ import annotations
 import re
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, ClassVar
+from urllib.parse import urlsplit
 
 from cordon_scanner.cloud.fix_writers.base import FixRefused, FixWriter, RepoFiles
 
@@ -52,7 +53,7 @@ class CondaWriter(FixWriter):
                 raise FixRefused(
                     "a package file in the fix is not of the package and version it moves to"
                 )
-            if entry.get("url") != f"{HOST}{channel}/{subdir}/{basename}":
+            if not self._own_address(entry.get("url"), channel, subdir, basename):
                 raise FixRefused("a package file in the fix is not on the channel's own address")
             depends = entry.get("depends", [])
             if not (
@@ -73,20 +74,47 @@ class CondaWriter(FixWriter):
             ):
                 raise FixRefused("a package file in the fix has a sha256 that is not a digest")
 
+    def _own_address(self, url: Any, channel: str, subdir: str, basename: str) -> bool:
+        """The public channel's address, or one on a registry this runner is configured for, under the channel."""
+        if url == f"{HOST}{channel}/{subdir}/{basename}":
+            return True
+        parts = urlsplit(url) if isinstance(url, str) and len(url) <= 600 else None
+        return bool(
+            parts
+            and parts.scheme == "https"
+            and parts.netloc.lower() in self.private_hosts
+            and not (parts.username or parts.query or parts.fragment)
+            and parts.path.endswith(f"/{channel}/{subdir}/{basename}")
+            and ".." not in parts.path.split("/")
+        )
+
+    def origin(self) -> str:
+        """A pattern for the start of a package address: the public host, or a registry this runner is configured for."""
+        own = "|".join(
+            re.escape(f"https://{host}/") + r"(?:[A-Za-z0-9._~-]+/)*?"
+            for host in sorted(self.private_hosts)
+        )
+        return rf"(?:{re.escape(HOST)}" + (rf"|{own}" if own else "") + ")"
+
     def write(self, repo: Path, spec: FixSpec) -> list[Path]:
         changed: list[Path] = []
         for path in RepoFiles.find(repo, (), ENVIRONMENT):
             if self._environment(path, spec):
                 changed.append(path)
         for path in RepoFiles.find(repo, (), LOCK_YAML):
-            if self._lock_yaml(path, spec):
+            if self._lock_yaml(path, spec, self.origin()):
                 changed.append(path)
         for path in RepoFiles.find(repo, (), EXPLICIT):
-            if self._explicit(path, spec):
+            if self._explicit(path, spec, self.origin()):
                 changed.append(path)
         if not changed:
             raise FixRefused(f"no conda file here pins {spec.name} {spec.from_version}")
         return changed
+
+    @staticmethod
+    def _address(found: re.Match[str], chosen: dict[str, Any]) -> str:
+        """The chosen file at the place the old one was: the same host and path, the same channel and platform."""
+        return f"{found['prefix']}{found['channel']}/{chosen['subdir']}/{chosen['basename']}"
 
     @staticmethod
     def family(build: str) -> str:
@@ -132,9 +160,9 @@ class CondaWriter(FixWriter):
         return touched
 
     @classmethod
-    def _explicit(cls, path: Path, spec: FixSpec) -> bool:
+    def _explicit(cls, path: Path, spec: FixSpec, origin: str) -> bool:
         line_re = re.compile(
-            rf"^(?P<url>https://conda\.anaconda\.org/(?P<channel>{CHANNEL_PATTERN})/(?P<subdir>{SUBDIR})/"
+            rf"^(?P<url>(?P<prefix>{origin})(?P<channel>{CHANNEL_PATTERN})/(?P<subdir>{SUBDIR})/"
             rf"(?P<basename>{re.escape(spec.name)}-{re.escape(spec.from_version)}-{BASENAME}))#(?P<md5>[0-9a-f]{{32}})$"
         )
         lines = RepoFiles.read(path)
@@ -145,14 +173,16 @@ class CondaWriter(FixWriter):
                 chosen = cls.pick(
                     spec, found.group("channel"), found.group("subdir"), found.group("basename")
                 )
-                lines[index] = f"{chosen['url']}#{chosen['md5']}{RepoFiles.ending(line)}"
+                lines[index] = (
+                    cls._address(found, chosen) + f"#{chosen['md5']}{RepoFiles.ending(line)}"
+                )
                 touched = True
         if touched:
             RepoFiles.write(path, lines)
         return touched
 
     @classmethod
-    def _lock_yaml(cls, path: Path, spec: FixSpec) -> bool:
+    def _lock_yaml(cls, path: Path, spec: FixSpec, origin: str) -> bool:
         lines = RepoFiles.read(path)
         starts = [i for i, line in enumerate(lines) if re.match(r"^- name:\s", line)]
         touched = False
@@ -184,19 +214,19 @@ class CondaWriter(FixWriter):
                 )
             old_url = lines[block["url"]].split(":", 1)[1].strip().strip("'\"")
             found = re.fullmatch(
-                rf"{re.escape(HOST)}(?P<channel>{CHANNEL_PATTERN})/(?P<subdir>{SUBDIR})/(?P<basename>{BASENAME})",
+                rf"(?P<prefix>{origin})(?P<channel>{CHANNEL_PATTERN})/(?P<subdir>{SUBDIR})/(?P<basename>{BASENAME})",
                 old_url,
             )
             if not found:
                 raise FixRefused(
-                    f"a lock entry for {spec.name} is not on a conda.anaconda.org channel"
+                    f"a lock entry for {spec.name} is not on a channel of conda.anaconda.org or of a configured registry"
                 )
             chosen = cls.pick(
                 spec, found.group("channel"), found.group("subdir"), found.group("basename")
             )
             for key, value in (
                 ("version", spec.to_version),
-                ("url", chosen["url"]),
+                ("url", cls._address(found, chosen)),
                 ("md5", chosen["md5"]),
                 ("sha256", chosen["sha256"]),
             ):

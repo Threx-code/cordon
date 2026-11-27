@@ -291,3 +291,83 @@ class TestCran:
         from cordon_scanner.cloud.fix_builders.renv_hash import RenvHash
 
         assert RenvHash.of("Package: x\nVersion: 1\nRemoteType: github\n") is None
+
+
+class TestCondaChannel:
+    """A private conda channel serving conda-forge's own noarch repodata (the real `packages` and `packages.conda` entries
+    of every tzdata release, the rest of the file left out): the files built are the shared fixture's, at the channel's
+    own address, and the writer puts that address in a lock that already named the channel's host."""
+
+    def serve(self, monkeypatch: pytest.MonkeyPatch) -> FakeRegistry:
+        return FakeRegistry(
+            monkeypatch,
+            {
+                "/noarch/repodata.json": (
+                    CAPTURED / "conda-forge-noarch-repodata-tzdata.json"
+                ).read_bytes()
+            },
+        )
+
+    def test_the_files_are_the_shared_ones_on_the_registrys_own_channel_address(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        self.serve(monkeypatch)
+        expected = shared("conda")
+        got = built(tmp_path, "conda", "tzdata", "2026c", "2026e")
+        own = f"https://{HOST}/repo/noarch/"
+        want = json.loads(
+            json.dumps(expected["payload"]).replace(
+                "https://conda.anaconda.org/conda-forge/noarch/", own
+            )
+        )
+        want["channel"] = "repo"
+        assert got == want
+
+    def test_a_lock_on_the_channels_host_takes_the_new_file_at_the_same_place(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from cordon_scanner.cloud.fixer import DependencyFixer, FixSpec
+
+        self.serve(monkeypatch)
+        expected = shared("conda")
+        payload = built(tmp_path, "conda", "tzdata", "2026c", "2026e")
+        spec = FixSpec.from_options(
+            {
+                "ecosystem": "conda",
+                "name": "tzdata",
+                "from_version": "2026c",
+                "to_version": "2026e",
+                "branch": "cordon/fix-tzdata-2026e",
+                "commit_message": "Bump tzdata",
+                "payload": payload,
+            },
+            private_hosts=frozenset({HOST}),
+        )
+        (tmp_path / "conda-linux.lock").write_text(
+            f"# platform: noarch\n@EXPLICIT\nhttps://{HOST}/repo/noarch/tzdata-2026c-h151e31d_0.conda#{'a' * 32}\n"
+        )
+        DependencyFixer.apply(tmp_path, spec, private_hosts=frozenset({HOST}))
+        written = (tmp_path / "conda-linux.lock").read_text()
+        md5 = expected["payload"]["files"][0]["md5"]
+        assert f"https://{HOST}/repo/noarch/tzdata-2026e-h5d301ff_0.conda#{md5}\n" in written
+
+    def test_an_address_on_another_host_is_refused_by_the_writer(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from cordon_scanner.cloud.fixer import FixRefused, FixSpec
+
+        self.serve(monkeypatch)
+        payload = built(tmp_path, "conda", "tzdata", "2026c", "2026e")
+        options = {
+            "ecosystem": "conda",
+            "name": "tzdata",
+            "from_version": "2026c",
+            "to_version": "2026e",
+            "branch": "cordon/fix-tzdata-2026e",
+            "commit_message": "Bump tzdata",
+            "payload": payload,
+        }
+        with pytest.raises(FixRefused, match="own address"):
+            FixSpec.from_options(options)
+        with pytest.raises(FixRefused, match="own address"):
+            FixSpec.from_options(options, private_hosts=frozenset({"other.example"}))
