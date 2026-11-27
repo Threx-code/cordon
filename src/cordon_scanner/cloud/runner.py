@@ -634,7 +634,9 @@ class CloudRunner:
                 return out.decode("utf-8", "replace") if isinstance(out, bytes) else str(out or "")
 
             git("checkout", "-q", "-b", spec.branch)
-            changed = DependencyFixer.apply(repo, spec)
+            changed = DependencyFixer.apply(
+                repo, spec, private_hosts=frozenset(r.host for r in config.registries)
+            )
             git("add", "--", *changed)
             git("commit", "-q", "-m", spec.commit_message)
             if not alive() or not CloudRunner.heartbeat(
