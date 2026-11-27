@@ -11,7 +11,7 @@ from typing import Any
 
 import pytest
 
-from cordon_scanner.cloud.fix_writers.terraform import Constraints
+from cordon_scanner.cloud.fix_writers.infra.terraform import Constraints
 from cordon_scanner.cloud.fixer import DependencyFixer, FixRefused, FixSpec
 from support import ROOT
 

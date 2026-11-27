@@ -4,10 +4,7 @@ from __future__ import annotations
 
 from typing import ClassVar
 
-from cordon_scanner.cloud.fix_writers.actions import ActionsWriter
-from cordon_scanner.cloud.fix_writers.ansible import AnsibleWriter
 from cordon_scanner.cloud.fix_writers.base import FixRefused, FixWriter, RepoFiles
-from cordon_scanner.cloud.fix_writers.bazel import BazelWriter
 from cordon_scanner.cloud.fix_writers.cargo import CargoWriter
 from cordon_scanner.cloud.fix_writers.cocoapods import CocoapodsWriter
 from cordon_scanner.cloud.fix_writers.composer import ComposerWriter
@@ -16,16 +13,19 @@ from cordon_scanner.cloud.fix_writers.cran import CranWriter
 from cordon_scanner.cloud.fix_writers.gomod import GoWriter
 from cordon_scanner.cloud.fix_writers.gradle import GradleWriter
 from cordon_scanner.cloud.fix_writers.hackage import HackageWriter
-from cordon_scanner.cloud.fix_writers.helm import HelmWriter
 from cordon_scanner.cloud.fix_writers.hex import HexWriter
+from cordon_scanner.cloud.fix_writers.infra.actions import ActionsWriter
+from cordon_scanner.cloud.fix_writers.infra.ansible import AnsibleWriter
+from cordon_scanner.cloud.fix_writers.infra.bazel import BazelWriter
+from cordon_scanner.cloud.fix_writers.infra.helm import HelmWriter
+from cordon_scanner.cloud.fix_writers.infra.terraform import TerraformWriter
+from cordon_scanner.cloud.fix_writers.infra.vscode import VscodeWriter
 from cordon_scanner.cloud.fix_writers.julia import JuliaWriter
 from cordon_scanner.cloud.fix_writers.maven import MavenWriter
 from cordon_scanner.cloud.fix_writers.nuget import NugetWriter
 from cordon_scanner.cloud.fix_writers.opam import OpamWriter
 from cordon_scanner.cloud.fix_writers.pub import PubWriter
 from cordon_scanner.cloud.fix_writers.rubygems import RubygemsWriter
-from cordon_scanner.cloud.fix_writers.terraform import TerraformWriter
-from cordon_scanner.cloud.fix_writers.vscode import VscodeWriter
 
 
 class FixWriters:
