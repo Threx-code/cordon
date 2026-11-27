@@ -1140,7 +1140,7 @@
   "test_atr_span.py": "intel/malware",
   "test_match_shape.py": "foundation/text",
   "test_campaign_fingerprint.py": "intel/malware",
-  "test_campaign_build_tags_ecosystem.py": "intel/malware",
+  "test_campaign_build_tags_ecosystem.py": "intel/malware/campaign",
   "test_campaign_fingerprints_cover_every_ecosystem.py": "intel/malware",
   "test_campaign_sibling.py": "detect/supply",
   "test_attack_coverage.py": "bench",

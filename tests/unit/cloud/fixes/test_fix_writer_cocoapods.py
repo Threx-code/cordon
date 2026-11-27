@@ -13,13 +13,14 @@ from typing import Any
 import pytest
 
 from cordon_scanner.cloud.fixer import DependencyFixer, FixRefused, FixSpec
+from support import ROOT
 
 
 def sha1_of(data: bytes) -> str:
     return hashlib.sha1(data).hexdigest()  # noqa: S324 - CocoaPods' own checksum
 
 
-CAPTURED = Path(__file__).resolve().parent / "captured"
+CAPTURED = ROOT / "tests" / "unit" / "cloud" / "fixes" / "captured"
 NEW_SUM = "a" * 40
 
 
