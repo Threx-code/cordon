@@ -6,7 +6,6 @@ from typing import ClassVar
 
 from cordon_scanner.cloud.fix_writers.base import FixRefused, FixWriter, RepoFiles
 from cordon_scanner.cloud.fix_writers.cargo import CargoWriter
-from cordon_scanner.cloud.fix_writers.cocoapods import CocoapodsWriter
 from cordon_scanner.cloud.fix_writers.composer import ComposerWriter
 from cordon_scanner.cloud.fix_writers.conda import CondaWriter
 from cordon_scanner.cloud.fix_writers.cran import CranWriter
@@ -22,6 +21,8 @@ from cordon_scanner.cloud.fix_writers.infra.terraform import TerraformWriter
 from cordon_scanner.cloud.fix_writers.infra.vscode import VscodeWriter
 from cordon_scanner.cloud.fix_writers.julia import JuliaWriter
 from cordon_scanner.cloud.fix_writers.maven import MavenWriter
+from cordon_scanner.cloud.fix_writers.native.cocoapods import CocoapodsWriter
+from cordon_scanner.cloud.fix_writers.native.swift import SwiftWriter
 from cordon_scanner.cloud.fix_writers.nuget import NugetWriter
 from cordon_scanner.cloud.fix_writers.opam import OpamWriter
 from cordon_scanner.cloud.fix_writers.pub import PubWriter
@@ -50,6 +51,7 @@ class FixWriters:
         JuliaWriter.ecosystem: JuliaWriter,
         PubWriter.ecosystem: PubWriter,
         RubygemsWriter.ecosystem: RubygemsWriter,
+        SwiftWriter.ecosystem: SwiftWriter,
         TerraformWriter.ecosystem: TerraformWriter,
         VscodeWriter.ecosystem: VscodeWriter,
     }
