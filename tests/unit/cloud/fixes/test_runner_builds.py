@@ -274,12 +274,12 @@ class TestWhatIsRefused:
     def test_an_ecosystem_with_no_builder_is_refused(self, monkeypatch, tmp_path) -> None:
         FakeRegistry(monkeypatch, {})
         out = runner.CloudRunner.execute_build(
-            job("versions", "composer", "acme/widget", "1.0"), config(tmp_path)
+            job("versions", "helm", "acme-widget", "1.0"), config(tmp_path)
         )
-        assert (
-            out["status"] == "refused"
-            and "cargo, conan, gradle, maven, npm, nuget, pypi, rubygems" in out["error"]
-        )
+        from cordon_scanner.cloud.fix_builders import ClientBuilders, RunnerBuilders
+
+        builds = ", ".join(sorted({*RunnerBuilders.TABLE, *ClientBuilders.TABLE}))
+        assert out["status"] == "refused" and builds in out["error"]
 
     def test_nothing_the_runner_reports_holds_the_credential(self, monkeypatch, tmp_path) -> None:
         FakeRegistry(monkeypatch, {"/widget": PACKUMENT})
