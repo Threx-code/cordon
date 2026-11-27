@@ -12,8 +12,9 @@ import pytest
 from cordon_scanner.cloud.fix_writers.helm import ChartDigest, SemverConstraints
 from cordon_scanner.cloud.fixer import DependencyFixer, FixRefused, FixSpec
 from cordon_scanner.foundation.formats.datayaml import DataYaml
+from support import ROOT
 
-CAPTURED = Path(__file__).resolve().parent / "captured"
+CAPTURED = ROOT / "tests" / "unit" / "cloud" / "fixes" / "captured"
 REAL_DIGEST = "sha256:90bb914faa525f3b5b11f8a5eaa39a47ee3f3117f9330d0babc78a03001a1663"
 
 
