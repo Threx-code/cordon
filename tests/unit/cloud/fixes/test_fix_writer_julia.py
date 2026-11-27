@@ -32,42 +32,45 @@ BENCH_DEPS = [
 ]
 
 
-def options(name: str, old: str, new: str, deps: list[str], **over: Any) -> dict[str, Any]:
-    return {
-        "ecosystem": "julia",
-        "name": name,
-        "from_version": old,
-        "to_version": new,
-        "branch": f"cordon/fix-{name}-{new}",
-        "commit_message": f"Bump {name} from {old} to {new}",
-        "payload": {
-            "git_tree_sha1": TREE,
-            "dependencies_from": deps,
-            "dependencies_to": deps,
-            **over,
-        },
-    }
+class Kit:
+    @staticmethod
+    def options(name: str, old: str, new: str, deps: list[str], **over: Any) -> dict[str, Any]:
+        return {
+            "ecosystem": "julia",
+            "name": name,
+            "from_version": old,
+            "to_version": new,
+            "branch": f"cordon/fix-{name}-{new}",
+            "commit_message": f"Bump {name} from {old} to {new}",
+            "payload": {
+                "git_tree_sha1": TREE,
+                "dependencies_from": deps,
+                "dependencies_to": deps,
+                **over,
+            },
+        }
+
+    @staticmethod
+    def entry(folder: Path, name: str) -> dict[str, Any]:
+        return tomllib.loads((folder / "Manifest.toml").read_text())["deps"][name][0]
 
 
-@pytest.fixture
-def project(tmp_path: Path) -> Path:
-    shutil.copy(CAPTURED / "Manifest.toml", tmp_path / "Manifest.toml")
-    shutil.copy(CAPTURED / "Project.toml", tmp_path / "Project.toml")
-    return tmp_path
+class Fixtures:
+    @pytest.fixture
+    def project(self, tmp_path: Path) -> Path:
+        shutil.copy(CAPTURED / "Manifest.toml", tmp_path / "Manifest.toml")
+        shutil.copy(CAPTURED / "Project.toml", tmp_path / "Project.toml")
+        return tmp_path
 
 
-def entry(folder: Path, name: str) -> dict[str, Any]:
-    return tomllib.loads((folder / "Manifest.toml").read_text())["deps"][name][0]
-
-
-class TestTheRealProject:
+class TestTheRealProject(Fixtures):
     def test_a_transitive_package_moves_its_version_and_tree_hash_and_nothing_else_changes(
         self, project: Path
     ) -> None:
         assert DependencyFixer.apply(
-            project, FixSpec.from_options(options("JSON", "0.21.4", "0.21.5", JSON_DEPS))
+            project, FixSpec.from_options(Kit.options("JSON", "0.21.4", "0.21.5", JSON_DEPS))
         ) == ["Manifest.toml"]
-        moved = entry(project, "JSON")
+        moved = Kit.entry(project, "JSON")
         assert (moved["version"], moved["git-tree-sha1"]) == ("0.21.5", TREE)
         before = (CAPTURED / "Manifest.toml").read_text().splitlines()
         after = (project / "Manifest.toml").read_text().splitlines()
@@ -81,9 +84,10 @@ class TestTheRealProject:
         self, project: Path
     ) -> None:
         DependencyFixer.apply(
-            project, FixSpec.from_options(options("BenchmarkTools", "1.8.0", "1.9.0", BENCH_DEPS))
+            project,
+            FixSpec.from_options(Kit.options("BenchmarkTools", "1.8.0", "1.9.0", BENCH_DEPS)),
         )
-        assert entry(project, "BenchmarkTools")["version"] == "1.9.0"
+        assert Kit.entry(project, "BenchmarkTools")["version"] == "1.9.0"
 
     def test_a_new_version_outside_the_projects_compat_is_refused_and_nothing_is_written(
         self, project: Path
@@ -91,7 +95,7 @@ class TestTheRealProject:
         with pytest.raises(FixRefused, match=r"outside Project.toml's \[compat\] \(1\)"):
             DependencyFixer.apply(
                 project,
-                FixSpec.from_options(options("BenchmarkTools", "1.8.0", "2.0.0", BENCH_DEPS)),
+                FixSpec.from_options(Kit.options("BenchmarkTools", "1.8.0", "2.0.0", BENCH_DEPS)),
             )
         assert (project / "Manifest.toml").read_text() == (CAPTURED / "Manifest.toml").read_text()
 
@@ -104,7 +108,7 @@ class TestTheRealProject:
             .replace('BenchmarkTools = "1"', 'BenchmarkTools = "=1.8.0"')
         )
         (project / "Project.toml").write_text(text)
-        spec = FixSpec.from_options(options("BenchmarkTools", "1.8.0", "1.8.1", BENCH_DEPS))
+        spec = FixSpec.from_options(Kit.options("BenchmarkTools", "1.8.0", "1.8.1", BENCH_DEPS))
         assert DependencyFixer.apply(project, spec) == ["Manifest.toml", "Project.toml"]
         moved = (project / "Project.toml").read_text()
         assert 'BenchmarkTools = "=1.8.1"' in moved and moved.replace("=1.8.1", "=1.8.0") == text
@@ -119,7 +123,9 @@ class TestTheRealProject:
             DependencyFixer.apply(
                 project,
                 FixSpec.from_options(
-                    options("JSON", "0.21.4", "0.21.5", [*JSON_DEPS, "New"], dependencies_from=None)
+                    Kit.options(
+                        "JSON", "0.21.4", "0.21.5", [*JSON_DEPS, "New"], dependencies_from=None
+                    )
                 ),
             )
 
@@ -128,13 +134,15 @@ class TestTheRealProject:
     ) -> None:
         with pytest.raises(FixRefused, match=r"Pkg\.update"):
             FixSpec.from_options(
-                options("JSON", "0.21.4", "0.21.5", JSON_DEPS, dependencies_to=[*JSON_DEPS, "New"])
+                Kit.options(
+                    "JSON", "0.21.4", "0.21.5", JSON_DEPS, dependencies_to=[*JSON_DEPS, "New"]
+                )
             )
 
     def test_a_package_not_locked_at_that_version_is_refused(self, project: Path) -> None:
         with pytest.raises(FixRefused, match=r"holds JSON 0\.0\.1"):
             DependencyFixer.apply(
-                project, FixSpec.from_options(options("JSON", "0.0.1", "0.0.2", JSON_DEPS))
+                project, FixSpec.from_options(Kit.options("JSON", "0.0.1", "0.0.2", JSON_DEPS))
             )
 
     def test_an_entry_with_no_tree_hash_is_not_a_registered_package(self, project: Path) -> None:
@@ -146,16 +154,18 @@ class TestTheRealProject:
         (project / "Manifest.toml").write_text(text)
         with pytest.raises(FixRefused, match="not a registered package"):
             DependencyFixer.apply(
-                project, FixSpec.from_options(options("JSON", "0.21.4", "0.21.5", JSON_DEPS))
+                project, FixSpec.from_options(Kit.options("JSON", "0.21.4", "0.21.5", JSON_DEPS))
             )
 
     @pytest.mark.parametrize("tree", ["", "abc", "C" * 40, None])
     def test_a_tree_hash_that_is_not_a_sha1_is_refused(self, tree: Any) -> None:
         with pytest.raises(FixRefused, match="SHA-1"):
-            FixSpec.from_options(options("JSON", "0.21.4", "0.21.5", JSON_DEPS, git_tree_sha1=tree))
+            FixSpec.from_options(
+                Kit.options("JSON", "0.21.4", "0.21.5", JSON_DEPS, git_tree_sha1=tree)
+            )
 
 
-class TestCompat:
+class TestCompat(Fixtures):
     @pytest.mark.parametrize(
         ("compat", "version", "admitted"),
         [
@@ -182,7 +192,7 @@ class TestCompat:
         assert JuliaCompat.admits(compat, version) is admitted
 
 
-class TestProjectHash:
+class TestProjectHash(Fixtures):
     def test_pkgs_own_hash_of_the_real_project_is_the_real_manifests_project_hash(self) -> None:
         project = tomllib.loads((CAPTURED / "Project.toml").read_text())
         manifest = tomllib.loads((CAPTURED / "Manifest.toml").read_text())

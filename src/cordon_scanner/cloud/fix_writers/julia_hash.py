@@ -25,41 +25,76 @@ class Bound:
         return cls((*parts, 0, 0, 0)[:3], len(parts))  # type: ignore[arg-type]
 
 
-def less_lower(a: Bound, b: Bound) -> bool:
-    for i in range(min(a.n, b.n)):
-        if a.t[i] < b.t[i]:
+class Kit:
+    @staticmethod
+    def less_lower(a: Bound, b: Bound) -> bool:
+        for i in range(min(a.n, b.n)):
+            if a.t[i] < b.t[i]:
+                return True
+            if a.t[i] > b.t[i]:
+                return False
+        return a.n < b.n
+
+    @staticmethod
+    def less_upper(a: Bound, b: Bound) -> bool:
+        for i in range(min(a.n, b.n)):
+            if a.t[i] < b.t[i]:
+                return True
+            if a.t[i] > b.t[i]:
+                return False
+        return a.n > b.n
+
+    @staticmethod
+    def joinable(up: Bound, lo: Bound) -> bool:
+        if up.n == 0 and lo.n == 0:
             return True
-        if a.t[i] > b.t[i]:
-            return False
-    return a.n < b.n
-
-
-def less_upper(a: Bound, b: Bound) -> bool:
-    for i in range(min(a.n, b.n)):
-        if a.t[i] < b.t[i]:
-            return True
-        if a.t[i] > b.t[i]:
-            return False
-    return a.n > b.n
-
-
-def joinable(up: Bound, lo: Bound) -> bool:
-    if up.n == 0 and lo.n == 0:
-        return True
-    if up.n == lo.n:
-        n = up.n
-        for i in range(n - 1):
+        if up.n == lo.n:
+            n = up.n
+            for i in range(n - 1):
+                if up.t[i] > lo.t[i]:
+                    return True
+                if up.t[i] < lo.t[i]:
+                    return False
+            return not (up.t[n - 1] < lo.t[n - 1] - 1)
+        for i in range(min(up.n, lo.n)):
             if up.t[i] > lo.t[i]:
                 return True
             if up.t[i] < lo.t[i]:
                 return False
-        return not (up.t[n - 1] < lo.t[n - 1] - 1)
-    for i in range(min(up.n, lo.n)):
-        if up.t[i] > lo.t[i]:
-            return True
-        if up.t[i] < lo.t[i]:
-            return False
-    return True
+        return True
+
+    @staticmethod
+    def union(ranges: list[Range]) -> list[Range]:
+        """Pkg's `union!`: sorted, empty ranges dropped, joinable ranges merged."""
+
+        def compare(a: Range, b: Range) -> int:
+            if Kit.less_lower(a.lower, b.lower) or (
+                a.lower == b.lower and Kit.less_upper(a.upper, b.upper)
+            ):
+                return -1
+            if Kit.less_lower(b.lower, a.lower) or (
+                a.lower == b.lower and Kit.less_upper(b.upper, a.upper)
+            ):
+                return 1
+            return 0
+
+        ordered = sorted(ranges, key=cmp_to_key(compare))
+        live = [r for r in ordered if not r.empty()]
+        if not live:
+            return []
+        out: list[Range] = []
+        lo, up = live[0].lower, live[0].upper
+        for r in live[1:]:
+            if Kit.joinable(up, r.lower):
+                if Kit.less_upper(up, r.upper):
+                    up = r.upper
+                continue
+            out.append(Range.of(lo, up))
+            lo, up = r.lower, r.upper
+        final = Range.of(lo, up)
+        if not final.empty():
+            out.append(final)
+        return out
 
 
 @dataclass(frozen=True)
@@ -94,35 +129,6 @@ class Range:
         return out
 
 
-def union(ranges: list[Range]) -> list[Range]:
-    """Pkg's `union!`: sorted, empty ranges dropped, joinable ranges merged."""
-
-    def compare(a: Range, b: Range) -> int:
-        if less_lower(a.lower, b.lower) or (a.lower == b.lower and less_upper(a.upper, b.upper)):
-            return -1
-        if less_lower(b.lower, a.lower) or (a.lower == b.lower and less_upper(b.upper, a.upper)):
-            return 1
-        return 0
-
-    ordered = sorted(ranges, key=cmp_to_key(compare))
-    live = [r for r in ordered if not r.empty()]
-    if not live:
-        return []
-    out: list[Range] = []
-    lo, up = live[0].lower, live[0].upper
-    for r in live[1:]:
-        if joinable(up, r.lower):
-            if less_upper(up, r.upper):
-                up = r.upper
-            continue
-        out.append(Range.of(lo, up))
-        lo, up = r.lower, r.upper
-    final = Range.of(lo, up)
-    if not final.empty():
-        out.append(final)
-    return out
-
-
 class CompatSpec:
     """`Types.semver_spec`: a `[compat]` string as the normalised spec Pkg prints."""
 
@@ -133,7 +139,7 @@ class CompatSpec:
         if compat is None:
             return "*"
         ranges = [cls._range(part.strip()) for part in compat.strip().split(",")]
-        spec = union(ranges)
+        spec = Kit.union(ranges)
         if not spec:
             return "∅"
         if len(spec) == 1:

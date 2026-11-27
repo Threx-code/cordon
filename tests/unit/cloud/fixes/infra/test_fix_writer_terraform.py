@@ -19,19 +19,21 @@ SHARED = json.loads((ROOT / "tests/unit/cloud/fixes/payloads/terraform.json").re
 HASHES = SHARED["payload"]["hashes"]
 
 
-def options(
-    name: str = "hashicorp/null", payload: dict[str, Any] | None = None, **over: Any
-) -> dict[str, Any]:
-    return {
-        "ecosystem": "terraform",
-        "name": name,
-        "from_version": "3.2.0",
-        "to_version": "3.2.1",
-        "branch": "cordon/fix-null-3.2.1",
-        "commit_message": "Bump null from 3.2.0 to 3.2.1",
-        "payload": SHARED["payload"] if payload is None else payload,
-        **over,
-    }
+class Kit:
+    @staticmethod
+    def options(
+        name: str = "hashicorp/null", payload: dict[str, Any] | None = None, **over: Any
+    ) -> dict[str, Any]:
+        return {
+            "ecosystem": "terraform",
+            "name": name,
+            "from_version": "3.2.0",
+            "to_version": "3.2.1",
+            "branch": "cordon/fix-null-3.2.1",
+            "commit_message": "Bump null from 3.2.0 to 3.2.1",
+            "payload": SHARED["payload"] if payload is None else payload,
+            **over,
+        }
 
 
 LOCK = """# This file is maintained automatically by "terraform init".
@@ -92,7 +94,7 @@ class TestProviders:
         self, tmp_path: Path
     ) -> None:
         (tmp_path / ".terraform.lock.hcl").write_text(LOCK)
-        assert DependencyFixer.apply(tmp_path, FixSpec.from_options(options())) == [
+        assert DependencyFixer.apply(tmp_path, FixSpec.from_options(Kit.options())) == [
             ".terraform.lock.hcl"
         ]
         text = (tmp_path / ".terraform.lock.hcl").read_text()
@@ -113,7 +115,7 @@ class TestProviders:
     ) -> None:
         (tmp_path / ".terraform.lock.hcl").write_text(LOCK.replace("~> 3.2", "= 3.2.0"))
         with pytest.raises(FixRefused, match=r"constraints \(= 3\.2\.0\) do not admit 3\.2\.1"):
-            DependencyFixer.apply(tmp_path, FixSpec.from_options(options()))
+            DependencyFixer.apply(tmp_path, FixSpec.from_options(Kit.options()))
         assert "~>" not in (tmp_path / ".terraform.lock.hcl").read_text()
 
     def test_an_exact_pin_in_required_providers_moves_in_both_spellings_and_another_source_does_not(
@@ -122,7 +124,9 @@ class TestProviders:
         (tmp_path / "versions.tf").write_text(TF)
         (tmp_path / "other").mkdir()
         (tmp_path / "other" / "main.tf").write_text(TF.replace("hashicorp/null", "hashicorp/nope"))
-        assert DependencyFixer.apply(tmp_path, FixSpec.from_options(options())) == ["versions.tf"]
+        assert DependencyFixer.apply(tmp_path, FixSpec.from_options(Kit.options())) == [
+            "versions.tf"
+        ]
         text = (tmp_path / "versions.tf").read_text()
         assert 'source  = "hashicorp/null"\n      version = "3.2.1"' in text
         assert (
@@ -131,7 +135,7 @@ class TestProviders:
 
     def test_a_one_line_provider_block_moves(self, tmp_path: Path) -> None:
         (tmp_path / "versions.tf").write_text(TF)
-        DependencyFixer.apply(tmp_path, FixSpec.from_options(options("hashicorp/random")))
+        DependencyFixer.apply(tmp_path, FixSpec.from_options(Kit.options("hashicorp/random")))
         assert (
             'random = { source = "registry.terraform.io/hashicorp/random", version = "3.2.1" }'
             in (tmp_path / "versions.tf").read_text()
@@ -149,14 +153,14 @@ class TestProviders:
     )
     def test_hashes_that_are_not_a_providers_are_refused(self, payload: dict) -> None:
         with pytest.raises(FixRefused):
-            FixSpec.from_options(options(payload=payload))
+            FixSpec.from_options(Kit.options(payload=payload))
 
     def test_a_directory_in_the_way_of_the_lock_file_or_nothing_that_pins_it_is_refused(
         self, tmp_path: Path
     ) -> None:
         (tmp_path / "main.tf").write_text('provider "null" {}\n')
         with pytest.raises(FixRefused, match=r"no Terraform file here pins hashicorp/null 3\.2\.0"):
-            DependencyFixer.apply(tmp_path, FixSpec.from_options(options()))
+            DependencyFixer.apply(tmp_path, FixSpec.from_options(Kit.options()))
 
 
 class TestModules:
@@ -165,7 +169,7 @@ class TestModules:
     ) -> None:
         (tmp_path / "main.tf").write_text(TF)
         DependencyFixer.apply(
-            tmp_path, FixSpec.from_options(options("terraform-aws-modules/vpc/aws", payload={}))
+            tmp_path, FixSpec.from_options(Kit.options("terraform-aws-modules/vpc/aws", payload={}))
         )
         text = (tmp_path / "main.tf").read_text()
         assert 'version = "3.2.1"\n  providers = {' in text and 'version = "~> 3.2"' in text
@@ -173,7 +177,7 @@ class TestModules:
     def test_a_module_fix_with_values_is_refused(self) -> None:
         with pytest.raises(FixRefused, match="no values"):
             FixSpec.from_options(
-                options("terraform-aws-modules/vpc/aws", payload={"hashes": [HASHES[0]]})
+                Kit.options("terraform-aws-modules/vpc/aws", payload={"hashes": [HASHES[0]]})
             )
 
 

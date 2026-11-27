@@ -685,6 +685,7 @@ Notification channels: send a test message to each.
 - `codium`: codium --install-extension, scanned
 - `cursor`: cursor --install-extension, scanned
 - `brew`: brew install/upgrade, bottles scanned
+- `gradle`: gradle with verified artifacts
 
 ## npm
 
@@ -1034,6 +1035,18 @@ Run brew, scanning every package before anything is installed.
 └────────────────────────────────────────────────────────────────────────────┘
 ```
 
+## gradle
+
+Run gradle, scanning every package before anything is installed.
+
+`cordon-scanner gradle ...`: resolve without running anything, fetch and verify every file against its registry hash, scan them, and install exactly those files only when nothing is malicious. Other subcommands run unchanged. Cordon's options go first: --cordon-fail-on SEVERITY, --cordon-config PATH, --cordon-registry-token URL=VAR, --cordon-no-cache.
+
+```
+┌────────────────────────────────────────────────────────────────────────────┐
+│ arguments                 gradle's own arguments                           │
+└────────────────────────────────────────────────────────────────────────────┘
+```
+
 ## Threat intel
 
 - `advisories`: the advisory database
@@ -1311,6 +1324,13 @@ Run scan jobs from Cordon Cloud inside your own network (outbound only).
 │ --once                    take at most one job, then exit                  │
 │ --allow-online            let jobs ask for registry lookups (off: the      │
 │                           cloud cannot turn on network use here)           │
+│ --registry-token URL=VARIABLE                                              │
+│                           with --make-fixes, build a fix's versions and    │
+│                           values from this private registry, for a package │
+│                           that came from it, presenting the token held in  │
+│                           the environment variable named (repeatable;      │
+│                           never the token itself). The platform is told    │
+│                           what was built, never the token                  │
 │ --make-fixes              also take fix jobs: move one npm or PyPI         │
 │                           dependency to a safe version in its lockfile and │
 │                           push a branch (no package manager or package     │

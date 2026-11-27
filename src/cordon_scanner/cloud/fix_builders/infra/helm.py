@@ -10,7 +10,7 @@ import urllib.parse
 from typing import Any
 
 from cordon_scanner.cloud.fix_builders.base import BuildRefused
-from cordon_scanner.cloud.fix_builders.oci import OciBuilder
+from cordon_scanner.cloud.fix_builders.infra.oci import OciBuilder
 
 NAME = re.compile(r"^[a-z0-9][a-z0-9._-]{0,99}$")
 VERSION = re.compile(r"^[0-9][0-9A-Za-z.+_-]{0,63}$")

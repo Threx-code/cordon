@@ -15,49 +15,54 @@ from support import ROOT
 OLD_HASH, NEW_HASH = "A" * 86 + "==", "B" * 86 + "=="
 
 
-def options(**over: Any) -> dict[str, Any]:
-    payload = {
-        "content_hash": NEW_HASH,
-        "dependencies_from": ["net6.0|System.Memory:4.5.4"],
-        "dependencies_to": ["net6.0|System.Memory:4.5.4"],
-    }
-    payload.update(over)
-    return {
-        "ecosystem": "nuget",
-        "name": "Newtonsoft.Json",
-        "from_version": "13.0.1",
-        "to_version": "13.0.2",
-        "branch": "cordon/fix-Newtonsoft.Json-13.0.2",
-        "commit_message": "Bump Newtonsoft.Json from 13.0.1 to 13.0.2",
-        "payload": payload,
-    }
+class Kit:
+    @staticmethod
+    def options(**over: Any) -> dict[str, Any]:
+        payload = {
+            "content_hash": NEW_HASH,
+            "dependencies_from": ["net6.0|System.Memory:4.5.4"],
+            "dependencies_to": ["net6.0|System.Memory:4.5.4"],
+        }
+        payload.update(over)
+        return {
+            "ecosystem": "nuget",
+            "name": "Newtonsoft.Json",
+            "from_version": "13.0.1",
+            "to_version": "13.0.2",
+            "branch": "cordon/fix-Newtonsoft.Json-13.0.2",
+            "commit_message": "Bump Newtonsoft.Json from 13.0.1 to 13.0.2",
+            "payload": payload,
+        }
 
-
-def lock() -> str:
-    framework = {
-        "Newtonsoft.Json": {
-            "type": "Direct",
-            "requested": "[13.0.1, )",
-            "resolved": "13.0.1",
-            "contentHash": OLD_HASH,
-        },
-        "Other": {
-            "type": "Transitive",
-            "resolved": "13.0.1",
-            "contentHash": "C" * 86 + "==",
-            "dependencies": {"Newtonsoft.Json": "13.0.1"},
-        },
-    }
-    return (
-        json.dumps(
-            {
-                "version": 1,
-                "dependencies": {"net6.0": framework, "net48": json.loads(json.dumps(framework))},
+    @staticmethod
+    def lock() -> str:
+        framework = {
+            "Newtonsoft.Json": {
+                "type": "Direct",
+                "requested": "[13.0.1, )",
+                "resolved": "13.0.1",
+                "contentHash": OLD_HASH,
             },
-            indent=2,
+            "Other": {
+                "type": "Transitive",
+                "resolved": "13.0.1",
+                "contentHash": "C" * 86 + "==",
+                "dependencies": {"Newtonsoft.Json": "13.0.1"},
+            },
+        }
+        return (
+            json.dumps(
+                {
+                    "version": 1,
+                    "dependencies": {
+                        "net6.0": framework,
+                        "net48": json.loads(json.dumps(framework)),
+                    },
+                },
+                indent=2,
+            )
+            + "\n"
         )
-        + "\n"
-    )
 
 
 PROJECT = (
@@ -72,8 +77,8 @@ class TestNuget:
     def test_the_lock_entry_moves_in_every_framework_and_another_package_at_the_same_number_does_not(
         self, tmp_path: Path
     ) -> None:
-        (tmp_path / "packages.lock.json").write_text(lock())
-        changed = DependencyFixer.apply(tmp_path, FixSpec.from_options(options()))
+        (tmp_path / "packages.lock.json").write_text(Kit.lock())
+        changed = DependencyFixer.apply(tmp_path, FixSpec.from_options(Kit.options()))
         assert changed == ["packages.lock.json"]
         document = json.loads((tmp_path / "packages.lock.json").read_text())
         for framework in ("net6.0", "net48"):
@@ -91,23 +96,23 @@ class TestNuget:
     def test_project_references_at_exactly_the_old_version_move_in_either_attribute_order(
         self, tmp_path: Path
     ) -> None:
-        (tmp_path / "packages.lock.json").write_text(lock())
+        (tmp_path / "packages.lock.json").write_text(Kit.lock())
         (tmp_path / "App.csproj").write_text(PROJECT)
-        DependencyFixer.apply(tmp_path, FixSpec.from_options(options()))
+        DependencyFixer.apply(tmp_path, FixSpec.from_options(Kit.options()))
         text = (tmp_path / "App.csproj").read_text()
         assert text.count('Version="13.0.2"') == 3 and 'Include="Other" Version="13.0.1"' in text
 
     def test_a_project_alone_is_enough(self, tmp_path: Path) -> None:
         (tmp_path / "Directory.Packages.props").write_text(PROJECT)
-        assert DependencyFixer.apply(tmp_path, FixSpec.from_options(options())) == [
+        assert DependencyFixer.apply(tmp_path, FixSpec.from_options(Kit.options())) == [
             "Directory.Packages.props"
         ]
 
     def test_a_bounded_requested_range_is_left_as_it_was(self, tmp_path: Path) -> None:
-        document = json.loads(lock())
+        document = json.loads(Kit.lock())
         document["dependencies"]["net6.0"]["Newtonsoft.Json"]["requested"] = "[13.0.1, 14.0.0)"
         (tmp_path / "packages.lock.json").write_text(json.dumps(document, indent=2))
-        DependencyFixer.apply(tmp_path, FixSpec.from_options(options()))
+        DependencyFixer.apply(tmp_path, FixSpec.from_options(Kit.options()))
         entry = json.loads((tmp_path / "packages.lock.json").read_text())["dependencies"]["net6.0"][
             "Newtonsoft.Json"
         ]
@@ -117,24 +122,24 @@ class TestNuget:
         with pytest.raises(
             FixRefused, match=r"dotnet add package Newtonsoft\.Json --version 13\.0\.2"
         ):
-            FixSpec.from_options(options(dependencies_to=["net6.0|System.Memory:4.6.0"]))
+            FixSpec.from_options(Kit.options(dependencies_to=["net6.0|System.Memory:4.6.0"]))
 
     def test_nothing_that_references_the_old_version_is_refused(self, tmp_path: Path) -> None:
         (tmp_path / "App.csproj").write_text(PROJECT.replace("13.0.1", "12.0.0"))
         with pytest.raises(FixRefused, match=r"references Newtonsoft\.Json 13\.0\.1"):
-            DependencyFixer.apply(tmp_path, FixSpec.from_options(options()))
+            DependencyFixer.apply(tmp_path, FixSpec.from_options(Kit.options()))
 
     @pytest.mark.parametrize(
         "over", [{"content_hash": "short"}, {"content_hash": "A" * 88}, {"dependencies_to": "x"}]
     )
     def test_a_payload_that_is_not_what_the_registry_gives_is_refused(self, over) -> None:
         with pytest.raises(FixRefused):
-            FixSpec.from_options(options(**over))
+            FixSpec.from_options(Kit.options(**over))
 
     def test_the_payload_the_platform_builds_is_applied(self, tmp_path: Path) -> None:
         shared = json.loads((ROOT / "tests/unit/cloud/fixes/payloads/nuget.json").read_text())
-        (tmp_path / "packages.lock.json").write_text(lock())
-        document = options()
+        (tmp_path / "packages.lock.json").write_text(Kit.lock())
+        document = Kit.options()
         document["payload"] = shared["payload"]
         DependencyFixer.apply(tmp_path, FixSpec.from_options(document))
         entry = json.loads((tmp_path / "packages.lock.json").read_text())["dependencies"]["net6.0"][

@@ -19,34 +19,37 @@ COMMIT = "3d3c42e5aac5ba805825da76410c181273ba90b1"
 OLD_COMMIT = "11bd71901bbe5b1630ceea73d27597364c9af683"
 
 
-def options(
-    name: str = "actions/checkout", old: str = "v7", new: str = "v7.0.1", commit: str = COMMIT
-) -> dict[str, Any]:
-    return {
-        "ecosystem": "actions",
-        "name": name,
-        "from_version": old,
-        "to_version": new,
-        "branch": f"cordon/fix-{name.replace('/', '-')}-{new}",
-        "commit_message": f"Bump {name} from {old} to {new}",
-        "payload": {"tag": new, "commit": commit},
-    }
+class Kit:
+    @staticmethod
+    def options(
+        name: str = "actions/checkout", old: str = "v7", new: str = "v7.0.1", commit: str = COMMIT
+    ) -> dict[str, Any]:
+        return {
+            "ecosystem": "actions",
+            "name": name,
+            "from_version": old,
+            "to_version": new,
+            "branch": f"cordon/fix-{name.replace('/', '-')}-{new}",
+            "commit_message": f"Bump {name} from {old} to {new}",
+            "payload": {"tag": new, "commit": commit},
+        }
 
 
-@pytest.fixture
-def repo(tmp_path: Path) -> Path:
-    (tmp_path / ".github" / "workflows").mkdir(parents=True)
-    shutil.copy(
-        CAPTURED / "actions-checkout-test.yml", tmp_path / ".github" / "workflows" / "test.yml"
-    )
-    return tmp_path
+class Fixtures:
+    @pytest.fixture
+    def repo(self, tmp_path: Path) -> Path:
+        (tmp_path / ".github" / "workflows").mkdir(parents=True)
+        shutil.copy(
+            CAPTURED / "actions-checkout-test.yml", tmp_path / ".github" / "workflows" / "test.yml"
+        )
+        return tmp_path
 
 
-class TestTheRealWorkflow:
+class TestTheRealWorkflow(Fixtures):
     def test_the_reference_to_the_old_tag_becomes_the_commit_with_the_tag_in_a_comment(
         self, repo: Path
     ) -> None:
-        assert DependencyFixer.apply(repo, FixSpec.from_options(options())) == [
+        assert DependencyFixer.apply(repo, FixSpec.from_options(Kit.options())) == [
             ".github/workflows/test.yml"
         ]
         text = (repo / ".github" / "workflows" / "test.yml").read_text()
@@ -55,7 +58,7 @@ class TestTheRealWorkflow:
         assert "actions/checkout@v7" not in text
 
     def test_every_other_line_is_as_it_was(self, repo: Path) -> None:
-        DependencyFixer.apply(repo, FixSpec.from_options(options()))
+        DependencyFixer.apply(repo, FixSpec.from_options(Kit.options()))
         before = (CAPTURED / "actions-checkout-test.yml").read_text().splitlines()
         before_count = sum("actions/checkout@v7" in line for line in before)
         after = (repo / ".github" / "workflows" / "test.yml").read_text().splitlines()
@@ -72,7 +75,9 @@ class TestTheRealWorkflow:
             f"steps:\n  - uses: actions/checkout@{OLD_COMMIT} # v4.2.2\n  - uses: actions/checkout@{OLD_COMMIT} # v4.2.1\n"
             f"  - uses: 'actions/checkout@v4.2.2'\n  - uses: actions/checkout/sub@v4.2.2 # keep\n"
         )
-        DependencyFixer.apply(tmp_path, FixSpec.from_options(options(old="v4.2.2", new="v4.3.0")))
+        DependencyFixer.apply(
+            tmp_path, FixSpec.from_options(Kit.options(old="v4.2.2", new="v4.3.0"))
+        )
         lines = (tmp_path / ".github" / "ci.yml").read_text().splitlines()
         assert lines[1] == f"  - uses: actions/checkout@{COMMIT} # v4.3.0"
         assert lines[2] == f"  - uses: actions/checkout@{OLD_COMMIT} # v4.2.1"
@@ -87,23 +92,25 @@ class TestTheRealWorkflow:
             "steps:\n  - uses: actions/checkout-extra@v7\n"
         )
         with pytest.raises(FixRefused, match="uses actions/checkout at v7"):
-            DependencyFixer.apply(tmp_path, FixSpec.from_options(options()))
+            DependencyFixer.apply(tmp_path, FixSpec.from_options(Kit.options()))
 
     def test_a_composite_actions_uses_move_too(self, tmp_path: Path) -> None:
         (tmp_path / "action.yml").write_text("runs:\n  steps:\n    - uses: actions/checkout@v7\n")
-        assert DependencyFixer.apply(tmp_path, FixSpec.from_options(options())) == ["action.yml"]
+        assert DependencyFixer.apply(tmp_path, FixSpec.from_options(Kit.options())) == [
+            "action.yml"
+        ]
 
     def test_a_workflow_that_does_not_use_it_at_that_version_is_refused(self, repo: Path) -> None:
         with pytest.raises(FixRefused, match=r"uses actions/checkout at v1\.0\.0"):
-            DependencyFixer.apply(repo, FixSpec.from_options(options(old="v1.0.0")))
+            DependencyFixer.apply(repo, FixSpec.from_options(Kit.options(old="v1.0.0")))
 
     @pytest.mark.parametrize("commit", ["", "abc", "A" * 40, None, "g" * 40])
     def test_a_commit_that_is_not_a_sha1_is_refused(self, commit: Any) -> None:
         with pytest.raises(FixRefused, match="40-character"):
-            FixSpec.from_options(options(commit=commit))
+            FixSpec.from_options(Kit.options(commit=commit))
 
     def test_a_tag_that_is_not_the_version_moved_to_is_refused(self) -> None:
-        document = options()
+        document = Kit.options()
         document["payload"]["tag"] = "v9.9.9"
         with pytest.raises(FixRefused, match="not the version"):
             FixSpec.from_options(document)
