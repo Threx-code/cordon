@@ -16,6 +16,7 @@ class NixFacts(FactReader):
 
     def read(self, repo: Path, name: str, version: str) -> dict[str, Any]:
         refs: set[str] = set()
+        kinds: set[str] = set()
         for path in FlakeInputs.files(repo):
             try:
                 document = json.loads(path.read_text(encoding="utf-8"))
@@ -24,13 +25,14 @@ class NixFacts(FactReader):
             for node in FlakeInputs.matching(document, name, version):
                 ref = (node.get("original") or {}).get("ref", "")
                 refs.add(ref if isinstance(ref, str) else "\0")
+                kinds.add(node["locked"]["type"])
         if not refs:
-            raise FactsRefused(f"no flake.lock here locks {name} at {version} as a GitHub input")
-        if len(refs) > 1:
+            raise FactsRefused(f"no flake.lock here locks {name} at {version} as a code host input")
+        if len(refs) > 1 or len(kinds) > 1:
             raise FactsRefused(
                 f"{name} is locked under different refs in this repository: change it by hand"
             )
-        ref = refs.pop()
+        ref, kind = refs.pop(), kinds.pop()
         if ref == "\0":
             raise FactsRefused(f"{name}'s ref is not a name")
-        return {"type": "github", "ref": ref}
+        return {"type": kind, "ref": ref}

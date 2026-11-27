@@ -80,6 +80,11 @@ class RepoFiles:
 
 
 class FixWriter:
+    def __init__(self, private_hosts: frozenset[str] = frozenset()) -> None:
+        """`private_hosts`: the registries this runner is configured for, where a package that came from one may have
+        its address."""
+        self.private_hosts = private_hosts
+
     #: The scanner's ecosystem id this writer makes fixes for.
     ecosystem: ClassVar[str] = ""
     #: The package names this writer will write into a file.

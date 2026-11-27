@@ -1,0 +1,181 @@
+"""The Runner's builders for composer, gomod, hex and pub, against the public registries' own captured answers served as if
+a private registry gave them (these four registries' protocols are the same for a private one): the values built are the
+ones the platform's shared fixtures carry. Two things are derived from the captures, and said so: pub's archive addresses
+are rewritten to the private host (the check is that an archive is on the registry itself), and the go.mod file of
+github.com/pkg/errors v0.9.1 is the one-line file the proxy synthesises for a module without one (the captured checksum
+database line proves it: its hash is the hash of exactly these bytes)."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from typing import Any
+
+import pytest
+from test_runner_builds import HOST, FakeRegistry, config, job
+
+from cordon_scanner.cloud import runner
+from support import ROOT
+
+FIXES = ROOT / "tests" / "unit" / "cloud" / "fixes"
+CAPTURED = FIXES / "captured"
+
+
+def shared(ecosystem: str) -> dict[str, Any]:
+    return json.loads((FIXES / "payloads" / f"{ecosystem}.json").read_text())
+
+
+def built(tmp_path: Path, ecosystem: str, name: str, current: str, target: str) -> dict[str, Any]:
+    out = runner.CloudRunner.execute_build(
+        job("payload", ecosystem, name, current, target), config(tmp_path)
+    )
+    assert out["status"] == "succeeded", out
+    return out["built"]["payload"]
+
+
+class TestComposerGomodHexAndPub:
+    def test_composer_reads_the_p2_metadata_and_builds_the_shared_values(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        expected = shared("composer")
+        FakeRegistry(
+            monkeypatch,
+            {"/p2/monolog/monolog.json": (CAPTURED / "composer-monolog-p2.json").read_bytes()},
+        )
+        versions = runner.CloudRunner.execute_build(
+            job("versions", "composer", expected["name"], expected["from_version"]),
+            config(tmp_path),
+        )
+        assert {expected["from_version"], expected["to_version"]} <= set(
+            versions["built"]["versions"]
+        )
+        assert (
+            built(
+                tmp_path,
+                "composer",
+                expected["name"],
+                expected["from_version"],
+                expected["to_version"],
+            )
+            == expected["payload"]
+        )
+
+    def test_hex_reads_the_signed_protobuf_registry_and_builds_the_shared_values(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        expected = shared("hex")
+        FakeRegistry(
+            monkeypatch, {"/packages/jason": (CAPTURED / "hex-jason-package.bin").read_bytes()}
+        )
+        assert (
+            built(
+                tmp_path, "hex", expected["name"], expected["from_version"], expected["to_version"]
+            )
+            == expected["payload"]
+        )
+
+    def test_pub_reads_the_package_document_and_builds_the_shared_values(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        expected = shared("pub")
+        text = (CAPTURED / "pub-path-listing.json").read_text().replace("pub.dev", HOST)
+        FakeRegistry(monkeypatch, {"/api/packages/path": text.encode()})
+        assert (
+            built(
+                tmp_path, "pub", expected["name"], expected["from_version"], expected["to_version"]
+            )
+            == expected["payload"]
+        )
+
+    def test_pub_leaves_out_a_version_whose_archive_is_not_on_the_registry(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        FakeRegistry(
+            monkeypatch, {"/api/packages/path": (CAPTURED / "pub-path-listing.json").read_bytes()}
+        )
+        out = runner.CloudRunner.execute_build(
+            job("versions", "pub", "path", "1.8.3"), config(tmp_path)
+        )
+        assert out["status"] == "succeeded" and out["built"]["versions"] == []
+
+    def test_gomod_computes_both_go_sum_hashes_from_the_archive_and_the_mod_file_it_is_served(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        expected = shared("gomod")
+        module = "github.com/pkg/errors"
+        FakeRegistry(
+            monkeypatch,
+            {
+                f"/{module}/@v/list": (CAPTURED / "gomod-pkg-errors-list.txt").read_bytes(),
+                f"/{module}/@v/v0.9.1.zip": (CAPTURED / "gomod-pkg-errors-v0.9.1.zip").read_bytes(),
+                f"/{module}/@v/v0.9.1.mod": b"module github.com/pkg/errors\n",
+            },
+        )
+        assert built(tmp_path, "gomod", module, "v0.9.0", "v0.9.1") == expected["payload"]
+
+    def test_gomod_spells_a_capital_in_the_path_as_the_proxy_does(self) -> None:
+        from cordon_scanner.cloud.fix_builders.gomod import GomodBuilder
+
+        assert GomodBuilder.escape("github.com/Azure/go-x") == "github.com/!azure/go-x"
+
+    def test_a_module_archive_that_is_not_a_zip_is_refused_not_hashed(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        FakeRegistry(
+            monkeypatch,
+            {
+                "/a.b/c/@v/list": b"v1.0.0\n",
+                "/a.b/c/@v/v1.0.0.zip": b"nope",
+                "/a.b/c/@v/v1.0.0.mod": b"module a.b/c\n",
+            },
+        )
+        out = runner.CloudRunner.execute_build(
+            job("payload", "gomod", "a.b/c", "v0.9.0", "v1.0.0"), config(tmp_path)
+        )
+        assert out["status"] == "refused" and "not a zip" in out["error"]
+
+    @pytest.mark.parametrize(
+        ("ecosystem", "name"),
+        [("composer", "NotAVendor"), ("gomod", "a b"), ("hex", "Bad-Name"), ("pub", "../x")],
+    )
+    def test_a_name_that_is_not_the_ecosystems_is_refused_before_the_registry_is_asked(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, ecosystem: str, name: str
+    ) -> None:
+        registry = FakeRegistry(monkeypatch, {})
+        out = runner.CloudRunner.execute_build(
+            job("versions", ecosystem, name, "1.0.0"), config(tmp_path)
+        )
+        assert out["status"] == "refused" and registry.asked == []
+
+
+class TestAComposerDistAddressOnTheRunnersOwnRegistry:
+    def options(self, dist: str) -> dict[str, Any]:
+        expected = shared("composer")
+        return {
+            "ecosystem": "composer",
+            "name": expected["name"],
+            "from_version": expected["from_version"],
+            "to_version": expected["to_version"],
+            "branch": "cordon/fix-monolog-2.9.1",
+            "commit_message": "Bump monolog/monolog",
+            "payload": {**expected["payload"], "dist_url": dist},
+        }
+
+    def test_an_address_on_a_configured_registry_is_written_and_any_other_host_is_still_refused(
+        self,
+    ) -> None:
+        from cordon_scanner.cloud.fixer import FixRefused, FixSpec
+
+        ours = f"https://{HOST}/dist/monolog.zip"
+        assert (
+            FixSpec.from_options(self.options(ours), private_hosts=frozenset({HOST})).payload[
+                "dist_url"
+            ]
+            == ours
+        )
+        with pytest.raises(FixRefused, match="dist address"):
+            FixSpec.from_options(self.options(ours))
+        with pytest.raises(FixRefused, match="dist address"):
+            FixSpec.from_options(
+                self.options("https://elsewhere.example/a.zip"), private_hosts=frozenset({HOST})
+            )
