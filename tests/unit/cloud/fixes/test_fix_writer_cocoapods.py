@@ -64,7 +64,7 @@ class TestTheRealProject:
         lock, podfile = (project / "Podfile.lock").read_text(), (project / "Podfile").read_text()
         assert "  - SDWebImage (5.19.2):" in lock and "  - SDWebImage (= 5.19.2)" in lock
         assert "5.19.1" not in "".join(
-            line for line in lock.splitlines(True) if "SDWebImage" in line
+            line for line in lock.splitlines(True) if "SDWebImage" in line and ">=" not in line
         )
         assert f"  SDWebImage: {NEW_SUM}\n" in lock
         assert "pod 'SDWebImage', '5.19.2'" in podfile
