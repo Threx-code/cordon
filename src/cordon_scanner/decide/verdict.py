@@ -387,6 +387,11 @@ class Verdict:
             return "actions"
         return Verdict.FALLBACK
 
+    #: Findings the verdict never lowers, whatever the content scores: a release held because its
+    #: publisher changed or it lost provenance is read from the registry's history, and a hijacked
+    #: release of a well-known package is exactly one whose content looks ordinary.
+    STANDS: ClassVar[frozenset[str]] = frozenset({"SUSPECT.RELEASE.TAKEOVER_HOLD.001"})
+
     @staticmethod
     def _lowers(
         rule_id: str,
@@ -412,7 +417,7 @@ class Verdict:
             return False
         if repository and category is Category.MALICIOUS:
             return False
-        if rule_id in keep or not VerdictFeatures.is_code(rule_id):
+        if rule_id in keep or rule_id in Verdict.STANDS or not VerdictFeatures.is_code(rule_id):
             return False
         if rule_id in floor and confidence in Verdict.FLOOR_CONFIDENCE:
             return False
