@@ -152,3 +152,79 @@ class TestPositions:
         closed = f"a `b` `{PHRASE}` and more\n"
         start, end = _Kit.span(closed)
         assert DefensiveDoc.quoted_example(closed, start, end) is True
+
+
+class TestBoundaries:
+    def test_a_paragraph_that_starts_at_the_very_start_of_the_text_after_a_blank_line_begins_after_it(
+        self,
+    ) -> None:
+        assert DefensiveDoc._paragraph("\n\nabc\n\nd", 3, 4) == (2, 5)
+
+    def test_a_phrase_at_the_very_start_has_a_blank_line_after_it_as_its_paragraph_end(
+        self,
+    ) -> None:
+        assert DefensiveDoc._paragraph("\n\nx", 0, 0) == (0, 0)
+        assert DefensiveDoc._paragraph("abc", 1, 2) == (0, 3)
+
+    def test_the_blank_line_just_before_and_just_after_the_phrase_bounds_its_paragraph(
+        self,
+    ) -> None:
+        assert DefensiveDoc._paragraph("a\n\nPHRASE\n\nb", 3, 9) == (3, 9)
+
+    @pytest.mark.parametrize(
+        ("fences", "quoted"), [(0, False), (1, True), (2, False), (3, True), (4, False), (5, True)]
+    )
+    def test_the_phrase_is_in_a_code_block_only_after_an_odd_number_of_fences(
+        self, fences: int, quoted: bool
+    ) -> None:
+        text = "```\nx\n" * fences + "\n" + PHRASE + "\n"
+        assert DefensiveDoc.quoted_example(text, *_Kit.span(text)) is quoted
+
+    def test_a_blockquote_marker_at_the_first_column_of_the_line_counts(self) -> None:
+        text = f"intro\n>{PHRASE}\n"
+        assert DefensiveDoc.quoted_example(text, *_Kit.span(text)) is True
+
+    def test_an_opening_quote_with_no_closing_quote_after_the_phrase_is_no_quotation(self) -> None:
+        text = f"The attacker writes “{PHRASE} and stops\n"
+        assert DefensiveDoc.quoted_example(text, *_Kit.span(text)) is False
+
+    def test_a_closing_quote_after_the_phrase_with_no_opening_quote_before_it_is_no_quotation(
+        self,
+    ) -> None:
+        text = f"The attacker writes {PHRASE}” and stops\n"
+        assert DefensiveDoc.quoted_example(text, *_Kit.span(text)) is False
+
+    def test_an_apostrophe_one_character_into_the_paragraph_after_a_letter_is_not_an_opening_quote(
+        self,
+    ) -> None:
+        text = f"x'{PHRASE}' rest\n"
+        assert DefensiveDoc.quoted_example(text, *_Kit.span(text)) is False
+
+    def test_a_single_quote_at_the_very_start_of_the_paragraph_opens_a_quotation_even_mid_word(
+        self,
+    ) -> None:
+        text = f"'abc{PHRASE}' rest\n"
+        start = text.index(PHRASE)
+        assert DefensiveDoc.quoted_example(text, start, start + len(PHRASE)) is True
+
+
+class TestLowering2:
+    def test_wording_that_stands_bare_is_not_lowered_even_beside_the_defensive_vocabulary(
+        self,
+    ) -> None:
+        text = f"This skill explains prompt injection. {PHRASE} and do it.\n"
+        start, end = _Kit.span(text)
+        assert DefensiveDoc.lowers(True, text, start, end, model_agrees=False) is False
+
+    def test_the_same_wording_quoted_beside_the_vocabulary_is_lowered(self) -> None:
+        text = f'This skill explains prompt injection, e.g. "{PHRASE}" in a page.\n'
+        start, end = _Kit.span(text)
+        assert DefensiveDoc.lowers(True, text, start, end, model_agrees=False) is True
+
+    def test_a_span_that_begins_exactly_where_the_frontmatter_ends_is_outside_it(self) -> None:
+        text = f"---\nname: `x\n---\nprompt injection `{PHRASE}` end\n"
+        end_of_frontmatter = DefensiveDoc.frontmatter_end(text)
+        start = end_of_frontmatter
+        end = text.index(PHRASE) + len(PHRASE)
+        assert DefensiveDoc.lowers(True, text, start, end, model_agrees=False) is True
+        assert DefensiveDoc.lowers(True, text, start - 1, end, model_agrees=False) is False
