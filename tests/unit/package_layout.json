@@ -1365,6 +1365,7 @@
   "test_keyless.py": "cloud",
   "test_p256_signer.py": "cloud",
   "test_cloud_transport_auth_boundaries.py": "cloud",
+  "test_bundle_chain_boundaries.py": "cloud",
   "test_signature_boundaries.py": "foundation/signatures",
   "test_foundation_small_boundaries.py": "foundation",
   "test_files_boundaries.py": "foundation/files",
