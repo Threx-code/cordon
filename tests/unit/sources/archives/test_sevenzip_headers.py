@@ -74,9 +74,7 @@ class Seven:
         )
 
     @staticmethod
-    def unpack_info(
-        folders: bytes, count: int, sizes: list[int], extra: bytes = b""
-    ) -> bytes:
+    def unpack_info(folders: bytes, count: int, sizes: list[int], extra: bytes = b"") -> bytes:
         return (
             b"\x07\x0b"
             + Seven.n(count)
@@ -89,9 +87,7 @@ class Seven:
         )
 
     @staticmethod
-    def files_info(
-        names: list[str], empty: bytes | None = None, count: int | None = None
-    ) -> bytes:
+    def files_info(names: list[str], empty: bytes | None = None, count: int | None = None) -> bytes:
         text = b"".join(name.encode("utf-16-le") + b"\x00\x00" for name in names)
         out = b"\x05" + Seven.n(len(names) if count is None else count)
         if empty is not None:
@@ -103,9 +99,7 @@ class Seven:
         return b"\x01\x04" + streams + b"\x00" + files + b"\x00"
 
     @staticmethod
-    def stored(
-        entries: dict[str, bytes], *, sub: bytes | None = None, **extra: bytes
-    ) -> bytes:
+    def stored(entries: dict[str, bytes], *, sub: bytes | None = None, **extra: bytes) -> bytes:
         """One folder, the stored coder, the files joined: `sub` replaces the default substreams."""
         body = b"".join(entries.values())
         if sub is None:
@@ -153,9 +147,7 @@ class TestCursor:
         assert _Cursor(b"\x05", "p").number() == 5
         assert _Cursor(b"\x81\x02", "p").number() == 0x102
         assert _Cursor(b"\xc1\x02\x03", "p").number() == 0x010302
-        assert (
-            _Cursor(b"\xff" + (1 << 40).to_bytes(8, "little"), "p").number() == 1 << 40
-        )
+        assert _Cursor(b"\xff" + (1 << 40).to_bytes(8, "little"), "p").number() == 1 << 40
 
     def test_a_count_past_its_bound_is_refused(self) -> None:
         assert _Cursor(b"\x05", "p").count(5) == 5
@@ -188,9 +180,7 @@ class TestStoredFolders:
     def test_a_substream_digest_that_does_not_hold_names_the_file(self) -> None:
         a = self.FILES["a.txt"]
         sub = b"\x08\x0d\x02\x09\x04\x0a\x01" + Seven.crc(a) + Seven.crc(a) + b"\x00"
-        with pytest.raises(
-            ArchiveError, match=r"pkg\.7z: b\.txt: a 7z CRC that does not hold"
-        ):
+        with pytest.raises(ArchiveError, match=r"pkg\.7z: b\.txt: a 7z CRC that does not hold"):
             Seven.read(Seven.stored(self.FILES, sub=sub))
 
     def test_a_substream_property_that_is_not_a_digest_is_refused(self) -> None:
@@ -218,9 +208,7 @@ class TestStoredFolders:
         streams = Seven.pack_info(4) + Seven.unpack_info(
             Seven.folder(Seven.coder(Seven.COPY)), 1, [4]
         )
-        header = Seven.header(
-            streams, Seven.files_info(["dir", "a.txt"], empty=b"\x80")
-        )
+        header = Seven.header(streams, Seven.files_info(["dir", "a.txt"], empty=b"\x80"))
         assert Seven.read(Seven.wrap(header, body)) == {"a.txt": body}
 
     def test_two_folders_share_the_digests_the_folders_do_not_state(self) -> None:
@@ -291,9 +279,7 @@ class TestFolderRecords:
             Seven.read(self.header_with(info))
 
     def test_a_coder_with_several_packed_streams_is_named_and_refused(self) -> None:
-        coder = (
-            bytes([0x10 | 0x01]) + Seven.COPY + Seven.n(2) + Seven.n(1)
-        )  # two in, one out
+        coder = bytes([0x10 | 0x01]) + Seven.COPY + Seven.n(2) + Seven.n(1)  # two in, one out
         info = (
             b"\x07\x0b\x01\x00"
             + Seven.n(1)
@@ -308,9 +294,7 @@ class TestFolderRecords:
             Seven.read(self.header_with(info))
 
     def test_a_folder_of_a_size_it_cannot_state_is_refused(self) -> None:
-        with pytest.raises(
-            ArchiveError, match="folder of -1 bytes, past the archive budget"
-        ):
+        with pytest.raises(ArchiveError, match="folder of -1 bytes, past the archive budget"):
             SevenZipReader._decode(b"", _Folder(), [], 0, 0, "pkg.7z", 100)
 
     def test_a_folder_larger_than_the_budget_is_refused_before_decoding(self) -> None:
@@ -320,9 +304,7 @@ class TestFolderRecords:
             [101],
             [0],
         )
-        with pytest.raises(
-            ArchiveError, match="folder of 101 bytes, past the archive budget"
-        ):
+        with pytest.raises(ArchiveError, match="folder of 101 bytes, past the archive budget"):
             SevenZipReader._decode(b"", folder, [0], 0, 0, "pkg.7z", 100)
 
     def test_a_folder_that_decodes_to_less_than_it_declares_is_refused(self) -> None:
@@ -376,9 +358,7 @@ class TestCoderChains:
     def test_bind_pairs_that_name_a_coder_twice_or_none_are_refused(self) -> None:
         for binds in ([(0, 1), (0, 1)], [(5, 1)], [(0, 7)]):
             with pytest.raises(ArchiveError, match="bind pairs do not hold"):
-                SevenZipReader._chain(
-                    self.folder(Seven.COPY, Seven.COPY, binds=binds), "pkg.7z"
-                )
+                SevenZipReader._chain(self.folder(Seven.COPY, Seven.COPY, binds=binds), "pkg.7z")
 
     def test_a_chain_is_walked_from_its_output_back_to_its_input(self) -> None:
         folder = self.folder(Seven.X86, Seven.LZMA2, binds=[(0, 1)])
@@ -394,24 +374,16 @@ class TestRunningCoders:
     def test_deflate_alone_is_inflated(self) -> None:
         packer = zlib.compressobj(wbits=-15)
         packed = packer.compress(self.TEXT) + packer.flush()
-        assert (
-            SevenZipReader._run([(Seven.DEFLATE, b"")], packed, len(self.TEXT), "p")
-            == self.TEXT
-        )
+        assert SevenZipReader._run([(Seven.DEFLATE, b"")], packed, len(self.TEXT), "p") == self.TEXT
 
     def test_bzip2_alone_is_decompressed(self) -> None:
         packed = bz2.compress(self.TEXT)
-        assert (
-            SevenZipReader._run([(Seven.BZIP2, b"")], packed, len(self.TEXT), "p")
-            == self.TEXT
-        )
+        assert SevenZipReader._run([(Seven.BZIP2, b"")], packed, len(self.TEXT), "p") == self.TEXT
 
     def test_deflate_and_bzip2_that_do_not_decode_are_the_archives_error(self) -> None:
         for method in (Seven.DEFLATE, Seven.BZIP2):
             with pytest.raises(ArchiveError, match="a 7z folder that does not decode"):
-                SevenZipReader._run(
-                    [(method, b"")], b"not a stream at all", 10, "pkg.7z"
-                )
+                SevenZipReader._run([(method, b"")], b"not a stream at all", 10, "pkg.7z")
 
     def test_a_branch_filter_before_lzma2_decodes_through_one_raw_chain(self) -> None:
         filters = [{"id": lzma.FILTER_X86}, {"id": lzma.FILTER_LZMA2}]
@@ -421,9 +393,7 @@ class TestRunningCoders:
 
     def test_a_stored_coder_chained_with_another_is_refused(self) -> None:
         chain = [(Seven.COPY, b""), (Seven.LZMA2, b"\x10")]
-        with pytest.raises(
-            ArchiveError, match="mixing coders the stdlib decodes apart"
-        ):
+        with pytest.raises(ArchiveError, match="mixing coders the stdlib decodes apart"):
             SevenZipReader._run(chain, b"", 5, "pkg.7z")
 
     def test_a_damaged_lzma_stream_is_the_archives_error(self) -> None:

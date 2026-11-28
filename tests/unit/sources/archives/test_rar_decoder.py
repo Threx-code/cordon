@@ -28,10 +28,7 @@ class Bits:
 
     def data(self) -> bytes:
         padded = self.bits + [0] * (-len(self.bits) % 8)
-        return bytes(
-            int("".join(map(str, padded[i : i + 8])), 2)
-            for i in range(0, len(padded), 8)
-        )
+        return bytes(int("".join(map(str, padded[i : i + 8])), 2) for i in range(0, len(padded), 8))
 
 
 class Enc:
@@ -81,9 +78,7 @@ class Enc:
             i += 1
 
     @staticmethod
-    def table(
-        w: Bits, table: list[int], bc: dict[int, tuple[int, int]], *, runs: bool
-    ) -> None:
+    def table(w: Bits, table: list[int], bc: dict[int, tuple[int, int]], *, runs: bool) -> None:
         """The 436 code lengths, with the run symbols 16..19 when `runs`."""
         i = 0
         while i < len(table):
@@ -116,18 +111,11 @@ class Enc:
                     i += k
 
     @staticmethod
-    def pack(
-        w: Bits, *, last: bool = True, tables: bool = True, count: int = 2
-    ) -> bytes:
+    def pack(w: Bits, *, last: bool = True, tables: bool = True, count: int = 2) -> bytes:
         payload = w.data()
         bitsize = (len(w.bits) - 1) % 8 + 1
         size = len(payload)
-        flags = (
-            (0x80 if tables else 0)
-            | (0x40 if last else 0)
-            | (bitsize - 1)
-            | ((count - 1) << 3)
-        )
+        flags = (0x80 if tables else 0) | (0x40 if last else 0) | (bitsize - 1) | ((count - 1) << 3)
         check = (0x5A ^ flags ^ size ^ (size >> 8) ^ (size >> 16)) & 0xFF
         return bytes([flags, check]) + size.to_bytes(count, "little") + payload
 
@@ -260,9 +248,7 @@ class TestHeaderFields:
 
     def test_the_extra_area_s_records_are_read(self) -> None:
         # type 2, flags 1 (an extra area), extra size 7; the records: size 2 kind 7 "x", size 3 kind 9 "yz"
-        header = rar._Header(
-            self.sealed(b"\x02\x01\x07" + b"\x02\x07x" + b"\x03\x09yz"), 0
-        )
+        header = rar._Header(self.sealed(b"\x02\x01\x07" + b"\x02\x07x" + b"\x03\x09yz"), 0)
         assert header.extras() == [(7, b"x"), (9, b"yz")]
 
     def test_an_extra_record_longer_than_the_header_is_refused(self) -> None:
@@ -343,17 +329,13 @@ class TestMatches:
         text = bytes(i % 251 for i in range(300))
         for distance in (5, 9, 17, 20, 26, 40, 100, 255):
             expected = text + text[len(text) - distance : len(text) - distance + 3]
-            got = decode(
-                Enc.stream([*lits(text), ("match", 3, distance)]), len(expected)
-            )
+            got = decode(Enc.stream([*lits(text), ("match", 3, distance)]), len(expected))
             assert got == expected, distance
 
     def test_a_long_length_reads_its_extra_bits(self) -> None:
         for length in (10, 18, 40, 100, 300):
             expected = b"ab" + (b"ab" * 200)[:length]
-            got = decode(
-                Enc.stream([*lits(b"ab"), ("match", length, 2)]), len(expected)
-            )
+            got = decode(Enc.stream([*lits(b"ab"), ("match", length, 2)]), len(expected))
             assert got == expected, length
 
     @staticmethod
@@ -411,9 +393,7 @@ class TestMatches:
         assert decode(Enc.stream(ops), len(out)) == bytes(out)
 
     def test_a_match_that_overlaps_itself_repeats_the_pattern(self) -> None:
-        assert (
-            decode(Enc.stream([*lits(b"xyz"), ("match", 9, 3)]), 12) == b"xyzxyzxyzxyz"
-        )
+        assert decode(Enc.stream([*lits(b"xyz"), ("match", 9, 3)]), 12) == b"xyzxyzxyzxyz"
 
     def test_a_file_ends_at_its_declared_size_inside_a_match(self) -> None:
         assert decode(Enc.stream([*lits(b"ab"), ("match", 9, 2)]), 5) == b"ababa"
@@ -468,9 +448,7 @@ class TestBlocksAndRuns:
         """The first look (before the block) is on time; the symbol count then falls due and the
         second look is late."""
         clock = iter([0.0, 10.0, 10.0])
-        monkeypatch.setattr(
-            rar, "time", types.SimpleNamespace(monotonic=lambda: next(clock))
-        )
+        monkeypatch.setattr(rar, "time", types.SimpleNamespace(monotonic=lambda: next(clock)))
         monkeypatch.setattr(rar._Unpack, "CHECK_EVERY", 2)
         unpack = rar._Unpack(1 << 20, deadline=5.0)
         unpack.symbols = 1  # the next symbol is the second: the check falls due
@@ -492,23 +470,16 @@ class TestFilters:
 
     def test_e8_turns_an_absolute_call_back_into_a_relative_one(self) -> None:
         stored = b"\xe8" + struct.pack("<I", 0x100) + b"\x00"
-        assert (
-            self.filtered(1, 0, stored) == b"\xe8" + struct.pack("<I", 0xFF) + b"\x00"
-        )
+        assert self.filtered(1, 0, stored) == b"\xe8" + struct.pack("<I", 0xFF) + b"\x00"
 
     def test_e8_leaves_an_e9_alone_and_e8e9_changes_it(self) -> None:
         stored = b"\xe9" + struct.pack("<I", 0x100) + b"\x00"
         assert self.filtered(1, 0, stored) == stored
-        assert (
-            self.filtered(2, 0, stored) == b"\xe9" + struct.pack("<I", 0xFF) + b"\x00"
-        )
+        assert self.filtered(2, 0, stored) == b"\xe9" + struct.pack("<I", 0xFF) + b"\x00"
 
     def test_e8_wraps_a_negative_target_into_the_file(self) -> None:
         stored = b"\xe8" + struct.pack("<I", 0xFFFFFFFF) + b"\x00"
-        assert (
-            self.filtered(1, 0, stored)
-            == b"\xe8" + struct.pack("<I", 0x00FFFFFF) + b"\x00"
-        )
+        assert self.filtered(1, 0, stored) == b"\xe8" + struct.pack("<I", 0x00FFFFFF) + b"\x00"
 
     def test_e8_leaves_a_far_negative_and_a_far_positive_target_alone(self) -> None:
         far_negative = b"\xe8" + struct.pack("<I", 0xFFFFFFF0) + b"\x00"
@@ -517,13 +488,9 @@ class TestFilters:
         assert self.filtered(1, 0, far_positive) == far_positive
 
     def test_arm_makes_a_branch_relative_again(self) -> None:
-        stored = (
-            b"\x00\x00\x00\x00" + bytes([0x10, 0, 0, 0xEB]) + bytes([0x10, 0, 0, 0x00])
-        )
+        stored = b"\x00\x00\x00\x00" + bytes([0x10, 0, 0, 0xEB]) + bytes([0x10, 0, 0, 0x00])
         got = self.filtered(3, 0, stored)
-        assert got == b"\x00\x00\x00\x00" + bytes([0x0F, 0, 0, 0xEB]) + bytes(
-            [0x10, 0, 0, 0x00]
-        )
+        assert got == b"\x00\x00\x00\x00" + bytes([0x0F, 0, 0, 0xEB]) + bytes([0x10, 0, 0, 0x00])
 
     def test_a_filter_starts_after_what_was_already_written(self) -> None:
         ops = [*lits(b"xy"), ("filter", 0, 2, 0, 1), *lits(bytes([1, 1]))]
@@ -611,11 +578,7 @@ class TestTheArchiveAround:
             self.read(self.archive(self.file(b"a", b"x", extra=extra)))
 
     def test_a_multi_volume_archive_is_refused(self) -> None:
-        data = (
-            rar.MAGIC5
-            + self.header(1, 0, RarVint.of(1))
-            + self.header(5, 0, RarVint.of(0))
-        )
+        data = rar.MAGIC5 + self.header(1, 0, RarVint.of(1)) + self.header(5, 0, RarVint.of(0))
         with pytest.raises(ArchiveError, match="multi-volume"):
             self.read(data)
 
@@ -624,35 +587,20 @@ class TestTheArchiveAround:
             self.read(self.archive(self.file(b"a", b"x", info=1)))
 
     def test_a_directory_holds_nothing(self) -> None:
-        fields = (
-            RarVint.of(0x01)
-            + RarVint.of(0)
-            + RarVint.of(0)
-            + RarVint.of(0)
-            + RarVint.of(1)
-        )
+        fields = RarVint.of(0x01) + RarVint.of(0) + RarVint.of(0) + RarVint.of(0) + RarVint.of(1)
         fields += RarVint.of(1) + b"d"
         members, rejected = self.read(self.archive(self.header(2, 0, fields)))
         assert members == {} and rejected == []
 
     def test_a_file_of_unknown_size_is_refused(self) -> None:
-        fields = (
-            RarVint.of(0x08)
-            + RarVint.of(0)
-            + RarVint.of(0)
-            + RarVint.of(0)
-            + RarVint.of(1)
-        )
+        fields = RarVint.of(0x08) + RarVint.of(0) + RarVint.of(0) + RarVint.of(0) + RarVint.of(1)
         fields += RarVint.of(1) + b"a"
         with pytest.raises(ArchiveError, match="unknown size"):
             self.read(self.archive(self.header(2, 0, fields)))
 
     def test_a_file_split_across_volumes_is_refused(self) -> None:
         fields = (
-            RarVint.of(0x04)
-            + RarVint.of(1)
-            + RarVint.of(0)
-            + struct.pack("<I", zlib.crc32(b"x"))
+            RarVint.of(0x04) + RarVint.of(1) + RarVint.of(0) + struct.pack("<I", zlib.crc32(b"x"))
         )
         fields += RarVint.of(0) + RarVint.of(1) + RarVint.of(1) + b"a"
         block = self.header(2, 0x08, fields, data_size=1) + b"x"
@@ -665,9 +613,7 @@ class TestTheArchiveAround:
             self.read(rar.MAGIC5 + self.header(1, 0, RarVint.of(0)) + cut)
 
     def test_an_archive_that_does_not_read_names_its_path(self) -> None:
-        with pytest.raises(
-            ArchiveError, match=r"pkg\.rar: a RAR archive that does not read"
-        ):
+        with pytest.raises(ArchiveError, match=r"pkg\.rar: a RAR archive that does not read"):
             self.read(self.archive(self.header(4, 0, RarVint.of(0))))
 
 

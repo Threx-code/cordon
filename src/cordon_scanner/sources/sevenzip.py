@@ -100,9 +100,7 @@ class _Cursor:
 
 class _Folder:
     def __init__(self) -> None:
-        self.coders: list[tuple[bytes, int, int, bytes]] = (
-            []
-        )  # id, ins, outs, properties
+        self.coders: list[tuple[bytes, int, int, bytes]] = []  # id, ins, outs, properties
         self.binds: list[tuple[int, int]] = []  # in index, out index
         self.packed: list[int] = []
         self.sizes: list[int] = []
@@ -132,9 +130,7 @@ class SevenZipReader:
         b"\x03\x03\x08\x05": lzma.FILTER_SPARC,
         b"\x03": lzma.FILTER_DELTA,
     }
-    ALONE: ClassVar[frozenset[bytes]] = frozenset(
-        {b"\x00", b"\x04\x01\x08", b"\x04\x02\x02"}
-    )
+    ALONE: ClassVar[frozenset[bytes]] = frozenset({b"\x00", b"\x04\x01\x08", b"\x04\x02\x02"})
     NAMES: ClassVar[dict[bytes, str]] = {
         b"\x06\xf1\x07\x01": "AES encryption",
         b"\x03\x04\x01": "PPMd",
@@ -178,16 +174,12 @@ class SevenZipReader:
             folders, packs, pack_pos = SevenZipReader._streams(cursor, limits)[:3]
             if not folders:
                 raise cursor.fail("an encoded header with no folder")
-            header = SevenZipReader._decode(
-                data, folders[0], packs, pack_pos, 0, path, budget
-            )
+            header = SevenZipReader._decode(data, folders[0], packs, pack_pos, 0, path, budget)
             cursor = _Cursor(header, path)
             kind = cursor.byte()
         if kind != 0x01:
             raise cursor.fail(f"property {kind} where the header begins")
-        SevenZipReader._header(
-            data, cursor, path, limits, result, deadline, budget, member
-        )
+        SevenZipReader._header(data, cursor, path, limits, result, deadline, budget, member)
 
     @staticmethod
     def _budget(limits: Limits, result: ExtractionResult) -> int:
@@ -242,12 +234,8 @@ class SevenZipReader:
         outputs = iter(names[i] for i in range(len(names)) if not empty[i])
         for index, folder in enumerate(folders):
             if deadline is not None and time.monotonic() > deadline:
-                raise ArchiveError(
-                    f"{path}: the time budget ran out while reading the archive"
-                )
-            out = SevenZipReader._decode(
-                data, folder, packs, pack_pos, index, path, budget
-            )
+                raise ArchiveError(f"{path}: the time budget ran out while reading the archive")
+            out = SevenZipReader._decode(data, folder, packs, pack_pos, index, path, budget)
             at = 0
             for size, crc in zip(streams[index], folder.stream_crcs, strict=True):
                 body = out[at : at + size]
@@ -331,9 +319,7 @@ class SevenZipReader:
             folder.coders.append((method, ins, outs, props))
         total_in = sum(c[1] for c in folder.coders)
         total_out = sum(c[2] for c in folder.coders)
-        folder.binds = [
-            (cursor.number(), cursor.number()) for _ in range(total_out - 1)
-        ]
+        folder.binds = [(cursor.number(), cursor.number()) for _ in range(total_out - 1)]
         packed = total_in - len(folder.binds)
         if packed == 1:
             bound = {i for i, _ in folder.binds}
@@ -343,9 +329,7 @@ class SevenZipReader:
         return folder
 
     @staticmethod
-    def _substreams(
-        cursor: _Cursor, folders: list[_Folder], limits: Limits
-    ) -> list[list[int]]:
+    def _substreams(cursor: _Cursor, folders: list[_Folder], limits: Limits) -> list[list[int]]:
         counts = [1] * len(folders)
         kind = cursor.byte()
         if kind == 0x0D:
@@ -367,9 +351,7 @@ class SevenZipReader:
         # takes the next digest listed here, in order.
         for folder, count in zip(folders, counts, strict=True):
             folder.stream_crcs = (
-                [folder.crc]
-                if count == 1 and folder.crc is not None
-                else [None] * count
+                [folder.crc] if count == 1 and folder.crc is not None else [None] * count
             )
         while kind != 0x00:
             if kind != 0x0A:
@@ -418,25 +400,17 @@ class SevenZipReader:
         """A folder's output, decoded with its declared size as the bound."""
         size = folder.size()
         if size < 0 or size > budget:
-            raise ArchiveError(
-                f"{path}: a 7z folder of {size} bytes, past the archive budget"
-            )
+            raise ArchiveError(f"{path}: a 7z folder of {size} bytes, past the archive budget")
         if len(folder.packed) != 1:
-            raise ArchiveError(
-                f"{path}: a 7z folder of several packed streams (BCJ2), not read"
-            )
+            raise ArchiveError(f"{path}: a 7z folder of several packed streams (BCJ2), not read")
         start = 32 + pack_pos + sum(packs[:index])
-        packed = bytes(
-            data[start : start + (packs[index] if index < len(packs) else 0)]
-        )
+        packed = bytes(data[start : start + (packs[index] if index < len(packs) else 0)])
         if folder.pack_crc is not None and zlib.crc32(packed) != folder.pack_crc:
             raise ArchiveError(f"{path}: a 7z packed stream whose CRC does not hold")
         chain = SevenZipReader._chain(folder, path)
         out = SevenZipReader._run(chain, packed, size, path)
         if len(out) != size:
-            raise ArchiveError(
-                f"{path}: a 7z folder that decoded to {len(out)} of {size} bytes"
-            )
+            raise ArchiveError(f"{path}: a 7z folder that decoded to {len(out)} of {size} bytes")
         if folder.crc is not None and zlib.crc32(out) != folder.crc:
             raise ArchiveError(f"{path}: a 7z folder whose CRC does not hold")
         return out
@@ -445,20 +419,13 @@ class SevenZipReader:
     def _chain(folder: _Folder, path: str) -> list[tuple[bytes, bytes]]:
         """The coders from the folder's output back to its packed stream, as (method, properties)."""
         if any(c[1] != 1 or c[2] != 1 for c in folder.coders):
-            raise ArchiveError(
-                f"{path}: a 7z folder whose coders are not one chain, not read"
-            )
+            raise ArchiveError(f"{path}: a 7z folder whose coders are not one chain, not read")
         for method, _, _, _ in folder.coders:
             name = SevenZipReader.NAMES.get(method)
             if name is not None:
                 raise ArchiveError(f"{path}: a 7z folder using {name}, not read")
-            if (
-                method not in SevenZipReader.FILTERS
-                and method not in SevenZipReader.ALONE
-            ):
-                raise ArchiveError(
-                    f"{path}: a 7z coder {method.hex()} no reader here decodes"
-                )
+            if method not in SevenZipReader.FILTERS and method not in SevenZipReader.ALONE:
+                raise ArchiveError(f"{path}: a 7z coder {method.hex()} no reader here decodes")
         count = len(folder.coders)
         outs = [o for _, o in folder.binds]
         ins = [i for i, _ in folder.binds]
@@ -483,9 +450,7 @@ class SevenZipReader:
         return order
 
     @staticmethod
-    def _run(
-        chain: list[tuple[bytes, bytes]], packed: bytes, size: int, path: str
-    ) -> bytes:
+    def _run(chain: list[tuple[bytes, bytes]], packed: bytes, size: int, path: str) -> bytes:
         methods = [m for m, _ in chain]
         try:
             if len(chain) == 1 and methods[0] in SevenZipReader.ALONE:
@@ -496,16 +461,12 @@ class SevenZipReader:
                     return inflater.decompress(packed, size + 1)
                 return bz2.BZ2Decompressor().decompress(packed, size + 1)
             if any(m not in SevenZipReader.FILTERS for m in methods):
-                raise ArchiveError(
-                    f"{path}: a 7z chain mixing coders the stdlib decodes apart"
-                )
+                raise ArchiveError(f"{path}: a 7z chain mixing coders the stdlib decodes apart")
             filters = [SevenZipReader._filter(m, p, size) for m, p in chain]
             decoder = lzma.LZMADecompressor(lzma.FORMAT_RAW, filters=filters)
             return decoder.decompress(packed, size + 1)
         except (lzma.LZMAError, zlib.error, OSError, ValueError, EOFError) as exc:
-            raise ArchiveError(
-                f"{path}: a 7z folder that does not decode: {exc}"
-            ) from exc
+            raise ArchiveError(f"{path}: a 7z folder that does not decode: {exc}") from exc
 
     @staticmethod
     def _filter(method: bytes, props: bytes, size: int) -> dict[str, Any]:
@@ -534,27 +495,18 @@ class SevenZipReader:
         return {"id": filter_id}
 
     @staticmethod
-    def _keep(
-        name: str, body: bytes, result: ExtractionResult, member: Callable[..., Any]
-    ) -> None:
+    def _keep(name: str, body: bytes, result: ExtractionResult, member: Callable[..., Any]) -> None:
         safe = MemberNames.safe_member_name(name)
         if safe is None:
             result.rejected.append(
                 RejectedMember(
-                    name,
-                    Rejection.TRAVERSAL,
-                    "member name escapes the destination directory",
+                    name, Rejection.TRAVERSAL, "member name escapes the destination directory"
                 )
             )
             return
         result.total_uncompressed += len(body)
         result.members.append(
-            member(
-                name=safe,
-                data=body,
-                compressed_size=len(body),
-                uncompressed_size=len(body),
-            )
+            member(name=safe, data=body, compressed_size=len(body), uncompressed_size=len(body))
         )
 
 
