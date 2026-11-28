@@ -1560,6 +1560,7 @@
   "test_nvd.py": "intel/advisories/nvd",
   "test_nvd_import_feeds.py": "intel/advisories/nvd",
   "test_cve_list_sources.py": "intel/advisories/nvd",
+  "test_osv_import_edges.py": "intel/advisories/nvd",
   "test_upstream_sources.py": "intel/advisories/upstream",
   "test_vcpkg_ports.py": "intel/advisories/upstream",
   "test_cocoapods_sources.py": "intel/advisories/upstream",
