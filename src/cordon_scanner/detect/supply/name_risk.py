@@ -201,7 +201,9 @@ class PackageIdentities:
         if len(parts) < 2:
             return PublishedMetadata.kind(member)
         parent, name = parts[-2], parts[-1]
-        if name == "package.json" and parent == "package":
+        if name == "package.json" and (
+            parent == "package" or PackageIdentities._npm_tarball(unit, parts)
+        ):
             return "npm"
         if (
             name == "PKG-INFO"
@@ -210,6 +212,11 @@ class PackageIdentities:
         ) or (name == "METADATA" and parent.endswith(".dist-info")):
             return "pypi"
         return PublishedMetadata.kind(member)
+
+    @staticmethod
+    def _npm_tarball(unit: FileUnit, parts: list[str]) -> bool:
+        """An npm tarball (`x-1.0.0.tgz`) whose single top directory is not `package/` (npm unpacks any), holding its manifest."""
+        return len(parts) == 2 and unit.path.rpartition("!")[0].lower().endswith(".tgz")
 
     @staticmethod
     def _root(unit: FileUnit) -> str:
