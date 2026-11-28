@@ -551,7 +551,6 @@
  "src/cordon_scanner/intel/store/licenses.py": 3,
  "src/cordon_scanner/intel/store/zstd.py": 19,
  "src/cordon_scanner/judge/calls.py": 4,
- "src/cordon_scanner/judge/package_judge.py": 13,
  "src/cordon_scanner/judge/providers.py": 12,
  "src/cordon_scanner/mcp/extensions.py": 71,
  "src/cordon_scanner/mcp/packages.py": 37,
