@@ -593,7 +593,7 @@ class TestNoPhantomCoverage:
 #: list when its shim and planner land; a listed cell must still fail (strict), so none stays listed.
 INSTALL_PENDING = frozenset(
     {
-        "conan", "gradle", "opam", "vcpkg",
+        "conan", "gradle", "opam",
     }
 )  # fmt: skip
 
