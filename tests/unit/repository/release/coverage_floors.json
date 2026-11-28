@@ -531,7 +531,6 @@
  "src/cordon_scanner/intel/provenance/releases/tuf.py": 10,
  "src/cordon_scanner/intel/provenance/terraform_provenance.py": 11,
  "src/cordon_scanner/intel/provenance/transparency.py": 19,
- "src/cordon_scanner/intel/provenance/x509.py": 37,
  "src/cordon_scanner/intel/registries/archive_sources/base.py": 5,
  "src/cordon_scanner/intel/registries/archive_sources/git.py": 6,
  "src/cordon_scanner/intel/registries/archive_sources/git_sourced.py": 4,
