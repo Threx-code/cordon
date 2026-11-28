@@ -6,7 +6,7 @@ from __future__ import annotations
 import io
 import tarfile
 import zipfile
-from typing import ClassVar
+from typing import ClassVar, Literal
 
 from cordon_scanner.intel.registries.registry_request import RegistryError, RegistryRequest
 
@@ -16,11 +16,15 @@ class Overlay:
     the registry's own, read from its raw file host)."""
 
     MAX_FILE: ClassVar[int] = 1 << 20
-    MODES: ClassVar[dict[str, str]] = {
+    MODES: ClassVar[dict[bytes, str]] = {
         b"\x1f\x8b": "gz",
         b"\xfd7zXZ\x00": "xz",
         b"BZh": "bz2",
     }
+    #: How an archive is written back, by the compression it was read in.
+    WRITE: ClassVar[dict[str | None, Literal["w", "w:gz", "w:xz", "w:bz2"]]] = {
+        None: "w", "gz": "w:gz", "xz": "w:xz", "bz2": "w:bz2",
+    }  # fmt: skip
 
     @classmethod
     def fetched(cls, url: str, allow_host: str) -> bytes | None:
@@ -79,7 +83,7 @@ class Overlay:
         out = io.BytesIO()
         with (
             tarfile.open(fileobj=io.BytesIO(data), mode="r:*") as source,
-            tarfile.open(fileobj=out, mode=f"w:{mode}" if mode else "w") as target,
+            tarfile.open(fileobj=out, mode=Overlay.WRITE[mode]) as target,
         ):
             for info in source:
                 if info.isfile() and Overlay.holds(info.name, present):

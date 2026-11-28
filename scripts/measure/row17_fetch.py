@@ -270,7 +270,8 @@ class Raw:
             return None
         if not cls.SAFE_NAME.fullmatch(name):
             raise ValueError("not a package name")
-        return getattr(cls, ecosystem)(name)
+        fetched: tuple[str, bytes] = getattr(cls, ecosystem)(name)
+        return fetched
 
 
 class Fetch:
