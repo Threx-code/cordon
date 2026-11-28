@@ -191,7 +191,6 @@
  "src/cordon_scanner/detect/agents/instructions.py": 2,
  "src/cordon_scanner/detect/agents/language_model/detector.py": 36,
  "src/cordon_scanner/detect/agents/mcp_servers/declarations.py": 47,
- "src/cordon_scanner/detect/agents/mcp_servers/description_model.py": 5,
  "src/cordon_scanner/detect/agents/mcp_servers/directive/lexical.py": 24,
  "src/cordon_scanner/detect/agents/mcp_servers/directive/reader.py": 1,
  "src/cordon_scanner/detect/agents/mcp_servers/directive/surfaces.py": 1,
