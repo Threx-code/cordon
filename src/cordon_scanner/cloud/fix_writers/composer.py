@@ -23,7 +23,7 @@ DIST_HOSTS = frozenset({"api.github.com", "codeload.github.com", "gitlab.com", "
 class ComposerWriter(FixWriter):
     ecosystem = "composer"
     NAME: ClassVar[re.Pattern[str]] = re.compile(
-        r"^[a-z0-9]([_.-]?[a-z0-9]+)*/[a-z0-9](([_.]|-{1,2})?[a-z0-9]+)*$"
+        r"^[a-z0-9]++(?:[_.-][a-z0-9]++)*+/[a-z0-9]++(?:(?:[_.]|-{1,2})[a-z0-9]++)*+$"
     )
 
     def check(self, name: str, new: str, payload: dict[str, Any]) -> None:
