@@ -17,7 +17,7 @@ class NpmBuilder(RunnerBuilder):
     ecosystem = "npm"
 
     def versions(self, name: str) -> dict[str, Any]:
-        if not NAME.match(name):
+        if len(name) > 214 or not NAME.match(name):
             raise BuildRefused("not an npm package name")
         document = self.read_json(
             f"{self.registry.base}/{urllib.parse.quote(name, safe='@')}",
