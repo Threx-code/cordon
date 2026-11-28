@@ -23,6 +23,7 @@ SUBDIR = re.compile(
     r"^$|^(?!(?:.*/)?\.{1,2}(?:/|$))(?:[A-Za-z0-9._-]{1,100}/)*[A-Za-z0-9._-]{1,100}$"
 )
 SHA = re.compile(r"^[0-9a-f]{40}$")
+PACKAGE = re.compile(r"^[A-Za-z][A-Za-z0-9.]{0,99}$")
 
 
 class CranWriter(FixWriter):
@@ -32,6 +33,13 @@ class CranWriter(FixWriter):
     def check(self, name: str, new: str, payload: dict[str, Any]) -> None:
         if not isinstance(payload.get("hash"), str) or not HASH.match(payload["hash"]):
             raise FixRefused("the fix's hash is not an MD5 digest")
+        required = payload.get("requirements")
+        if not (
+            isinstance(required, list)
+            and len(required) <= 200
+            and all(isinstance(r, str) and PACKAGE.match(r) for r in required)
+        ):
+            raise FixRefused("the fix's requirements are not a list of package names")
         remote = payload.get("remote")
         if remote is None:
             return
@@ -97,6 +105,10 @@ class CranWriter(FixWriter):
             entry["RemoteSha"] = remote["sha"]
         entry["Version"] = spec.to_version
         entry["Hash"] = spec.payload["hash"]
+        if spec.payload["requirements"]:
+            entry["Requirements"] = sorted(spec.payload["requirements"])
+        else:
+            entry.pop("Requirements", None)
         RepoFiles.put(path, RepoFiles.dump_json(original, document))
         return True
 
