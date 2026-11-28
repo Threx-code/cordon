@@ -92,6 +92,11 @@ class ArchiveSource(ABC):
     ) -> tuple[Document, ...]:
         return ()
 
+    def completed(self, name: str, version: str, data: bytes) -> bytes:
+        """The archive after its digest has been checked, with what the registry publishes beside it that the archive lacks (a Maven jar
+        without its `pom.xml`). The archive itself, unchanged, by default."""
+        return data
+
     @abstractmethod
     def locate(self, name: str, version: str, documents: Mapping[str, Any]) -> Located | None:
         """Where the archive of `version` is, or None when the registry has none for it. Pure: the same documents, the same answer."""
@@ -170,6 +175,7 @@ class ArchiveFetch:
             found.filename if FILENAME.fullmatch(found.filename) else f"{source.ecosystem}-archive"
         )
         weak = found.strength if found.strength in WEAK else ""
+        data = source.completed(name, version, data)
         return PackageArchive(source.ecosystem, name, version, filename, data, weak)
 
     @staticmethod

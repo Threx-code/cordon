@@ -422,9 +422,7 @@ class TestTheEntryPoints:
         monkeypatch.setattr(
             ArchiveFetch, "archive", staticmethod(lambda source, n, v: asked.append(v) or "archive")
         )
-        assert ArchiveSources.package_archive("npm", "x", None) == "archive" and asked == [
-            "1.10.0"
-        ]
+        assert ArchiveSources.package_archive("npm", "x", None) == "archive" and asked == ["1.10.0"]
 
     def test_an_image_with_no_tag_named_is_the_tag_latest(
         self, monkeypatch: pytest.MonkeyPatch
@@ -2196,3 +2194,84 @@ class TestAPortfileWithParenthesesInIt:
         )
         words = self.call(text)
         assert "REPO" in words and "fix(x).patch" in words
+
+
+class TestMavenPomBesideTheJar:
+    """A jar built without Maven's own `pom.xml` gets the `.pom` Maven Central publishes beside it, checked by its `.sha1`."""
+
+    POM = (
+        b"<project><groupId>g.x</groupId><artifactId>a</artifactId><version>1.0</version></project>"
+    )
+
+    @staticmethod
+    def jar(*members: str) -> bytes:
+        import io
+        import zipfile
+
+        out = io.BytesIO()
+        with zipfile.ZipFile(out, "w") as archive:
+            for member in members or ("a/B.class",):
+                archive.writestr(member, b"x")
+        return out.getvalue()
+
+    @staticmethod
+    def served(monkeypatch: pytest.MonkeyPatch, files: dict[str, bytes]) -> list[str]:
+        from cordon_scanner.intel.registries.registry_request import RegistryError, RegistryRequest
+
+        asked: list[str] = []
+
+        def fetch_bytes(url: str, allow: Any, *, redirects: int = 0, public: bool = False) -> bytes:
+            asked.append(url)
+            if url not in files:
+                raise RegistryError("HTTP 404")
+            return files[url]
+
+        monkeypatch.setattr(RegistryRequest, "fetch_bytes", staticmethod(fetch_bytes))
+        return asked
+
+    @classmethod
+    def names(cls, data: bytes) -> list[str]:
+        import io
+        import zipfile
+
+        with zipfile.ZipFile(io.BytesIO(data)) as archive:
+            return archive.namelist()
+
+    ROOT = "https://repo.maven.apache.org/maven2/g/x/a/1.0/a-1.0"
+
+    def test_the_pom_is_added_where_a_maven_jar_keeps_it(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        import hashlib
+
+        self.served(
+            monkeypatch,
+            {
+                f"{self.ROOT}.pom": self.POM,
+                f"{self.ROOT}.pom.sha1": hashlib.sha1(self.POM, usedforsecurity=False)
+                .hexdigest()
+                .encode(),
+            },
+        )
+        done = ArchiveSources.of("maven").completed("g.x:a", "1.0", self.jar())
+        assert "META-INF/maven/g.x/a/pom.xml" in self.names(done)
+
+    def test_a_jar_that_has_its_pom_is_not_changed(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        asked = self.served(monkeypatch, {})
+        jar = self.jar("META-INF/maven/g.x/a/pom.xml")
+        assert ArchiveSources.of("maven").completed("g.x:a", "1.0", jar) == jar
+        assert asked == []
+
+    def test_a_pom_whose_checksum_does_not_match_is_left_out(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        self.served(monkeypatch, {f"{self.ROOT}.pom": self.POM, f"{self.ROOT}.pom.sha1": b"0" * 40})
+        jar = self.jar()
+        assert ArchiveSources.of("maven").completed("g.x:a", "1.0", jar) == jar
+
+    def test_a_pom_that_is_not_published_leaves_the_jar_as_it_was(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        self.served(monkeypatch, {})
+        jar = self.jar()
+        assert ArchiveSources.of("gradle").completed("g.x:a", "1.0", jar) == jar

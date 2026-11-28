@@ -5,11 +5,18 @@ from __future__ import annotations
 
 import base64
 import binascii
+import io
+import re
 import urllib.parse
+import zipfile
 from typing import TYPE_CHECKING, Any, ClassVar
 
 from cordon_scanner.intel.base import PackageArchive
-from cordon_scanner.intel.registries.archive_sources.base import ArchiveSource, Located
+from cordon_scanner.intel.registries.archive_sources.base import (
+    ArchiveFetch,
+    ArchiveSource,
+    Located,
+)
 from cordon_scanner.intel.registries.archive_sources.current import Current
 from cordon_scanner.intel.registries.archive_sources.git import GO_H1
 from cordon_scanner.intel.registries.archive_sources.readers import Digest
@@ -295,6 +302,49 @@ class PubArchive(ArchiveSource):
         return Located(url, Reading.file_name(url, f"{name}-{version}.tar.gz"), (digest,))
 
 
+class PomBeside:
+    """The `.pom` Maven Central publishes beside a jar, added to the jar as `META-INF/maven/<group>/<artifact>/pom.xml` (where a jar built
+    by Maven carries it) when the jar has none, so the package's own metadata can be read from the archive. The `.pom` is checked against
+    the `.sha1` beside it; one that does not match, or is not published, is left out and the jar is returned as it was."""
+
+    MEMBER: ClassVar[re.Pattern[str]] = re.compile(r"^META-INF/maven/[^/]+/[^/]+/pom\.xml$")
+    MAX_POM: ClassVar[int] = 2 << 20
+
+    @classmethod
+    def complete(cls, source: MavenArchive, name: str, version: str, data: bytes) -> bytes:
+        group, _, artifact = name.partition(":")
+        try:
+            with zipfile.ZipFile(io.BytesIO(data)) as jar:
+                if any(cls.MEMBER.match(n) for n in jar.namelist()):
+                    return data
+        except zipfile.BadZipFile:
+            return data
+        pom = cls.checked(source, source.base(name, version).removesuffix(".jar") + ".pom")
+        if pom is None:
+            return data
+        out = io.BytesIO(data)
+        with zipfile.ZipFile(out, "a", zipfile.ZIP_DEFLATED) as jar:
+            jar.writestr(f"META-INF/maven/{group}/{artifact}/pom.xml", pom)
+        return out.getvalue()
+
+    @classmethod
+    def checked(cls, source: MavenArchive, url: str) -> bytes | None:
+        from cordon_scanner.intel.registries.registry_request import RegistryRequest
+
+        try:
+            pom = RegistryRequest.fetch_bytes(url, source.allows)
+            stated = RegistryRequest.fetch_bytes(f"{url}.sha1", source.allows).decode(
+                "ascii", "replace"
+            )
+        except RegistryError:
+            # S2: a pom that is not published or cannot be fetched leaves the jar as it is; the reader then reports it unreadable.
+            return None
+        digest = stated.split()[0].lower() if stated.split() else ""
+        if len(pom) > cls.MAX_POM or ArchiveFetch.one_ok(pom, "sha1", digest) is False:
+            return None
+        return pom
+
+
 class MavenArchive(ArchiveSource):
     """Maven Central: the jar, checked against the strongest of the `.sha512`, `.sha256`, `.sha1` and `.md5` files kept beside it."""
 
@@ -323,6 +373,9 @@ class MavenArchive(ArchiveSource):
             if base
             else ()
         )
+
+    def completed(self, name: str, version: str, data: bytes) -> bytes:
+        return PomBeside.complete(self, name, version, data)
 
     def locate(self, name: str, version: str, documents: Mapping[str, Any]) -> Located | None:
         base = self.base(name, version)
