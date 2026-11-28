@@ -15,6 +15,8 @@ from cordon_scanner.engine import incoming as incoming_module
 from cordon_scanner.engine.incoming import Incoming
 from cordon_scanner.foundation.config.settings import Config
 from cordon_scanner.foundation.errors import ConfigError, SourceError
+from cordon_scanner.sources import registry as registry_module
+from cordon_scanner.sources.registry import GitRepository
 
 
 class Git:
@@ -404,3 +406,87 @@ class TestEmptyingABlockedClone(World):
         assert check is not None and not check.ok
         assert not (mine / "link").is_symlink()
         assert outside.read_text(encoding="utf-8") == "keep"
+
+
+class Watched:
+    """Every handle on the repository at `root` the code under test opens, and which of them it closed."""
+
+    def __init__(self, monkeypatch: pytest.MonkeyPatch, root: Path) -> None:
+        self.opened: list[GitRepository] = []
+        self.closed: list[GitRepository] = []
+        watcher = self
+
+        class Recorded(GitRepository):
+            def __init__(this, path: Any, *args: Any, **keywords: Any) -> None:
+                if Path(path).resolve() == root.resolve():
+                    watcher.opened.append(this)
+                super().__init__(path, *args, **keywords)
+
+            def close(this) -> None:
+                watcher.closed.append(this)
+                super().close()
+
+        monkeypatch.setattr(registry_module, "GitRepository", Recorded)
+
+    def all_closed(self) -> bool:
+        kept = [r for r in self.opened if not any(r is c for c in self.closed)]
+        assert self.opened, "no repository handle was opened"
+        assert not kept, f"{len(kept)} of {len(self.opened)} handles were never closed"
+        return True
+
+
+class TestEveryRepositoryHandleIsClosed(World):
+    """Its `git cat-file --batch` child runs in the repository; one left open outlives the command."""
+
+    def test_a_pull_that_merges(
+        self, upstream: Path, mine: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        Git.commit(upstream, {"docs.md": "more\n"}, "docs")
+        watched = Watched(monkeypatch, mine)
+        check, _ = Incoming.pull(mine, Git.config())
+        assert check is not None and check.ok
+        assert watched.all_closed()
+
+    def test_a_pull_that_is_blocked(
+        self, upstream: Path, mine: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        Git.commit(upstream, COMPROMISED, "compromised")
+        watched = Watched(monkeypatch, mine)
+        check, _ = Incoming.pull(mine, Git.config())
+        assert check is not None and not check.ok
+        assert watched.all_closed()
+
+    def test_a_clone_hook_that_empties_the_tree(
+        self, upstream: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        Git.commit(upstream, COMPROMISED, "compromised")
+        mine = tmp_path / "mine"
+        Git.run(tmp_path, "clone", "-q", str(upstream), str(mine))
+        watched = Watched(monkeypatch, mine)
+        head = Git.run(mine, "rev-parse", "HEAD")
+        Incoming.after_checkout(mine, "0" * 40, head, "1", Git.config())
+        assert watched.all_closed()
+
+    def test_a_switch_hook_that_goes_back(
+        self, upstream: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        Git.run(upstream, "checkout", "-q", "-b", "teammate")
+        Git.commit(upstream, COMPROMISED, "compromised")
+        Git.run(upstream, "checkout", "-q", "main")
+        mine = tmp_path / "mine"
+        Git.run(tmp_path, "clone", "-q", str(upstream), str(mine))
+        main = Git.run(mine, "rev-parse", "HEAD")
+        teammate = Git.run(mine, "rev-parse", "origin/teammate")
+        watched = Watched(monkeypatch, mine)
+        Incoming.after_checkout(mine, main, teammate, "1", Git.config())
+        assert watched.all_closed()
+
+    def test_a_merge_hook_that_undoes_the_merge(
+        self, upstream: Path, mine: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        Git.commit(upstream, COMPROMISED, "compromised")
+        Git.run(mine, "pull", "-q", "--ff-only")
+        watched = Watched(monkeypatch, mine)
+        check = Incoming.after_merge(mine, Git.config())
+        assert check is not None and not check.ok
+        assert watched.all_closed()
