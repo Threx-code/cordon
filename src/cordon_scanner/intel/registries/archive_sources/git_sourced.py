@@ -13,12 +13,15 @@ import urllib.parse
 from typing import TYPE_CHECKING, Any, ClassVar
 
 from cordon_scanner.intel.registries.archive_sources.base import ArchiveSource, Located
+from cordon_scanner.intel.registries.archive_sources.current import Current, GitTags
 from cordon_scanner.intel.registries.archive_sources.git import GIT_COMMIT, GIT_TAG, GIT_TREE
 from cordon_scanner.intel.registries.archive_sources.hosts import PublicHost
 from cordon_scanner.intel.registries.archive_sources.readers import Digest
+from cordon_scanner.intel.registries.package_registries import PackageRegistries
 from cordon_scanner.intel.registries.record_sources.base import Document
 from cordon_scanner.intel.registries.record_sources.composer import ComposerSource
 from cordon_scanner.intel.registries.registry_record import RegistryRecord
+from cordon_scanner.intel.registries.registry_request import RegistryError
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -88,6 +91,13 @@ class RepositoryArchive(GitArchive):
         parts = name.split("/")
         return len(parts) >= 2 and Repo.part(parts[0]) and Repo.part(parts[1]) and bool(version)
 
+    def current(self, name: str) -> str:
+        """The newest tag of the repository, from the host's git answer: the host's API is not asked."""
+        if not self.valid(name, "-"):
+            raise RegistryError(f"{name} is not a repository")
+        owner, repo = name.split("/")[:2]
+        return GitTags.newest(self.ecosystem, owner, repo)
+
     def locate(self, name: str, version: str, documents: Mapping[str, Any]) -> Located | None:
         if not self.valid(name, version):
             return None
@@ -112,6 +122,9 @@ class NixArchive(RepositoryArchive):
     """A flake input `owner/repo` at a revision: a commit pins the archive to it; a tag or branch is the host's resolution."""
 
     ecosystem: ClassVar[str] = "nix"
+
+    def current(self, name: str) -> str:
+        return ArchiveSource.current(self, name)
 
     def locate(self, name: str, version: str, documents: Mapping[str, Any]) -> Located | None:
         owner, repo = [*name.split("/"), "", ""][:2]
@@ -165,12 +178,18 @@ class CocoapodsArchive(ArchiveSource):
             return ()
         return (
             Document(
-                f"{self.API}/{urllib.parse.quote(name, safe='')}/specs/{urllib.parse.quote(version, safe='')}"
+                f"{self.API}/{urllib.parse.quote(name, safe='')}/specs/{urllib.parse.quote(version, safe='')}",
+                mirrors=PackageRegistries.COCOAPODS_SPECS_MIRRORS,
             ),
         )
 
     def allows(self, host: str) -> bool:
         return host in self.HOSTS or PublicHost.named(host)
+
+    def current(self, name: str) -> str:
+        if not name or ".." in name or set(name) - (NAME_CHARS | {"+"}):
+            raise RegistryError(f"{name} is not a pod name")
+        return Current.pod(name)
 
     def locate(self, name: str, version: str, documents: Mapping[str, Any]) -> Located | None:
         spec = RegistryRecord._mapping(next(iter(documents.values()), None))
@@ -203,14 +222,52 @@ class TerraformArchive(ArchiveSource):
     and its sha256. A module (`namespace/name/provider`): the registry's version document names the repository and the tag."""
 
     ecosystem: ClassVar[str] = "terraform"
-    HOSTS: ClassVar[frozenset[str]] = frozenset({"codeload.github.com", "releases.hashicorp.com"})
+    HOSTS: ClassVar[frozenset[str]] = frozenset(
+        {"codeload.github.com", "releases.hashicorp.com", "github.com"}
+    )
+    #: A provider published from GitHub releases is served by the code host's asset storage after one redirect from `github.com`.
+    REDIRECTS: ClassVar[int] = 2
+    ASSET_HOSTS: ClassVar[frozenset[str]] = frozenset(
+        {
+            "objects.githubusercontent.com",
+            "release-assets.githubusercontent.com",
+            "github-releases.githubusercontent.com",
+        }
+    )
     API: ClassVar[str] = "https://registry.terraform.io/v1"
     PLATFORM: ClassVar[str] = "linux/amd64"
+
+    def allows(self, host: str) -> bool:
+        return host in self.HOSTS or host in self.ASSET_HOSTS
 
     @staticmethod
     def parts(name: str) -> list[str] | None:
         found = name.split("/")
         return found if len(found) in (2, 3) and all(Repo.part(p) for p in found) else None
+
+    @classmethod
+    def release_asset(cls, url: str, filename: str) -> bool:
+        """An address of a file attached to a GitHub release (`/<owner>/<repo>/releases/download/<tag>/<file>`), named as the registry names the file."""
+        parts = urllib.parse.urlsplit(url)
+        segments = parts.path.split("/")
+        return (
+            parts.scheme == "https"
+            and (parts.hostname or "") == "github.com"
+            and not parts.query
+            and len(segments) == 7
+            and segments[0] == ""
+            and Repo.part(segments[1])
+            and Repo.part(segments[2])
+            and segments[3:5] == ["releases", "download"]
+            and set(segments[5]) <= REF_CHARS
+            and bool(segments[5])
+            and segments[6] == filename
+        )
+
+    def current(self, name: str) -> str:
+        if self.parts(name) is None:
+            raise RegistryError(f"{name} is not a Terraform provider or module")
+        return Current.terraform(name, self.PLATFORM)
 
     def documents(self, name: str, version: str) -> tuple[Document, ...]:
         parts = self.parts(name)
@@ -232,13 +289,14 @@ class TerraformArchive(ArchiveSource):
             digest = Digest.hex("sha256", str(document.get("shasum") or ""))
             url = str(document.get("download_url") or "")
             host = urllib.parse.urlsplit(url).hostname
+            filename = str(document.get("filename") or "")
             if (
                 digest is None
-                or host != "releases.hashicorp.com"
-                or not str(document.get("filename") or "")
+                or not filename
+                or (host != "releases.hashicorp.com" and not self.release_asset(url, filename))
             ):
                 return None
-            return Located(url, str(document["filename"]), (digest,))
+            return Located(url, filename, (digest,))
         found = Repo.of(str(document.get("source") or ""))
         tag = str(document.get("tag") or "")
         if found is None or document.get("version") != version or not tag:
@@ -260,7 +318,16 @@ class JuliaArchive(ArchiveSource):
     )
 
     def allows(self, host: str) -> bool:
-        return host == "pkg.julialang.org" or host.endswith(".pkg.julialang.org")
+        # The package server answers with a redirect to its storage hosts (`storage.julialang.net`, `<region>.storage.julialang.net`);
+        # the archive is checked by its tree hash, so the host is a place to read bytes from, not a party trusted for them.
+        return host in ("pkg.julialang.org", "storage.julialang.net") or host.endswith(
+            (".pkg.julialang.org", ".storage.julialang.net")
+        )
+
+    def current(self, name: str) -> str:
+        if not name or not name[0].isalpha() or set(name) - self.ALLOWED:
+            raise RegistryError(f"{name} is not a Julia package name")
+        return Current.julia(name)
 
     def documents(self, name: str, version: str) -> tuple[Document, ...]:
         if (

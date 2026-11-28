@@ -59,6 +59,7 @@ NAMES: Final = frozenset(
         "PureLayout",
         "Stevia",
         "SwiftUI-Introspect",
+        "IQKeyboardManager",
         "IQKeyboardManagerSwift",
         "MBProgressHUD",
         "SVProgressHUD",

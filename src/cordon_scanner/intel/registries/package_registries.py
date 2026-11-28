@@ -305,9 +305,12 @@ class PackageRegistries:
         digest = hashlib.md5(name.encode("utf-8"), usedforsecurity=False).hexdigest()
         return digest[0], digest[1], digest[2]
 
-    #: Where trunk's CDN now sends every podspec: a 301 to jsDelivr's mirror of the Specs repository
-    #: (October 2026; the body hashes to the lock's SPEC CHECKSUMS value, as before).
-    COCOAPODS_SPECS_MIRROR: Final = "https://cdn.jsdelivr.net/cocoa/Specs/"
+    #: Where trunk sends a podspec: a redirect to the Specs repository, at jsDelivr's mirror of it (October 2026) or at its raw files
+    #: (November 2026, a 303 to a commit of CocoaPods/Specs). The body hashes to the lock's SPEC CHECKSUMS value either way.
+    COCOAPODS_SPECS_MIRRORS: Final = (
+        "https://cdn.jsdelivr.net/cocoa/Specs/",
+        "https://raw.githubusercontent.com/CocoaPods/Specs/",
+    )
 
     @staticmethod
     def cocoapods_spec(url: str) -> bytes:
@@ -317,7 +320,7 @@ class PackageRegistries:
         try:
             return RegistryHttp.get(url)
         except Redirected as moved:
-            if not moved.location.startswith(PackageRegistries.COCOAPODS_SPECS_MIRROR):
+            if not moved.location.startswith(PackageRegistries.COCOAPODS_SPECS_MIRRORS):
                 raise
             return RegistryHttp.get(moved.location)
 

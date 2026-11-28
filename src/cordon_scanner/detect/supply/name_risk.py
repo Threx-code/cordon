@@ -53,6 +53,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, ClassVar, Final
 
+from cordon_scanner.detect.supply.published_metadata import MAX_TEXT, OWN, PublishedMetadata
 from cordon_scanner.foundation.dependencies import EcosystemFactsProvider
 from cordon_scanner.foundation.formats.scanned_json import ScannedJson
 from cordon_scanner.foundation.text.confusion_versions import ConfusionVersions
@@ -137,6 +138,9 @@ class PackageIdentity:
     placeholder: bool = False
     """npm's own `0.0.1-security` stand-in for a removed package. Never reported here: there is
     nothing in it, and the engine answers the name from the malicious-package records."""
+    describes: bool = True
+    """The format has a field for a description. Where it has none (a Go module, a conda `index.json`), a
+    missing description says nothing about the package, so it is not evidence."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -168,12 +172,12 @@ class PackageIdentities:
     """Reading a published package's own metadata into a `PackageIdentity`."""
 
     READERS: ClassVar[dict[str, str]] = {
-        "npm": "_npm",
-        "pypi": "_pypi",
-        "nuget": "_nuget",
-        "rubygems": "_rubygems",
+        ecosystem: ("_published" if row.reader != OWN else f"_{ecosystem}")
+        for ecosystem, row in PublishedMetadata.ROWS.items()
     }
-    """The reader of each ecosystem's own package metadata, by name."""
+    """The reader of each ecosystem's own package metadata, by name: one entry per row of
+    `PublishedMetadata.ROWS`. The four that name `OWN` have a method here (`_npm`, `_pypi`, `_nuget`,
+    `_rubygems`); every other ecosystem shares `_published`, driven by its row."""
 
     #: A Python sdist's root directory, `<name>-<version>`, the convention `Engine` also keys on.
     _VERSIONED_DIRECTORY: ClassVar[re.Pattern[str]] = re.compile(r"-\d")
@@ -195,9 +199,11 @@ class PackageIdentities:
             # A .gem's gemspec, gzipped YAML beside `data.tar.gz`.
             return "rubygems"
         if len(parts) < 2:
-            return None
+            return PublishedMetadata.kind(member)
         parent, name = parts[-2], parts[-1]
-        if name == "package.json" and parent == "package":
+        if name == "package.json" and (
+            parent == "package" or PackageIdentities._npm_tarball(unit, parts)
+        ):
             return "npm"
         if (
             name == "PKG-INFO"
@@ -205,7 +211,12 @@ class PackageIdentities:
             and PackageIdentities._VERSIONED_DIRECTORY.search(parent)
         ) or (name == "METADATA" and parent.endswith(".dist-info")):
             return "pypi"
-        return None
+        return PublishedMetadata.kind(member)
+
+    @staticmethod
+    def _npm_tarball(unit: FileUnit, parts: list[str]) -> bool:
+        """An npm tarball (`x-1.0.0.tgz`) whose single top directory is not `package/` (npm unpacks any), holding its manifest."""
+        return len(parts) == 2 and unit.path.rpartition("!")[0].lower().endswith(".tgz")
 
     @staticmethod
     def _root(unit: FileUnit) -> str:
@@ -221,7 +232,9 @@ class PackageIdentities:
         return directory
 
     @staticmethod
-    def _code_files(unit: FileUnit, ctx: ScanContext, python: bool) -> int:
+    def _code_files(
+        unit: FileUnit, ctx: ScanContext, python: bool, extra: tuple[str, ...] = ()
+    ) -> int:
         root = PackageIdentities._root(unit)
         prefix = f"{root}/" if root else ""
         count = 0
@@ -232,7 +245,7 @@ class PackageIdentities:
             lowered = relative.lower()
             if "node_modules/" in f"/{lowered}" or lowered.endswith(NOT_CODE_SUFFIXES):
                 continue
-            if not lowered.endswith(CODE_SUFFIXES):
+            if not lowered.endswith((*CODE_SUFFIXES, *extra)):
                 continue
             if python and (posixpath.basename(lowered) == "__init__.py" or lowered == "setup.py"):
                 continue
@@ -366,6 +379,35 @@ class PackageIdentities:
             placeholder=version.endswith("-security")
             and isinstance(description, str)
             and description.strip().lower() == "security holding package",
+        )
+
+    @classmethod
+    def _published(cls, unit: FileUnit, ctx: ScanContext) -> PackageIdentity | None:
+        """Any ecosystem whose archive carries one metadata file naming the package (`PublishedMetadata`)."""
+        from cordon_scanner.ecosystems.registry import EcosystemRegistry
+
+        member = unit.path.rpartition("!")[2]
+        kind = PublishedMetadata.kind(member)
+        if kind is None:
+            return None
+        facts = PublishedMetadata.read(
+            kind, unit.content.text_head(MAX_TEXT), member, frozenset(ctx.tree_paths)
+        )
+        if facts is None:
+            return None
+        row = PublishedMetadata.ROWS[kind]
+        ecosystem = EcosystemRegistry.get(kind)
+        return PackageIdentity(
+            ecosystem=kind,
+            name=ecosystem.normalize_name(facts.name) if ecosystem else facts.name.lower(),
+            version=facts.version,
+            description=facts.description,
+            has_source=facts.source or row.source_implied,
+            hooks=facts.hooks,
+            code_files=cls._code_files(unit, ctx, python=False, extra=row.code),
+            hook_runs_file=facts.runs,
+            dependencies=facts.dependencies,
+            describes=row.carries_description,
         )
 
     @classmethod
@@ -687,7 +729,9 @@ class NameRisk:
                 add("one-file", "content", "contains a single code file")
         if not identity.has_source:
             add("no-source", "provenance", "names no repository or homepage")
-        if not identity.description or identity.description.lower() == identity.name:
+        if identity.describes and (
+            not identity.description or identity.description.lower() == identity.name
+        ):
             add("no-description", "provenance", "has no description")
         return tuple(out)
 

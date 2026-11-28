@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING, Any, ClassVar
 
 from cordon_scanner.intel.registries.archive_sources.base import ArchiveSource, Located
 from cordon_scanner.intel.registries.archive_sources.hosts import PublicHost
+from cordon_scanner.intel.registries.archive_sources.overlay import Overlay
 from cordon_scanner.intel.registries.archive_sources.readers import Digest, Lines
 from cordon_scanner.intel.registries.record_sources.base import Document
 
@@ -85,6 +86,18 @@ class BazelArchive(UpstreamArchive):
         if not self.https(url) or digest is None:
             return None
         return Located(url, Reading.file_name(url, f"{name}-{version}"), (digest,))
+
+    def completed(self, name: str, version: str, data: bytes) -> bytes:
+        """The module's `MODULE.bazel` from the registry (what the registry builds the module with, an overlay of the project's own) when the
+        archive has none where the reader looks."""
+        if not self.documents(name, version):
+            return data
+        module = Overlay.fetched(
+            f"{self.RAW}/{name}/{version}/MODULE.bazel", "raw.githubusercontent.com"
+        )
+        if module is None:
+            return data
+        return Overlay.add(data, "MODULE.bazel", module, present=frozenset({"MODULE.bazel"}))
 
 
 class OpamArchive(UpstreamArchive):
@@ -209,6 +222,27 @@ class ConanArchive(UpstreamArchive):
         if digest is None or not urls:
             return None
         return Located(urls[0], Reading.file_name(urls[0], f"{name}-{version}"), (digest,))
+
+    def completed(self, name: str, version: str, data: bytes) -> bytes:
+        """The recipe's `conanfile.py` from ConanCenter (the project's tarball has none of its own) when the archive has none where the
+        reader looks."""
+        documents = self.documents(name, version)
+        if not documents:
+            return data
+        config = Overlay.fetched(documents[0].url, "raw.githubusercontent.com")
+        folder = (
+            self.folder(version, {documents[0].url: config.decode("utf-8", "replace")})
+            if config
+            else ""
+        )
+        if not folder:
+            return data
+        recipe = Overlay.fetched(
+            f"{self.RAW}/{name}/{folder}/conanfile.py", "raw.githubusercontent.com"
+        )
+        if recipe is None:
+            return data
+        return Overlay.add(data, "conanfile.py", recipe, present=frozenset({"conanfile.py"}))
 
 
 class CranArchive(ArchiveSource):

@@ -417,14 +417,12 @@ class TestTheEntryPoints:
             Release("2.0.0", datetime(2023, 1, 1), withdrawn="yanked"),
         ]
         monkeypatch.setattr(ArchiveFetch, "releases", staticmethod(lambda e, n, v: rows))
-        assert ArchiveFetch.latest("cargo", "x") == "1.10.0"
+        assert ArchiveFetch.latest("npm", "x") == "1.10.0"
         asked: list[str] = []
         monkeypatch.setattr(
             ArchiveFetch, "archive", staticmethod(lambda source, n, v: asked.append(v) or "archive")
         )
-        assert ArchiveSources.package_archive("cargo", "x", None) == "archive" and asked == [
-            "1.10.0"
-        ]
+        assert ArchiveSources.package_archive("npm", "x", None) == "archive" and asked == ["1.10.0"]
 
     def test_an_image_with_no_tag_named_is_the_tag_latest(
         self, monkeypatch: pytest.MonkeyPatch
@@ -1182,6 +1180,45 @@ class TestTerraformArchive:
         }
         assert self.locate("hashicorp/random", "3.6.0", document) is None
 
+    def test_a_provider_published_from_github_releases_is_that_asset_with_the_registrys_sha256(
+        self,
+    ) -> None:
+        # Captured 2026-11-28: the download answer for CiscoDevNet/aci 2.22.0.
+        found = self.locate(
+            "CiscoDevNet/aci", "2.22.0", Fixtures.load("terraform_provider_download_github.json")
+        )
+        assert found is not None
+        assert found.url == (
+            "https://github.com/CiscoDevNet/terraform-provider-aci/releases/download/v2.22.0/"
+            "terraform-provider-aci_2.22.0_linux_amd64.zip"
+        )
+        assert found.digests == (
+            ("sha256", "79182594251545c62360f883fd754818c7eaa291795152bac09493c830f4121c"),
+        )
+        source = ArchiveSources.of("terraform")
+        assert source is not None
+        assert source.allows("github.com") and source.allows("objects.githubusercontent.com")
+        assert not source.allows("evil.example.invalid")
+
+    @pytest.mark.parametrize(
+        "url",
+        [
+            "https://github.com/CiscoDevNet/terraform-provider-aci/archive/refs/tags/v2.22.0.zip",
+            "https://github.com/CiscoDevNet/terraform-provider-aci/releases/download/v2.22.0/other.zip",
+            "https://github.com/CiscoDevNet/terraform-provider-aci/releases/download/v2.22.0/"
+            "terraform-provider-aci_2.22.0_linux_amd64.zip?x=1",
+            "http://github.com/CiscoDevNet/terraform-provider-aci/releases/download/v2.22.0/"
+            "terraform-provider-aci_2.22.0_linux_amd64.zip",
+            "https://github.com.evil.example.invalid/a/b/releases/download/v1/"
+            "terraform-provider-aci_2.22.0_linux_amd64.zip",
+        ],
+    )
+    def test_a_github_address_that_is_not_the_named_release_asset_is_refused(
+        self, url: str
+    ) -> None:
+        document = Fixtures.load("terraform_provider_download_github.json") | {"download_url": url}
+        assert self.locate("CiscoDevNet/aci", "2.22.0", document) is None
+
     def test_a_module_is_the_tag_of_the_repository_the_registry_names(self) -> None:
         found = self.locate(
             "terraform-aws-modules/vpc/aws", "5.8.1", Fixtures.load("terraform_module.json")
@@ -1242,6 +1279,16 @@ class TestJuliaArchive:
         assert source.allows("pkg.julialang.org") and source.allows("eu-central.pkg.julialang.org")
         assert not source.allows("evilpkg.julialang.org.example.com") and not source.allows(
             "julialang.org"
+        )
+
+    def test_the_storage_hosts_the_package_server_sends_the_tarball_from_are_allowed(self) -> None:
+        source = ArchiveSources.of("julia")
+        assert source is not None
+        assert source.allows("storage.julialang.net") and source.allows(
+            "us-east.storage.julialang.net"
+        )
+        assert not source.allows("evilstorage.julialang.net") and not source.allows(
+            "storage.julialang.net.example.com"
         )
 
     def test_a_tree_that_is_not_a_hash_is_no_archive(self) -> None:
@@ -1425,6 +1472,20 @@ class TestHomebrewArchive:
         ).encode()
         registry.install(monkeypatch)
         assert ArchiveSources.of("homebrew").fetch("jq", "1.0") is None  # type: ignore[union-attr]
+
+    def test_a_bottle_for_every_platform_is_the_one_a_script_formula_has(self) -> None:
+        def entry(label: str) -> dict[str, Any]:
+            return {
+                "digest": "sha256:" + "1" * 64,
+                "annotations": {"org.opencontainers.image.ref.name": label},
+            }
+
+        source = ArchiveSources.of("homebrew")
+        assert source is not None
+        only_all = {"manifests": [entry("3.1.7.all")]}
+        assert source.choose(only_all) == entry("3.1.7.all")  # type: ignore[attr-defined]
+        both = {"manifests": [entry("3.1.7.all"), entry("3.1.7.arm64_sonoma")]}
+        assert source.choose(both) == entry("3.1.7.arm64_sonoma")  # type: ignore[attr-defined]
 
     def test_bytes_that_are_not_the_layers_digest_are_refused(
         self, monkeypatch: pytest.MonkeyPatch
@@ -2133,3 +2194,261 @@ class TestAPortfileWithParenthesesInIt:
         )
         words = self.call(text)
         assert "REPO" in words and "fix(x).patch" in words
+
+
+class TestMavenPomBesideTheJar:
+    """A jar built without Maven's own `pom.xml` gets the `.pom` Maven Central publishes beside it, checked by its `.sha1`."""
+
+    POM = (
+        b"<project><groupId>g.x</groupId><artifactId>a</artifactId><version>1.0</version></project>"
+    )
+
+    @staticmethod
+    def jar(*members: str) -> bytes:
+        import io
+        import zipfile
+
+        out = io.BytesIO()
+        with zipfile.ZipFile(out, "w") as archive:
+            for member in members or ("a/B.class",):
+                archive.writestr(member, b"x")
+        return out.getvalue()
+
+    @staticmethod
+    def served(monkeypatch: pytest.MonkeyPatch, files: dict[str, bytes]) -> list[str]:
+        from cordon_scanner.intel.registries.registry_request import RegistryError, RegistryRequest
+
+        asked: list[str] = []
+
+        def fetch_bytes(url: str, allow: Any, *, redirects: int = 0, public: bool = False) -> bytes:
+            asked.append(url)
+            if url not in files:
+                raise RegistryError("HTTP 404")
+            return files[url]
+
+        monkeypatch.setattr(RegistryRequest, "fetch_bytes", staticmethod(fetch_bytes))
+        return asked
+
+    @classmethod
+    def names(cls, data: bytes) -> list[str]:
+        import io
+        import zipfile
+
+        with zipfile.ZipFile(io.BytesIO(data)) as archive:
+            return archive.namelist()
+
+    ROOT = "https://repo.maven.apache.org/maven2/g/x/a/1.0/a-1.0"
+
+    def test_the_pom_is_added_where_a_maven_jar_keeps_it(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        import hashlib
+
+        self.served(
+            monkeypatch,
+            {
+                f"{self.ROOT}.pom": self.POM,
+                f"{self.ROOT}.pom.sha1": hashlib.sha1(self.POM, usedforsecurity=False)
+                .hexdigest()
+                .encode(),
+            },
+        )
+        done = ArchiveSources.of("maven").completed("g.x:a", "1.0", self.jar())
+        assert "META-INF/maven/g.x/a/pom.xml" in self.names(done)
+
+    def test_a_jar_that_has_its_pom_is_not_changed(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        asked = self.served(monkeypatch, {})
+        jar = self.jar("META-INF/maven/g.x/a/pom.xml")
+        assert ArchiveSources.of("maven").completed("g.x:a", "1.0", jar) == jar
+        assert asked == []
+
+    def test_a_pom_whose_checksum_does_not_match_is_left_out(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        self.served(monkeypatch, {f"{self.ROOT}.pom": self.POM, f"{self.ROOT}.pom.sha1": b"0" * 40})
+        jar = self.jar()
+        assert ArchiveSources.of("maven").completed("g.x:a", "1.0", jar) == jar
+
+    def test_a_pom_that_is_not_published_leaves_the_jar_as_it_was(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        self.served(monkeypatch, {})
+        jar = self.jar()
+        assert ArchiveSources.of("gradle").completed("g.x:a", "1.0", jar) == jar
+
+
+class TestGoModBesideTheZip:
+    """A module zip published without a `go.mod` gets the one the proxy serves, held to the `/go.mod h1:` the checksum database records."""
+
+    MOD = b"module example.com/m\n"
+    PROXY = "https://proxy.golang.org/example.com/m/@v/v1.0.0.mod"
+    SUMDB = "https://sum.golang.org/lookup/example.com/m@v1.0.0"
+
+    @staticmethod
+    def h1(mod: bytes) -> str:
+        import base64
+        import hashlib
+
+        listing = f"{hashlib.sha256(mod).hexdigest()}  go.mod\n".encode()
+        return "h1:" + base64.b64encode(hashlib.sha256(listing).digest()).decode()
+
+    @staticmethod
+    def zipped(*members: str) -> bytes:
+        import io
+        import zipfile
+
+        out = io.BytesIO()
+        with zipfile.ZipFile(out, "w") as archive:
+            for member in members:
+                archive.writestr(member, b"x")
+        return out.getvalue()
+
+    @staticmethod
+    def names(data: bytes) -> list[str]:
+        import io
+        import zipfile
+
+        with zipfile.ZipFile(io.BytesIO(data)) as archive:
+            return archive.namelist()
+
+    def serve(self, monkeypatch: pytest.MonkeyPatch, files: dict[str, bytes]) -> None:
+        from cordon_scanner.intel.registries.registry_request import RegistryError, RegistryRequest
+
+        def fetch_bytes(url: str, allow: Any, *, redirects: int = 0, public: bool = False) -> bytes:
+            if url not in files:
+                raise RegistryError("HTTP 404")
+            return files[url]
+
+        monkeypatch.setattr(RegistryRequest, "fetch_bytes", staticmethod(fetch_bytes))
+
+    def test_the_go_mod_is_added_when_the_zip_has_none(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from cordon_scanner.intel.registries.archive_sources.native import GomodArchive
+
+        self.serve(
+            monkeypatch,
+            {
+                self.PROXY: self.MOD,
+                self.SUMDB: f"x\nexample.com/m v1.0.0/go.mod {self.h1(self.MOD)}\n".encode(),
+            },
+        )
+        data = GomodArchive().completed(
+            "example.com/m", "v1.0.0", self.zipped("example.com/m@v1.0.0/a.go")
+        )
+        assert "example.com/m@v1.0.0/go.mod" in self.names(data)
+
+    def test_a_go_mod_the_log_does_not_vouch_for_is_left_out(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from cordon_scanner.intel.registries.archive_sources.native import GomodArchive
+
+        self.serve(
+            monkeypatch,
+            {self.PROXY: self.MOD, self.SUMDB: b"example.com/m v1.0.0/go.mod h1:AAAA\n"},
+        )
+        zipped = self.zipped("example.com/m@v1.0.0/a.go")
+        assert GomodArchive().completed("example.com/m", "v1.0.0", zipped) == zipped
+
+    def test_a_zip_with_its_own_go_mod_is_not_touched(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from cordon_scanner.intel.registries.archive_sources.native import GomodArchive
+
+        self.serve(monkeypatch, {})
+        zipped = self.zipped("example.com/m@v1.0.0/go.mod")
+        assert GomodArchive().completed("example.com/m", "v1.0.0", zipped) == zipped
+
+
+class TestRegistryFileAddedToTheSourceArchive:
+    """Bazel's `MODULE.bazel` and ConanCenter's `conanfile.py` are the registry's own; they are added to the project's tarball."""
+
+    RAW = "https://raw.githubusercontent.com/conan-io/conan-center-index/master/recipes"
+    BCR = "https://raw.githubusercontent.com/bazelbuild/bazel-central-registry/main/modules"
+    CONFIG = 'versions:\n  "1.0":\n    folder: all\n'
+
+    @staticmethod
+    def tarball(mode: str, *members: str) -> bytes:
+        import io
+        import tarfile
+
+        out = io.BytesIO()
+        with tarfile.open(fileobj=out, mode=mode) as archive:
+            for member in members:
+                info = tarfile.TarInfo(member)
+                info.size = 1
+                archive.addfile(info, io.BytesIO(b"x"))
+        return out.getvalue()
+
+    @staticmethod
+    def names(data: bytes) -> list[str]:
+        import io
+        import tarfile
+
+        with tarfile.open(fileobj=io.BytesIO(data), mode="r:*") as archive:
+            return archive.getnames()
+
+    def serve(self, monkeypatch: pytest.MonkeyPatch, files: dict[str, bytes]) -> None:
+        from cordon_scanner.intel.registries.registry_request import RegistryError, RegistryRequest
+
+        def fetch_bytes(url: str, allow: Any, *, redirects: int = 0, public: bool = False) -> bytes:
+            if url not in files:
+                raise RegistryError("HTTP 404")
+            return files[url]
+
+        monkeypatch.setattr(RegistryRequest, "fetch_bytes", staticmethod(fetch_bytes))
+
+    @pytest.mark.parametrize("mode", ["w:gz", "w:xz", "w:bz2", "w"])
+    def test_the_conan_recipe_is_added_in_the_archives_own_compression(
+        self, monkeypatch: pytest.MonkeyPatch, mode: str
+    ) -> None:
+        from cordon_scanner.intel.registries.archive_sources.upstream import ConanArchive
+
+        self.serve(
+            monkeypatch,
+            {
+                f"{self.RAW}/p/config.yml": self.CONFIG.encode(),
+                f"{self.RAW}/p/all/conanfile.py": b"class P:\n    name = 'p'\n",
+            },
+        )
+        data = ConanArchive().completed("p", "1.0", self.tarball(mode, "p-1.0/src/a.c"))
+        assert "conanfile.py" in self.names(data)
+        assert "p-1.0/src/a.c" in self.names(data)
+
+    def test_a_source_archive_with_its_own_recipe_is_not_touched(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from cordon_scanner.intel.registries.archive_sources.upstream import ConanArchive
+
+        self.serve(
+            monkeypatch,
+            {
+                f"{self.RAW}/p/config.yml": self.CONFIG.encode(),
+                f"{self.RAW}/p/all/conanfile.py": b"x",
+            },
+        )
+        data = self.tarball("w:gz", "p-1.0/conanfile.py")
+        assert ConanArchive().completed("p", "1.0", data) == data
+
+    def test_the_module_file_is_added_to_a_bazel_zip(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        import io
+        import zipfile
+
+        from cordon_scanner.intel.registries.archive_sources.upstream import BazelArchive
+
+        self.serve(monkeypatch, {f"{self.BCR}/m/1.0/MODULE.bazel": b'module(name = "m")\n'})
+        out = io.BytesIO()
+        with zipfile.ZipFile(out, "w") as archive:
+            archive.writestr("m-1.0/a.cc", b"x")
+        data = BazelArchive().completed("m", "1.0", out.getvalue())
+        with zipfile.ZipFile(io.BytesIO(data)) as archive:
+            assert "MODULE.bazel" in archive.namelist()
+
+    def test_a_file_the_registry_does_not_publish_leaves_the_archive_as_it_was(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from cordon_scanner.intel.registries.archive_sources.upstream import BazelArchive
+
+        self.serve(monkeypatch, {})
+        data = self.tarball("w:gz", "m-1.0/a.cc")
+        assert BazelArchive().completed("m", "1.0", data) == data
