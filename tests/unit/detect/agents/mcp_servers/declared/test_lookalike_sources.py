@@ -105,3 +105,9 @@ class TestEveryLauncherEcosystem:
         )
         assert OwnPackageName.of("Notes.csproj", "<Project><PackageId>") is None
         assert OwnPackageName.of("recipe.yaml", "package:\n  name: [\nmcp") is None
+
+    def test_a_name_that_is_not_a_text_or_is_empty_is_no_name(self) -> None:
+        sdk = '"dependencies": {"@modelcontextprotocol/sdk": "1"}'
+        assert OwnPackageName.of("package.json", '{"name": 5, ' + sdk + "}") is None
+        assert OwnPackageName.of("package.json", '{"name": "", ' + sdk + "}") is None
+        assert OwnPackageName.of("package.json", "[" + sdk + "]") is None
