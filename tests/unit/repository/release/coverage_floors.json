@@ -533,7 +533,6 @@
  "src/cordon_scanner/images/packages.py": 43,
  "src/cordon_scanner/intel/advisories/advisories.py": 17,
  "src/cordon_scanner/intel/advisories/advisory_index.py": 14,
- "src/cordon_scanner/intel/advisories/cve_list.py": 31,
  "src/cordon_scanner/intel/advisories/digest_feed.py": 2,
  "src/cordon_scanner/intel/advisories/nvd.py": 8,
  "src/cordon_scanner/intel/advisories/osv_delta.py": 13,
