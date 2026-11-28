@@ -1324,6 +1324,7 @@
   "test_reach.py": "decide",
   "test_coverage_ledger.py": "engine/coverage",
   "test_parallel_gaps.py": "engine",
+  "test_platform_limits.py": "engine/isolation",
   "test_cache_gaps.py": "engine/gaps",
   "test_archive_settles.py": "engine",
   "test_window_prefix.py": "engine",
