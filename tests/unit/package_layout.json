@@ -1217,6 +1217,7 @@
   "test_install_hackage.py": "sources/install/managers",
   "test_install_vcpkg.py": "sources/install/managers",
   "test_poetry_planning.py": "sources/install/managers",
+  "test_helm_provenance_edges.py": "intel/provenance/charts",
   "test_action_installed.py": "detect/supply/advisories",
   "test_composer_dist_range.py": "detect/supply/advisories",
   "test_install_cran.py": "sources/install",
