@@ -122,6 +122,37 @@ class TestProviders:
             DependencyFixer.apply(tmp_path, FixSpec.from_options(Kit.options()))
         assert "~>" not in (tmp_path / ".terraform.lock.hcl").read_text(encoding="utf-8")
 
+    @pytest.mark.parametrize("spelling", ["3.2.0", "= 3.2.0", "=3.2.0"])
+    def test_an_exact_pin_with_a_lock_moves_the_locks_constraint_with_it(
+        self, tmp_path: Path, spelling: str
+    ) -> None:
+        (tmp_path / ".terraform.lock.hcl").write_text(
+            LOCK.replace("~> 3.2", spelling), encoding="utf-8"
+        )
+        (tmp_path / "versions.tf").write_text(TF, encoding="utf-8")
+        changed = DependencyFixer.apply(tmp_path, FixSpec.from_options(Kit.options()))
+        assert sorted(changed) == [".terraform.lock.hcl", "versions.tf"]
+        lock = (tmp_path / ".terraform.lock.hcl").read_text(encoding="utf-8")
+        assert (
+            f'constraints = "{spelling.replace("3.2.0", "3.2.1")}"' in lock
+            and 'version     = "3.2.1"' in lock
+        )
+        assert 'version = "3.2.1"' in (tmp_path / "versions.tf").read_text(encoding="utf-8")
+
+    def test_an_exact_lock_constraint_with_no_pin_to_move_with_it_is_still_refused_and_nothing_is_written(
+        self, tmp_path: Path
+    ) -> None:
+        (tmp_path / ".terraform.lock.hcl").write_text(
+            LOCK.replace("~> 3.2", "3.2.0"), encoding="utf-8"
+        )
+        (tmp_path / "versions.tf").write_text(
+            TF.replace("hashicorp/null", "hashicorp/other"), encoding="utf-8"
+        )
+        before = (tmp_path / "versions.tf").read_text(encoding="utf-8")
+        with pytest.raises(FixRefused, match=r"do not admit 3\.2\.1"):
+            DependencyFixer.apply(tmp_path, FixSpec.from_options(Kit.options()))
+        assert (tmp_path / "versions.tf").read_text(encoding="utf-8") == before
+
     def test_an_exact_pin_in_required_providers_moves_in_both_spellings_and_another_source_does_not(
         self, tmp_path: Path
     ) -> None:

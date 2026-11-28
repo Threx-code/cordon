@@ -79,7 +79,7 @@ class NixWriter(FixWriter):
                     narHash=spec.payload["nar_hash"],
                     lastModified=spec.payload["last_modified"],
                 )
-            path.write_text(RepoFiles.dump_json(original, document), encoding="utf-8", newline="")
+            RepoFiles.put(path, RepoFiles.dump_json(original, document))
             changed.append(path)
         if not changed:
             raise FixRefused(f"no flake.lock here locks {spec.name} at {spec.from_version}")

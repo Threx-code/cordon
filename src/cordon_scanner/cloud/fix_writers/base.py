@@ -68,6 +68,20 @@ class RepoFiles:
             handle.write("".join(lines))
 
     @staticmethod
+    def put(path: Path, text: str) -> None:
+        """`text` (read with its line endings as `\\n`) written back in the file's own: a file that uses `\\r\\n` for most of
+        its lines stays so, one that does not is written with `\\n`."""
+        try:
+            raw = path.read_bytes()
+        except OSError:
+            raw = b""
+        crlf = raw.count(b"\r\n")
+        newline = "\r\n" if crlf and crlf * 2 >= raw.count(b"\n") else "\n"
+        body = text.replace("\r\n", "\n").replace("\n", newline)
+        with path.open("w", encoding="utf-8", newline="") as handle:
+            handle.write(body)
+
+    @staticmethod
     def ending(line: str) -> str:
         return "\r\n" if line.endswith("\r\n") else "\n"
 

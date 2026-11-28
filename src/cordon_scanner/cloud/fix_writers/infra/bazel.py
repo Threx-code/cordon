@@ -50,10 +50,10 @@ class BazelWriter(FixWriter):
             locked = (
                 self._lock(lock, spec) if lock.is_file() else None
             )  # may refuse: nothing is written then
-            module.write_text(moved, encoding="utf-8", newline="")
+            RepoFiles.put(module, moved)
             changed.append(module)
             if locked is not None:
-                lock.write_text(locked, encoding="utf-8", newline="")
+                RepoFiles.put(lock, locked)
                 changed.append(lock)
         if not changed:
             raise FixRefused(f"no MODULE.bazel here depends on {spec.name} {spec.from_version}")

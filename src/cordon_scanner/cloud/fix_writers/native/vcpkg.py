@@ -44,7 +44,7 @@ class VcpkgWriter(FixWriter):
                 continue
             if not isinstance(document, dict) or not self._move(document, spec):
                 continue
-            path.write_text(RepoFiles.dump_json(original, document), encoding="utf-8", newline="")
+            RepoFiles.put(path, RepoFiles.dump_json(original, document))
             changed.append(path)
         if not changed:
             raise FixRefused(f"no vcpkg.json here overrides {spec.name} at {spec.from_version}")

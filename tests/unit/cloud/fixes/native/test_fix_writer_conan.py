@@ -85,6 +85,35 @@ class TestTheWriter(Fixtures):
         text = (tmp_path / "conanfile.py").read_text(encoding="utf-8")
         assert f'"zlib/1.3.1#{SHARED["payload"]["revision"]}"' in text and '"zlib/1.30"' in text
 
+    def test_a_lock_that_does_not_pin_the_package_is_not_rewritten_nor_counted(
+        self, tmp_path: Path
+    ) -> None:
+        compact = '{"version":"0.5","requires":["fmt/10.2.1#' + "a" * 32 + '%1.0"]}'
+        (tmp_path / "conan.lock").write_text(compact, encoding="utf-8")
+        (tmp_path / "conanfile.txt").write_text("[requires]\nzlib/1.3\n", encoding="utf-8")
+        changed = DependencyFixer.apply(tmp_path, FixSpec.from_options(Kit.options()))
+        assert changed == ["conanfile.txt"]
+        assert (tmp_path / "conan.lock").read_text(encoding="utf-8") == compact
+
+    def test_a_lock_alone_that_does_not_pin_it_is_a_refusal(self, tmp_path: Path) -> None:
+        compact = '{"version":"0.5","requires":["fmt/10.2.1"]}'
+        (tmp_path / "conan.lock").write_text(compact, encoding="utf-8")
+        with pytest.raises(FixRefused, match=r"pins zlib/1\.3 exactly"):
+            DependencyFixer.apply(tmp_path, FixSpec.from_options(Kit.options()))
+        assert (tmp_path / "conan.lock").read_text(encoding="utf-8") == compact
+
+    def test_a_project_kept_in_crlf_stays_in_crlf(self, project: Path) -> None:
+        for name in ("conan.lock", "conanfile.txt"):
+            text = (project / name).read_bytes().replace(b"\r\n", b"\n").replace(b"\n", b"\r\n")
+            (project / name).write_bytes(text)
+        DependencyFixer.apply(project, FixSpec.from_options(Kit.options()))
+        for name, real in (
+            ("conan.lock", "conan2-zlib-fmt-cmake-conan.lock"),
+            ("conanfile.txt", "conan2-zlib-fmt-cmake-conanfile.txt"),
+        ):
+            expected = (CAPTURED / real).read_bytes().replace(b"\n", b"\r\n")
+            assert (project / name).read_bytes() == expected
+
     def test_a_version_range_is_not_an_exact_reference_and_stays(self, tmp_path: Path) -> None:
         (tmp_path / "conanfile.txt").write_text("[requires]\nzlib/[>=1.2 <2]\n", encoding="utf-8")
         with pytest.raises(FixRefused, match=r"pins zlib/1\.3 exactly"):

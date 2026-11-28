@@ -51,7 +51,7 @@ class OpamWriter(FixWriter):
             text = path.read_text(encoding="utf-8")
             updated = self._text(text, spec)
             if updated != text:
-                path.write_text(updated, encoding="utf-8", newline="")
+                RepoFiles.put(path, updated)
                 changed.append(path)
         if not changed:
             raise FixRefused(f"no opam file here pins {spec.name} {spec.from_version}")

@@ -73,7 +73,7 @@ class SwiftWriter(FixWriter):
 
         updated = pin.sub(swap, text)
         if moved:
-            path.write_text(updated, encoding="utf-8", newline="")
+            RepoFiles.put(path, updated)
         return moved
 
     @classmethod
@@ -90,5 +90,5 @@ class SwiftWriter(FixWriter):
             lambda m: m.group(0)[: -len(spec.from_version) - 1] + spec.to_version + '"', text
         )
         if updated != text:
-            path.write_text(updated, encoding="utf-8", newline="")
+            RepoFiles.put(path, updated)
         return updated != text
