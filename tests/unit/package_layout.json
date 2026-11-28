@@ -1525,6 +1525,7 @@
   "test_handler_findings.py": "detect/agents/mcp_servers/protocol",
   "test_registration_spans.py": "detect/agents/mcp_servers/protocol",
   "test_handler_readers_unparsed.py": "detect/agents/mcp_servers/protocol",
+  "test_environment_flows.py": "detect/agents/mcp_servers/protocol",
   "test_mcp_elicitation.py": "detect/agents/mcp_servers",
   "test_mcp_input_flows.py": "detect/agents/mcp_servers",
   "test_mcp_server_written_differently.py": "detect/agents/mcp_servers",
