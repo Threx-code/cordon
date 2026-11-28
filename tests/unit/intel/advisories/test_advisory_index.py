@@ -471,3 +471,78 @@ class TestAdvisoryFilesAtTheirEdges:
         assert AdvisoryFiles._digest_manifest(tmp_path) == {}
         AdvisoryFiles.seal_manifest(tmp_path)  # nothing to seal: nothing written
         assert not list(tmp_path.glob("*digests*"))
+
+
+class TestTheIndexWhenSomethingIsWrong:
+    RECORDS: tuple[dict[str, object], ...] = (
+        {"name": "left-pad", "id": "A-1", "versions": ["1.0.0"]},
+    )
+
+    @pytest.fixture(autouse=True)
+    def own_cache(self, tmp_path, monkeypatch):
+        monkeypatch.setenv("CORDON_CACHE_DIR", str(tmp_path / "cache"))
+
+    def test_without_sqlite_the_records_are_read_in_memory(self, monkeypatch) -> None:
+        import sys
+
+        from cordon_scanner.intel.advisories.advisory_index import AdvisoryIndex
+
+        monkeypatch.setitem(sys.modules, "sqlite3", None)
+        assert AdvisoryIndex.for_file("d" * 64, lambda: self.RECORDS) is None
+
+    def test_an_index_whose_database_is_gone_is_not_opened(self) -> None:
+        from cordon_scanner.intel.advisories.advisory_index import SCHEMA, AdvisoryIndex
+
+        built = AdvisoryIndex.for_file("e" * 64, lambda: self.RECORDS)
+        assert built is not None and built.get("left-pad")
+        base = AdvisoryIndex.directory() / f"{'e' * 64}-v{SCHEMA}"
+        base.with_suffix(".sqlite").unlink()
+        assert (
+            AdvisoryIndex._verified(
+                base.with_suffix(".sqlite"), base.with_suffix(".seal"), "e" * 64
+            )
+            is None
+        )
+
+    def test_a_sealed_database_that_fails_its_first_read_is_closed_and_refused(
+        self, tmp_path
+    ) -> None:
+        import sqlite3
+
+        from cordon_scanner.foundation.files.seal import LocalSeal
+        from cordon_scanner.intel.advisories.advisories import AdvisoryFiles
+        from cordon_scanner.intel.advisories.advisory_index import LABEL, SCHEMA, AdvisoryIndex
+
+        database, seal = tmp_path / "x.sqlite", tmp_path / "x.seal"
+        connection = sqlite3.connect(str(database))
+        connection.execute("CREATE TABLE other (a TEXT)")
+        connection.commit()
+        connection.close()
+        document = {
+            "schema": SCHEMA,
+            "source_sha256": "f" * 64,
+            "sqlite_sha256": AdvisoryFiles.digest_of(database),
+        }
+        seal.write_text(json.dumps(LocalSeal.sealed(LABEL, document)), encoding="utf-8")
+        assert AdvisoryIndex._verified(database, seal, "f" * 64) is None
+
+    def test_a_folder_that_cannot_be_made_or_a_record_that_cannot_be_stored_builds_nothing(
+        self, tmp_path
+    ) -> None:
+        from cordon_scanner.intel.advisories.advisory_index import AdvisoryIndex
+
+        blocker = tmp_path / "file"
+        blocker.write_text("x", encoding="utf-8")
+        assert (
+            AdvisoryIndex._build(
+                blocker / "db.sqlite", blocker / "db.seal", "a", iter(self.RECORDS)
+            )
+            is False
+        )
+        assert (
+            AdvisoryIndex._build(
+                tmp_path / "db.sqlite", tmp_path / "db.seal", "a", iter([{"id": "no name"}])
+            )
+            is False
+        )
+        assert not list(tmp_path.glob("*.tmp"))
