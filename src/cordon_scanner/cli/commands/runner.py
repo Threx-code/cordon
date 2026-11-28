@@ -7,6 +7,7 @@ import argparse
 import os
 import sys
 import tempfile
+import urllib.parse
 from pathlib import Path
 
 from cordon_scanner.foundation.errors import ConfigError, ExitCode
@@ -29,7 +30,10 @@ class RunnerCommand:
             help="a host the runner may clone or download from (repeat); jobs naming any other are refused",
         )
         runner.add_argument(
-            "--label", action="append", default=[], help="a label jobs can target (repeat)"
+            "--label",
+            action="append",
+            default=[],
+            help="a label jobs can target (repeat)",
         )
         runner.add_argument(
             "--git-credential",
@@ -46,9 +50,13 @@ class RunnerCommand:
             "--id", default=None, help="this runner's name (default: the host name)"
         )
         runner.add_argument(
-            "--work-dir", default=None, help="where job workspaces are created and removed"
+            "--work-dir",
+            default=None,
+            help="where job workspaces are created and removed",
         )
-        runner.add_argument("--once", action="store_true", help="take at most one job, then exit")
+        runner.add_argument(
+            "--once", action="store_true", help="take at most one job, then exit"
+        )
         runner.add_argument(
             "--allow-online",
             action="store_true",
@@ -64,6 +72,17 @@ class RunnerCommand:
                 "with --make-fixes, build a fix's versions and values from this private registry, for a package "
                 "that came from it, presenting the token held in the environment variable named (repeatable; "
                 "never the token itself). The platform is told what was built, never the token"
+            ),
+        )
+        runner.add_argument(
+            "--git-host-type",
+            dest="git_host_types",
+            action="append",
+            metavar="URL=KIND",
+            default=[],
+            help=(
+                "the kind of git host (github, gitlab or gitea) at a --registry-token URL, for a flake input on it: its own "
+                "archive of a commit is how the input's tree is hashed (repeatable)"
             ),
         )
         runner.add_argument(
@@ -117,16 +136,35 @@ class RunnerCommand:
             registries = PrivateRegistries.parse(args.registry_tokens)
         except ValueError as exc:
             raise ConfigError(str(exc)) from exc
+        from cordon_scanner.cloud.fix_builders.hosts.host_archive import HostKinds
+
+        host_types: list[tuple[str, str]] = []
+        for spec in args.git_host_types:
+            where, _, kind = spec.rpartition("=")
+            host = urllib.parse.urlsplit(where).netloc.lower()
+            if (
+                kind not in HostKinds.TABLE
+                or not host
+                or host not in {r.host for r in registries}
+            ):
+                raise ConfigError(
+                    f"--git-host-type {where or spec}: the kind is one of {', '.join(sorted(HostKinds.TABLE))} and the URL is a --registry-token one",
+                    hint="Name the kind of the host a --registry-token is held for.",
+                )
+            host_types.append((host, kind))
         config = runner.RunnerConfig(
             url=url,
             token=token,
             runner_id=args.id or socket.gethostname(),
             allowed_hosts=frozenset(h.lower() for h in args.allow_host),
             labels=tuple(args.label),
-            work_dir=Path(args.work_dir) if args.work_dir else Path(tempfile.gettempdir()),
+            work_dir=(
+                Path(args.work_dir) if args.work_dir else Path(tempfile.gettempdir())
+            ),
             git_credentials=tuple(credentials),
             make_fixes=bool(getattr(args, "make_fixes", False)),
             registries=registries,
+            git_host_types=tuple(host_types),
             allow_online=bool(getattr(args, "allow_online", False)),
         )
         print(f"{PROGRAM}: runner {config.runner_id} polling {url}", file=sys.stderr)

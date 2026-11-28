@@ -39,7 +39,9 @@ class GitHost:
     TIMEOUT: ClassVar[int] = 180
     MOST_BYTES: ClassVar[int] = 4 << 20
     MOST_ENTRIES: ClassVar[int] = 50_000
-    PATH: ClassVar[re.Pattern[str]] = re.compile(r"^[A-Za-z0-9._@+~-]+(?:/[A-Za-z0-9._@+~-]+)*$")
+    PATH: ClassVar[re.Pattern[str]] = re.compile(
+        r"^[A-Za-z0-9._@+~-]+(?:/[A-Za-z0-9._@+~-]+)*$"
+    )
     #: The sentences a failed git run is reported as, found by what its own message says; the message itself is never repeated.
     FAILURES: ClassVar[tuple[tuple[re.Pattern[str], str], ...]] = (
         (
@@ -51,7 +53,8 @@ class GitHost:
         ),
         (
             re.compile(
-                r"not found|404|does not exist|repository .* not|couldn't find remote ref", re.I
+                r"not found|404|does not exist|repository .* not|couldn't find remote ref",
+                re.I,
             ),
             "the host does not hold this repository or file",
         ),
@@ -123,7 +126,9 @@ class GitHost:
             credential, self.registry.scheme, self.registry.variable
         )
         environment["GIT_CONFIG_COUNT"] = "1"
-        environment["GIT_CONFIG_KEY_0"] = f"http.https://{self.registry.host}/.extraheader"
+        environment["GIT_CONFIG_KEY_0"] = (
+            f"http.https://{self.registry.host}/.extraheader"
+        )
         environment["GIT_CONFIG_VALUE_0"] = f"Authorization: {header}"
         return environment
 
@@ -158,7 +163,9 @@ class GitHost:
                 return BuildRefused(sentence)
         return BuildRefused("git could not read the repository")
 
-    def ask(self, arguments: list[str], home: Path, *, cwd: Path | None = None) -> bytes:
+    def ask(
+        self, arguments: list[str], home: Path, *, cwd: Path | None = None
+    ) -> bytes:
         try:
             done = self.run(
                 self.command(*arguments),
@@ -170,7 +177,9 @@ class GitHost:
                 stdin=subprocess.DEVNULL,
             )
         except (OSError, subprocess.TimeoutExpired):
-            raise BuildRefused("git could not be run, or the host did not answer in time") from None
+            raise BuildRefused(
+                "git could not be run, or the host did not answer in time"
+            ) from None
         if done.returncode != 0:
             raise self.failure(done.stderr or b"")
         return done.stdout[: self.MOST_BYTES + 1]
@@ -196,7 +205,9 @@ class GitHost:
         peeled: dict[str, str] = {}
         for line in out.decode("utf-8", "replace").splitlines():
             sha, _, ref = line.partition("\t")
-            if not re.fullmatch(r"[0-9a-f]{40}", sha) or not ref.startswith("refs/tags/"):
+            if not re.fullmatch(r"[0-9a-f]{40}", sha) or not ref.startswith(
+                "refs/tags/"
+            ):
                 continue
             tag = ref.removeprefix("refs/tags/")
             if tag.endswith("^{}"):
@@ -204,6 +215,22 @@ class GitHost:
             else:
                 plain[tag] = sha
         return {tag: peeled.get(tag, sha) for tag, sha in plain.items()}
+
+    def refs(self, url: str) -> list[tuple[str, str]]:
+        """`(commit, ref)` of every branch and tag the repository advertises (and `HEAD`), as `ls-remote` prints them."""
+        address = self.address(url)
+        with self.home() as home:
+            out = self.ask(["ls-remote", "--", address], home)
+        if len(out) > self.MOST_BYTES:
+            raise BuildRefused("the host listed more refs than a fix reads")
+        found: list[tuple[str, str]] = []
+        for line in out.decode("utf-8", "replace").splitlines():
+            sha, _, ref = line.partition("\t")
+            if re.fullmatch(r"[0-9a-f]{40}", sha) and (
+                ref == "HEAD" or ref.startswith(("refs/heads/", "refs/tags/"))
+            ):
+                found.append((sha, ref))
+        return found
 
     @contextmanager
     def bare(self, url: str) -> Iterator[BareClone]:
@@ -240,7 +267,8 @@ class BareClone:
         tree = f"HEAD:{path}" if path else "HEAD"
         try:
             out = self.host.ask(
-                ["-C", str(self.folder), "ls-tree", "--name-only", "-z", tree], self.home
+                ["-C", str(self.folder), "ls-tree", "--name-only", "-z", tree],
+                self.home,
             )
         except BuildRefused:
             return []

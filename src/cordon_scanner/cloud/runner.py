@@ -86,6 +86,9 @@ class RunnerConfig:
     the control plane does not decide that a customer's machine makes outbound requests."""
 
     registries: tuple[PrivateRegistry, ...] = ()
+    git_host_types: tuple[tuple[str, str], ...] = ()
+    """The kind of git host (`github`, `gitlab` or `gitea`) the operator names for a registry host (`--git-host-type URL=KIND`),
+    where the host's own archive is how a flake input is hashed."""
     """The organisation's own registries (`--registry-token URL=VARIABLE`) this runner builds a fix's versions and values
     from, for a package that came from one of them. The credential stays in this machine's environment; Cordon is
     told only what was built."""
@@ -122,7 +125,8 @@ class CloudRunner:
     @staticmethod
     def git_credential(host: str, value: str) -> tuple[str, str]:
         """(host, `user:secret`) from an environment value: `user:token`, or a bare token sent with
-        the host's token user name (`oauth2` for GitLab, `x-token-auth` for Bitbucket)."""
+        the host's token user name (`oauth2` for GitLab, `x-token-auth` for Bitbucket).
+        """
         host = host.strip().lower()
         value = value.strip()
         if not host or not value:
@@ -136,7 +140,10 @@ class CloudRunner:
 
     @staticmethod
     def _post(
-        config: RunnerConfig, path: str, body: dict[str, Any], transport: Transport | None
+        config: RunnerConfig,
+        path: str,
+        body: dict[str, Any],
+        transport: Transport | None,
     ) -> Response:
         return CloudTransport.request(
             "POST",
@@ -147,7 +154,9 @@ class CloudRunner:
         )
 
     @staticmethod
-    def lease(config: RunnerConfig, *, transport: Transport | None = None) -> Job | None:
+    def lease(
+        config: RunnerConfig, *, transport: Transport | None = None
+    ) -> Job | None:
         response = CloudRunner._post(
             config,
             "/v1/runner/jobs/lease",
@@ -190,7 +199,8 @@ class CloudRunner:
         stage: str = "",
     ) -> bool:
         """Extend the lease, and say what the job is doing (`fetching`, `scanning`, `uploading`) so
-        the console can show it. False means the cloud has taken the job back: stop working on it."""
+        the console can show it. False means the cloud has taken the job back: stop working on it.
+        """
         body: dict[str, Any] = {"lease_id": job.lease_id}
         if stage:
             body["stage"] = stage
@@ -222,7 +232,9 @@ class CloudRunner:
             transport,
         )
         if response.status not in (200, 202, 204):
-            raise CloudError(f"the job result was refused ({CloudTransport.error_text(response)})")
+            raise CloudError(
+                f"the job result was refused ({CloudTransport.error_text(response)})"
+            )
 
     @staticmethod
     def _check_host(url: str, config: RunnerConfig) -> urllib.parse.SplitResult:
@@ -239,7 +251,10 @@ class CloudRunner:
 
     @staticmethod
     def git_environment(
-        parsed: urllib.parse.SplitResult, target: dict[str, Any], config: RunnerConfig, into: Path
+        parsed: urllib.parse.SplitResult,
+        target: dict[str, Any],
+        config: RunnerConfig,
+        into: Path,
     ) -> tuple[list[str], dict[str, str]]:
         """The hardened git command prefix and environment for one host: hooks, the file protocol,
         symlinks and submodules off, no prompts, no system or global config, and the credential (the
@@ -271,7 +286,9 @@ class CloudRunner:
             import base64
 
             environment["GIT_CONFIG_COUNT"] = "1"
-            environment["GIT_CONFIG_KEY_0"] = f"http.https://{parsed.hostname}/.extraheader"
+            environment["GIT_CONFIG_KEY_0"] = (
+                f"http.https://{parsed.hostname}/.extraheader"
+            )
             basic = base64.b64encode(secret.encode()).decode()
             environment["GIT_CONFIG_VALUE_0"] = f"Authorization: Basic {basic}"
         return command, environment
@@ -317,7 +334,9 @@ class CloudRunner:
                 check=False,
             )
             if completed.returncode != 0:
-                raise JobRefused(f"the clone failed (git exited {completed.returncode})")
+                raise JobRefused(
+                    f"the clone failed (git exited {completed.returncode})"
+                )
         return destination
 
     @staticmethod
@@ -339,7 +358,9 @@ class CloudRunner:
         digest = hashlib.sha256()
         total = 0
         url = urllib.parse.urlunsplit(parsed)
-        request_object = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})  # noqa: S310
+        request_object = urllib.request.Request(
+            url, headers={"User-Agent": USER_AGENT}
+        )  # noqa: S310
         with (
             (opener or CheckedRedirects.opener(config).open)(
                 request_object, timeout=60
@@ -384,7 +405,9 @@ class CloudRunner:
             kind = str(job.target.get("type", ""))
             if kind not in fetch:
                 raise JobRefused(f"this runner does not handle {kind!r} targets")
-            if not CloudRunner.heartbeat(config, job, transport=transport, stage="fetching"):
+            if not CloudRunner.heartbeat(
+                config, job, transport=transport, stage="fetching"
+            ):
                 return {
                     "status": "abandoned",
                     "error": "the lease was lost before the fetch",
@@ -405,7 +428,9 @@ class CloudRunner:
                     "status": "abandoned",
                     "error": "the lease was lost during the scan",
                 }
-            return CloudRunner._report(job, config, transport, scan_config, result, target)
+            return CloudRunner._report(
+                job, config, transport, scan_config, result, target
+            )
         except JobRefused as exc:
             return {"status": "refused", "error": str(exc)}
         except CloudError as exc:
@@ -417,7 +442,10 @@ class CloudRunner:
                 f"{PROGRAM} runner: job {job.id} failed: {type(exc).__name__}: {exc}",
                 file=sys.stderr,
             )
-            return {"status": "failed", "error": "the job failed on the runner; see its log"}
+            return {
+                "status": "failed",
+                "error": "the job failed on the runner; see its log",
+            }
         finally:
             Trees.remove(workspace)
 
@@ -478,13 +506,20 @@ class CloudRunner:
     @staticmethod
     def execute_build(job: Job, config: RunnerConfig) -> dict[str, Any]:
         """A fix job that builds, not applies: the versions its registry holds for the package, or the values for one of
-        them, read from the organisation's own registry with the credential in this machine's environment. Never raises."""
-        from cordon_scanner.cloud.fix_builders import BuildRefused, ClientBuilders, RunnerBuilders
+        them, read from the organisation's own registry with the credential in this machine's environment. Never raises.
+        """
+        from cordon_scanner.cloud.fix_builders import (
+            BuildRefused,
+            ClientBuilders,
+            RunnerBuilders,
+        )
 
         try:
             options = job.options
             if not config.make_fixes:
-                raise JobRefused("this runner does not make fixes (start it with --make-fixes)")
+                raise JobRefused(
+                    "this runner does not make fixes (start it with --make-fixes)"
+                )
             if str(options.get("ecosystem", "")) in ClientBuilders.TABLE:
                 return CloudRunner._build_with_client(job, config)
             builder_class = RunnerBuilders.TABLE.get(str(options.get("ecosystem", "")))
@@ -492,22 +527,33 @@ class CloudRunner:
                 raise JobRefused(
                     f"this runner builds fixes for {', '.join(sorted({*RunnerBuilders.TABLE, *ClientBuilders.TABLE}))}, not that"
                 )
-            host = (urllib.parse.urlsplit(str(options.get("source", ""))).hostname or "").lower()
+            host = (
+                urllib.parse.urlsplit(str(options.get("source", ""))).hostname or ""
+            ).lower()
             matches = [r for r in config.registries if r.host.split(":")[0] == host]
             if not matches:
                 raise JobRefused(
                     f"no registry on {host or 'an unnamed host'} is configured on this runner (--registry-token)"
                 )
             if len(matches) > 1:
-                raise JobRefused(f"more than one registry on {host} is configured on this runner")
-            name, current = str(options.get("name", "")), str(options.get("from_version", ""))
+                raise JobRefused(
+                    f"more than one registry on {host} is configured on this runner"
+                )
+            name, current = str(options.get("name", "")), str(
+                options.get("from_version", "")
+            )
             builder = builder_class(matches[0])
             builder.source = str(options.get("source", ""))
             facts = options.get("facts")
             builder.facts = dict(facts) if isinstance(facts, dict) else {}
+            if hasattr(builder, "host_type"):
+                builder.host_type = dict(config.git_host_types).get(matches[0].host, "")
             found = builder.versions(name)
             if options["stage"] == "versions":
-                return {"status": "succeeded", "built": {"versions": sorted(found)[:5000]}}
+                return {
+                    "status": "succeeded",
+                    "built": {"versions": sorted(found)[:5000]},
+                }
             target = str(options.get("to_version", ""))
             if target not in found:
                 raise JobRefused(f"{host} does not hold {name} {target}")
@@ -520,17 +566,23 @@ class CloudRunner:
         except CloudError as exc:
             return {"status": "failed", "error": str(exc)[:500]}
         except Exception as exc:  # noqa: BLE001
-            return {"status": "failed", "error": f"{type(exc).__name__} while building the fix"}
+            return {
+                "status": "failed",
+                "error": f"{type(exc).__name__} while building the fix",
+            }
 
     @staticmethod
     def _build_with_client(job: Job, config: RunnerConfig) -> dict[str, Any]:
         """`execute_build` for an ecosystem whose public registry needs no credential (conan): the same stages. Its public
-        host is read with none; any other host needs the registry configured on this runner, or it is unsupported."""
+        host is read with none; any other host needs the registry configured on this runner, or it is unsupported.
+        """
         from cordon_scanner.cloud.fix_builders import ClientBuilders
         from cordon_scanner.cloud.fix_builders.conan import PUBLIC_HOST
 
         options = job.options
-        host = (urllib.parse.urlsplit(str(options.get("source", ""))).hostname or "").lower()
+        host = (
+            urllib.parse.urlsplit(str(options.get("source", ""))).hostname or ""
+        ).lower()
         registry = None
         if host and host != PUBLIC_HOST:
             matches = [r for r in config.registries if r.host.split(":")[0] == host]
@@ -542,7 +594,9 @@ class CloudRunner:
             registry = matches[0]
         builder = ClientBuilders.TABLE[str(options["ecosystem"])](registry)
         builder.source = str(options.get("source", ""))
-        name, current = str(options.get("name", "")), str(options.get("from_version", ""))
+        name, current = str(options.get("name", "")), str(
+            options.get("from_version", "")
+        )
         found = builder.versions(name)
         if options["stage"] == "versions":
             return {"status": "succeeded", "built": {"versions": sorted(found)[:5000]}}
@@ -569,23 +623,35 @@ class CloudRunner:
 
         options = job.options
         reader = FactReaders.TABLE.get(str(options.get("ecosystem", "")))
-        name, version = str(options.get("name", "")), str(options.get("from_version", ""))
+        name, version = str(options.get("name", "")), str(
+            options.get("from_version", "")
+        )
         if (
             reader is None
             or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._/+-]{0,199}", name)
             or not version
         ):
             raise JobRefused(
-                "this runner reads facts for " + ", ".join(sorted(FactReaders.TABLE)) + ", not that"
+                "this runner reads facts for "
+                + ", ".join(sorted(FactReaders.TABLE))
+                + ", not that"
             )
         if str(job.target.get("type", "")) != "git" or job.target.get("ref"):
             raise JobRefused("facts are read from a repository's default branch")
         CloudRunner._check_host(str(job.target.get("url", "")), config)
-        if not CloudRunner.heartbeat(config, job, transport=transport, stage="fetching"):
-            return {"status": "abandoned", "error": "the lease was lost before the fetch"}
+        if not CloudRunner.heartbeat(
+            config, job, transport=transport, stage="fetching"
+        ):
+            return {
+                "status": "abandoned",
+                "error": "the lease was lost before the fetch",
+            }
         fetch: Callable[..., Path] = (fetchers or {}).get("git", CloudRunner.fetch_git)
         repo = fetch(job.target, config, workspace)
-        return {"status": "succeeded", "built": {"facts": reader().read(repo, name, version)}}
+        return {
+            "status": "succeeded",
+            "built": {"facts": reader().read(repo, name, version)},
+        }
 
     @staticmethod
     def execute_fix(
@@ -598,14 +664,17 @@ class CloudRunner:
         run: Callable[..., Any] | None = None,
     ) -> dict[str, Any]:
         """A fix job to an outcome: clone the default branch, move the dependency, commit, push a new
-        branch. Never raises. The branch is never forced: one that already exists is a refusal."""
+        branch. Never raises. The branch is never forced: one that already exists is a refusal.
+        """
         from cordon_scanner.cloud.fixer import DependencyFixer, FixSpec
 
         runner_call = run or subprocess.run
         workspace = Path(tempfile.mkdtemp(prefix="cordon-fix-", dir=config.work_dir))
         try:
             if not config.make_fixes:
-                raise JobRefused("this runner does not make fixes (start it with --make-fixes)")
+                raise JobRefused(
+                    "this runner does not make fixes (start it with --make-fixes)"
+                )
             if job.options.get("stage") == "facts":
                 return CloudRunner._facts(
                     job, config, workspace, transport=transport, fetchers=fetchers
@@ -616,14 +685,24 @@ class CloudRunner:
             if str(job.target.get("type", "")) != "git" or job.target.get("ref"):
                 raise JobRefused("a fix starts from a repository's default branch")
             parsed = CloudRunner._check_host(str(job.target.get("url", "")), config)
-            if not CloudRunner.heartbeat(config, job, transport=transport, stage="fetching"):
-                return {"status": "abandoned", "error": "the lease was lost before the fetch"}
-            fetch: Callable[..., Path] = (fetchers or {}).get("git", CloudRunner.fetch_git)
+            if not CloudRunner.heartbeat(
+                config, job, transport=transport, stage="fetching"
+            ):
+                return {
+                    "status": "abandoned",
+                    "error": "the lease was lost before the fetch",
+                }
+            fetch: Callable[..., Path] = (fetchers or {}).get(
+                "git", CloudRunner.fetch_git
+            )
             repo = fetch(job.target, config, workspace)
             if not alive() or not CloudRunner.heartbeat(
                 config, job, transport=transport, stage="fixing"
             ):
-                return {"status": "abandoned", "error": "the lease was lost before the change"}
+                return {
+                    "status": "abandoned",
+                    "error": "the lease was lost before the change",
+                }
             command, environment = CloudRunner.git_environment(
                 parsed, job.target, config, workspace
             )
@@ -645,9 +724,15 @@ class CloudRunner:
                     check=False,
                 )
                 if completed.returncode != 0:
-                    raise JobRefused(f"git {args[0]} failed (exit {completed.returncode})")
+                    raise JobRefused(
+                        f"git {args[0]} failed (exit {completed.returncode})"
+                    )
                 out = completed.stdout
-                return out.decode("utf-8", "replace") if isinstance(out, bytes) else str(out or "")
+                return (
+                    out.decode("utf-8", "replace")
+                    if isinstance(out, bytes)
+                    else str(out or "")
+                )
 
             git("checkout", "-q", "-b", spec.branch)
             changed = DependencyFixer.apply(
@@ -658,7 +743,10 @@ class CloudRunner:
             if not alive() or not CloudRunner.heartbeat(
                 config, job, transport=transport, stage="pushing"
             ):
-                return {"status": "abandoned", "error": "the lease was lost before the push"}
+                return {
+                    "status": "abandoned",
+                    "error": "the lease was lost before the push",
+                }
             try:
                 git("push", "-q", "origin", f"HEAD:refs/heads/{spec.branch}")
             except JobRefused as exc:
@@ -667,13 +755,19 @@ class CloudRunner:
                     f"cannot write): {exc}"
                 ) from None
             commit = git("rev-parse", "HEAD").strip()
-            return {"status": "succeeded", "fix": {"branch": spec.branch, "commit": commit}}
+            reported = {"branch": spec.branch, "commit": commit}
+            if spec.ecosystem == "nix" and "fallback" in spec.payload:
+                reported["lock"] = "pending"
+            return {"status": "succeeded", "fix": reported}
         except JobRefused as exc:
             return {"status": "refused", "error": str(exc)[:500]}
         except CloudError as exc:
             return {"status": "failed", "error": str(exc)[:500]}
         except Exception as exc:  # noqa: BLE001
-            return {"status": "failed", "error": f"{type(exc).__name__} while making the fix"}
+            return {
+                "status": "failed",
+                "error": f"{type(exc).__name__} while making the fix",
+            }
         finally:
             Trees.remove(workspace)
 
@@ -733,17 +827,23 @@ class CloudRunner:
 class _Heartbeat:
     """Keeps the lease alive from a background thread while a scan runs."""
 
-    def __init__(self, config: RunnerConfig, job: Job, transport: Transport | None) -> None:
+    def __init__(
+        self, config: RunnerConfig, job: Job, transport: Transport | None
+    ) -> None:
         self.lost = threading.Event()
         self._stop = threading.Event()
         self._thread = threading.Thread(
             target=self._beat, args=(config, job, transport), daemon=True
         )
 
-    def _beat(self, config: RunnerConfig, job: Job, transport: Transport | None) -> None:
+    def _beat(
+        self, config: RunnerConfig, job: Job, transport: Transport | None
+    ) -> None:
         interval = max(job.lease_seconds / 3, 1.0)
         while not self._stop.wait(interval):
-            if not CloudRunner.heartbeat(config, job, transport=transport, stage="scanning"):
+            if not CloudRunner.heartbeat(
+                config, job, transport=transport, stage="scanning"
+            ):
                 self.lost.set()
                 return
 

@@ -1,7 +1,8 @@
 """The builders that read an organisation's own git host (actions, swift, cocoapods, julia, opam, vcpkg) and its Open VSX registry
 (vscode), on what real public hosts answered (`git_captures/`, with the host, commit and command of each in its CAPTURES.md): the
 builders are given the answers of `git ls-remote`, `ls-tree` and `cat-file` as git printed them, and report what the platform's
-own readers report for the same registries. nix is refused with the reason. Nothing here runs git or reaches a network."""
+own readers report for the same registries. Nothing here runs git or reaches a network.
+"""
 
 from __future__ import annotations
 
@@ -18,7 +19,6 @@ from cordon_scanner.cloud.fix_builders.base import RunnerBuilder
 from cordon_scanner.cloud.fix_builders.hosts.actions import ActionsBuilder
 from cordon_scanner.cloud.fix_builders.hosts.cocoapods import CocoapodsBuilder
 from cordon_scanner.cloud.fix_builders.hosts.julia import JuliaBuilder
-from cordon_scanner.cloud.fix_builders.hosts.nix import NixBuilder
 from cordon_scanner.cloud.fix_builders.hosts.opam import OpamBuilder
 from cordon_scanner.cloud.fix_builders.hosts.swift import SwiftBuilder
 from cordon_scanner.cloud.fix_builders.hosts.vcpkg import VcpkgBuilder
@@ -36,7 +36,9 @@ BASELINE = "ba33ef1a2fb3c6519e819cd767bb8fd1677f1323"
 class Captured:
     @staticmethod
     def sha1(path: Path) -> str:
-        return hashlib.sha1(path.read_bytes()).hexdigest()  # noqa: S324 - CocoaPods' own checksum
+        return hashlib.sha1(
+            path.read_bytes()
+        ).hexdigest()  # noqa: S324 - CocoaPods' own checksum
 
     @staticmethod
     def text(name: str) -> str:
@@ -60,13 +62,19 @@ class FakeGit:
         self.tags, self.trees, self.blobs = tags or {}, trees or {}, blobs or {}
         self.runs: list[tuple[list[str], dict[str, str]]] = []
 
-    def __call__(self, command: list[str], **keywords: Any) -> subprocess.CompletedProcess[bytes]:
+    def __call__(
+        self, command: list[str], **keywords: Any
+    ) -> subprocess.CompletedProcess[bytes]:
         self.runs.append((list(command), dict(keywords["env"])))
         words = [
-            w for i, w in enumerate(command) if i == 0 or (command[i - 1] != "-c" and w != "-c")
+            w
+            for i, w in enumerate(command)
+            if i == 0 or (command[i - 1] != "-c" and w != "-c")
         ]
         verb = next(
-            w for w in words[1:] if w in ("ls-remote", "clone", "fetch", "ls-tree", "cat-file")
+            w
+            for w in words[1:]
+            if w in ("ls-remote", "clone", "fetch", "ls-tree", "cat-file")
         )
         if verb in ("clone", "fetch"):
             return subprocess.CompletedProcess(command, 0, b"", b"")
@@ -86,11 +94,16 @@ class FakeGit:
                     command, 128, b"", b"fatal: Not a valid object name"
                 )
             return subprocess.CompletedProcess(
-                command, 0, "\0".join(n for n in names.splitlines() if n).encode() + b"\0", b""
+                command,
+                0,
+                "\0".join(n for n in names.splitlines() if n).encode() + b"\0",
+                b"",
             )
         blob = self.blobs.get(command[-1])
         if blob is None:
-            return subprocess.CompletedProcess(command, 128, b"", b"fatal: path does not exist")
+            return subprocess.CompletedProcess(
+                command, 128, b"", b"fatal: path does not exist"
+            )
         return subprocess.CompletedProcess(command, 0, blob, b"")
 
 
@@ -114,7 +127,10 @@ class TestActions(Operator):
     def builder(self, fake: FakeGit | None = None) -> ActionsBuilder:
         return ActionsBuilder(
             Reg.of(),
-            fake or FakeGit(tags={self.URL: Captured.text("ls-remote-tags-actions-checkout.txt")}),
+            fake
+            or FakeGit(
+                tags={self.URL: Captured.text("ls-remote-tags-actions-checkout.txt")}
+            ),
         )
 
     def test_the_tags_are_what_git_listed_and_an_annotated_one_is_the_commit_it_points_at(
@@ -122,17 +138,23 @@ class TestActions(Operator):
     ) -> None:
         found = self.builder().versions("actions/checkout")
         assert found["v4.2.2"] == "11bd71901bbe5b1630ceea73d27597364c9af683"
-        assert found["v1.1.0"] == "0b496e91ec7ae4428c3ed2eeb4c3a40df431f2cc", (
-            "the tag object ec3afac is peeled to its commit"
-        )
+        assert (
+            found["v1.1.0"] == "0b496e91ec7ae4428c3ed2eeb4c3a40df431f2cc"
+        ), "the tag object ec3afac is peeled to its commit"
         assert len(found) == sum(
             1
-            for line in Captured.text("ls-remote-tags-actions-checkout.txt").splitlines()
+            for line in Captured.text(
+                "ls-remote-tags-actions-checkout.txt"
+            ).splitlines()
             if "^{}" not in line
         )
 
-    def test_a_move_carries_the_tag_and_its_commit_and_asks_the_host_twice(self) -> None:
-        fake = FakeGit(tags={self.URL: Captured.text("ls-remote-tags-actions-checkout.txt")})
+    def test_a_move_carries_the_tag_and_its_commit_and_asks_the_host_twice(
+        self,
+    ) -> None:
+        fake = FakeGit(
+            tags={self.URL: Captured.text("ls-remote-tags-actions-checkout.txt")}
+        )
         builder = self.builder(fake)
         found = builder.versions("actions/checkout")
         assert builder.payload(found, "v4.2.1", "v4.2.2") == {
@@ -142,12 +164,14 @@ class TestActions(Operator):
         assert sum(1 for command, _ in fake.runs if "ls-remote" in command) == 2
 
     def test_a_tag_that_names_another_commit_the_second_time_is_refused(self) -> None:
-        fake = FakeGit(tags={self.URL: Captured.text("ls-remote-tags-actions-checkout.txt")})
+        fake = FakeGit(
+            tags={self.URL: Captured.text("ls-remote-tags-actions-checkout.txt")}
+        )
         builder = self.builder(fake)
         found = builder.versions("actions/checkout")
-        fake.tags[self.URL] = Captured.text("ls-remote-tags-actions-checkout.txt").replace(
-            "11bd71901bbe5b1630ceea73d27597364c9af683", "f" * 40
-        )
+        fake.tags[self.URL] = Captured.text(
+            "ls-remote-tags-actions-checkout.txt"
+        ).replace("11bd71901bbe5b1630ceea73d27597364c9af683", "f" * 40)
         with pytest.raises(BuildRefused, match="being moved"):
             builder.payload(found, "v4.2.1", "v4.2.2")
 
@@ -160,7 +184,9 @@ class TestActions(Operator):
             self.builder(fake).versions(name)
         assert fake.runs == []
 
-    def test_a_repository_the_host_does_not_hold_is_refused_with_a_fixed_sentence(self) -> None:
+    def test_a_repository_the_host_does_not_hold_is_refused_with_a_fixed_sentence(
+        self,
+    ) -> None:
         with pytest.raises(BuildRefused, match="does not hold this repository"):
             self.builder(FakeGit()).versions("actions/checkout")
 
@@ -171,7 +197,8 @@ class TestSwift(Operator):
     def builder(self, fake: FakeGit | None = None) -> SwiftBuilder:
         builder = SwiftBuilder(
             Reg.of(),
-            fake or FakeGit(tags={self.URL: Captured.text("ls-remote-tags-swift-log.txt")}),
+            fake
+            or FakeGit(tags={self.URL: Captured.text("ls-remote-tags-swift-log.txt")}),
         )
         builder.source = self.URL
         return builder
@@ -185,7 +212,9 @@ class TestSwift(Operator):
             "commit": "2778fd4e5a12a8aaa30a3ee8285f4ce54c5f3181",
         }
         assert found["1.6.0"]["tag"] == "1.6.0"
-        assert all(entry["commit"] and len(entry["commit"]) == 40 for entry in found.values())
+        assert all(
+            entry["commit"] and len(entry["commit"]) == 40 for entry in found.values()
+        )
 
     def test_a_move_carries_the_commit_as_the_revision_and_the_tag(self) -> None:
         builder = self.builder()
@@ -197,7 +226,9 @@ class TestSwift(Operator):
 
     def test_a_v_prefixed_tag_is_the_version_without_the_v(self) -> None:
         fake = FakeGit(
-            tags={self.URL: f"{'a' * 40}\trefs/tags/v2.0.0\n{'b' * 40}\trefs/tags/latest\n"}
+            tags={
+                self.URL: f"{'a' * 40}\trefs/tags/v2.0.0\n{'b' * 40}\trefs/tags/latest\n"
+            }
         )
         found = self.builder(fake).versions("apple/swift-log")
         assert found == {"2.0.0": {"tag": "v2.0.0", "commit": "a" * 40}}
@@ -215,7 +246,11 @@ class TestCocoapods(Operator):
 
     def fake(self) -> FakeGit:
         return FakeGit(
-            trees={f"HEAD:{self.PODSPEC}": Captured.text("cocoapods-specs-ls-SDWebImage.txt")},
+            trees={
+                f"HEAD:{self.PODSPEC}": Captured.text(
+                    "cocoapods-specs-ls-SDWebImage.txt"
+                )
+            },
             blobs={
                 f"HEAD:{self.PODSPEC}/{v}/SDWebImage.podspec.json": (
                     FIXES / "fix_captures" / f"cocoapods-SDWebImage-{v}.podspec.json"
@@ -227,7 +262,9 @@ class TestCocoapods(Operator):
     def builder(self, fake: FakeGit | None = None) -> CocoapodsBuilder:
         return CocoapodsBuilder(Reg.of(self.SPECS), fake or self.fake())
 
-    def test_the_versions_are_the_folders_of_the_pod_in_the_sharded_spec_repository(self) -> None:
+    def test_the_versions_are_the_folders_of_the_pod_in_the_sharded_spec_repository(
+        self,
+    ) -> None:
         found = self.builder().versions("SDWebImage")
         assert {"5.19.1", "5.19.2"} <= set(found) and len(found) == 165
 
@@ -237,13 +274,17 @@ class TestCocoapods(Operator):
         payload = builder.payload(found, "5.19.1", "5.19.2")
         assert payload["checksum"] == "dfe95b2466a9823cf9f0c6d01217c06550d7b29a"
         assert (
-            Captured.sha1(FIXES / "fix_captures" / "cocoapods-SDWebImage-5.19.2.podspec.json")
+            Captured.sha1(
+                FIXES / "fix_captures" / "cocoapods-SDWebImage-5.19.2.podspec.json"
+            )
             == payload["checksum"]
         )
         assert payload["dependencies_from"] == payload["dependencies_to"]
 
     def test_the_old_versions_checksum_is_the_one_a_real_lock_records(self) -> None:
-        old = Captured.sha1(FIXES / "fix_captures" / "cocoapods-SDWebImage-5.19.1.podspec.json")
+        old = Captured.sha1(
+            FIXES / "fix_captures" / "cocoapods-SDWebImage-5.19.1.podspec.json"
+        )
         assert old == "40b0b4053e36c660a764958bff99eed16610acbb"
 
     def test_a_flat_spec_repository_is_read_too(self) -> None:
@@ -254,7 +295,9 @@ class TestCocoapods(Operator):
         with pytest.raises(BuildRefused, match="does not know this pod"):
             self.builder().versions("NoSuchPod")
 
-    def test_the_old_podspec_missing_leaves_its_dependencies_unknown_not_a_failure(self) -> None:
+    def test_the_old_podspec_missing_leaves_its_dependencies_unknown_not_a_failure(
+        self,
+    ) -> None:
         fake = self.fake()
         del fake.blobs[f"HEAD:{self.PODSPEC}/5.19.1/SDWebImage.podspec.json"]
         builder = self.builder(fake)
@@ -268,9 +311,13 @@ class TestJulia(Operator):
 
     def fake(self) -> FakeGit:
         return FakeGit(
-            trees={f"HEAD:{self.BASE}": "Compat.toml\nDeps.toml\nPackage.toml\nVersions.toml\n"},
+            trees={
+                f"HEAD:{self.BASE}": "Compat.toml\nDeps.toml\nPackage.toml\nVersions.toml\n"
+            },
             blobs={
-                "HEAD:Registry.toml": Captured.bytes("julia-HolyLabRegistry-Registry.toml"),
+                "HEAD:Registry.toml": Captured.bytes(
+                    "julia-HolyLabRegistry-Registry.toml"
+                ),
                 f"HEAD:{self.BASE}/Versions.toml": Captured.bytes(
                     "julia-HolyLabRegistry-Autosampler-Versions.toml"
                 ),
@@ -285,8 +332,14 @@ class TestJulia(Operator):
 
     def test_the_versions_and_their_tree_hashes_are_the_registrys_own(self) -> None:
         found = self.builder().versions("Autosampler")
-        assert found["0.1.1"]["git_tree_sha1"] == "9db94d070358786dcbe91b4fa3d82498ccd0f0f0"
-        assert found["0.1.4"]["git_tree_sha1"] == "8e7cc984fa8ca5b087d0dd58a1e25dbb10eca808"
+        assert (
+            found["0.1.1"]["git_tree_sha1"]
+            == "9db94d070358786dcbe91b4fa3d82498ccd0f0f0"
+        )
+        assert (
+            found["0.1.4"]["git_tree_sha1"]
+            == "8e7cc984fa8ca5b087d0dd58a1e25dbb10eca808"
+        )
 
     def test_the_dependencies_are_the_names_the_compat_range_holding_the_version_lists(
         self,
@@ -301,7 +354,9 @@ class TestJulia(Operator):
             "Random",
         ]
 
-    def test_a_move_carries_the_target_tree_hash_and_both_dependency_lists(self) -> None:
+    def test_a_move_carries_the_target_tree_hash_and_both_dependency_lists(
+        self,
+    ) -> None:
         builder = self.builder()
         found = builder.versions("Autosampler")
         assert builder.payload(found, "0.1.1", "0.1.4") == {
@@ -351,7 +406,9 @@ class TestOpam(Operator):
         found = self.builder().versions("dune")
         assert {"3.24.2", "3.25.0", "3.5.0"} <= set(found) and len(found) == 32
 
-    def test_the_source_and_checksums_are_those_of_the_new_versions_opam_file(self) -> None:
+    def test_the_source_and_checksums_are_those_of_the_new_versions_opam_file(
+        self,
+    ) -> None:
         builder = self.builder()
         found = builder.versions("dune")
         payload = builder.payload(found, "3.24.2", "3.25.0")
@@ -365,16 +422,18 @@ class TestOpam(Operator):
         )
         assert payload["checksums"][1].startswith("sha512=5a03cac7")
 
-    def test_the_dependencies_are_the_package_names_without_versions_or_conditions(self) -> None:
+    def test_the_dependencies_are_the_package_names_without_versions_or_conditions(
+        self,
+    ) -> None:
         builder = self.builder()
         found = builder.versions("dune")
         payload = builder.payload(found, "3.24.2", "3.25.0")
         assert "ocaml" in payload["dependencies_to"] and all(
             name.isascii() for name in payload["dependencies_to"]
         )
-        assert set(payload["dependencies_from"]) - set(payload["dependencies_to"]) == {"uutf"}, (
-            "dune 3.24.2 depends on uutf and 3.25.0 does not: the real files differ, and the writer refuses such a move"
-        )
+        assert set(payload["dependencies_from"]) - set(payload["dependencies_to"]) == {
+            "uutf"
+        }, "dune 3.24.2 depends on uutf and 3.25.0 does not: the real files differ, and the writer refuses such a move"
         assert not set(payload["dependencies_to"]) - set(payload["dependencies_from"])
 
     def test_an_opam_file_with_no_url_section_is_refused(self) -> None:
@@ -392,7 +451,9 @@ class TestVcpkg(Operator):
     def builder(self, facts: dict[str, Any] | None = None) -> VcpkgBuilder:
         fake = FakeGit(
             blobs={
-                f"{BASELINE}:versions/z-/zlib.json": Captured.bytes("vcpkg-versions-z-zlib.json")
+                f"{BASELINE}:versions/z-/zlib.json": Captured.bytes(
+                    "vcpkg-versions-z-zlib.json"
+                )
             }
         )
         builder = VcpkgBuilder(Reg.of(self.REGISTRY), fake)
@@ -403,9 +464,10 @@ class TestVcpkg(Operator):
         self,
     ) -> None:
         found = self.builder().versions("zlib")
-        assert found["1.3.2"] == {"scheme": "version", "port_version": 3}, (
-            "the highest port version of a version is kept"
-        )
+        assert found["1.3.2"] == {
+            "scheme": "version",
+            "port_version": 3,
+        }, "the highest port version of a version is kept"
         assert found["1.4"] == {"scheme": "version", "port_version": 0}
 
     def test_a_move_carries_the_scheme_the_version_and_the_port_version(self) -> None:
@@ -426,7 +488,9 @@ class TestVcpkg(Operator):
         ]
         assert verbs == ["clone", "fetch", "cat-file"]
 
-    @pytest.mark.parametrize("facts", [{}, {"baseline": "main"}, {"baseline": "z" * 40}])
+    @pytest.mark.parametrize(
+        "facts", [{}, {"baseline": "main"}, {"baseline": "z" * 40}]
+    )
     def test_without_a_baseline_no_version_is_offered_and_git_is_not_run(
         self, facts: dict[str, Any]
     ) -> None:
@@ -459,23 +523,27 @@ class TestVscode(Operator):
             VscodeBuilder(Reg.of()).versions(name)
 
 
-class TestNix(Operator):
-    def test_a_flake_input_on_a_private_git_host_is_refused_with_the_reason_and_the_command(
-        self,
-    ) -> None:
-        for call in (lambda b: b.versions("acme/lib"), lambda b: b.payload({}, "a", "b")):
-            with pytest.raises(BuildRefused, match="nix flake update"):
-                call(NixBuilder(Reg.of(), FakeGit()))
-
-
 class TestTheTable(Operator):
     def test_each_of_the_eight_is_in_the_runners_builders(self) -> None:
-        eight = {"actions", "swift", "cocoapods", "julia", "opam", "vcpkg", "vscode", "nix"}
+        eight = {
+            "actions",
+            "swift",
+            "cocoapods",
+            "julia",
+            "opam",
+            "vcpkg",
+            "vscode",
+            "nix",
+        }
         assert eight <= set(RunnerBuilders.TABLE)
-        assert {e: b for e, b in RunnerBuilders.TABLE.items() if e in eight}.keys() == eight
+        assert {
+            e: b for e, b in RunnerBuilders.TABLE.items() if e in eight
+        }.keys() == eight
 
 
 class TestTheCaptures:
     def test_the_open_vsx_listing_is_json_and_the_table_is_there(self) -> None:
-        assert json.loads(Captured.text("openvsx-Catppuccin-catppuccin-vsc.json"))["allVersions"]
+        assert json.loads(Captured.text("openvsx-Catppuccin-catppuccin-vsc.json"))[
+            "allVersions"
+        ]
         assert Path(GIT / "CAPTURES.md").is_file()

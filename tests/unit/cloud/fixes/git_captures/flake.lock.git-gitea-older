@@ -1,0 +1,29 @@
+{
+  "nodes": {
+    "root": {
+      "inputs": {
+        "vet": "vet"
+      }
+    },
+    "vet": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1681916631,
+        "narHash": "sha256-G+oYq4meaRC8uvH+nqxM4nc5gX8Qt4Dd6t7V4EVOuL0=",
+        "ref": "main",
+        "rev": "54da2444a733cfa32b09f6a3f57365b554c0981c",
+        "revCount": 19,
+        "type": "git",
+        "url": "https://gitea.com/gitea/gitea-vet"
+      },
+      "original": {
+        "ref": "main",
+        "rev": "54da2444a733cfa32b09f6a3f57365b554c0981c",
+        "type": "git",
+        "url": "https://gitea.com/gitea/gitea-vet"
+      }
+    }
+  },
+  "root": "root",
+  "version": 7
+}
