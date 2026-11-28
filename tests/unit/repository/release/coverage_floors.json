@@ -568,7 +568,6 @@
  "src/cordon_scanner/intel/provenance/gitfetch.py": 2,
  "src/cordon_scanner/intel/provenance/github_repository.py": 6,
  "src/cordon_scanner/intel/provenance/gosumdb.py": 9,
- "src/cordon_scanner/intel/provenance/helm_provenance.py": 34,
  "src/cordon_scanner/intel/provenance/homebrew_provenance.py": 12,
  "src/cordon_scanner/intel/provenance/install_verify.py": 1,
  "src/cordon_scanner/intel/provenance/openpgp.py": 33,
