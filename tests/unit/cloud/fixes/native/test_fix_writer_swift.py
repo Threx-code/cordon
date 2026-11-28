@@ -143,11 +143,17 @@ V1 = """{
 
 
 class TestAVersionOneFile:
-    def test_its_pin_moves_in_its_own_layout_and_the_other_pin_does_not(self, tmp_path: Path) -> None:
+    def test_its_pin_moves_in_its_own_layout_and_the_other_pin_does_not(
+        self, tmp_path: Path
+    ) -> None:
         (tmp_path / "Package.resolved").write_text(V1, encoding="utf-8")
-        assert DependencyFixer.apply(tmp_path, FixSpec.from_options(Kit.options())) == ["Package.resolved"]
+        assert DependencyFixer.apply(tmp_path, FixSpec.from_options(Kit.options())) == [
+            "Package.resolved"
+        ]
         text = (tmp_path / "Package.resolved").read_text(encoding="utf-8")
-        assert text == V1.replace('"version": "0.2.0"', '"version": "0.3.0"', 1).replace(OLD_REVISION, REVISION)
+        assert text == V1.replace('"version": "0.2.0"', '"version": "0.3.0"', 1).replace(
+            OLD_REVISION, REVISION
+        )
         assert '"revision": "' + "c" * 40 in text and text.count('"version": "0.2.0"') == 1
 
 
@@ -168,8 +174,12 @@ class TestAVersionThreeFile:
             '.package(url: "https://github.com/JohnSundell/CollectionConcurrencyKit.git", from: "0.2.0"),\n',
             encoding="utf-8",
         )
-        assert DependencyFixer.apply(tmp_path, FixSpec.from_options(Kit.options())) == ["Package.resolved"]
-        assert '"originHash" : "' + "e" * 64 + '"' in (tmp_path / "Package.resolved").read_text(encoding="utf-8")
+        assert DependencyFixer.apply(tmp_path, FixSpec.from_options(Kit.options())) == [
+            "Package.resolved"
+        ]
+        assert '"originHash" : "' + "e" * 64 + '"' in (tmp_path / "Package.resolved").read_text(
+            encoding="utf-8"
+        )
 
     def test_an_exact_requirement_that_moves_makes_the_origin_hash_stale_and_is_refused_whole(
         self, tmp_path: Path

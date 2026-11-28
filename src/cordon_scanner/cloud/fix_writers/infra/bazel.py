@@ -98,7 +98,12 @@ class BazelWriter(FixWriter):
         that patches the module, names another version, or takes it from somewhere else (git, an archive, a path) decides
         what the module is: the move is refused."""
         name = re.escape(spec.name)
-        for kind in ("git_override", "archive_override", "local_path_override", "multiple_version_override"):
+        for kind in (
+            "git_override",
+            "archive_override",
+            "local_path_override",
+            "multiple_version_override",
+        ):
             if re.search(rf"\b{kind}\((?:[^()]|\([^()]*\))*?module_name\s*=\s*\"{name}\"", text):
                 raise FixRefused(
                     f"{spec.name} has a {kind}: it takes the module from elsewhere, so the registry version is not "
@@ -124,7 +129,9 @@ class BazelWriter(FixWriter):
                     f"{spec.name} has a single_version_override that pins {held.group(2)}, not {spec.from_version}: "
                     "the registry version is not what Bazel builds"
                 )
-            moved_body = body.replace(held.group(0), f"{held.group(1)}{spec.to_version}{held.group(3)}", 1)
+            moved_body = body.replace(
+                held.group(0), f"{held.group(1)}{spec.to_version}{held.group(3)}", 1
+            )
             return "single_version_override(" + moved_body + ")"
 
         return single.sub(swap, text)

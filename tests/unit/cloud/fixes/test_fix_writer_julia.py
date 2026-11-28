@@ -241,3 +241,36 @@ class TestProjectHash(Fixtures):
     def test_a_specifier_pkg_would_refuse_is_refused(self) -> None:
         with pytest.raises(ValueError, match="invalid version specifier"):
             CompatSpec.text("junk")
+
+
+class TestWhatJuliaCallsTheFiles:
+    """Julia reads `Manifest-v1.12.toml` before `Manifest.toml` on 1.12, and `JuliaManifest.toml` and `JuliaProject.toml` as the
+    same files: a project that names them so is a Julia project all the same."""
+
+    @pytest.mark.parametrize(
+        ("manifest", "project_name"),
+        [
+            ("Manifest-v1.12.toml", "Project.toml"),
+            ("JuliaManifest.toml", "JuliaProject.toml"),
+            ("JuliaManifest-v1.11.toml", "JuliaProject.toml"),
+        ],
+    )
+    def test_the_package_moves_in_each(
+        self, tmp_path: Path, manifest: str, project_name: str
+    ) -> None:
+        shutil.copy(CAPTURED / "Manifest.toml", tmp_path / manifest)
+        shutil.copy(CAPTURED / "Project.toml", tmp_path / project_name)
+        changed = DependencyFixer.apply(
+            tmp_path, FixSpec.from_options(Kit.options("JSON", "0.21.4", "0.21.5", JSON_DEPS))
+        )
+        assert changed == [manifest]
+        text = (tmp_path / manifest).read_text(encoding="utf-8")
+        assert 'version = "0.21.5"' in text and f'git-tree-sha1 = "{TREE}"' in text
+
+    def test_a_file_that_only_looks_like_a_manifest_is_not_one(self, tmp_path: Path) -> None:
+        shutil.copy(CAPTURED / "Manifest.toml", tmp_path / "Manifest.toml.bak")
+        shutil.copy(CAPTURED / "Manifest.toml", tmp_path / "MyManifest.toml")
+        with pytest.raises(FixRefused, match="no Julia manifest"):
+            DependencyFixer.apply(
+                tmp_path, FixSpec.from_options(Kit.options("JSON", "0.21.4", "0.21.5", JSON_DEPS))
+            )

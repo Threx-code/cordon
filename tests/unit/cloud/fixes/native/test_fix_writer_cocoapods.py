@@ -50,17 +50,21 @@ class Fixtures:
 
 
 CAPTURED = ROOT / "tests" / "unit" / "cloud" / "fixes" / "fix_captures"
-NEW_SUM = hashlib.sha1((CAPTURED / "cocoapods-SDWebImage-5.19.2.podspec.json").read_bytes()).hexdigest()  # noqa: S324 - CocoaPods' own checksum
+NEW_SUM = Kit.sha1_of((CAPTURED / "cocoapods-SDWebImage-5.19.2.podspec.json").read_bytes())
 
 
 class TestTheRealProject(Fixtures):
-    def test_a_real_podspecs_sha1_is_the_spec_checksum_the_real_lock_records(self, project: Path) -> None:
+    def test_a_real_podspecs_sha1_is_the_spec_checksum_the_real_lock_records(
+        self, project: Path
+    ) -> None:
         old = Kit.sha1_of((CAPTURED / "cocoapods-SDWebImage-5.19.1.podspec.json").read_bytes())
         assert f"  SDWebImage: {old}\n" in (project / "Podfile.lock").read_text(encoding="utf-8")
 
     def test_the_new_checksum_in_the_lock_is_the_real_new_podspecs(self, project: Path) -> None:
         DependencyFixer.apply(project, FixSpec.from_options(Kit.options()))
-        assert f"  SDWebImage: {NEW_SUM}\n" in (project / "Podfile.lock").read_text(encoding="utf-8")
+        assert f"  SDWebImage: {NEW_SUM}\n" in (project / "Podfile.lock").read_text(
+            encoding="utf-8"
+        )
 
     def test_the_podfile_checksum_is_the_sha1_of_the_podfile(self, project: Path) -> None:
         lock = (project / "Podfile.lock").read_text(encoding="utf-8")

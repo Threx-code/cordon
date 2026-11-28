@@ -18,6 +18,9 @@ if TYPE_CHECKING:
     from cordon_scanner.cloud.fixer import FixSpec
 
 SHA1 = re.compile(r"^[0-9a-f]{40}$")
+#: What Julia calls its manifest (`Manifest.toml`, `Manifest-v1.12.toml`, and the `Julia`-prefixed spellings) and its project.
+MANIFEST = re.compile(r"^(?:Julia)?Manifest(?:-v\d+\.\d+)?\.toml$")
+PROJECTS = ("Project.toml", "JuliaProject.toml")
 
 
 class JuliaCompat:
@@ -85,15 +88,18 @@ class JuliaWriter(FixWriter):
 
     def write(self, repo: Path, spec: FixSpec) -> list[Path]:
         changed: list[Path] = []
-        for manifest in RepoFiles.find(repo, ("Manifest.toml",)):
-            project = manifest.parent / "Project.toml"
+        for manifest in RepoFiles.find(repo, (), MANIFEST):
+            project = next(
+                (p for p in (manifest.parent / n for n in PROJECTS) if p.is_file()),
+                manifest.parent / PROJECTS[0],
+            )
             moved, project_text = self._manifest(manifest, project, spec)
             if moved:
                 changed.append(manifest)
                 if project_text is not None:
                     changed.append(project)
         if not changed:
-            raise FixRefused(f"no Manifest.toml here holds {spec.name} {spec.from_version}")
+            raise FixRefused(f"no Julia manifest here holds {spec.name} {spec.from_version}")
         return changed
 
     @classmethod

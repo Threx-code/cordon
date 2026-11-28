@@ -32,7 +32,9 @@ class ActionsWriter(FixWriter):
     def write(self, repo: Path, spec: FixSpec) -> list[Path]:
         uses = re.compile(
             r"^(?P<head>\s*(?:-\s+)?uses:\s*)(?P<q>[\"']?)(?P<action>"
-            + "(?i:" + re.escape(spec.name) + ")"
+            + "(?i:"
+            + re.escape(spec.name)
+            + ")"
             + r"(?:/[^@\s\"']+)?)@(?P<ref>[^\s\"'#]+)(?P=q)(?P<space>\s*)(?:#\s*(?P<comment>[^\r\n]*?))?\s*$"
         )
         changed: list[Path] = []

@@ -31,8 +31,12 @@ class SwiftWriter(FixWriter):
         """Judged before anything is written. A version 3 file's `originHash` is a hash of the manifest's requirements, so
         moving an exact requirement makes it stale; only SwiftPM can write the new one, and the fix is refused with its
         command."""
-        resolved = {path: self._resolved(path, spec) for path in RepoFiles.find(repo, ("Package.resolved",))}
-        manifests = {path: self._manifest(path, spec) for path in RepoFiles.find(repo, ("Package.swift",))}
+        resolved = {
+            path: self._resolved(path, spec) for path in RepoFiles.find(repo, ("Package.resolved",))
+        }
+        manifests = {
+            path: self._manifest(path, spec) for path in RepoFiles.find(repo, ("Package.swift",))
+        }
         if any(text is not None for text in manifests.values()) and any(
             '"originHash"' in path.read_text(encoding="utf-8") for path in resolved
         ):
