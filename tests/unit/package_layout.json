@@ -1652,6 +1652,7 @@
   "test_gradle_script_edges.py": "ecosystems/packages/jvm",
   "test_roots_untested_paths.py": "ecosystems/roots",
   "test_go_eval.py": "analysis/go",
+  "test_go_eval_edges.py": "analysis/go",
   "test_gradle_build_auth.py": "detect/infra",
   "test_guard.py": "engine",
   "test_install_verify.py": "intel/provenance",
