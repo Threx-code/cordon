@@ -137,3 +137,50 @@ class TestRubygems:
         assert f"  rake ({NEW}) sha256={shared['payload']['checksum']}\n" in (
             tmp_path / "Gemfile.lock"
         ).read_text(encoding="utf-8")
+
+
+class TestWhatTheWriterCannotMoveWholly:
+    """A lock the writer cannot move consistently is refused with bundler's command, never half moved."""
+
+    BUNDLER = r"bundle update --conservative rake"
+
+    def refuse(self, tmp_path: Path, lock: str, match: str) -> None:
+        (tmp_path / "Gemfile.lock").write_text(lock, encoding="utf-8")
+        with pytest.raises(FixRefused, match=match):
+            DependencyFixer.apply(tmp_path, FixSpec.from_options(Kit.options()))
+        assert (tmp_path / "Gemfile.lock").read_text(encoding="utf-8") == lock
+
+    def test_a_platform_build_of_the_gem_in_specs_is_refused(self, tmp_path: Path) -> None:
+        lock = LOCK.replace(
+            f"    rake ({OLD})\n", f"    rake ({OLD})\n    rake ({OLD}-x86_64-linux)\n"
+        )
+        self.refuse(tmp_path, lock, self.BUNDLER)
+
+    def test_a_platform_build_of_the_gem_in_checksums_is_refused(self, tmp_path: Path) -> None:
+        lock = LOCK.replace(
+            f"  rake ({OLD}) sha256={SUM_OLD}\n",
+            f"  rake ({OLD}) sha256={SUM_OLD}\n  rake ({OLD}-arm64-darwin) sha256={'e' * 64}\n",
+        )
+        self.refuse(tmp_path, lock, self.BUNDLER)
+
+    @pytest.mark.parametrize("requirement", [f"= {OLD}", f">= 12, = {OLD}"])
+    def test_another_gem_that_needs_exactly_the_old_version_is_refused(
+        self, tmp_path: Path, requirement: str
+    ) -> None:
+        lock = LOCK.replace(
+            "    rake-compiler (1.0)\n      rake\n",
+            f"    rake-compiler (1.0)\n      rake ({requirement})\n",
+        )
+        self.refuse(tmp_path, lock, self.BUNDLER)
+
+    def test_a_dependent_that_admits_the_new_version_does_not_stop_the_fix(
+        self, tmp_path: Path
+    ) -> None:
+        lock = LOCK.replace(
+            "    rake-compiler (1.0)\n      rake\n",
+            "    rake-compiler (1.0)\n      rake (~> 13.0)\n",
+        )
+        (tmp_path / "Gemfile.lock").write_text(lock, encoding="utf-8")
+        assert DependencyFixer.apply(tmp_path, FixSpec.from_options(Kit.options())) == [
+            "Gemfile.lock"
+        ]
