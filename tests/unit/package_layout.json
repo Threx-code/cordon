@@ -1278,6 +1278,8 @@
   "test_git_failures.py": "sources/repositories",
   "test_verified_download_edges.py": "detect/code/edges",
   "test_verified_download_guards.py": "detect/code/edges",
+  "test_download_flow_shell.py": "detect/code/edges",
+  "test_download_flow_python.py": "detect/code/edges",
   "test_ast_query_arguments.py": "analysis/shared/edges",
   "test_manifest_metadata_edges.py": "analysis/shared/edges",
   "test_decoded_view_edges.py": "analysis/shared/edges",
