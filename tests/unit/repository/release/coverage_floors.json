@@ -707,7 +707,6 @@
  "src/cordon_scanner/sources/install/pip.py": 7,
  "src/cordon_scanner/sources/install/plan.py": 4,
  "src/cordon_scanner/sources/install/pnpm.py": 16,
- "src/cordon_scanner/sources/install/poetry.py": 39,
  "src/cordon_scanner/sources/install/python_env.py": 17,
  "src/cordon_scanner/sources/install/registries.py": 6,
  "src/cordon_scanner/sources/install/shims.py": 3,
