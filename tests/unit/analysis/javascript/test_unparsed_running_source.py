@@ -15,6 +15,8 @@ from pathlib import Path
 import pytest
 
 from cordon_scanner import Scanner
+from cordon_scanner.analysis.javascript.js_eval import JsEval
+from cordon_scanner.analysis.javascript.unparsed_source import JsUnparsed
 from cordon_scanner.foundation.config.settings import Config
 
 GAP = "OPERATIONAL.SOURCE.UNPARSED"
@@ -291,3 +293,25 @@ class TestWhatTheReaderGetsWrongItself:
         assert JsUnparsed.errors(JsEval.tokens("a)", templates=True)) == 1
         assert JsUnparsed.errors(JsEval.tokens("((", templates=True)) == 2
         assert JsUnparsed.errors(JsEval.tokens("([{}])", templates=True)) == 0
+
+
+class TestCountingTheErrors:
+    @pytest.mark.parametrize(
+        ("text", "errors"),
+        [
+            ("f([1, 2]);", 0),
+            ("f([1, 2);", 1),  # the close pops the bracket left open inside it
+            ("f({[1);", 2),
+            ("f(1]);", 1),  # a close that matches nothing open is skipped
+            ("f((1);", 1),
+        ],
+    )
+    def test_each_bracket_that_does_not_close_is_one(self, text: str, errors: int) -> None:
+        assert JsUnparsed.errors(JsEval.tokens(text, templates=True)) == errors
+
+    def test_a_reader_that_gives_up_gives_no_verdict(self, monkeypatch) -> None:
+        def gives_up(text: str, templates: bool = False) -> list:
+            raise RecursionError
+
+        monkeypatch.setattr(JsEval, "tokens", staticmethod(gives_up))
+        assert JsUnparsed.closes("f(1);") is None

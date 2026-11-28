@@ -30,6 +30,7 @@ from cordon_scanner.ecosystems.base import (
     LockGraph,
     Manifest,
 )
+from cordon_scanner.ecosystems.install_marks import NoConsumerHooks, PrivateMark
 from cordon_scanner.ecosystems.launchers import NoLauncher
 from cordon_scanner.ecosystems.own_names import OwnName
 from cordon_scanner.foundation.formats.datayaml import DataYaml
@@ -327,6 +328,10 @@ class PackageConfig:
 
 class PubEcosystem(BaseEcosystem):
     id = "pub"
+    consumer_hooks = NoConsumerHooks(
+        "hook/build.dart is a file of the package, not a command string in pubspec.yaml"
+    )
+    private_mark = PrivateMark(("pubspec.yaml",), "pubspec")
     own_name = OwnName(("pubspec.yaml",))
     purl_type = "pub"
     published_archive = (PubArchive(),)

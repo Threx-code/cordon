@@ -149,7 +149,9 @@ class DataFileCode(AnalyzerCore):
                 "with_suffix",
             ):
                 if name == "with_suffix" and node.args:
-                    return self._last_piece(node.args[0], constants, depth + 1)
+                    # The argument is the suffix alone (`.wav`): a file named by it.
+                    suffix = self._last_piece(node.args[0], constants, depth + 1)
+                    return None if suffix is None else "file" + suffix
                 return self._last_piece(node.func.value, constants, depth + 1)
         return None
 

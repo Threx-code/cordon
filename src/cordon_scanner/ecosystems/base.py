@@ -27,6 +27,7 @@ from typing import TYPE_CHECKING, Any, Protocol, runtime_checkable
 from cordon_scanner.ecosystems.launchers import Declarations
 from cordon_scanner.ecosystems.own_names import OwnNameDefaults
 from cordon_scanner.ecosystems.ports import ImageName, ImageReferences
+from cordon_scanner.ecosystems.release_identity import ReleaseIdentityDefaults
 from cordon_scanner.foundation.dependencies import InstallTool
 from cordon_scanner.foundation.formats.scanned_json import ScannedJson
 from cordon_scanner.foundation.models import Hook, Scope
@@ -617,24 +618,6 @@ class VersionSyntaxDefaults:
     def normalised_version(self, version: str) -> str:
         """A version as given, in the form its records keep: a leading `v` dropped."""
         return version.strip().removeprefix("v")
-
-
-class ReleaseIdentityDefaults:
-    """Where a release names itself (EcosystemReleaseIdentity): the defaults."""
-
-    def identity_in_metadata(self) -> bool:
-        """Whether a published archive names its release in the metadata its checks read."""
-        return False
-
-    def release_manifest(self) -> re.Pattern[str] | None:
-        """The member of a published archive that names the release, as a path pattern."""
-        return None
-
-    def release_identity(
-        self, path: str, text: str, found: re.Match[str]
-    ) -> tuple[str, str] | None:
-        """(name, version) from that member: its path, its text, and the pattern's match."""
-        return None
 
 
 class ArchiveTraitDefaults:

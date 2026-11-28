@@ -13,7 +13,7 @@ from __future__ import annotations
 import json
 import re
 from collections.abc import Mapping, Sequence
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, ClassVar
 
 from cordon_scanner.ecosystems.archive_shapes import NpmPackageArchive, NpmRenamedArchive
 from cordon_scanner.ecosystems.base import (
@@ -25,6 +25,7 @@ from cordon_scanner.ecosystems.base import (
     Manifest,
     ReleaseFile,
 )
+from cordon_scanner.ecosystems.install_marks import ConsumerHooks, PrivateMark
 from cordon_scanner.ecosystems.launchers import Launcher
 from cordon_scanner.ecosystems.own_names import OwnName
 from cordon_scanner.ecosystems.packages.javascript.conditions import NpmConditions
@@ -75,6 +76,42 @@ class NpmProjects:
             )
         }
 
+    #: Flags that take their value as the next word, per client. The npm family differs: -w names a workspace in npm and is a switch in pnpm.
+    VALUED: ClassVar[dict[str, frozenset[str]]] = {
+        "npm": frozenset(
+            {
+                "--registry",
+                "--prefix",
+                "-w",
+                "--workspace",
+                "--tag",
+                "--cache",
+                "--userconfig",
+                "-p",
+                "--package",
+            }
+        ),
+        "npx": frozenset(
+            {
+                "--registry",
+                "--prefix",
+                "-w",
+                "--workspace",
+                "--cache",
+                "--userconfig",
+                "-p",
+                "--package",
+                "-c",
+                "--call",
+            }
+        ),
+        "pnpm": frozenset(
+            {"--registry", "--filter", "-F", "-C", "--dir", "--store-dir", "--config.registry"}
+        ),
+        "yarn": frozenset({"--registry", "--cwd", "--cache-folder", "--modules-folder"}),
+        "bun": frozenset({"--registry", "--cwd", "--cache-dir", "-c", "--config"}),
+    }
+
     def install_tool(self) -> Sequence[InstallTool]:
         """npm and the clients that read its registry: install words npm itself accepts (its
         misspellings included), the other clients' one-off runners, and npx's three spellings."""
@@ -95,22 +132,87 @@ class NpmProjects:
             }
         )
         runners = frozenset({"dlx", "x", "exec"})
+        registry = (("--registry", "registry"),)
+        npm, npx, pnpm, yarn, bun = (
+            self.VALUED[name] for name in ("npm", "npx", "pnpm", "yarn", "bun")
+        )
         return (
-            InstallTool(frozenset({"npm"}), "npm", subcommands=install),
             InstallTool(
-                frozenset({"cnpm"}), "npm", subcommands=install, runners=runners, flags_as="npm"
+                frozenset({"npm"}), "npm", subcommands=install, valued=npm, registry_flags=registry
             ),
             InstallTool(
-                frozenset({"pnpm", "yarn", "bun"}), "npm", subcommands=install, runners=runners
+                frozenset({"cnpm"}),
+                "npm",
+                subcommands=install,
+                runners=runners,
+                valued=npm,
+                registry_flags=registry,
             ),
-            InstallTool(frozenset({"npx"}), "npx"),
-            InstallTool(frozenset({"bunx"}), "npx", flags_as="bun"),
-            InstallTool(frozenset({"pnpx"}), "npx", flags_as="pnpm"),
+            InstallTool(
+                frozenset({"pnpm"}),
+                "npm",
+                subcommands=install,
+                runners=runners,
+                valued=pnpm,
+                registry_flags=registry,
+            ),
+            InstallTool(
+                frozenset({"yarn"}),
+                "npm",
+                subcommands=install,
+                runners=runners,
+                valued=yarn,
+                registry_flags=registry,
+            ),
+            InstallTool(
+                frozenset({"bun"}),
+                "npm",
+                subcommands=install,
+                runners=runners,
+                valued=bun,
+                registry_flags=registry,
+            ),
+            InstallTool(frozenset({"npx"}), "npx", valued=npx, registry_flags=registry),
+            InstallTool(frozenset({"bunx"}), "npx", valued=bun, registry_flags=registry),
+            InstallTool(frozenset({"pnpx"}), "npx", valued=pnpm, registry_flags=registry),
         )
 
     def identity_in_metadata(self) -> bool:
         """The release names itself in the metadata every published archive's checks read."""
         return True
+
+    def release_manifest(self) -> re.Pattern[str] | None:
+        """A tarball's own `package/package.json`."""
+        return re.compile(r"(?:^|[!/])package/package\.json$")
+
+    #: The version the registry gives a package it took back into its own hands.
+    PLACEHOLDER_VERSION: ClassVar[re.Pattern[str]] = re.compile(
+        r"0\.0\.\d{1,4}-security(?:\.\d{1,4})?"
+    )
+
+    def release_placeholder(self, version: str, text: str) -> bool:
+        """The security-holding package npm publishes in place of a removed malicious one: a placeholder version and that description."""
+        try:
+            document = ScannedJson.loads(text)
+        except ValueError:
+            return False
+        return (
+            isinstance(document, dict)
+            and self.PLACEHOLDER_VERSION.fullmatch(version) is not None
+            and str(document.get("description", "")).strip().lower() == "security holding package"
+        )
+
+    def release_identity(
+        self, path: str, text: str, found: re.Match[str]
+    ) -> tuple[str, str] | None:
+        document = ScannedJson.loads(text)
+        if (
+            not isinstance(document, dict)
+            or not document.get("name")
+            or not document.get("version")
+        ):
+            return None
+        return str(document["name"]), str(document["version"])
 
     def compiled_is_inert(self) -> bool:
         """A compiled file in its archive does not run at install."""
@@ -176,6 +278,8 @@ class NpmEcosystem(NpmProjects, NpmPackageCode, BaseEcosystem):
         return str(value) if isinstance(value, str) and value else None
 
     id = "npm"
+    consumer_hooks = ConsumerHooks(("preinstall", "install", "postinstall"), measured=True)
+    private_mark = PrivateMark(("package.json",), "package_json")
     bundle_keyword = "npm"
     own_name = OwnName(("package.json",), blocks=True)
 
@@ -507,8 +611,6 @@ class NpmEcosystem(NpmProjects, NpmPackageCode, BaseEcosystem):
                 continue
             directory = NpmEcosystem._name_from_location(location)
             name = meta.get("name") or linked_as.get(location) or directory
-            if not name:
-                continue
             resolved = NpmEcosystem._str_or_none(meta.get("resolved"))
             edges: set[str] = set()
             for field in ("dependencies", "optionalDependencies", "peerDependencies"):

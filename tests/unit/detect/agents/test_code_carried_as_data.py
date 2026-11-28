@@ -12,7 +12,10 @@ import json
 import tarfile
 from pathlib import Path
 
+import pytest
+
 from cordon_scanner import Scanner
+from cordon_scanner.analysis.javascript.js_string_code import JsStringCode
 from cordon_scanner.detect.code.capability.javascript import JavaScriptCapabilities
 from cordon_scanner.foundation.config.settings import Config
 from cordon_scanner.foundation.content import FileContent
@@ -146,3 +149,19 @@ class TestASkillsClaim:
         assert features["skill_front_matter"] == 1.0
         assert features["skill_claims_files"] == 1.0
         assert features["skill_claims_network"] == 0.0
+
+
+class TestALiteralsLength:
+    @pytest.mark.parametrize(
+        ("text", "length"),
+        [
+            ("'abc'", 3),
+            ("'a\\'b'", 4),
+            ("`two\nlines`", 9),
+            ("'broken\nline'", 0),  # a plain string does not cross a line
+            ("`a ${b}`", 0),
+            ("'never closed", 0),
+        ],
+    )
+    def test_only_a_closed_literal_has_a_length(self, text: str, length: int) -> None:
+        assert JsStringCode.string_length(text, 0) == length

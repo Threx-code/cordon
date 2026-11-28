@@ -217,6 +217,12 @@ class JsPersistence:
         being resolved reads as nothing more while it is (a recursive helper)."""
         out = {str(x) for x in carried if isinstance(x, str) and x.startswith(PREFIX)}
         if depth >= 3:
+            if any(isinstance(x, tuple) and len(x) == 3 and x[0] == "P" for x in carried):
+                # A parameter still unresolved this deep may carry a location through more
+                # helpers: the file is not analysed, so it keeps every hit.
+                from cordon_scanner.analysis.javascript.flow.vocabulary import _OverBudget
+
+                raise _OverBudget
             return out
         for x in carried:
             if isinstance(x, tuple) and len(x) == 3 and x[0] == "P":

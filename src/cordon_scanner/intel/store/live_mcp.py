@@ -201,8 +201,7 @@ class LiveMcp:
                 {"jsonrpc": "2.0", "id": 2 + page, "method": "tools/list", "params": params},
                 session,
             )
-            if result is None:
-                raise LiveMcpError("the server sent no tools/list answer")
+            assert result is not None  # noqa: S101 - a request with an id is answered or raises
             tools += [ServedTool.of(t) for t in result.get("tools") or [] if isinstance(t, dict)]
             cursor = result.get("nextCursor") if isinstance(result.get("nextCursor"), str) else None
             if not cursor or len(tools) >= MAX_TOOLS:

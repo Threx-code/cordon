@@ -380,14 +380,17 @@ class CrossFile:
         summaries: dict[tuple[str, str], set[tuple[str, str]]],
     ) -> str | None:
         """The file whose summary answers for `name` from `module`: the module itself, or the module it
-        re-exports, followed at most four levels."""
+        re-exports, followed to the end of the chain however long it is; a chain that comes back to a
+        file it passed through stops there."""
         target = cls.resolve(module, from_path, tree)
-        for _ in range(4):
-            if target is None or (target, name) in summaries:
+        seen: set[str] = set()
+        while target is not None and target not in seen:
+            if (target, name) in summaries:
                 return target
             onward = files.get(target, {}).get("js.reexport", ())
             if not onward:
                 return target
+            seen.add(target)
             target = cls.resolve(str(onward[0][0]), target, tree)
         return target
 

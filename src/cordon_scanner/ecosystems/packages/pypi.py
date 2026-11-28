@@ -26,6 +26,7 @@ from cordon_scanner.ecosystems.base import (
     Manifest,
     ReleaseFile,
 )
+from cordon_scanner.ecosystems.install_marks import NoConsumerHooks, PrivateMark
 from cordon_scanner.ecosystems.launchers import Launcher
 from cordon_scanner.ecosystems.own_names import OwnName
 from cordon_scanner.ecosystems.packages.python.lockfiles import PypiLockfiles
@@ -113,6 +114,10 @@ class PypiEcosystem(PypiLockfiles, BaseEcosystem):
         return out
 
     id = "pypi"
+    consumer_hooks = NoConsumerHooks(
+        "setup.py is a file the build backend runs; no command string in the package's metadata is run at install"
+    )
+    private_mark = PrivateMark(("pyproject.toml", "setup.cfg", "setup.py"), "classifier")
     bundle_keyword = "uv"
     own_name = OwnName(("setup.py", "pyproject.toml", "setup.cfg"), blocks=True)
 
@@ -715,6 +720,41 @@ class PypiEcosystem(PypiLockfiles, BaseEcosystem):
             InstallTool(
                 frozenset({"pip", "pip3", "pipx", "uv", "poetry", "pdm", "rye", "uvx", "pipenv"}),
                 "python",
+                valued=frozenset(
+                    {
+                        "-c",
+                        "--constraint",
+                        "-t",
+                        "--target",
+                        "--prefix",
+                        "--root",
+                        "--python",
+                        "-p",
+                        "--platform",
+                        "--python-version",
+                        "--implementation",
+                        "--abi",
+                        "--src",
+                        "--upgrade-strategy",
+                        "--group",
+                        "--source",
+                        "--with",
+                        "--extras",
+                        "-E",
+                        "--optional",
+                        "--spec",
+                    }
+                ),
+                registry_flags=(
+                    ("-i", "index"),
+                    ("--index-url", "index"),
+                    ("--extra-index-url", "extra"),
+                    ("--trusted-host", "trusted"),
+                    ("-f", "links"),
+                    ("--find-links", "links"),
+                    ("--index", "index"),
+                    ("--default-index", "index"),
+                ),
             ),
         )
 
@@ -723,6 +763,17 @@ class PypiEcosystem(PypiLockfiles, BaseEcosystem):
     def identity_in_metadata(self) -> bool:
         """The release names itself in the metadata every published archive's checks read."""
         return True
+
+    def release_manifest(self) -> re.Pattern[str] | None:
+        """An sdist's `<name>-<version>/PKG-INFO`, or a wheel's `<name>.dist-info/METADATA`."""
+        return re.compile(r"(?:^|[!/])(?:[^/!]*-\d[^/!]*/PKG-INFO|[^/!]*\.dist-info/METADATA)$")
+
+    def release_identity(
+        self, path: str, text: str, found: re.Match[str]
+    ) -> tuple[str, str] | None:
+        name = re.search(r"(?m)^Name:\s*(\S+)", text)
+        version = re.search(r"(?m)^Version:\s*(\S+)", text)
+        return (name.group(1), version.group(1)) if name and version else None
 
     # -- what a published archive of it runs at install (EcosystemArchiveTraits) ---------
 

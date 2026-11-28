@@ -107,7 +107,7 @@ class Taint(Sinks):
             and self.is_name(k - 2, "process")
             and not (self.is_p(k + 1, ".") or self.is_p(k + 1, "[") or self.is_p(k + 1, "?."))
         ):
-            if not (self.is_p(k - 4, "(") and self.is_name(k - 5, "keys")):
+            if not (self.is_p(k - 3, "(") and self.is_name(k - 4, "keys")):
                 return ("src", "environment")
             return None  # `Object.keys(process.env)`: the names, not the values
         if v in _IDENTITY and self.is_p(k + 1, "(") and self._chain(k)[0][0] == "os":

@@ -26,9 +26,11 @@ from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any, ClassVar
 
 from cordon_scanner.intel.registries.record_sources.base import (
+    GIT_HOST_API,
     Document,
     PublisherKind,
     RecordBuilder,
+    RecordFetch,
     RecordSource,
     Release,
 )
@@ -243,6 +245,19 @@ class GitRegistrySource(RecordSource):
     def versions(self, name: str, listing: Any) -> tuple[list[str], dict[str, str], dict[str, Any]]:
         """(releases oldest first, each withdrawn release's word for it, the record's other facts)."""
         raise NotImplementedError
+
+    def current(self, name: str) -> list[str] | None:
+        """The listing file alone (raw: no API, no history), when the registry has one as a file."""
+        if not Safe.ok(self, name, "0"):
+            return None
+        document = self.listing(name)
+        if urllib.parse.urlsplit(document.url).hostname == GIT_HOST_API:
+            return None
+        found: dict[str, Any] = {}
+        if not RecordFetch._fetch_into((document,), found, None):
+            return []
+        versions, withdrawn, _ = self.versions(name, found[document.url])
+        return [v for v in versions if v not in withdrawn]
 
     def names(self, name: str) -> tuple[str, ...]:
         return ()

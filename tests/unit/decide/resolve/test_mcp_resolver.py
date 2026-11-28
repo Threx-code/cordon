@@ -231,3 +231,24 @@ class TestWhenTheRegistryCannotAnswer:
         registry = FakeRegistry()
         registry.missing.add("ghost")
         assert McpResolver.resolve(Config.entry("npx", "ghost"), registry).reason == "not_found"
+
+
+class TestWhatCannotBeRead:
+    def test_an_index_with_no_host_and_a_spec_with_spaces_are_unparseable(self) -> None:
+        from cordon_scanner.decide.resolve import mcp
+
+        with pytest.raises(mcp._Unreadable):
+            McpResolver._host("not a url")
+        with pytest.raises(mcp._Unreadable):
+            McpResolver._split("npx", "two words")
+        assert McpResolver._host(None) is None
+
+    def test_a_name_the_subject_ids_refuse_is_unparseable(self, monkeypatch) -> None:
+        from cordon_scanner.decide.resolve import mcp
+
+        def refuse(*args: object) -> str:
+            raise mcp.InvalidSubject("no")
+
+        monkeypatch.setattr(mcp.CanonicalIds, "canonical_id", staticmethod(refuse))
+        found = McpResolver.resolve(Config.entry("npx", "-y", "@x/y"), FakeRegistry())
+        assert not found.resolved and found.reason == "unparseable"

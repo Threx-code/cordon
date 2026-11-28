@@ -354,7 +354,7 @@ class Bindings(Structure):
             k -= 2
         # `require("axios").post(...)`: the module itself, inline.
         if (
-            self.is_p(k - 1, ".")
+            (self.is_p(k - 1, ".") or self.is_p(k - 1, "?."))
             and self.is_p(k - 2, ")")
             and self.match[k - 2] >= 1  # `require(` may open the file
             and self.is_name(self.match[k - 2] - 1, "require")

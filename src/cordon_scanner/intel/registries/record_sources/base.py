@@ -58,6 +58,8 @@ class Document:
     """A record is not made without a required document; an optional one that is missing is passed as None."""
     needs_token: bool = False
     """A document only the host's authenticated API serves (a commit date): fetched only when a token is configured."""
+    mirrors: tuple[str, ...] = ()
+    """URL prefixes a single redirect of the registry may point to (a spec the registry serves from its mirror): that one redirect is followed, any other is refused."""
     array: bool = False
     """The document is a JSON array (RubyGems' version list): handed to the record as the list itself."""
 
@@ -96,6 +98,11 @@ class RecordSource(ABC):
     ) -> RegistryRecord | None:
         """The record as of `version`'s publish time, or None when `version` is not among the name's releases.
         `documents` maps each `Document.url` to its parsed JSON or its text; a missing optional one is None."""
+
+    def current(self, name: str) -> list[str] | None:
+        """The releases the registry's own listing states and has not withdrawn, asked for with no code host API and no history (what is
+        needed to name the newest release); None when this source has no such listing."""
+        return None
 
 
 class RecordBuilder:
@@ -216,6 +223,30 @@ class RecordFetch:
                 return None
 
     @staticmethod
+    def _mirrored(document: Document) -> Any:
+        """A JSON document the registry answers with one redirect to a named mirror: the mirror's body."""
+        from cordon_scanner.intel.registries.registry_hosts import Redirected
+        from cordon_scanner.intel.registries.registry_http import RegistryHttp
+
+        try:
+            body = RegistryHttp.get(document.url)
+        except Redirected as moved:
+            if not moved.location.startswith(document.mirrors):
+                raise
+            body = RegistryHttp.get(moved.location)
+        try:
+            parsed = json.loads(body)
+        except ValueError as exc:
+            raise RegistryError(
+                f"unreadable response from {urllib.parse.urlsplit(document.url).netloc}"
+            ) from exc
+        if not isinstance(parsed, dict):
+            raise RegistryError(
+                f"unexpected response shape from {urllib.parse.urlsplit(document.url).netloc}"
+            )
+        return parsed
+
+    @staticmethod
     def _fetch_into(wanted: tuple[Document, ...], found: dict[str, Any], token: str | None) -> bool:
         """Fetch each document into `found`; False when a required one is missing."""
         from cordon_scanner.intel.registries.registry_client import RegistryClient
@@ -245,6 +276,8 @@ class RecordFetch:
                 else:
                     if document.kind != "json":
                         found[document.url] = RegistryHttp.text(document.url)
+                    elif document.mirrors:
+                        found[document.url] = RecordFetch._mirrored(document)
                     elif document.array:
                         found[document.url] = RegistryClient._fetch(document.url, array=True)[
                             "items"

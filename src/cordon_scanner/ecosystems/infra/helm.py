@@ -24,6 +24,7 @@ from __future__ import annotations
 import gzip
 import hashlib
 import io
+import re
 import tarfile
 from collections.abc import Sequence
 from typing import TYPE_CHECKING, Any, ClassVar
@@ -36,6 +37,7 @@ from cordon_scanner.ecosystems.base import (
     LockGraph,
     Manifest,
 )
+from cordon_scanner.ecosystems.install_marks import NoConsumerHooks, NoPrivateMark
 from cordon_scanner.ecosystems.launchers import NoLauncher
 from cordon_scanner.ecosystems.own_names import OwnName
 from cordon_scanner.foundation.formats.datayaml import DataYaml
@@ -297,7 +299,29 @@ class HelmEcosystem(BaseEcosystem):
     """Chart dependencies."""
 
     id = "helm"
+    consumer_hooks = NoConsumerHooks(
+        "a chart's hooks are Kubernetes resources the cluster runs, not commands run on the machine that installs it"
+    )
+    private_mark = NoPrivateMark(
+        "a chart is published only by pushing it to a repository; Chart.yaml has no field that marks it unpublishable (`type: library` marks it not installable, not unpublishable)"
+    )
     own_name = OwnName(("Chart.yaml",))
+
+    def identity_in_metadata(self) -> bool:
+        """The release names itself in the metadata every published archive's checks read."""
+        return True
+
+    def release_manifest(self) -> re.Pattern[str] | None:
+        """A packaged chart's own `<chart>/Chart.yaml`."""
+        return re.compile(r"!(?:[^/!]+/)?Chart\.yaml$")
+
+    def release_identity(
+        self, path: str, text: str, found: re.Match[str]
+    ) -> tuple[str, str] | None:
+        name = re.search(r"(?m)^name:[ \t]*['\"]?([^'\"\s#]+)", text)
+        version = re.search(r"(?m)^version:[ \t]*['\"]?([^'\"\s#]+)", text)
+        return (name.group(1), version.group(1)) if name and version else None
+
     purl_type = "helm"
     published_archive = (HelmArchive(),)
     mcp_launch = NoLauncher(

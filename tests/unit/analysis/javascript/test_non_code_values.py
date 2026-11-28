@@ -79,3 +79,15 @@ class TestEveryTransformThatCanPassTextOnKeepsTheLabel:
     @pytest.mark.parametrize("sink", ["eval(t)", "eval(t.slice(1))", "eval('x' + t)"])
     def test_the_decode_reaches_it(self, sink: str) -> None:
         assert "decoded" in Flows.kinds(DECODED, sink)
+
+
+class TestShapesAtTheEdges:
+    def test_a_conversion_to_a_number_cannot_carry_code(self) -> None:
+        assert Flows.kinds(REPLY, "eval(Number(t))") == set()
+
+    @pytest.mark.parametrize(
+        "sink",
+        ["eval(`${t}`)", "eval(t * 2)", "eval(/x/.exec(t))", "eval(~t)"],
+    )
+    def test_a_template_an_operator_or_a_pattern_keeps_the_label(self, sink: str) -> None:
+        assert Flows.kinds(REPLY, sink) == {"network_response"}

@@ -23,6 +23,7 @@ from cordon_scanner.ecosystems.base import (
 )
 from cordon_scanner.ecosystems.editors.vscode import VsCodeEcosystem
 from cordon_scanner.ecosystems.infra.infra import INFRA_ECOSYSTEMS
+from cordon_scanner.ecosystems.install_marks import ConsumerHooks, PrivateMark
 from cordon_scanner.ecosystems.others import (
     BazelEcosystem,
     CocoaPodsEcosystem,
@@ -49,11 +50,12 @@ from cordon_scanner.foundation.files.globs import PathGlob
 from cordon_scanner.foundation.paths import ContainerPaths
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping, Sequence
+    from collections.abc import Callable, Mapping, Sequence
 
     from cordon_scanner.detect.base import FileUnit
     from cordon_scanner.ecosystems.base import ImageReferences
     from cordon_scanner.ecosystems.infra import image as _ecosystems_infra_image
+    from cordon_scanner.foundation.content import FileContent
     from cordon_scanner.foundation.dependencies import InstalledEcosystemFacts, InstallTool
 
     ImageReference: ImageReferences = _ecosystems_infra_image.ImageReference
@@ -293,6 +295,20 @@ class EcosystemRegistry:
         return [ecosystem for *_, ecosystem in sorted(found, key=lambda f: f[:3])]
 
     @classmethod
+    def consumer_hooks(cls, ecosystem: str) -> ConsumerHooks | None:
+        """The hooks of `ecosystem` whose commands run when a dependency is installed, or None where it has none."""
+        adapter = cls.BY_ID.get(ecosystem)
+        declared = adapter.consumer_hooks if isinstance(adapter, BaseEcosystem) else None
+        return declared if isinstance(declared, ConsumerHooks) else None
+
+    @classmethod
+    def unpublishable(cls, ecosystem: str, path: str, content: FileContent) -> bool:
+        """Whether the manifest at `path` marks its package as not for publishing, by the mark `ecosystem` declares."""
+        adapter = cls.BY_ID.get(ecosystem)
+        declared = adapter.private_mark if isinstance(adapter, BaseEcosystem) else None
+        return isinstance(declared, PrivateMark) and declared.holds(path, content)
+
+    @classmethod
     def published_identity_ecosystem(cls, member: str, archive: str = "") -> str | None:
         """The ecosystem whose published package has this archive member as the file that names it, at the package's root. An
         ecosystem whose packages share their identity file with another's (a .vsix's `extension/package.json`) is asked only of
@@ -491,6 +507,37 @@ class RegistryPublishing:
         ecosystem: str, path: str, text: str, found: re.Match[str]
     ) -> tuple[str, str] | None:
         return RegistryFacts._of(ecosystem).release_identity(path, text, found)
+
+    @staticmethod
+    def release_placeholder(ecosystem: str, version: str, text: str) -> bool:
+        return RegistryFacts._of(ecosystem).release_placeholder(version, text)
+
+    @staticmethod
+    def names_its_release() -> frozenset[str]:
+        """The ecosystems whose published archive names its own release in a member (`identity_in_metadata`, `release_manifest`)."""
+        return frozenset(
+            e.id
+            for e in EcosystemRegistry.all_ecosystems()
+            if RegistryFacts._of(e.id).identity_in_metadata()
+            and RegistryFacts._of(e.id).release_manifest() is not None
+        )
+
+    @staticmethod
+    def named_release(path: str, text: str | Callable[[], str]) -> tuple[str, str, str] | None:
+        """(ecosystem, name, version) of the release that the member at `path` of a published archive names, by the declaration of
+        each ecosystem whose archive names its release in a member: where it keeps it and how it writes it. `text` may be given as a
+        function, read only for a member some ecosystem keeps its release in."""
+        for ecosystem in sorted(RegistryFacts.names_its_release()):
+            pattern = RegistryFacts.release_manifest(ecosystem)
+            found = pattern.search(path) if pattern is not None else None
+            if found is None:
+                continue
+            named = RegistryFacts.release_identity(
+                ecosystem, path, text if isinstance(text, str) else text(), found
+            )
+            if named is not None:
+                return ecosystem, *named
+        return None
 
 
 class RegistryFacts(RegistryPublishing):

@@ -92,6 +92,11 @@ class ArchiveSource(ABC):
     ) -> tuple[Document, ...]:
         return ()
 
+    def completed(self, name: str, version: str, data: bytes) -> bytes:
+        """The archive after its digest has been checked, with what the registry publishes beside it that the archive lacks (a Maven jar
+        without its `pom.xml`). The archive itself, unchanged, by default."""
+        return data
+
     @abstractmethod
     def locate(self, name: str, version: str, documents: Mapping[str, Any]) -> Located | None:
         """Where the archive of `version` is, or None when the registry has none for it. Pure: the same documents, the same answer."""
@@ -170,6 +175,7 @@ class ArchiveFetch:
             found.filename if FILENAME.fullmatch(found.filename) else f"{source.ecosystem}-archive"
         )
         weak = found.strength if found.strength in WEAK else ""
+        data = source.completed(name, version, data)
         return PackageArchive(source.ecosystem, name, version, filename, data, weak)
 
     @staticmethod
@@ -195,7 +201,14 @@ class ArchiveFetch:
         """The newest release the registry has not withdrawn, by the ecosystem's version order (a pre-release only when there is no other)."""
         from cordon_scanner.intel.advisories.versions import Versions
 
-        live = [r.version for r in cls.releases(ecosystem, name, "") if not r.withdrawn]
+        source = RecordSources.of(ecosystem)
+        # A registry kept as a git repository states its releases in a file: read that file, not the host's API and its history.
+        listed = source.current(name) if source is not None else None
+        live = (
+            listed
+            if listed is not None
+            else [r.version for r in cls.releases(ecosystem, name, "") if not r.withdrawn]
+        )
         if not live:
             raise RegistryError(f"{ecosystem} names no current version of {name}")
         newest = live[0]

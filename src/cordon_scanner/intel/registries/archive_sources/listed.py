@@ -72,9 +72,14 @@ class AnsibleArchive(ArchiveSource):
     ecosystem: ClassVar[str] = "ansible"
     HOSTS: ClassVar[frozenset[str]] = frozenset({"galaxy.ansible.com"})
     REDIRECTS: ClassVar[int] = 2
+    #: The signed address the download redirects to: Galaxy's own storage bucket. The archive is checked by the sha256 the registry states.
+    STORAGE: ClassVar[str] = "ansible-galaxy-ng.s3.dualstack.us-east-1.amazonaws.com"
     INDEX: ClassVar[str] = (
         "https://galaxy.ansible.com/api/v3/plugin/ansible/content/published/collections/index"
     )
+
+    def allows(self, host: str) -> bool:
+        return host in self.HOSTS or host == self.STORAGE
 
     def documents(self, name: str, version: str) -> tuple[Document, ...]:
         parts = COLLECTION.fullmatch(name)
