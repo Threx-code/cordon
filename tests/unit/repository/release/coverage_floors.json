@@ -377,7 +377,6 @@
  "src/cordon_scanner/detect/supply/manifests/sources.py": 1,
  "src/cordon_scanner/detect/supply/name_risk.py": 8,
  "src/cordon_scanner/detect/supply/obfuscated_hook.py": 1,
- "src/cordon_scanner/detect/supply/ospackages.py": 27,
  "src/cordon_scanner/detect/supply/package_policy.py": 9,
  "src/cordon_scanner/detect/supply/provenance.py": 13,
  "src/cordon_scanner/detect/supply/reachability.py": 11,
