@@ -127,7 +127,6 @@
  "src/cordon_scanner/cli/commands/suppressions.py": 16,
  "src/cordon_scanner/cli/commands/verify_install.py": 33,
  "src/cordon_scanner/cli/dependency_payload.py": 25,
- "src/cordon_scanner/cli/help.py": 8,
  "src/cordon_scanner/cli/main.py": 7,
  "src/cordon_scanner/cli/progress.py": 4,
  "src/cordon_scanner/cloud/_p256.py": 6,
