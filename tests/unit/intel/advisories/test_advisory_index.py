@@ -546,3 +546,32 @@ class TestTheIndexWhenSomethingIsWrong:
             is False
         )
         assert not list(tmp_path.glob("*.tmp"))
+
+
+class TestTheShippedTableAtItsEdges:
+    def test_records_without_a_name_are_left_out_and_tables_are_written_per_file(
+        self, tmp_path
+    ) -> None:
+        from cordon_scanner.intel.advisories.advisories import AdvisoryFiles
+        from cordon_scanner.intel.advisories.shipped_table import ShippedTable
+
+        source = tmp_path / "advisories-npm.json.gz"
+        records = [{"name": "left-pad", "id": "A-1"}, {"id": "no name"}, "not a record"]
+        source.write_bytes(gzip.compress(json.dumps(records).encode()))
+        [table] = ShippedTable.write_for(tmp_path)
+        opened = ShippedTable.open(table, AdvisoryFiles.digest_of(source))
+        assert opened is not None and opened.names() == ["left-pad"]
+
+    def test_a_file_that_is_not_a_table_opens_as_none(self, tmp_path) -> None:
+        from cordon_scanner.intel.advisories import shipped_table
+        from cordon_scanner.intel.advisories.shipped_table import ShippedTable
+
+        short = tmp_path / "short.tbl"
+        short.write_bytes(b"x")
+        assert ShippedTable.open(short, "0" * 64) is None
+        header = shipped_table._HEADER
+        bad_index = tmp_path / "bad.tbl"
+        bad_index.write_bytes(
+            header.pack(shipped_table.MAGIC, shipped_table.VERSION, bytes(32), 0, 4) + b"zzzz"
+        )
+        assert ShippedTable.open(bad_index, "00" * 32) is None
