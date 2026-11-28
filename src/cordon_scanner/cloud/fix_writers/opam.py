@@ -69,6 +69,16 @@ class OpamWriter(FixWriter):
         if pin is None:
             return text
         old_url = pin.group(2)
+        sharing = [
+            other
+            for other in re.findall(rf'"([^"\s]+)"\s+"{re.escape(old_url)}"', text)
+            if other != f"{spec.name}.{spec.from_version}"
+        ]
+        if sharing:
+            raise FixRefused(
+                f"{spec.name}.{spec.from_version} shares its archive with {sharing[0]}: moving one would change the "
+                "source and checksums the other is pinned to; move them together with `opam lock`"
+            )
         text = text.replace(
             pin.group(0), f'"{spec.name}.{spec.to_version}"{pin.group(1)}"{spec.payload["src"]}"', 1
         )

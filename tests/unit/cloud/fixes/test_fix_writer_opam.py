@@ -123,3 +123,25 @@ class TestTheRealLock(Fixtures):
     def test_a_source_or_checksum_that_is_not_one_is_refused(self, bad: dict) -> None:
         with pytest.raises(FixRefused):
             FixSpec.from_options(Kit.options(**bad))
+
+
+class TestAnArchiveSeveralPackagesShare(Fixtures):
+    """dune-build-info and dune-configurator are built from the one dune archive: moving one of them would change the
+    source and checksums the other is pinned to."""
+
+    def options(self) -> dict[str, Any]:
+        return Kit.options(
+            "dune-configurator",
+            "3.24.2",
+            "3.24.3",
+            src="https://github.com/ocaml/dune/releases/download/3.24.3/dune-3.24.3.tbz",
+        )
+
+    def test_the_move_is_refused_whole_naming_the_other_package(self, project: Path) -> None:
+        before = (project / "opam-monorepo.opam.locked").read_bytes()
+        with pytest.raises(FixRefused, match=r"dune-build-info\.3\.24\.2"):
+            DependencyFixer.apply(project, FixSpec.from_options(self.options()))
+        assert (project / "opam-monorepo.opam.locked").read_bytes() == before
+
+    def test_a_package_with_an_archive_of_its_own_still_moves(self, project: Path) -> None:
+        assert DependencyFixer.apply(project, FixSpec.from_options(Kit.options())) == ["opam-monorepo.opam.locked"]
