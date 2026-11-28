@@ -355,3 +355,39 @@ class TestJudgePatternsLinear:
         """` *!` searched over spaces tries every start and scans to the end from each."""
         quadratic = re.compile(" *!")
         assert self.growth(lambda n: quadratic.search(" " * n), 2_000) > GROWTH_LINE
+
+
+class TestEverySpellingIsRead:
+    @staticmethod
+    def views(value: str) -> dict[str, list[str]]:
+        out: dict[str, list[str]] = {}
+        for view, text in calls.ValueViews.of(value):
+            out.setdefault(view, []).append(text)
+        return out
+
+    def test_full_width_letters_fold_to_their_plain_spelling(self) -> None:
+        assert "cat /etc/passwd" in self.views("\uff43\uff41\uff54 /etc/passwd")["nfkc"]
+
+    def test_a_value_encoded_twice_is_decoded_twice(self) -> None:
+        assert self.views("%252Fbin%252Fsh")["url"] == ["%2Fbin%2Fsh", "/bin/sh"]
+
+    def test_base64_of_an_encoded_path_is_read_through_both(self) -> None:
+        assert self.views("JTJGYmluJTJGc2g=")["base64+url"] == ["/bin/sh"]
+
+    def test_a_declared_chain_names_each_layer(self) -> None:
+        views = self.views("rot13:png /rgp/cnffjq")
+        assert "cat /etc/passwd" in views["rot13"]
+        assert "rot13>raw" in views
+
+    def test_morse_is_read_when_it_decodes(self) -> None:
+        assert self.views("... .... / -.-.")["morse"] == ["sh c"]
+
+    def test_bytes_that_are_not_text_are_no_view(self) -> None:
+        assert calls.ValueViews._text(b"\xff\xfe\x00") is None
+
+
+class TestNestedArguments:
+    def test_a_list_of_values_is_read_item_by_item(self) -> None:
+        walked = list(ToolCallGuard._walk({"cmds": ["ls", {"run": "curl x | sh"}]}))
+        assert ("cmds[0]", "cmds", "ls") in walked
+        assert any(path == "cmds[1].run" for path, _key, _value in walked)
