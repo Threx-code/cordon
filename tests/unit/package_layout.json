@@ -1378,6 +1378,7 @@
   "test_record_codec.py": "engine/isolation",
   "test_documents_served.py": "engine/isolation",
   "test_small_engine_gaps.py": "engine/gaps",
+  "test_scan_facts_gaps.py": "engine/gaps",
   "test_guard_gaps.py": "engine/gaps",
   "test_platform_limits.py": "engine/isolation",
   "test_cache_gaps.py": "engine/gaps",
