@@ -560,7 +560,7 @@
  "src/cordon_scanner/intel/store/dbsync.py": 17,
  "src/cordon_scanner/intel/store/licenses.py": 3,
  "src/cordon_scanner/intel/store/zstd.py": 30,
- "src/cordon_scanner/judge/calls.py": 15,
+ "src/cordon_scanner/judge/calls.py": 4,
  "src/cordon_scanner/judge/package_judge.py": 13,
  "src/cordon_scanner/judge/providers.py": 25,
  "src/cordon_scanner/mcp/extensions.py": 71,
