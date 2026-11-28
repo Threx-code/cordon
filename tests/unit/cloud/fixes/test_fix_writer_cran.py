@@ -18,7 +18,7 @@ HASH_OLD, HASH_NEW = "a" * 32, "b" * 32
 class Kit:
     @staticmethod
     def options(**over: Any) -> dict[str, Any]:
-        payload = {"hash": HASH_NEW}
+        payload = {"hash": HASH_NEW, "requirements": []}
         payload.update(over)
         return {
             "ecosystem": "cran",
@@ -65,7 +65,7 @@ class Kit:
         return {
             **Kit.options(),
             "from_version": "2.5.0",
-            "payload": {"hash": HASH_NEW, "remote": remote},
+            "payload": {"hash": HASH_NEW, "requirements": [], "remote": remote},
         }
 
     @staticmethod

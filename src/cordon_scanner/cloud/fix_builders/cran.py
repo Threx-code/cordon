@@ -76,9 +76,16 @@ class CranBuilder(RunnerBuilder):
             raise BuildRefused("the package tarball could not be read") from None
 
     def payload(self, found: dict[str, Any], current: str, target: str) -> dict[str, Any]:
-        digest = RenvHash.of(self.description(target))
+        description = self.description(target)
+        digest = RenvHash.of(description)
         if digest is None:
             raise BuildRefused(
                 "the DESCRIPTION has Remote fields: renv's hash of it depends on how it was installed"
             )
-        return {"hash": digest}
+        try:
+            requirements = RenvHash.requirements(description)
+        except ValueError:
+            raise BuildRefused(
+                "the DESCRIPTION names a dependency that is not a package name"
+            ) from None
+        return {"hash": digest, "requirements": requirements}

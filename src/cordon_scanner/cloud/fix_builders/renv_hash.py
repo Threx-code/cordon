@@ -69,3 +69,42 @@ class RenvHash:
         contents = "\n".join(f"{name}: {record[name]}" for name in names)
         contents = re.sub(r"\s", "", contents)
         return hashlib.md5((contents + "\n").encode("utf-8")).hexdigest()  # noqa: S324 - renv's own hash
+
+    #: What ships with R itself: never a dependency a lock records.
+    BASE: ClassVar[frozenset[str]] = frozenset(
+        {
+            "R",
+            "base",
+            "compiler",
+            "datasets",
+            "graphics",
+            "grDevices",
+            "grid",
+            "methods",
+            "parallel",
+            "splines",
+            "stats",
+            "stats4",
+            "tcltk",
+            "tools",
+            "utils",
+        }
+    )
+    PACKAGE: ClassVar[re.Pattern[str]] = re.compile(r"^[A-Za-z][A-Za-z0-9.]{0,99}$")
+
+    @classmethod
+    def requirements(cls, description: str) -> list[str]:
+        """The packages a release asks for: those named in `Depends`, `Imports` and `LinkingTo` (versions dropped), without R
+        and the packages that ship with it, each once, sorted as renv writes them. A name that is not a package name raises."""
+        record = cls.parse(description)
+        found: set[str] = set()
+        for field in ("Depends", "Imports", "LinkingTo"):
+            for item in re.sub(r"\([^)]*\)", "", record.get(field, "")).split(","):
+                name = item.strip()
+                if not name:
+                    continue
+                if not cls.PACKAGE.match(name):
+                    raise ValueError(f"{name!r} in {field} is not a package name")
+                if name not in cls.BASE:
+                    found.add(name)
+        return sorted(found)

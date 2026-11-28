@@ -175,9 +175,14 @@ class TestGo:
         )
         assert "v0.8.1 h1:old81=" in total and "x/y v1.2.3" in total
         lines = total.splitlines()
-        assert lines.index(f"github.com/pkg/errors v0.9.1 {H1}") == lines.index("github.com/pkg/errors v0.9.0/go.mod h1:oldgomod=") + 1
+        assert (
+            lines.index(f"github.com/pkg/errors v0.9.1 {H1}")
+            == lines.index("github.com/pkg/errors v0.9.0/go.mod h1:oldgomod=") + 1
+        )
 
-    def test_a_sum_that_already_holds_the_new_lines_is_not_given_them_twice(self, tmp_path: Path) -> None:
+    def test_a_sum_that_already_holds_the_new_lines_is_not_given_them_twice(
+        self, tmp_path: Path
+    ) -> None:
         both = f"github.com/pkg/errors v0.9.1 {H1}\ngithub.com/pkg/errors v0.9.1/go.mod {H1_MOD}\n"
         Kit.put(tmp_path, {"go.mod": self.MOD, "go.sum": self.SUM + both})
         DependencyFixer.apply(tmp_path, FixSpec.from_options(self.options()))
