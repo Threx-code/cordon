@@ -594,7 +594,7 @@
  "src/cordon_scanner/rules/anchored.py": 12,
  "src/cordon_scanner/rules/fact_terms.py": 1,
  "src/cordon_scanner/rules/learned_view.py": 1,
- "src/cordon_scanner/rules/loader.py": 30,
+ "src/cordon_scanner/rules/loader.py": 9,
  "src/cordon_scanner/rules/pack.py": 1,
  "src/cordon_scanner/rules/pack_signatures.py": 6,
  "src/cordon_scanner/rules/pack_time.py": 4,
