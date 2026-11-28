@@ -343,7 +343,11 @@ class Incoming:
         behind = cls.own_git(["merge-base", "--is-ancestor", incoming, head], root)
         if behind.returncode == 0:
             return None, "already up to date"
-        check = cls.check(GitRepository(root), incoming, config, base_rev=head)
+        repository = GitRepository(root)
+        try:
+            check = cls.check(repository, incoming, config, base_rev=head)
+        finally:
+            repository.close()
         if not check.ok:
             return check, f"not merged: {incoming[:12]} was blocked; your checkout is unchanged"
         done = cls.own_git(
@@ -377,12 +381,15 @@ class Incoming:
         if os.environ.get(INCOMING_ENV) or branch_switch != "1" or previous == current:
             return None
         repository = GitRepository(root)
-        if cls._is_null(previous):
-            check = cls.check(repository, current, config)
-            if not check.ok:
-                cls._empty_working_tree(root, repository)
-            return check
-        check = cls.check(repository, current, config, base_rev=previous)
+        try:
+            if cls._is_null(previous):
+                check = cls.check(repository, current, config)
+                if not check.ok:
+                    cls._empty_working_tree(root, repository)
+                return check
+            check = cls.check(repository, current, config, base_rev=previous)
+        finally:
+            repository.close()
         if not check.ok:
             back = cls.own_git(["checkout", "--quiet", "-"], root)
             if back.returncode != 0:
@@ -401,7 +408,11 @@ class Incoming:
         after = cls._rev(root, "HEAD")
         if before is None or after is None or before == after:
             return None
-        check = cls.check(GitRepository(root), after, config, base_rev=before)
+        repository = GitRepository(root)
+        try:
+            check = cls.check(repository, after, config, base_rev=before)
+        finally:
+            repository.close()
         if not check.ok:
             cls.own_git(["reset", "--quiet", "--merge", before], root)
         return check
