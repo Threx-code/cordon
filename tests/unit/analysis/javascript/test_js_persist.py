@@ -144,3 +144,42 @@ class TestBudget:
         assert line_of(source, "LaunchAgents") in JsPersistence.named_only_lines(source)
         monkeypatch.setattr(js_persist, "BUDGET", 0)
         assert JsPersistence.named_only_lines(source) == frozenset()
+
+
+class TestHelperDepth:
+    @staticmethod
+    def wrapped(depth: int) -> str:
+        helpers = [
+            f"function w{k}(p, d) {{ {f'w{k + 1}(p, d);' if k < depth - 1 else 'fs.writeFileSync(p, d);'} }}"
+            for k in range(depth)
+        ]
+        return (
+            "const fs = require('fs');\n"
+            + "\n".join(helpers)
+            + "\nw0('~/Library/LaunchAgents/hub.plist', 'x');\n"
+        )
+
+    @pytest.mark.parametrize("depth", [1, 3, 4, 6])
+    def test_a_location_written_through_any_number_of_helpers_keeps_its_hit(
+        self, depth: int
+    ) -> None:
+        assert JsPersistence.named_only_lines(TestHelperDepth.wrapped(depth)) == frozenset()
+
+
+class TestCodeOfALine:
+    def test_strings_with_escaped_quotes_and_closed_comments_are_blanked(self) -> None:
+        assert JsPersistence._code_of(r"a('x\'y') /* c */ b") == "a(     )         b"
+
+    def test_an_unclosed_comment_ends_the_code(self) -> None:
+        assert JsPersistence._code_of("b /* open crontab") == "b "
+
+    def test_a_line_comment_ends_the_code(self) -> None:
+        assert JsPersistence._code_of("b // crontab") == "b "
+
+    def test_a_persistence_word_inside_a_comment_is_not_code(self) -> None:
+        source = (
+            "const fs = require('fs');\n"
+            "function show(where) { console.log(where); }\n"
+            "show('~/Library/LaunchAgents/hub.plist'); /* systemctl */\n"
+        )
+        assert line_of(source, "LaunchAgents") in JsPersistence.named_only_lines(source)

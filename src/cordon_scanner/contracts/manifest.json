@@ -1,9 +1,9 @@
 {
-  "contracts_version": "1.6.0",
+  "contracts_version": "1.7.0",
   "files": {
-    "data/obligations.json": "sha256:857cc7058ed8228cea86099a7b2acacd0e6089d7fc3735866b60cceadeed1984",
-    "data/reason-codes.json": "sha256:9f2e806f299411ece472d11006cb8a429e2224cb4b7bf5ea8a99cefca6cf0436",
-    "data/subject-kinds.json": "sha256:d4ba0ec3ce13b25e14f981bd4ec500166c3baf62d309db013737ef0bfb61bc4c",
+    "data/obligations.json": "sha256:dab5e017e617ba26cd11a0026e09e9544de404cfd04faf65d166173c2bc5c545",
+    "data/reason-codes.json": "sha256:f71b1b93f6642f22302358c211e6da0df5f379df6a53033e223986e59b9aa9ee",
+    "data/subject-kinds.json": "sha256:47147a58e39f0af7aee5a1bc5b45d81f4fbd0af5a28dda5de7cc6fa1b8441edf",
     "schemas/approval-v1.json": "sha256:b2dd95af4a478aa4abfc4f86d0ac3236fcb236fbe1de7f8734491113ca3d5dea",
     "schemas/decision-v1.json": "sha256:ba6d2040da876fa058d0b1fae2a3a1858f8f45b0f57c11b4ff4d8ddb0bf8edc8",
     "schemas/intel-match-v1.json": "sha256:3157a1381ca5537225e2f37aeff98214d6af3e70dd0a3828bfde1316a9862784",

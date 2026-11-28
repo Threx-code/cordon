@@ -34,6 +34,7 @@ from cordon_scanner.ecosystems.base import (
     LockGraph,
     Manifest,
 )
+from cordon_scanner.ecosystems.infra.ci_images import CiFiles, CiImages
 from cordon_scanner.ecosystems.infra.references import (
     HUB_HOSTS,
     ImageReference,
@@ -41,6 +42,7 @@ from cordon_scanner.ecosystems.infra.references import (
     PublicRegistries,
     ReferenceGrammar,
 )
+from cordon_scanner.ecosystems.install_marks import NoConsumerHooks, NoPrivateMark
 from cordon_scanner.ecosystems.launchers import Launcher
 from cordon_scanner.ecosystems.own_names import OwnName
 from cordon_scanner.foundation.formats.scanned_json import ScannedJson
@@ -574,11 +576,21 @@ class ImageEcosystem(BaseEcosystem):
     """Container images a build pulls, a Compose file runs, and a Kubernetes manifest deploys."""
 
     id = "image"
+    consumer_hooks = NoConsumerHooks(
+        "an image's build steps are its own Dockerfile's (the project's build); a pulled image runs nothing when it is pulled"
+    )
+    private_mark = NoPrivateMark(
+        "an image is published only by pushing it; no file it is built from marks it unpublishable"
+    )
     own_name = OwnName(
         ("blobs/sha256/*", "?" * 64 + ".json"),
         readers=(("blobs/sha256/*", "image_config"), ("?" * 64 + ".json", "image_config")),
         parsers=(("blobs/sha256/*", "image_manifest"), ("?" * 64 + ".json", "image_manifest")),
     )
+
+    def release_unnamed(self) -> str:
+        """Why no member of this ecosystem's published archive names the release it is."""
+        return "An image names itself by repository and tag or digest at the registry, and its config blob carries labels, not a name and version it can be trusted to state."
 
     def namespace(self, name: str, alias: str | None = None) -> str | None:
         return name.rsplit("/", 1)[0] if "/" in name else None
@@ -602,6 +614,7 @@ class ImageEcosystem(BaseEcosystem):
             (("docker",), ("podman",)),
             "image",
             "https://docs.docker.com/reference/cli/docker/container/run/",
+            installs=False,
         ),
     )
     manifest_globs: tuple[str, ...] = (
@@ -650,6 +663,8 @@ class ImageEcosystem(BaseEcosystem):
             for kind in ("deployment", "statefulset", "daemonset", "cronjob", "job", "pod")
             for suffix in ("yaml", "yml")
         ),
+        # CI pipeline files and chart folders: `CiFiles.KINDS` says which reader takes which.
+        *CiFiles.globs(),
     )
     lockfile_globs: tuple[str, ...] = ()
     registry_hosts: frozenset[str] = HUB_HOSTS
@@ -704,7 +719,10 @@ class ImageEcosystem(BaseEcosystem):
 
         if ImageEcosystem.is_compose(content.path):
             return Compose.parse(content, self.id, {})
-        if ImageEcosystem.is_kubernetes(content.path):
+        ci = CiFiles.reader(content.path)
+        if ci is not None and ci != "kubernetes":
+            return CiImages.parse(content, self.id, ci)
+        if ImageEcosystem.is_kubernetes(content.path) or ci == "kubernetes":
             return Kubernetes.parse(content, self.id)
         return Dockerfile.parse(content, self.id)
 
@@ -712,6 +730,9 @@ class ImageEcosystem(BaseEcosystem):
         """A Compose file with the `.env` beside it, which Compose reads for `${VAR}`."""
         from cordon_scanner.ecosystems.infra.compose import Compose
 
+        ci = CiFiles.reader(content.path)
+        if ci is not None and ci != "kubernetes":
+            return CiImages.parse(content, self.id, ci)
         if ImageEcosystem.is_kubernetes(content.path):
             return Kubernetes.parse(content, self.id)
         if not ImageEcosystem.is_compose(content.path):

@@ -156,7 +156,7 @@ class AgentChainDetector(BaseDetector):
         found: list[Finding] = []
         if path.endswith(SERVER_SOURCE_SUFFIXES) and MCP_SDK.search(unit.content.text):
             found.extend(McpServerFindings.server_source(unit, ctx))
-        if path.rsplit("/", 1)[-1] in OwnPackageName.MANIFESTS:
+        if OwnPackageName.is_manifest(path.rsplit("/", 1)[-1]):
             found.extend(McpServerFindings.own_package(unit, ctx))
         return found
 

@@ -121,3 +121,17 @@ class TestModuleNames:
     def test_a_name_reassigned_is_left_alone(self) -> None:
         text = 'let c = require("child_process");\nc = other;\nc.exec(x);\n'
         assert JsEval.module_names(text) == text
+
+
+class TestEdges:
+    def test_text_past_the_limit_is_left_as_it_is(self, monkeypatch) -> None:
+        from cordon_scanner.analysis.javascript import js_eval
+
+        monkeypatch.setattr(js_eval, "MAX_TEXT", 4)
+        text = "var a = 'x' + 'y';"
+        assert JsEval.resolve_with_decodes(text) == (text, [])
+
+    def test_an_escaped_quote_in_a_string_inside_a_template_body_does_not_end_it(self) -> None:
+        text = "const t = `a${'it\\'s }'}b`; run(t);"
+        values = [t.value for t in JsEval.tokens(text, templates=True)]
+        assert "run" in values

@@ -31,6 +31,7 @@ from cordon_scanner.ecosystems.base import (
     LockGraph,
     Manifest,
 )
+from cordon_scanner.ecosystems.install_marks import NoConsumerHooks, NoPrivateMark
 from cordon_scanner.ecosystems.launchers import Launcher
 from cordon_scanner.ecosystems.own_names import OwnName
 from cordon_scanner.foundation.models import Hook, Scope
@@ -642,12 +643,21 @@ class BundlerLock:
 
 class RubyGemsEcosystem(BaseEcosystem):
     id = "rubygems"
+    consumer_hooks = NoConsumerHooks(
+        "a gemspec's `extensions` names files to build (extconf.rb), which are files of the gem and not command strings in the manifest"
+    )
+    private_mark = NoPrivateMark(
+        "a gem is published only by `gem push`; a gemspec has no flag that marks it unpublishable (`allowed_push_host` only names where it may be pushed)"
+    )
     own_name = OwnName(("*.gemspec",))
     purl_type = "gem"
     published_archive = (GemArchive(),)
     mcp_launch = (
         Launcher(
-            (("gem", "exec"),), "gem", "https://guides.rubygems.org/command-reference/#gem-exec"
+            (("gem", "exec"),),
+            "gem",
+            "https://guides.rubygems.org/command-reference/#gem-exec",
+            registry_flags=(("--source", "source"), ("-s", "source")),
         ),
     )
     manifest_globs: tuple[str, ...] = (
@@ -837,18 +847,29 @@ class RubyGemsEcosystem(BaseEcosystem):
     def install_tool(self) -> Sequence[InstallTool]:
         """`gem install` and `bundle add`, with `-v`."""
         versions = frozenset({"-v", "--version"})
+        valued = frozenset(
+            {
+                "-v", "--version", "--source", "-i", "--install-dir", "-n", "--bindir", "--platform", "--group",
+                "--git", "--branch", "--path",
+            }
+        )  # fmt: skip
+        source = (("--source", "source"), ("-s", "source"))
         return (
             InstallTool(
                 frozenset({"gem"}),
                 "generic",
                 subcommands=frozenset({"install"}),
                 version_flags=versions,
+                valued=valued,
+                registry_flags=source,
             ),
             InstallTool(
                 frozenset({"bundle"}),
                 "generic",
                 subcommands=frozenset({"add"}),
                 version_flags=versions,
+                valued=valued,
+                registry_flags=source,
             ),
         )
 

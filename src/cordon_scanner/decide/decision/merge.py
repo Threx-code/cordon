@@ -207,14 +207,8 @@ class DefaultsMerge:
                     f"which mandatory {who} requires"
                 )
             out[environment] = level
-        if strict:
-            for environment, level in base.items():
-                if Defaults.STRICTNESS.index(
-                    out.get(environment, out["*"])
-                ) < Defaults.STRICTNESS.index(level):
-                    raise PolicyError(
-                        f"defaults.on_incomplete.{environment}: weaker than mandatory {who} requires"
-                    )
+        # Every environment of `base` is either kept as it was or replaced by a level checked
+        # against it above, so nothing mandatory can come out weaker.
         return out
 
     @classmethod

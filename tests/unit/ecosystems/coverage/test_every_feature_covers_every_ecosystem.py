@@ -74,10 +74,13 @@ class Coverage:
         data = ROOT / "src/cordon_scanner/intel/data"
         # A ranked list is `<ecosystem>.txt` (also an allowlist of real names); a registry with no ranking ships a
         # strided sample of its whole index as `<ecosystem>.index.txt`, which nothing loads as an allowlist.
+        # An ecosystem that shares another's index (`gradle` reads Maven's file) has the list its index has.
+        shared = refresh.INDEX_SHARED
         return frozenset(
             e
-            for e in refresh.SOURCES
-            if (data / f"{e}.txt").is_file() or (data / f"{e}.index.txt").is_file()
+            for e in (*refresh.SOURCES, *refresh.INDEXES, *shared)
+            if (data / f"{shared.get(e, e)}.txt").is_file()
+            or (data / f"{shared.get(e, e)}.index.txt").is_file()
         )
 
     @staticmethod
@@ -227,9 +230,16 @@ class More:
 
     @classmethod
     def fixer(cls) -> frozenset[str]:
+        from cordon_scanner.cloud.fix_writers import FixWriters
         from cordon_scanner.cloud.fixer import FixSpec
 
-        return cls.ids(FixSpec.FIXABLE)
+        return cls.ids(FixSpec.FIXABLE) | cls.ids(FixWriters.TABLE)
+
+    @staticmethod
+    def fixer_reasons() -> dict[str, str]:
+        from cordon_scanner.cloud.fix_writers import FixWriters
+
+        return dict(FixWriters.NOT_APPLICABLE)
 
     @classmethod
     def device_attestation(cls) -> frozenset[str]:
@@ -269,6 +279,46 @@ class More:
         from cordon_scanner.ecosystems.contract import CONTRACTS
 
         return {c.id: c.not_applicable["UNI-13"] for c in CONTRACTS if "UNI-13" in c.not_applicable}
+
+    @classmethod
+    def install_hook_shapes(cls) -> frozenset[str]:
+        from cordon_scanner.ecosystems.install_marks import ConsumerHooks
+
+        return cls.ids(
+            e.id
+            for e in EcosystemRegistry.all_ecosystems()
+            if isinstance(e.consumer_hooks, ConsumerHooks)
+        )
+
+    @staticmethod
+    def install_hook_reasons() -> dict[str, str]:
+        from cordon_scanner.ecosystems.install_marks import NoConsumerHooks
+
+        return {
+            e.id: e.consumer_hooks.reason
+            for e in EcosystemRegistry.all_ecosystems()
+            if isinstance(e.consumer_hooks, NoConsumerHooks)
+        }
+
+    @classmethod
+    def private_marks(cls) -> frozenset[str]:
+        from cordon_scanner.ecosystems.install_marks import PrivateMark
+
+        return cls.ids(
+            e.id
+            for e in EcosystemRegistry.all_ecosystems()
+            if isinstance(e.private_mark, PrivateMark)
+        )
+
+    @staticmethod
+    def private_mark_reasons() -> dict[str, str]:
+        from cordon_scanner.ecosystems.install_marks import NoPrivateMark
+
+        return {
+            e.id: e.private_mark.reason
+            for e in EcosystemRegistry.all_ecosystems()
+            if isinstance(e.private_mark, NoPrivateMark)
+        }
 
     @classmethod
     def own_name_findings(cls) -> frozenset[str]:
@@ -387,10 +437,15 @@ class Features:
         "private registries": (Coverage.private_registries, dict),
         "agent hook install recognition": (More.agent_hook, More.agent_hook_reasons),
         "install shims and planners": (More.install_guard, More.install_guard_reasons),
-        "fixer (lockfile fix)": (More.fixer, dict),
+        "fixer (lockfile fix)": (More.fixer, More.fixer_reasons),
         "device attestation splitters": (More.device_attestation, More.device_attestation_reasons),
         "subject canonicalisation": (More.subjects, dict),
         "manifest findings (own name)": (More.own_name_findings, More.own_name_reasons),
+        "unpublishable mark of a manifest": (More.private_marks, More.private_mark_reasons),
+        "install-hook shapes (consumer-time commands)": (
+            More.install_hook_shapes,
+            More.install_hook_reasons,
+        ),
         "credential homes": (More.credential_homes, More.credential_homes_reasons),
         "package format sniffing": (More.package_format, More.package_format_reasons),
     }
@@ -398,9 +453,6 @@ class Features:
     BUILDING: ClassVar[frozenset[str]] = frozenset(
         {
             # Not yet built for every ecosystem:
-            "name-signal readers",
-            "popular package lists",
-            "fixer (lockfile fix)",
         }
     )
 

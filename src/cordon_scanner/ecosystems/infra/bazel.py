@@ -37,6 +37,7 @@ from cordon_scanner.ecosystems.base import (
     LockGraph,
     Manifest,
 )
+from cordon_scanner.ecosystems.install_marks import NoConsumerHooks, NoPrivateMark
 from cordon_scanner.ecosystems.launchers import NoLauncher
 from cordon_scanner.ecosystems.own_names import OwnName
 from cordon_scanner.foundation.models import Hook, Scope
@@ -182,7 +183,9 @@ class Starlark:
                 call.positional.append(argument)
             else:
                 call.keywords[key] = argument
-        raise StarlarkError("a call that does not close")
+        raise StarlarkError(
+            "a call that does not close"
+        )  # pragma: no cover - refused earlier by bracket count
 
     @staticmethod
     def value(tokens: list[tuple[str, str]], index: int) -> tuple[int, Any]:
@@ -715,7 +718,18 @@ class BazelEcosystem(BaseEcosystem):
     """Bazel modules and external repositories."""
 
     id = "bazel"
+    consumer_hooks = NoConsumerHooks(
+        "a module's install-time code is Starlark in its own files (repository rules, module extensions); MODULE.bazel holds no command string"
+    )
+    private_mark = NoPrivateMark(
+        "a module enters the Bazel Central Registry only by a pull request to it; MODULE.bazel has no field that marks it unpublishable"
+    )
     own_name = OwnName(("MODULE.bazel",))
+
+    def release_unnamed(self) -> str:
+        """Why no member of this ecosystem's published archive names the release it is."""
+        return 'A module\'s `MODULE.bazel` carries the version only as the publishing tool fills it in (an empty `version = ""` in the source archive), and the Central Registry names the release by its path, not by a member of the archive.'
+
     purl_type = "bazel"
     published_archive = NoArchive(
         "the Bazel Central Registry holds only MODULE.bazel and a source.json naming the upstream project's own archive; the archive is whatever that project publishes (captured: bazel/source)"

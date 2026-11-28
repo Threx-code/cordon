@@ -509,3 +509,34 @@ class TestTheExceptionAgeLimit:
 
     def test_the_compiled_defaults_carry_it(self) -> None:
         assert "exception_max_age_s" in Defaults.__dataclass_fields__
+
+
+class TestDefaultsAtTheirEdges:
+    def test_a_stricter_parent_level_wins_per_environment(self) -> None:
+        assert DefaultsMerge._stricter_map({"*": "warn"}, {"*": "block", "ci": "review"}) == {
+            "*": "block",
+            "ci": "review",
+        }
+
+    def test_an_incomplete_level_off_the_scale_or_weaker_than_mandatory_is_refused(self) -> None:
+        with pytest.raises(PolicyError, match="is not one of warn, review, block"):
+            DefaultsMerge._incomplete({"*": "warn"}, "maybe", False, "org")
+        with pytest.raises(PolicyError, match="weaker than block, which mandatory org requires"):
+            DefaultsMerge._incomplete({"*": "warn", "ci": "block"}, {"ci": "review"}, True, "org")
+        merged = DefaultsMerge._incomplete(
+            {"*": "warn", "ci": "block"}, {"*": "review"}, True, "org"
+        )
+        assert merged == {"*": "review", "ci": "block"}
+
+    def test_dropping_an_age_limit_where_none_was_set(self) -> None:
+        assert DefaultsMerge._age(None, "none", "max_intel_age", True, "org") is None
+
+    def test_two_parents_defining_one_rule_differently_is_refused(self) -> None:
+        from types import SimpleNamespace
+
+        from cordon_scanner.decide.decision.merge import RuleMerge
+
+        one = SimpleNamespace(rules=[SimpleNamespace(id="r1", effect="block")])
+        other = SimpleNamespace(rules=[SimpleNamespace(id="r1", effect="warn")])
+        with pytest.raises(PolicyError, match="two parents define it differently"):
+            RuleMerge._inherited([one, other])  # type: ignore[list-item]

@@ -32,6 +32,7 @@ from cordon_scanner.ecosystems.base import (
     LockGraph,
     Manifest,
 )
+from cordon_scanner.ecosystems.install_marks import ConsumerHooks, NoPrivateMark
 from cordon_scanner.ecosystems.launchers import NoLauncher
 from cordon_scanner.ecosystems.own_names import NoOwnName
 from cordon_scanner.foundation.models import Hook, Scope
@@ -425,9 +426,17 @@ class GitHubActionsEcosystem(BaseEcosystem):
     """The actions and reusable workflows a repository's CI runs."""
 
     id = "actions"
+    consumer_hooks = ConsumerHooks(("steps-*",))
+    private_mark = NoPrivateMark(
+        "an action is published by pushing its repository; no field of action.yml marks it unpublishable"
+    )
     own_name = NoOwnName(
         "an action is named by the repository it is published from (`owner/repo`), which no file of the action states; the `name:` in action.yml is a display title (captured: actions/checkout action.yml)"
     )
+
+    def release_unnamed(self) -> str:
+        """Why no member of this ecosystem's published archive names the release it is."""
+        return "An action is a repository read at a ref: its archive holds `action.yml`, which names the action and no release, and the ref the workflow pins is the only version there is."
 
     def namespace(self, name: str, alias: str | None = None) -> str | None:
         return name.split("/", 1)[0] if "/" in name else None

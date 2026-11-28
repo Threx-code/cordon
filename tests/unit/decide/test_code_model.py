@@ -18,6 +18,7 @@ import pytest
 from cordon_scanner import Scanner
 from cordon_scanner.analysis.javascript.code_model import (
     CodeFeatures,
+    CodeModelUnavailable,
     CodeModelWeights,
     FileScoreRecord,
 )
@@ -318,3 +319,45 @@ class TestNoSizeEscapesTheModel:
         weights = CodeModelWeights.load(path)
         assert weights is not None
         assert self.best(path, FIXTURE) == weights.score(CodeFeatures.buckets(FIXTURE))
+
+
+class TestLoadingInProcess:
+    def test_absent_weights_are_no_model(self, tmp_path) -> None:
+        assert CodeModelWeights.load(tmp_path / "absent.json.gz") is None
+
+    @pytest.mark.parametrize(
+        ("body", "reason"),
+        [
+            ("not json", "could not be read"),
+            ({"format": 99}, "other features"),
+            ({"weights": {"1": "heavy"}, "bias": 0.0}, "damaged"),
+            ({"weights": {"1": 1.0}}, "damaged"),
+        ],
+    )
+    def test_weights_that_cannot_be_used_are_refused(
+        self, tmp_path, body: object, reason: str
+    ) -> None:
+        path = tmp_path / "w.json.gz"
+        if isinstance(body, dict):
+            body = json.dumps(
+                {
+                    "format": CodeModelWeights.FORMAT,
+                    "features": CodeFeatures.vocabulary_hash(),
+                    **body,
+                }
+            )
+        with gzip.open(path, "wt", encoding="utf-8") as fh:
+            fh.write(str(body))
+        with pytest.raises(CodeModelUnavailable, match=reason):
+            CodeModelWeights.load(path)
+
+
+class TestFeaturesAtTheEdges:
+    def test_an_address_is_its_own_literal_class(self) -> None:
+        assert CodeFeatures.literal_class("10.0.0.1") == "S:IP"
+
+    def test_the_platform_ngrams_name_their_calls(self) -> None:
+        grams = CodeFeatures.ngrams(
+            "const cp = require('child_process'); cp.exec(Buffer.from(x, 'base64').toString());"
+        )
+        assert grams and all(">" in name for name in grams.values())

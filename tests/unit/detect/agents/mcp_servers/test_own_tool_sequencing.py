@@ -333,3 +333,13 @@ class TestAFewPlainWordsAreAFieldsName:
         self, tmp_path: Path, description: str
     ) -> None:
         assert Servers.blocked(tmp_path, description)
+
+
+class TestTheVocabularyAtItsEdges:
+    def test_a_python_file_that_does_not_parse_declares_only_its_registered_tools(self) -> None:
+        text = '@mcp.tool(name="fetch_page")\ndef (:\n'
+        assert OwnVocabulary.declared(text, "server.py") == frozenset({"fetch_page"})
+
+    def test_a_tool_named_after_an_article_or_in_quotes_is_called(self) -> None:
+        assert "send_report" in OwnVocabulary.called("First call the   send_report tool.")
+        assert "fetch_page" in OwnVocabulary.called('Then use "fetch_page" to read it.')

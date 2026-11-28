@@ -218,8 +218,6 @@ TEST_IDENTITY: Final = re.compile(
 )
 """What a certificate made for tests calls itself; `Some-State` and `Internet Widgits Pty Ltd`
 are OpenSSL's defaults for a subject nobody filled in."""
-NPM_PLACEHOLDER_VERSION: Final = re.compile(r"0\.0\.\d{1,4}-security(?:\.\d{1,4})?")
-"""The version npm publishes in place of a malicious package it removed."""
 ARCHIVE_SLICE = 4000
 """Archive members handed to the worker pool at a time, between deadline checks."""
 ARCHIVE_ESCAPE_RULE = "SUSPECT.ARCHIVE.PATH_ESCAPE.001"
@@ -443,7 +441,6 @@ __all__ = [
     "NATIVE_LOAD",
     "NATIVE_MAGIC",
     "NATIVE_PROGRAM_IN_PURE_WHEEL_RULE",
-    "NPM_PLACEHOLDER_VERSION",
     "PACKAGED_BUILD_FILENAMES",
     "POLYGLOT_CORPUS",
     "POLYGLOT_CORPUS_CEILING",

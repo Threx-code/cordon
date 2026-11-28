@@ -22,6 +22,7 @@ runtime dependency.
 from __future__ import annotations
 
 import json
+import re
 from collections.abc import Sequence
 from typing import TYPE_CHECKING, Any, ClassVar
 
@@ -32,8 +33,10 @@ from cordon_scanner.ecosystems.base import (
     LockGraph,
     Manifest,
 )
+from cordon_scanner.ecosystems.install_marks import NoConsumerHooks, NoPrivateMark
 from cordon_scanner.ecosystems.launchers import NoLauncher
 from cordon_scanner.ecosystems.own_names import OwnName
+from cordon_scanner.foundation.formats.scanned_json import ScannedJson
 from cordon_scanner.foundation.models import Scope
 
 if TYPE_CHECKING:
@@ -83,6 +86,12 @@ class VsCodeEcosystem(BaseEcosystem):
     """Editor extensions, read from the files that name them."""
 
     id = "vscode"
+    consumer_hooks = NoConsumerHooks(
+        "the editor installs an extension without running a script of it; `vscode:prepublish` runs when its author packages it"
+    )
+    private_mark = NoPrivateMark(
+        "an extension's manifest is a package.json, read as npm's own: its `private` flag is npm's mark, not a mark of the editor ecosystem"
+    )
     bundle_keyword = "vscode"
     own_name = OwnName(
         ("extension/package.json",),
@@ -234,6 +243,32 @@ class VsCodeEcosystem(BaseEcosystem):
                 source=entry.strip() if archive else None,
             )
         return tuple(found.values())
+
+    # -- the release a published archive is (EcosystemReleaseIdentity) -------------
+
+    def identity_in_metadata(self) -> bool:
+        """The release names itself in the metadata every published archive's checks read."""
+        return True
+
+    def release_manifest(self) -> re.Pattern[str] | None:
+        """An extension's own `extension/package.json`."""
+        return re.compile(r"(?:^|[!/])extension/package\.json$")
+
+    def release_identity(
+        self, path: str, text: str, found: re.Match[str]
+    ) -> tuple[str, str] | None:
+        """`publisher.name`, the key the Marketplace and OSV's VSCode records use, as published: the API redirects any other spelling to it."""
+        document = ScannedJson.loads(text)
+        if not isinstance(document, dict):
+            return None
+        publisher, extension, release = (
+            document.get("publisher"),
+            document.get("name"),
+            document.get("version"),
+        )
+        if all(isinstance(v, str) and v for v in (publisher, extension, release)):
+            return f"{publisher}.{extension}", str(release)
+        return None
 
     def _vsix(self, content: FileContent) -> Manifest:
         from cordon_scanner.foundation.formats.safexml import SafeXml

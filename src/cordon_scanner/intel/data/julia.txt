@@ -8,6 +8,10 @@
 # This is an allowlist of names that must NOT be reported as typosquats.
 # It is not a list of every published package: registries contain the squats,
 # and allowlisting those would switch the detection off. See the script.
+# Look-alike filter: 0 refused (julia.refused.txt is header-only on purpose). 5 names have a
+# slip-shaped, more popular neighbour; the largest traffic ratio is 489x, under the 1000x bar.
+# General's AutoMerge also rejects new names too close to existing ones, so squats are screened
+# at registration.
 aaindex
 abaqusreader
 abbreviatedstacktraces

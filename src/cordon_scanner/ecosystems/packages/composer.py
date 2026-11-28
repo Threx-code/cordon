@@ -30,6 +30,7 @@ from cordon_scanner.ecosystems.base import (
     LockGraph,
     Manifest,
 )
+from cordon_scanner.ecosystems.install_marks import NoConsumerHooks, NoPrivateMark
 from cordon_scanner.ecosystems.launchers import NoLauncher
 from cordon_scanner.ecosystems.own_names import OwnName
 from cordon_scanner.foundation.models import Hook, Scope
@@ -325,7 +326,17 @@ class ComposerAuth:
 
 class ComposerEcosystem(BaseEcosystem):
     id = "composer"
+    consumer_hooks = NoConsumerHooks(
+        "Composer runs only the root package's scripts; the `scripts` of a dependency never run when it is installed"
+    )
+    private_mark = NoPrivateMark(
+        "Packagist lists a repository only when someone submits it; composer.json has no flag that marks a package unpublishable"
+    )
     own_name = OwnName(("composer.json",))
+
+    def release_unnamed(self) -> str:
+        """Why no member of this ecosystem's published archive names the release it is."""
+        return "A Composer package's `composer.json` states a name and, for a tagged release, no version: Packagist takes the version from the git tag, so the archive does not say which release it is."
 
     def namespace(self, name: str, alias: str | None = None) -> str | None:
         return name.split("/", 1)[0] if "/" in name else None
@@ -426,7 +437,11 @@ class ComposerEcosystem(BaseEcosystem):
         """`composer require`, with `vendor/name:constraint`."""
         return (
             InstallTool(
-                frozenset({"composer"}), "composer", subcommands=frozenset({"require", "req"})
+                frozenset({"composer"}),
+                "composer",
+                subcommands=frozenset({"require", "req"}),
+                valued=frozenset({"-d", "--working-dir"}),
+                registry_flags=(("--repository", "source"),),
             ),
         )
 

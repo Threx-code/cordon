@@ -38,10 +38,11 @@ from cordon_scanner.ecosystems.base import (
     LockGraph,
     Manifest,
 )
+from cordon_scanner.ecosystems.install_marks import ConsumerHooks, NoPrivateMark
 from cordon_scanner.ecosystems.launchers import NoLauncher
 from cordon_scanner.ecosystems.own_names import OwnName
 from cordon_scanner.foundation.collector import ScanCaches
-from cordon_scanner.foundation.models import Scope
+from cordon_scanner.foundation.models import Hook, Scope
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -134,12 +135,9 @@ class HclLexer:
             elif char == '"':
                 index, value, literal = HclLexer.string(text, index)
                 out.append(("str" if literal else "template", value))
-            elif text.startswith("<<", index) and re.match(
-                r"<<-?[A-Za-z_][A-Za-z0-9_]*\n", text[index:]
+            elif text.startswith("<<", index) and (
+                heredoc := re.match(r"<<-?([A-Za-z_][A-Za-z0-9_]*)\n", text[index:])
             ):
-                heredoc = re.match(r"<<-?([A-Za-z_][A-Za-z0-9_]*)\n", text[index:])
-                if heredoc is None:
-                    raise HclError("a heredoc without its marker")
                 marker = heredoc.group(1)
                 closing = re.compile(rf"(?m)^[ \t]*{re.escape(marker)}[ \t]*$").search(
                     text, index + heredoc.end()
@@ -566,7 +564,34 @@ class TerraformConfiguration:
             ecosystem=ecosystem,
             dependencies=tuple(declared),
             sources=tuple(sources),
+            hooks=tuple(TerraformConfiguration.provisioners(root, content.path, ecosystem)),
         )
+
+    @staticmethod
+    def provisioners(block: Block, path: str, ecosystem: str) -> list[Hook]:
+        """Each `provisioner "local-exec"` with a `command`, wherever it is nested: a command run on the machine that applies the
+        configuration, which for a module is the machine of whoever uses it. A command written as an expression (a reference to
+        another value) is surfaced as the expression's text."""
+        found: list[Hook] = []
+        for child in block.blocks:
+            command = child.attributes.get("command")
+            text = command if isinstance(command, str) else getattr(command, "text", None)
+            if (
+                child.type == "provisioner"
+                and child.labels[:1] == ["local-exec"]
+                and isinstance(text, str)
+            ):
+                found.append(
+                    Hook(
+                        kind="build",
+                        path=path,
+                        name="local-exec",
+                        command=text[:400],
+                        ecosystem=ecosystem,
+                    )
+                )
+            found.extend(TerraformConfiguration.provisioners(child, path, ecosystem))
+        return found
 
     @staticmethod
     def local_names(root: Block) -> tuple[set[str], set[str]]:
@@ -702,12 +727,20 @@ class TerraformEcosystem(BaseEcosystem):
     """Terraform providers and modules."""
 
     id = "terraform"
+    consumer_hooks = ConsumerHooks(("local-exec",))
+    private_mark = NoPrivateMark(
+        "a module is published by pushing a tag to a repository the registry follows; no .tf block marks it unpublishable"
+    )
     # A provider's release holds one binary, `terraform-provider-<type>_v<version>...`, which names the provider. A module is
     # named by the address it is published at (namespace/name/provider) and its .tf files declare no name: it has no file to read.
     own_name = OwnName(
         ("terraform-provider-*",),
         readers=(("terraform-provider-*", "provider_binary"),),
     )
+
+    def release_unnamed(self) -> str:
+        """Why no member of this ecosystem's published archive names the release it is."""
+        return "A Terraform module or provider release is a zip of its source or one binary that names no module or version: the registry address and the file name carry both."
 
     def namespace(self, name: str, alias: str | None = None) -> str | None:
         parts = name.split("/")

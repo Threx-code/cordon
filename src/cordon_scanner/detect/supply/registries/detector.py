@@ -81,6 +81,7 @@ from cordon_scanner.foundation.models import (
     Finding,
     Scope,
 )
+from cordon_scanner.intel.registries.registry_client import RegistryClient
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Iterator
@@ -106,40 +107,19 @@ few hundred sequential requests -- slow enough that people stop passing
 The first fifty are the ones nearest the top of the walk, which in a monorepo
 are the ones somebody publishes."""
 
-REGISTRY_ECOSYSTEMS = frozenset(
+NO_PUBLIC_REGISTRY: Final = MappingProxyType(
     {
-        "npm",
-        "pypi",
-        "cargo",
-        "rubygems",
-        "nuget",
-        "gomod",
-        "maven",
-        "gradle",
-        "composer",
-        "pub",
-        "hex",
-        "cocoapods",
-        "conda",
-        "cran",
-        "hackage",
-        "julia",
-        "opam",
-        "conan",
-        "vcpkg",
-        "actions",
-        "ansible",
-        "terraform",
-        "helm",
-        "bazel",
-        "homebrew",
-        "image",
-        "vscode",
+        "nix": "No registry: every flake input is a git or tarball address or a registry alias, so there is no name a registry could answer for, and a binary cache answers for store paths, not for inputs.",
+        "swift": "Swift has no public registry: packages are resolved from their git repositories, and a SE-0292 registry exists only where an organisation runs one, which is asked only through the private registry the operator configures, never as a public host.",
     }
 )
-"""Ecosystems whose registry this can ask. Kept beside the client's own host
-map so a manifest for an ecosystem with no configured registry is skipped
-before a request is built rather than after it fails."""
+"""The ecosystems with no public registry to ask, each with why. A manifest of one is skipped before a request is built, and a
+configured private registry is the only way one is asked (`PrivateRegistries`)."""
+
+REGISTRY_ECOSYSTEMS = frozenset(RegistryClient.CLIENTS) - NO_PUBLIC_REGISTRY.keys()
+"""Ecosystems whose public registry this can ask: those the client has a reader for (`RegistryClient.CLIENTS`), less the ones
+that have none. A manifest for an ecosystem with no configured registry is skipped before a request is built rather than after
+it fails."""
 
 CONFUSION: Final = {
     "actions": "",

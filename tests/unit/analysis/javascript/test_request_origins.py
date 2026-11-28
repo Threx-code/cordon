@@ -325,3 +325,22 @@ class TestTheStepBudget:
         classes, steps = RequestOrigins.measure(analysis)
         assert "over_budget" not in classes
         assert steps <= RequestOrigins.STEP_FLOOR + RequestOrigins.STEPS_PER_TOKEN * analysis.n
+
+
+class TestHostsTheLiteralsDecide:
+    @pytest.mark.parametrize(
+        ("text", "classes"),
+        [
+            ('const u = "https://updates." + "example.invalid/x";\nfetch(u);\n', {"external": 1}),
+            ('const u = "http://127.0." + "0.1:9/x";\nfetch(u);\n', {"local": 1}),
+            ('const u = "not a url" + "";\nfetch(u);\n', {"unresolved": 1}),
+            (
+                'let u = "https://updates.example.invalid/";\nu += "x";\nfetch(u);\n',
+                {"external": 1},
+            ),
+        ],
+    )
+    def test_a_name_bound_to_joined_literals_is_read_through(
+        self, text: str, classes: dict[str, int]
+    ) -> None:
+        assert OriginKit.classes(text) == classes

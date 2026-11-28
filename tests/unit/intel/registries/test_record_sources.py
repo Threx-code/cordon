@@ -343,3 +343,45 @@ class TestARateLimitedHost:
         )
         with pytest.raises(RegistryError, match="HTTP 500"):
             RecordFetch.documents(Toy(), "pkg", "1.0.0")
+
+
+class TestADocumentServedFromAMirror:
+    """Trunk answers a podspec with one redirect to the Specs repository (a 303 to raw.githubusercontent.com, 2026-11-28)."""
+
+    URL = "https://trunk.cocoapods.org/api/v1/pods/Alamofire/specs/5.10.2"
+    MIRROR = "https://raw.githubusercontent.com/CocoaPods/Specs/677d7ae749d528758bf231019691114212d6ba1b/Specs/d/a/2/Alamofire/5.10.2/Alamofire.podspec.json"
+
+    def serve(self, monkeypatch, where: str) -> list[str]:
+        from cordon_scanner.intel.registries.registry_hosts import Redirected
+        from cordon_scanner.intel.registries.registry_http import RegistryHttp
+
+        asked: list[str] = []
+
+        def get(url: str, **_: Any) -> bytes:
+            asked.append(url)
+            if url == self.URL:
+                raise Redirected("HTTP 303 from trunk.cocoapods.org", where)
+            return b'{"name": "Alamofire", "version": "5.10.2"}'
+
+        monkeypatch.setattr(RegistryHttp, "get", staticmethod(get))
+        return asked
+
+    def document(self) -> Document:
+        from cordon_scanner.intel.registries.package_registries import PackageRegistries
+
+        return Document(self.URL, mirrors=PackageRegistries.COCOAPODS_SPECS_MIRRORS)
+
+    def test_the_one_redirect_to_the_named_mirror_is_followed(self, monkeypatch) -> None:
+        asked = self.serve(monkeypatch, self.MIRROR)
+        found: dict[str, Any] = {}
+        assert RecordFetch._fetch_into((self.document(),), found, None)
+        assert found[self.URL] == {"name": "Alamofire", "version": "5.10.2"}
+        assert asked == [self.URL, self.MIRROR]
+
+    def test_a_redirect_anywhere_else_is_refused(self, monkeypatch) -> None:
+        from cordon_scanner.intel.registries.registry_hosts import Redirected
+
+        asked = self.serve(monkeypatch, "https://evil.example.invalid/Specs/x.json")
+        with pytest.raises(Redirected):
+            RecordFetch._fetch_into((self.document(),), {}, None)
+        assert asked == [self.URL]

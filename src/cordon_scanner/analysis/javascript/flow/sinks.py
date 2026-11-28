@@ -68,7 +68,7 @@ class Sinks(Bindings):
                 return "request"
             if self.is_name(k - 1, "new") and last in ("WebSocket", "EventSource"):
                 return "request"
-            if root.startswith("child_process.") or root in _PROCESS_MODULES:
+            if root in _PROCESS_MODULES:  # the module called itself
                 return "process"
         if root in _REQUEST_MODULES and (
             len(parts) == 1 or last in _REQUEST_METHODS or last == "create"

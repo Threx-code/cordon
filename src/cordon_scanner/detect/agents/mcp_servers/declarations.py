@@ -401,8 +401,9 @@ class McpConfigs:
         return re.split(r"[/\\]", command)[-1].lower().removesuffix(".cmd").removesuffix(".exe")
 
     @staticmethod
-    def launched_package(command: str, args: list[str]) -> tuple[str, str, bool] | None:
-        """The (ecosystem, package spec, pinned) an MCP launch command downloads, if it does."""
+    def launch(command: str, args: list[str]) -> tuple[str, Launcher, list[str]] | None:
+        """The (ecosystem, launcher, words after the command) of a command that fetches a release and runs it: the words
+        are the arguments with the launcher's own `registry_flags` and their values taken out, so that no value is read as the package."""
         runner = McpConfigs.program(command)
         rest = list(args)
         launchers = McpConfigs.launchers()
@@ -428,10 +429,41 @@ class McpConfigs:
         if found is None:
             return None
         ecosystem, launcher = found
+        return ecosystem, launcher, McpConfigs.without_flags(launcher, rest)
+
+    @staticmethod
+    def without_flags(launcher: Launcher, words: list[str]) -> list[str]:
+        """`words` less each of the launcher's registry flags and its value (`--source URL`, `--source=URL`)."""
+        flags = {flag for flag, _ in launcher.registry_flags}
+        kept: list[str] = []
+        skip = False
+        for word in words:
+            if skip:
+                skip = False
+                continue
+            flag, _, inline = word.partition("=")
+            if flag in flags:
+                skip = not inline
+                continue
+            kept.append(word)
+        return kept
+
+    @staticmethod
+    def read_package(launcher: Launcher, rest: list[str]) -> str | None:
+        """The package spec among the words after a launch command, read as the launcher's own kind of spec."""
         read: Callable[[list[str]], str | None] = getattr(
             LaunchPackages, launcher.read or f"{launcher.spec}_package"
         )
-        package = read(rest)
+        return read(rest)
+
+    @staticmethod
+    def launched_package(command: str, args: list[str]) -> tuple[str, str, bool] | None:
+        """The (ecosystem, package spec, pinned) an MCP launch command downloads, if it does."""
+        launched = McpConfigs.launch(command, args)
+        if launched is None:
+            return None
+        ecosystem, launcher, rest = launched
+        package = McpConfigs.read_package(launcher, rest)
         if not package:
             return None
         pinned: Callable[[str], bool] = getattr(LaunchPins, f"{launcher.spec}_pinned")
