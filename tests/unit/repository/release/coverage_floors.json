@@ -474,7 +474,7 @@
  "src/cordon_scanner/intel/advisories/ranges.py": 2,
  "src/cordon_scanner/intel/advisories/rubysec.py": 1,
  "src/cordon_scanner/intel/advisories/upstream/base.py": 1,
- "src/cordon_scanner/intel/advisories/upstream/charts_images.py": 7,
+ "src/cordon_scanner/intel/advisories/upstream/charts_images.py": 1,
  "src/cordon_scanner/intel/advisories/upstream/conan.py": 1,
  "src/cordon_scanner/intel/advisories/upstream/fetch.py": 1,
  "src/cordon_scanner/intel/advisories/upstream/inference.py": 7,
