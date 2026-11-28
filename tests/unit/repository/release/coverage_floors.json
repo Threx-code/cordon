@@ -236,7 +236,6 @@
  "src/cordon_scanner/detect/agents/mcp_servers/protocol/literal_sinks.py": 1,
  "src/cordon_scanner/detect/agents/mcp_servers/protocol/protocol_reading.py": 1,
  "src/cordon_scanner/detect/agents/mcp_servers/protocol/sampling.py": 3,
- "src/cordon_scanner/detect/agents/mcp_servers/registrations.py": 14,
  "src/cordon_scanner/detect/agents/mcp_servers/served_flow.py": 18,
  "src/cordon_scanner/detect/agents/mcp_servers/served_js.py": 45,
  "src/cordon_scanner/detect/agents/mcp_servers/served_python.py": 53,
