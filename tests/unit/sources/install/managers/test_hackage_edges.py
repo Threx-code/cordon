@@ -12,6 +12,7 @@ import re
 import tarfile
 import urllib.error
 import urllib.request
+from dataclasses import FrozenInstanceError
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, ClassVar
@@ -58,8 +59,9 @@ class Chain:
         return {"length": len(data), "hashes": {"sha256": hashlib.sha256(data).hexdigest()}}
 
     @staticmethod
-    def document(signed: dict[str, Any], key: Keys) -> bytes:
-        return json.dumps({"signed": signed, "signatures": [key.signature(signed)]}).encode()
+    def document(signed: dict[str, Any], *signers: Keys) -> bytes:
+        signatures = [key.signature(signed) for key in signers]
+        return json.dumps({"signed": signed, "signatures": signatures}).encode()
 
     def build(
         self,
@@ -69,12 +71,19 @@ class Chain:
         shot_expires: str = LATER,
         index: dict[str, Any] | None = None,
         shot_signer: Keys | None = None,
+        stamp_keys: tuple[Keys, ...] = (),
+        stamp_signers: tuple[Keys, ...] = (),
+        stamp_threshold: int | None = 1,
     ) -> tuple[bytes, bytes, bytes]:
+        holders = stamp_keys or (self.stamp,)
+        stamp_role: dict[str, Any] = {"keyids": [k.id for k in holders]}
+        if stamp_threshold is not None:
+            stamp_role["threshold"] = stamp_threshold
         roles = {
-            "timestamp": {"keyids": [self.stamp.id], "threshold": 1},
+            "timestamp": stamp_role,
             "snapshot": {"keyids": [self.shot.id], "threshold": 1},
         }
-        keys = {k.id: k.entry for k in (self.root, self.stamp, self.shot)}
+        keys = {k.id: k.entry for k in (self.root, self.shot, *holders)}
         root = self.document(
             {"_type": "Root", "expires": root_expires, "keys": keys, "roles": roles}, self.root
         )
@@ -85,7 +94,7 @@ class Chain:
         )
         stamp = self.document(
             {"expires": stamp_expires, "meta": {"<repo>/snapshot.json": self.meta(shot)}},
-            self.stamp,
+            *(stamp_signers or (self.stamp,)),
         )
         return root, stamp, shot
 
@@ -187,6 +196,98 @@ class TestAChainSignedByThePinnedRoot:
         with pytest.raises(InstallRefused, match="not signed by the timestamp key"):
             HackageTrust.index(json.dumps(document).encode(), stamp, shot, now=NOW)
 
+    def test_a_timestamp_signed_by_another_roles_key_is_refused_by_name(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        chain = Chain()
+        chain.pinned(monkeypatch)
+        built = chain.build(stamp_signers=(chain.shot,))
+        with pytest.raises(
+            InstallRefused,
+            match=r"Hackage's timestamp\.json is not signed by the timestamp key of root\.json",
+        ):
+            HackageTrust.index(*built, now=NOW)
+
+    def test_a_document_expiring_this_instant_is_expired_and_one_a_moment_later_is_not(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        chain = Chain()
+        chain.pinned(monkeypatch)
+        with pytest.raises(InstallRefused, match=r"snapshot\.json expired on 2026-11-27T00:00:00Z"):
+            HackageTrust.index(*chain.build(shot_expires="2026-11-27T00:00:00Z"), now=NOW)
+        built = chain.build(shot_expires="2026-11-27T00:00:30Z")
+        assert HackageTrust.index(*built, now=NOW) == IndexFacts(4096, INDEX_SHA)
+
+    @pytest.mark.parametrize("length", [1, 4096])
+    def test_any_positive_length_is_taken(
+        self, monkeypatch: pytest.MonkeyPatch, length: int
+    ) -> None:
+        chain = Chain()
+        chain.pinned(monkeypatch)
+        built = chain.build(index={"length": length, "hashes": {"sha256": INDEX_SHA}})
+        assert HackageTrust.index(*built, now=NOW) == IndexFacts(length, INDEX_SHA)
+
+    def test_a_role_that_asks_two_signatures_is_not_satisfied_by_one(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        chain = Chain()
+        chain.pinned(monkeypatch)
+        other = Keys()
+        holders = (chain.stamp, other)
+        refused = chain.build(stamp_keys=holders, stamp_threshold=2, stamp_signers=(chain.stamp,))
+        with pytest.raises(InstallRefused, match="not signed by the timestamp key"):
+            HackageTrust.index(*refused, now=NOW)
+        met = chain.build(stamp_keys=holders, stamp_threshold=2, stamp_signers=holders)
+        assert HackageTrust.index(*met, now=NOW) == IndexFacts(4096, INDEX_SHA)
+
+    def test_a_role_that_states_no_threshold_needs_one_signature(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        chain = Chain()
+        chain.pinned(monkeypatch)
+        built = chain.build(stamp_keys=(chain.stamp, Keys()), stamp_threshold=None)
+        assert HackageTrust.index(*built, now=NOW) == IndexFacts(4096, INDEX_SHA)
+
+    def test_a_threshold_of_zero_still_needs_one_signature(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        chain = Chain()
+        chain.pinned(monkeypatch)
+        built = chain.build(stamp_threshold=0, stamp_signers=(chain.shot,))
+        with pytest.raises(InstallRefused, match="not signed by the timestamp key"):
+            HackageTrust.index(*built, now=NOW)
+
+    def test_each_document_is_named_when_it_is_not_json(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        chain = Chain()
+        chain.pinned(monkeypatch)
+        root, stamp, shot = chain.build()
+        with pytest.raises(InstallRefused, match=r"Hackage's root\.json is not JSON"):
+            HackageTrust.index(b"x", stamp, shot, now=NOW)
+        with pytest.raises(InstallRefused, match=r"Hackage's timestamp\.json is not JSON"):
+            HackageTrust.index(root, b"x", shot, now=NOW)
+        described = {"expires": LATER, "meta": {"<repo>/snapshot.json": chain.meta(b"x")}}
+        with pytest.raises(InstallRefused, match=r"Hackage's snapshot\.json is not JSON"):
+            HackageTrust.index(root, chain.document(described, chain.stamp), b"x", now=NOW)
+
+    def test_a_file_is_held_to_both_the_length_and_the_hash_its_document_states(self) -> None:
+        digest = hashlib.sha256(b"abc").hexdigest()
+        signed = {"meta": {"f": {"length": 3, "hashes": {"sha256": digest}}}}
+        assert HackageTrust.meta(signed, "f", b"abc", "timestamp.json")["length"] == 3
+        for data in (b"abd", b"abcd"):
+            with pytest.raises(InstallRefused, match="f is not the file Hackage's timestamp"):
+                HackageTrust.meta(signed, "f", data, "timestamp.json")
+        wrong_length = {"meta": {"f": {"length": 4, "hashes": {"sha256": digest}}}}
+        with pytest.raises(InstallRefused, match="f is not the file"):
+            HackageTrust.meta(wrong_length, "f", b"abc", "timestamp.json")
+
+    def test_what_it_states_is_frozen_and_holds_nothing_else(self) -> None:
+        facts = IndexFacts(1, "a" * 64)
+        with pytest.raises(FrozenInstanceError):
+            facts.length = 2  # type: ignore[misc]
+        assert not hasattr(facts, "__dict__")
+
 
 class TestTheCanonicalForm:
     def test_it_sorts_keys_and_leaves_no_spaces(self) -> None:
@@ -261,6 +362,28 @@ class TestTheDocumentsAndTheirKeys:
         with pytest.raises(InstallRefused, match="expired on 2020-01-01T00:00:00"):
             HackageTrust.expired({"expires": "2020-01-01T00:00:00"}, NOW, "snapshot.json")
 
+    def test_a_zulu_date_is_read_to_the_second(self) -> None:
+        HackageTrust.expired({"expires": "2026-11-27T00:00:30Z"}, NOW, "snapshot.json")
+        with pytest.raises(InstallRefused, match="expired on 2026-11-26T23:59:59Z"):
+            HackageTrust.expired({"expires": "2026-11-26T23:59:59Z"}, NOW, "snapshot.json")
+
+    def test_only_the_start_of_a_very_long_date_is_quoted(self) -> None:
+        stated = "2026-01-01T00:00:00." + "0" * 40 + "Z"
+        with pytest.raises(InstallRefused, match=r"expired on 2026-01-01T00:00:00\.0000000000$"):
+            HackageTrust.expired({"expires": stated}, NOW, "snapshot.json")
+
+    def test_a_key_with_stray_characters_in_its_encoding_is_no_key(self) -> None:
+        keys = Keys()
+        padded = {**keys.entry, "keyval": {"public": keys.entry["keyval"]["public"] + "!"}}
+        assert HackageTrust.key(padded) is None
+
+    def test_a_signature_with_stray_characters_in_its_encoding_counts_for_nothing(self) -> None:
+        keys = Keys()
+        signed = {"a": 1}
+        sig = keys.signature(signed)["sig"] + "!"
+        document = {"signed": signed, "signatures": [{"keyid": keys.id, "sig": sig}]}
+        assert HackageTrust.valid(document, {keys.id: keys.signer.public}, {keys.id}) == 0
+
 
 class Served:
     """What a server sent back for a range request."""
@@ -286,9 +409,11 @@ class Opener:
     def __init__(self, outcome: Served | BaseException) -> None:
         self.outcome = outcome
         self.requests: list[urllib.request.Request] = []
+        self.timeouts: list[float | None] = []
 
     def open(self, request: urllib.request.Request, timeout: float | None = None) -> Served:
         self.requests.append(request)
+        self.timeouts.append(timeout)
         if isinstance(self.outcome, BaseException):
             raise self.outcome
         return self.outcome
@@ -304,6 +429,23 @@ class TestTheRangeFetch:
         assert b"".join(HackageIndex.ranged(10, 14)) == b"abcd"
         assert opener.requests[0].get_header("Range") == "bytes=10-13"
         assert opener.requests[0].full_url == HackageIndex.URL
+        assert opener.timeouts == [60]
+
+    def test_only_the_start_of_what_the_server_stated_is_quoted(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        Opener(Served(200, "x" * 100, b"abcd")).installed(monkeypatch)
+        with pytest.raises(InstallRefused) as refused:
+            list(HackageIndex.ranged(10, 14))
+        assert f"(200, '{'x' * 60}')" in str(refused.value)
+
+    def test_the_error_response_is_closed(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        body = io.BytesIO(b"busy")
+        error = urllib.error.HTTPError(HackageIndex.URL, 503, "busy", {}, body)  # type: ignore[arg-type]
+        Opener(error).installed(monkeypatch)
+        with pytest.raises(InstallRefused):
+            list(HackageIndex.ranged(0, 10))
+        assert body.closed
 
     @pytest.mark.parametrize(("status", "stated"), [(200, ""), (206, "bytes 0-3/100"), (206, "")])
     def test_an_answer_that_is_not_that_range_is_refused(
@@ -405,6 +547,48 @@ class TestTheCachedIndex:
         assert not path.is_symlink()
         assert victim.read_bytes() == b"precious"
 
+    def test_what_a_tar_ends_in_is_the_two_zero_blocks_hackage_appends_over(self) -> None:
+        assert (HackageIndex.BLOCK, HackageIndex.CLOSING) == (512, 1024)
+
+    def test_the_cache_folder_is_made_private_with_its_parents(self, tmp_path: Path) -> None:
+        folder = tmp_path / "one" / "two"
+        HackageIndex.current(folder, self.facts(), lambda start: [self.DATA[start:]])
+        assert folder.stat().st_mode & 0o777 == 0o700
+
+    def test_a_cache_shorter_than_the_closing_blocks_is_fetched_from_the_start(
+        self, tmp_path: Path
+    ) -> None:
+        (tmp_path / HackageIndex.FILE).write_bytes(self.DATA[:500])
+        starts: list[int] = []
+
+        def fetch(start: int) -> list[bytes]:
+            starts.append(start)
+            return [self.DATA[start:]]
+
+        assert HackageIndex.current(tmp_path, self.facts(), fetch).read_bytes() == self.DATA
+        assert starts == [0]
+
+    def test_bytes_that_do_not_match_are_fetched_once_when_nothing_was_cached(
+        self, tmp_path: Path
+    ) -> None:
+        starts: list[int] = []
+
+        def fetch(start: int) -> list[bytes]:
+            starts.append(start)
+            return [b"\xff" * (len(self.DATA) - start)]
+
+        with pytest.raises(InstallRefused, match="not the file the signed snapshot describes"):
+            HackageIndex.current(tmp_path, self.facts(), fetch)
+        assert starts == [0]
+
+    def test_bytes_past_the_signed_length_are_cut_off_before_the_hash_is_taken(
+        self, tmp_path: Path
+    ) -> None:
+        path = HackageIndex.current(
+            tmp_path, self.facts(), lambda start: [self.DATA[start:] + b"extra"]
+        )
+        assert path.read_bytes() == self.DATA
+
 
 class Tarball:
     """A tar of the entries a Hackage index holds, written to a file."""
@@ -417,6 +601,17 @@ class Tarball:
                 info.size = len(data)
                 tar.addfile(info, io.BytesIO(data))
         return path
+
+    @staticmethod
+    def raw(entries: list[tuple[str, bytes]], *, closing: bool = True) -> bytes:
+        """The same entries as bytes in the plain tar format, names kept as bytes, with the closing zero blocks unless left off."""
+        out = b""
+        for name, data in entries:
+            info = tarfile.TarInfo(name)
+            info.size = len(data)
+            header = info.tobuf(tarfile.USTAR_FORMAT, "utf-8", "surrogateescape")
+            out += header + data + b"\0" * (-len(data) % 512)
+        return out + (b"\0" * 1024 if closing else b"")
 
 
 class TestTheIndexEntries:
@@ -444,6 +639,54 @@ class TestTheIndexEntries:
         )
         assert HackageIndex.entries(path, self.WANTED, "<name>.cabal") == {
             ("aeson", "9.9"): b"second"
+        }
+
+    def test_a_header_with_no_body_at_the_very_end_of_the_file_is_read(
+        self, tmp_path: Path
+    ) -> None:
+        path = tmp_path / "index.tar"
+        path.write_bytes(Tarball.raw([("aeson/9.9/package.json", b"")], closing=False))
+        assert HackageIndex.entries(path, self.WANTED, "package.json") == {("aeson", "9.9"): b""}
+
+    @pytest.mark.parametrize("size", [1, 511, 512, 513, 1024])
+    def test_the_next_header_is_found_after_a_body_of_any_size(
+        self, tmp_path: Path, size: int
+    ) -> None:
+        path = tmp_path / "index.tar"
+        path.write_bytes(
+            Tarball.raw([("pad/1.0/package.json", b"x" * size), ("aeson/9.9/package.json", b"ok")])
+        )
+        assert HackageIndex.entries(path, self.WANTED, "package.json") == {("aeson", "9.9"): b"ok"}
+
+    def test_an_entry_of_exactly_a_mebibyte_is_taken_and_one_byte_more_is_not(
+        self, tmp_path: Path
+    ) -> None:
+        path = tmp_path / "index.tar"
+        path.write_bytes(Tarball.raw([("aeson/9.9/package.json", b"x" * (1 << 20))]))
+        taken = HackageIndex.entries(path, self.WANTED, "package.json")
+        assert len(taken[("aeson", "9.9")]) == 1 << 20
+        path.write_bytes(Tarball.raw([("aeson/9.9/package.json", b"x" * ((1 << 20) + 1))]))
+        assert HackageIndex.entries(path, self.WANTED, "package.json") == {}
+
+    def test_a_name_of_the_full_hundred_characters_is_read_whole(self, tmp_path: Path) -> None:
+        name = "p" * 83 + "/1.0/package.json"
+        assert len(name) == 100
+        path = tmp_path / "index.tar"
+        path.write_bytes(Tarball.raw([(name, b"long")]))
+        found = HackageIndex.entries(path, {("p" * 83, "1.0")}, "package.json")
+        assert found == {("p" * 83, "1.0"): b"long"}
+
+    def test_a_name_that_is_not_utf8_is_read_with_the_bad_byte_replaced(
+        self, tmp_path: Path
+    ) -> None:
+        path = tmp_path / "index.tar"
+        path.write_bytes(
+            Tarball.raw([("aeson/\udcff/package.json", b"bad"), ("aeson/9.9/package.json", b"ok")])
+        )
+        wanted = {("aeson", "9.9"), ("aeson", "�")}
+        assert HackageIndex.entries(path, wanted, "package.json") == {
+            ("aeson", "�"): b"bad",
+            ("aeson", "9.9"): b"ok",
         }
 
     def test_a_header_whose_size_is_not_octal_is_refused(self, tmp_path: Path) -> None:
