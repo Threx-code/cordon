@@ -535,7 +535,6 @@
  "src/cordon_scanner/intel/advisories/advisory_index.py": 14,
  "src/cordon_scanner/intel/advisories/cve_list.py": 31,
  "src/cordon_scanner/intel/advisories/digest_feed.py": 2,
- "src/cordon_scanner/intel/advisories/exploited.py": 50,
  "src/cordon_scanner/intel/advisories/nvd.py": 8,
  "src/cordon_scanner/intel/advisories/osv_delta.py": 13,
  "src/cordon_scanner/intel/advisories/osv_import.py": 28,
