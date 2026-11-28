@@ -1345,6 +1345,8 @@
   "test_reach.py": "decide",
   "test_coverage_ledger.py": "engine/coverage",
   "test_parallel_gaps.py": "engine",
+  "test_worker_facts_refused.py": "engine/isolation",
+  "test_campaign_and_label_facts.py": "engine/isolation",
   "test_expander_answers.py": "engine/isolation",
   "test_record_codec.py": "engine/isolation",
   "test_documents_served.py": "engine/isolation",
