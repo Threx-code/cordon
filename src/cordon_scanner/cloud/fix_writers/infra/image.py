@@ -60,7 +60,10 @@ class ImageWriter(FixWriter):
                     # only the image a COPY takes files `--from`: its paths and other arguments are not references
                     swapped = re.sub(
                         r"(--from=)(\S+)",
-                        lambda m: m.group(1) + self.REFERENCE.sub(lambda r: self._swap(r, wanted, spec), m.group(2)),
+                        lambda m: (
+                            m.group(1)
+                            + self.REFERENCE.sub(lambda r: self._swap(r, wanted, spec), m.group(2))
+                        ),
                         line,
                         flags=re.IGNORECASE,
                     )

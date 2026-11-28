@@ -126,7 +126,9 @@ class TestCopyFromAnImage:
         assert lines[2:4] == ["COPY --from=build /out /out", "COPY --from=0 /a /b"]
         assert lines[4] == "COPY --chown=1:1 --from=nginx:1.27.4 /x /y"
 
-    def test_a_copy_from_another_tag_or_a_path_that_looks_like_a_tag_is_left_alone(self, tmp_path: Path) -> None:
+    def test_a_copy_from_another_tag_or_a_path_that_looks_like_a_tag_is_left_alone(
+        self, tmp_path: Path
+    ) -> None:
         lines = self.apply(
             tmp_path,
             "FROM nginx:1.27.3\nCOPY --from=nginx:1.27.2 /a /b\nCOPY nginx:1.27.3 /c\n",

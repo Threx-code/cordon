@@ -144,4 +144,6 @@ class TestAnArchiveSeveralPackagesShare(Fixtures):
         assert (project / "opam-monorepo.opam.locked").read_bytes() == before
 
     def test_a_package_with_an_archive_of_its_own_still_moves(self, project: Path) -> None:
-        assert DependencyFixer.apply(project, FixSpec.from_options(Kit.options())) == ["opam-monorepo.opam.locked"]
+        assert DependencyFixer.apply(project, FixSpec.from_options(Kit.options())) == [
+            "opam-monorepo.opam.locked"
+        ]
