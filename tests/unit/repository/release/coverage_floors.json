@@ -11,7 +11,6 @@
  "src/cordon_scanner/analysis/javascript/evaluation/expressions.py": 93,
  "src/cordon_scanner/analysis/javascript/flow/bindings.py": 2,
  "src/cordon_scanner/analysis/javascript/flow/calls.py": 2,
- "src/cordon_scanner/analysis/javascript/flow/structure.py": 7,
  "src/cordon_scanner/analysis/javascript/flow/summaries.py": 8,
  "src/cordon_scanner/analysis/javascript/flow/taint.py": 11,
  "src/cordon_scanner/analysis/javascript/front/grammar/declarations.py": 13,

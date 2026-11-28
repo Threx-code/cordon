@@ -1180,3 +1180,34 @@ class TestAClassStoringItsArguments:
             "network_response" in sources and kind == "process"
             for sources, kind, _ in FlowKit.flows(text)
         )
+
+
+class TestClassesFound:
+    @staticmethod
+    def names(text: str) -> set[str]:
+        a = _Analysis(text)
+        a.run()
+        return set(a.class_by_name)
+
+    def test_a_name_two_classes_declare_is_dispatched_to_neither(self) -> None:
+        assert TestClassesFound.names("class A { m() {} }\nclass A { n() {} }\nclass B {}\n") == {
+            "B"
+        }
+
+    def test_an_anonymous_class_and_a_computed_base_still_have_bodies(self) -> None:
+        text = "use(class { m() {} });\nclass C extends (mix(B)) { n() {} }\n"
+        assert TestClassesFound.names(text) == {"C"}
+
+    def test_a_class_word_with_no_body_is_no_class(self) -> None:
+        assert TestClassesFound.names("const k = class;\nlet x = 1;\n") == set()
+
+    def test_an_arrow_with_no_readable_parameters_is_no_function(self) -> None:
+        a = _Analysis('const k = "x" => 1;\n')
+        a.run()
+        assert a.fns == []
+
+    def test_a_call_that_never_closes_has_no_arguments(self) -> None:
+        a = _Analysis("run(1, 2")
+        a.run()
+        call = next(k for k in range(a.n) if a.is_name(k, "run"))
+        assert a._split_args(call + 1) == []
