@@ -2358,3 +2358,97 @@ class TestGoModBesideTheZip:
         self.serve(monkeypatch, {})
         zipped = self.zipped("example.com/m@v1.0.0/go.mod")
         assert GomodArchive().completed("example.com/m", "v1.0.0", zipped) == zipped
+
+
+class TestRegistryFileAddedToTheSourceArchive:
+    """Bazel's `MODULE.bazel` and ConanCenter's `conanfile.py` are the registry's own; they are added to the project's tarball."""
+
+    RAW = "https://raw.githubusercontent.com/conan-io/conan-center-index/master/recipes"
+    BCR = "https://raw.githubusercontent.com/bazelbuild/bazel-central-registry/main/modules"
+    CONFIG = 'versions:\n  "1.0":\n    folder: all\n'
+
+    @staticmethod
+    def tarball(mode: str, *members: str) -> bytes:
+        import io
+        import tarfile
+
+        out = io.BytesIO()
+        with tarfile.open(fileobj=out, mode=mode) as archive:
+            for member in members:
+                info = tarfile.TarInfo(member)
+                info.size = 1
+                archive.addfile(info, io.BytesIO(b"x"))
+        return out.getvalue()
+
+    @staticmethod
+    def names(data: bytes) -> list[str]:
+        import io
+        import tarfile
+
+        with tarfile.open(fileobj=io.BytesIO(data), mode="r:*") as archive:
+            return archive.getnames()
+
+    def serve(self, monkeypatch: pytest.MonkeyPatch, files: dict[str, bytes]) -> None:
+        from cordon_scanner.intel.registries.registry_request import RegistryError, RegistryRequest
+
+        def fetch_bytes(url: str, allow: Any, *, redirects: int = 0, public: bool = False) -> bytes:
+            if url not in files:
+                raise RegistryError("HTTP 404")
+            return files[url]
+
+        monkeypatch.setattr(RegistryRequest, "fetch_bytes", staticmethod(fetch_bytes))
+
+    @pytest.mark.parametrize("mode", ["w:gz", "w:xz", "w:bz2", "w"])
+    def test_the_conan_recipe_is_added_in_the_archives_own_compression(
+        self, monkeypatch: pytest.MonkeyPatch, mode: str
+    ) -> None:
+        from cordon_scanner.intel.registries.archive_sources.upstream import ConanArchive
+
+        self.serve(
+            monkeypatch,
+            {
+                f"{self.RAW}/p/config.yml": self.CONFIG.encode(),
+                f"{self.RAW}/p/all/conanfile.py": b"class P:\n    name = 'p'\n",
+            },
+        )
+        data = ConanArchive().completed("p", "1.0", self.tarball(mode, "p-1.0/src/a.c"))
+        assert "conanfile.py" in self.names(data)
+        assert "p-1.0/src/a.c" in self.names(data)
+
+    def test_a_source_archive_with_its_own_recipe_is_not_touched(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from cordon_scanner.intel.registries.archive_sources.upstream import ConanArchive
+
+        self.serve(
+            monkeypatch,
+            {
+                f"{self.RAW}/p/config.yml": self.CONFIG.encode(),
+                f"{self.RAW}/p/all/conanfile.py": b"x",
+            },
+        )
+        data = self.tarball("w:gz", "p-1.0/conanfile.py")
+        assert ConanArchive().completed("p", "1.0", data) == data
+
+    def test_the_module_file_is_added_to_a_bazel_zip(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        import io
+        import zipfile
+
+        from cordon_scanner.intel.registries.archive_sources.upstream import BazelArchive
+
+        self.serve(monkeypatch, {f"{self.BCR}/m/1.0/MODULE.bazel": b'module(name = "m")\n'})
+        out = io.BytesIO()
+        with zipfile.ZipFile(out, "w") as archive:
+            archive.writestr("m-1.0/a.cc", b"x")
+        data = BazelArchive().completed("m", "1.0", out.getvalue())
+        with zipfile.ZipFile(io.BytesIO(data)) as archive:
+            assert "MODULE.bazel" in archive.namelist()
+
+    def test_a_file_the_registry_does_not_publish_leaves_the_archive_as_it_was(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from cordon_scanner.intel.registries.archive_sources.upstream import BazelArchive
+
+        self.serve(monkeypatch, {})
+        data = self.tarball("w:gz", "m-1.0/a.cc")
+        assert BazelArchive().completed("m", "1.0", data) == data
