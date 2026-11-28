@@ -467,7 +467,7 @@
  "src/cordon_scanner/images/oci.py": 70,
  "src/cordon_scanner/images/osv.py": 18,
  "src/cordon_scanner/images/packages.py": 43,
- "src/cordon_scanner/intel/advisories/advisories.py": 17,
+ "src/cordon_scanner/intel/advisories/advisories.py": 7,
  "src/cordon_scanner/intel/advisories/advisory_index.py": 14,
  "src/cordon_scanner/intel/advisories/digest_feed.py": 2,
  "src/cordon_scanner/intel/advisories/nvd.py": 8,
