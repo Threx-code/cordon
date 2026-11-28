@@ -201,3 +201,45 @@ class TestAgentText(_Base):
 
     def test_an_ordinary_file_has_no_agent_text(self) -> None:
         assert AgentText.of(self.unit("src/app.py", "print(1)\n")) == []
+
+
+class TestTheJudgesParts(_Base):
+    def test_a_paragraph_longer_than_a_chunk_is_cut_into_chunks(self, monkeypatch) -> None:
+        from cordon_scanner.detect.agents.language_model.review import Chunker
+
+        monkeypatch.setattr(Chunker, "MAX_CHUNK", 10)
+        assert Chunker.split("a" * 25) == ["a" * 10, "a" * 10, "a" * 5]
+
+    def test_the_cache_lives_under_the_users_cache_directory(self, monkeypatch, tmp_path) -> None:
+        from cordon_scanner.detect.agents.language_model.review import VerdictCache
+
+        monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path))
+        assert VerdictCache.default_directory() == tmp_path / "cordon" / "judge"
+
+    def test_a_cache_that_cannot_be_written_is_no_cache(self, tmp_path) -> None:
+        from cordon_scanner.detect.agents.language_model.review import VerdictCache
+
+        blocked = tmp_path / "file"
+        blocked.write_text("x", encoding="utf-8")
+        cache = VerdictCache(blocked / "judge")
+        verdict = Verdict(verdict="benign", category="none", evidence="", reason="", verified=False)
+        cache.put("k", verdict)
+        assert cache.get("k") is None
+
+    def test_an_answer_that_is_not_a_verdict_is_no_verdict(self) -> None:
+        from cordon_scanner.detect.agents.language_model.review import Judge
+
+        provider = SimpleNamespace(
+            label="stub", family="stub", context=lambda *a: None,
+            complete=lambda system, user: SimpleNamespace(text="I think it is fine."),
+        )  # fmt: skip
+        judge = Judge(provider)  # type: ignore[arg-type]
+        assert judge.judge("tool", "server.js", "text") is None
+        assert judge.calls == 1
+
+    def test_no_builtin_provider_is_a_judge_error(self, monkeypatch) -> None:
+        from cordon_scanner.detect.agents.language_model import review
+
+        monkeypatch.setattr(review, "entry_points", lambda group: [])
+        with pytest.raises(JudgeError, match="reinstall"):
+            ModelProviders.from_spec("ollama:x")

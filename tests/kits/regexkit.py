@@ -870,7 +870,6 @@ class Listed:
     SPECIFICATIONS: ClassVar[dict[str, str]] = {
         "detect.agents.mcp_servers.source:_SENTENCE": "McpServerSource.sentences",
         "detect.agents.skills:_DECODE_CALL": "SkillScripts.decode_calls",
-        "detect.agents.language_model.review:VerdictParser._OBJECT": "VerdictParser.json_object",
         "detect.supply.provenance:_GITHUB_OWNER_REPO": "ProvenanceDetector._github_owner_repo",
     }
     #: Flagged by the static check, and linear by the ladder: what follows the overlap cannot fail, or
