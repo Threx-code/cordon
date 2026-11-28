@@ -392,7 +392,11 @@ class TestNoRuleIsLoweredUnseenByAccident:
     def test_every_code_rule_is_placed(self) -> None:
         model = UnseenKit.model()
         placed = (
-            UnseenKit.seen(model) | set(model["keep"]) | set(model["floor"]) | self.UNSEEN_LOWERED
+            UnseenKit.seen(model)
+            | set(model["keep"])
+            | set(model["floor"])
+            | self.UNSEEN_LOWERED
+            | Verdict.STANDS
         )
         code = {r for r in UnseenKit.catalogue() if VerdictFeatures.is_code(r)}
         assert not sorted(code - placed), "place these: measure a pair (keep) or refit (a feature)"
@@ -403,3 +407,14 @@ class TestNoRuleIsLoweredUnseenByAccident:
             UnseenKit.seen(model) | set(model["keep"]) | set(model["floor"])
         )
         assert not sorted(stale), "these left the lowered set: remove them from UNSEEN_LOWERED"
+
+
+class TestAHeldReleaseStands:
+    def test_the_verdict_never_lowers_a_takeover_hold(self) -> None:
+        from cordon_scanner.foundation.models import Category, Confidence, Severity
+
+        for rule in Verdict.STANDS:
+            assert not Verdict._lowers(
+                rule, Severity.HIGH, Confidence.HIGH, Category.SUSPICIOUS,
+                score=0.0, block=1.0, liftable=True, floor=frozenset(), keep=frozenset(),
+            )  # fmt: skip
