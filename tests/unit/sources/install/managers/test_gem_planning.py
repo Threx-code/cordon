@@ -13,16 +13,17 @@ from cordon_scanner.sources.install.gem import GemPlanner, GemSpec
 from cordon_scanner.sources.install.plan import InstallRefused
 
 SHA = "ab" * 32
-LOCK = """GEM
+RACC, NOKOGIRI = "cd" * 32, "ef" * 32
+LOCK = f"""GEM
   remote: https://rubygems.org/
   specs:
     racc (1.8.1)
     nokogiri (1.16.0-arm64-darwin)
 
 CHECKSUMS
-  racc (1.8.1) sha256=%s
-  nokogiri (1.16.0-arm64-darwin) sha256=%s
-""" % ("cd" * 32, "ef" * 32)
+  racc (1.8.1) sha256={RACC}
+  nokogiri (1.16.0-arm64-darwin) sha256={NOKOGIRI}
+"""
 
 
 class Registry:
@@ -160,7 +161,7 @@ class TestBundle:
         project = Project.made(tmp_path)
         run = Bundler(writes=None)
         (project / "Gemfile.lock").unlink()
-        with pytest.raises(InstallRefused, match="no Gemfile.lock"):
+        with pytest.raises(InstallRefused, match=r"no Gemfile\.lock"):
             GemPlanner.bundle("install", [], run, "bundle", Registry({}), project)
 
     def test_a_git_gem_in_the_new_lock_is_refused_and_the_lock_goes_back(
