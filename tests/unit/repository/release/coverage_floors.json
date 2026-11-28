@@ -225,7 +225,7 @@
  "src/cordon_scanner/detect/agents/mcp_servers/directive/surfaces.py": 1,
  "src/cordon_scanner/detect/agents/mcp_servers/endpoints.py": 1,
  "src/cordon_scanner/detect/agents/mcp_servers/environment_subsets.py": 13,
- "src/cordon_scanner/detect/agents/mcp_servers/findings.py": 19,
+ "src/cordon_scanner/detect/agents/mcp_servers/findings.py": 10,
  "src/cordon_scanner/detect/agents/mcp_servers/handlers.py": 14,
  "src/cordon_scanner/detect/agents/mcp_servers/handlers_js.py": 13,
  "src/cordon_scanner/detect/agents/mcp_servers/live.py": 2,
