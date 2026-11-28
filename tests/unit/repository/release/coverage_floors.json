@@ -443,7 +443,6 @@
  "src/cordon_scanner/engine/engine.py": 13,
  "src/cordon_scanner/engine/entries.py": 12,
  "src/cordon_scanner/engine/guard.py": 21,
- "src/cordon_scanner/engine/incoming.py": 29,
  "src/cordon_scanner/engine/inventory.py": 10,
  "src/cordon_scanner/engine/isolation/analysis_facts.py": 3,
  "src/cordon_scanner/engine/isolation/context.py": 15,
