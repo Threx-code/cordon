@@ -265,7 +265,7 @@
  "src/cordon_scanner/detect/binary/modules/file_type.py": 20,
  "src/cordon_scanner/detect/binary/modules/formats/apk.py": 26,
  "src/cordon_scanner/detect/binary/modules/formats/axml.py": 33,
- "src/cordon_scanner/detect/binary/modules/formats/crx.py": 67,
+ "src/cordon_scanner/detect/binary/modules/formats/crx.py": 10,
  "src/cordon_scanner/detect/binary/modules/formats/dex.py": 7,
  "src/cordon_scanner/detect/binary/modules/formats/dex_x.py": 16,
  "src/cordon_scanner/detect/binary/modules/formats/lnk.py": 8,
