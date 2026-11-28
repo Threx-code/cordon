@@ -14,7 +14,7 @@ from cordon_scanner.intel.registries.private_registries import PrivateRegistries
 from cordon_scanner.intel.registries.registry_client import PackageNotFound, RegistryError
 
 REPOSITORY = re.compile(
-    r"^[a-z0-9]+(?:(?:[._]|__|-+)[a-z0-9]+)*(?:/[a-z0-9]+(?:(?:[._]|__|-+)[a-z0-9]+)*)*$"
+    r"^[a-z0-9]++(?:(?:[._]|__|-++)[a-z0-9]++)*+(?:/[a-z0-9]++(?:(?:[._]|__|-++)[a-z0-9]++)*+)*+$"
 )
 TAG = re.compile(r"^[\w][\w.-]{0,127}$")
 

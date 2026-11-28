@@ -39,7 +39,7 @@ class GitHost:
     TIMEOUT: ClassVar[int] = 180
     MOST_BYTES: ClassVar[int] = 4 << 20
     MOST_ENTRIES: ClassVar[int] = 50_000
-    PATH: ClassVar[re.Pattern[str]] = re.compile(r"^[A-Za-z0-9._@+~-]+(?:/[A-Za-z0-9._@+~-]+)*$")
+    PATH: ClassVar[re.Pattern[str]] = re.compile(r"^[A-Za-z0-9._@+~-]++(?:/[A-Za-z0-9._@+~-]++)*+$")
     #: The sentences a failed git run is reported as, found by what its own message says; the message itself is never repeated.
     FAILURES: ClassVar[tuple[tuple[re.Pattern[str], str], ...]] = (
         (

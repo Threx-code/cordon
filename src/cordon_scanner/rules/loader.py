@@ -315,6 +315,10 @@ class RuleLoader:
         for required in ("category", "severity", "confidence", "title", "message", "match"):
             if required not in raw:
                 raise RulePackError(f"{where}: `{required}` is required")
+        # Read as a mapping by the sample check before it is compiled: its shape is checked first,
+        # so a pack that writes `match: some text` is refused by name, never by a crash.
+        if not isinstance(raw["match"], dict):
+            raise RulePackError(f"{where}: `match` must be a mapping")
 
         try:
             category = Category(str(raw["category"]))

@@ -280,8 +280,7 @@ class DeviceInventory:
                 continue
             for folder in folders:
                 identifier, version = DeviceInventory._extension_identity(folder)
-                if identifier:
-                    found.append(({"editor": editor, "id": identifier, "version": version}, folder))
+                found.append(({"editor": editor, "id": identifier, "version": version}, folder))
                 if len(found) >= MAX_EXTENSIONS:
                     return found
         return found
@@ -408,7 +407,7 @@ class DeviceInventory:
             :MAX_EXTENSIONS
         ]
         for entry in installed:
-            tools.add(entry["editor"].removesuffix("-server").removesuffix("-insiders") or "vscode")
+            tools.add(entry["editor"].removesuffix("-insiders").removesuffix("-server") or "vscode")
 
         findings = DeviceInventory._agent_findings(files)
         findings.extend(DeviceInventory.extension_findings(installed))

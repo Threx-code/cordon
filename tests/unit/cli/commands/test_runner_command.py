@@ -16,6 +16,10 @@ from cordon_scanner.foundation.errors import ConfigError, ExitCode
 class _Base:
     @staticmethod
     def args(**over: Any) -> argparse.Namespace:
+        """What the real parser gives, with the values a test sets laid over its defaults."""
+        parser = argparse.ArgumentParser()
+        RunnerCommand.add_parser(parser.add_subparsers())
+        parsed = parser.parse_args(["runner"])
         base: dict[str, Any] = {
             "url": "https://cloud.example.invalid",
             "allow_host": ["github.com"],
@@ -27,7 +31,7 @@ class _Base:
             "make_fixes": False,
             "allow_online": False,
         }
-        return argparse.Namespace(**{**base, **over})
+        return argparse.Namespace(**{**vars(parsed), **base, **over})
 
     @pytest.fixture(autouse=True)
     def _token(self, monkeypatch: pytest.MonkeyPatch) -> None:
