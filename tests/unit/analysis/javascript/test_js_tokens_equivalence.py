@@ -58,13 +58,14 @@ class Tokens:
 
     @staticmethod
     def seconds(text: str) -> float:
-        """The time to tokenize `text` with its templates read, the best of three on texts the memo has not seen."""
+        """The CPU time to tokenize `text` with its templates read, the best of three on texts the memo has not
+        seen: this process's own time, so other work on the machine does not count against it."""
         best = float("inf")
         for attempt in range(3):
             fresh = text + f"// {attempt}\n"
-            started = time.perf_counter()
+            started = time.process_time()
             JsEval.tokens(fresh, templates=True)
-            best = min(best, time.perf_counter() - started)
+            best = min(best, time.process_time() - started)
         return best
 
 
