@@ -181,6 +181,22 @@ class NpmProjects:
         """The release names itself in the metadata every published archive's checks read."""
         return True
 
+    def release_manifest(self) -> re.Pattern[str] | None:
+        """A tarball's own `package/package.json`."""
+        return re.compile(r"(?:^|[!/])package/package\.json$")
+
+    def release_identity(
+        self, path: str, text: str, found: re.Match[str]
+    ) -> tuple[str, str] | None:
+        document = ScannedJson.loads(text)
+        if (
+            not isinstance(document, dict)
+            or not document.get("name")
+            or not document.get("version")
+        ):
+            return None
+        return str(document["name"]), str(document["version"])
+
     def compiled_is_inert(self) -> bool:
         """A compiled file in its archive does not run at install."""
         return True

@@ -764,6 +764,17 @@ class PypiEcosystem(PypiLockfiles, BaseEcosystem):
         """The release names itself in the metadata every published archive's checks read."""
         return True
 
+    def release_manifest(self) -> re.Pattern[str] | None:
+        """An sdist's `<name>-<version>/PKG-INFO`, or a wheel's `<name>.dist-info/METADATA`."""
+        return re.compile(r"(?:^|[!/])(?:[^/!]*-\d[^/!]*/PKG-INFO|[^/!]*\.dist-info/METADATA)$")
+
+    def release_identity(
+        self, path: str, text: str, found: re.Match[str]
+    ) -> tuple[str, str] | None:
+        name = re.search(r"(?m)^Name:\s*(\S+)", text)
+        version = re.search(r"(?m)^Version:\s*(\S+)", text)
+        return (name.group(1), version.group(1)) if name and version else None
+
     # -- what a published archive of it runs at install (EcosystemArchiveTraits) ---------
 
     def compiled_is_inert(self) -> bool:

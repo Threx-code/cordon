@@ -50,7 +50,7 @@ from cordon_scanner.foundation.files.globs import PathGlob
 from cordon_scanner.foundation.paths import ContainerPaths
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping, Sequence
+    from collections.abc import Callable, Mapping, Sequence
 
     from cordon_scanner.detect.base import FileUnit
     from cordon_scanner.ecosystems.base import ImageReferences
@@ -507,6 +507,33 @@ class RegistryPublishing:
         ecosystem: str, path: str, text: str, found: re.Match[str]
     ) -> tuple[str, str] | None:
         return RegistryFacts._of(ecosystem).release_identity(path, text, found)
+
+    @staticmethod
+    def names_its_release() -> frozenset[str]:
+        """The ecosystems whose published archive names its own release in a member (`identity_in_metadata`, `release_manifest`)."""
+        return frozenset(
+            e.id
+            for e in EcosystemRegistry.all_ecosystems()
+            if RegistryFacts._of(e.id).identity_in_metadata()
+            and RegistryFacts._of(e.id).release_manifest() is not None
+        )
+
+    @staticmethod
+    def named_release(path: str, text: str | Callable[[], str]) -> tuple[str, str, str] | None:
+        """(ecosystem, name, version) of the release that the member at `path` of a published archive names, by the declaration of
+        each ecosystem whose archive names its release in a member: where it keeps it and how it writes it. `text` may be given as a
+        function, read only for a member some ecosystem keeps its release in."""
+        for ecosystem in sorted(RegistryFacts.names_its_release()):
+            pattern = RegistryFacts.release_manifest(ecosystem)
+            found = pattern.search(path) if pattern is not None else None
+            if found is None:
+                continue
+            named = RegistryFacts.release_identity(
+                ecosystem, path, text if isinstance(text, str) else text(), found
+            )
+            if named is not None:
+                return ecosystem, *named
+        return None
 
 
 class RegistryFacts(RegistryPublishing):

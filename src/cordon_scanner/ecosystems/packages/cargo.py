@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 import tomllib
 from collections.abc import Sequence
 from typing import TYPE_CHECKING, Any, ClassVar
@@ -351,6 +352,21 @@ class CargoEcosystem(BaseEcosystem):
     def identity_in_metadata(self) -> bool:
         """The release names itself in the metadata every published archive's checks read."""
         return True
+
+    def release_manifest(self) -> re.Pattern[str] | None:
+        """A published crate's `<name>-<version>/Cargo.toml`."""
+        return re.compile(r"(?:^|[!/])[^/!]*-\d[^/!]*/Cargo\.toml$")
+
+    def release_identity(
+        self, path: str, text: str, found: re.Match[str]
+    ) -> tuple[str, str] | None:
+        """The `[package]` of the manifest, which cargo normalised at publish time, so it holds the release's own name."""
+        package = re.search(r"(?ms)^\[package\](.*?)(?:^\[|\Z)", text)
+        if package is None:
+            return None
+        name = re.search(r'(?m)^name\s*=\s*"([^"]+)"', package.group(1))
+        version = re.search(r'(?m)^version\s*=\s*"([^"]+)"', package.group(1))
+        return (name.group(1), version.group(1)) if name and version else None
 
 
 class CargoFeatures:

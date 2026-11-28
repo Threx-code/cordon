@@ -920,6 +920,17 @@ class NuGetEcosystem(BaseEcosystem):
         """The release names itself in the metadata every published archive's checks read."""
         return True
 
+    def release_manifest(self) -> re.Pattern[str] | None:
+        """A package's `<id>.nuspec`, at the root of its archive."""
+        return re.compile(r"![^/!]+\.nuspec$")
+
+    def release_identity(
+        self, path: str, text: str, found: re.Match[str]
+    ) -> tuple[str, str] | None:
+        name = re.search(r"<id>\s*([^<\s]+)\s*</id>", text)
+        version = re.search(r"<version>\s*([^<\s]+)\s*</version>", text)
+        return (name.group(1), version.group(1)) if name and version else None
+
 
 __all__ = [
     "MSBuildFile",
