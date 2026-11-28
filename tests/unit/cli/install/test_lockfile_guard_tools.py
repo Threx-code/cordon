@@ -82,7 +82,7 @@ class TestLockedTools:
         from cordon_scanner.cli.commands.install.locked.swift import SwiftTools
         from cordon_scanner.cli.commands.install.vscode import VscodeTools
         from cordon_scanner.sources.install.managers.cran import CranPlanner
-        from cordon_scanner.sources.install.managers.hackage import HackagePlanner
+        from cordon_scanner.sources.install.managers.hackage.planner import HackagePlanner
         from cordon_scanner.sources.install.managers.hex import HexPlanner
         from cordon_scanner.sources.install.managers.homebrew import HomebrewPlanner
         from cordon_scanner.sources.install.managers.image import ImagePlanner
@@ -229,10 +229,10 @@ class TestHackage:
     def _cabal_world(
         tmp_path: Path, monkeypatch: pytest.MonkeyPatch, context: Any
     ) -> tuple[list[str], list[Any]]:
-        from cordon_scanner.sources.install.managers import hackage_index as index_module
-        from cordon_scanner.sources.install.managers import hackage_repository as repo_module
-        from cordon_scanner.sources.install.managers import hackage_trust as trust_module
-        from cordon_scanner.sources.install.managers.hackage import HackagePlanner
+        from cordon_scanner.sources.install.managers.hackage import index as index_module
+        from cordon_scanner.sources.install.managers.hackage import repository as repo_module
+        from cordon_scanner.sources.install.managers.hackage import trust as trust_module
+        from cordon_scanner.sources.install.managers.hackage.planner import HackagePlanner
 
         monkeypatch.chdir(tmp_path)
         fetched: list[str] = []
@@ -299,7 +299,7 @@ class TestHackage:
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         from cordon_scanner.cli.commands.install.locked.hackage import HackageTools
-        from cordon_scanner.sources.install.managers.hackage import HackagePlanner
+        from cordon_scanner.sources.install.managers.hackage.planner import HackagePlanner
 
         monkeypatch.chdir(tmp_path)
         GuardKit.stub(monkeypatch, HackagePlanner, "plan", lambda a, p, h: InstallPlan("hackage"))

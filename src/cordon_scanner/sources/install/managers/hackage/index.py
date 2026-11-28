@@ -85,13 +85,11 @@ class HackageIndex:
         """The cached index, brought to the length and SHA-256 `facts` states."""
         cache.mkdir(parents=True, exist_ok=True, mode=0o700)
         path = cache / cls.FILE
-        size = path.stat().st_size if path.is_file() and not path.is_symlink() else 0
+        if path.is_symlink():
+            path.unlink()
+        size = path.stat().st_size if path.is_file() else 0
         tries = [max(size - cls.CLOSING, 0), 0] if 0 < size <= facts.length else [0]
         for start in tries:
-            if start == facts.length:
-                if cls.sha256(path) == facts.sha256:
-                    return path
-                continue
             source = fetch(start) if fetch is not None else cls.ranged(start, facts.length)
             with path.open("r+b" if path.exists() else "wb") as handle:
                 handle.truncate(start)
