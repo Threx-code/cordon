@@ -13,7 +13,7 @@ from __future__ import annotations
 import json
 import re
 from collections.abc import Mapping, Sequence
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, ClassVar
 
 from cordon_scanner.ecosystems.archive_shapes import NpmPackageArchive, NpmRenamedArchive
 from cordon_scanner.ecosystems.base import (
@@ -76,6 +76,42 @@ class NpmProjects:
             )
         }
 
+    #: Flags that take their value as the next word, per client. The npm family differs: -w names a workspace in npm and is a switch in pnpm.
+    VALUED: ClassVar[dict[str, frozenset[str]]] = {
+        "npm": frozenset(
+            {
+                "--registry",
+                "--prefix",
+                "-w",
+                "--workspace",
+                "--tag",
+                "--cache",
+                "--userconfig",
+                "-p",
+                "--package",
+            }
+        ),
+        "npx": frozenset(
+            {
+                "--registry",
+                "--prefix",
+                "-w",
+                "--workspace",
+                "--cache",
+                "--userconfig",
+                "-p",
+                "--package",
+                "-c",
+                "--call",
+            }
+        ),
+        "pnpm": frozenset(
+            {"--registry", "--filter", "-F", "-C", "--dir", "--store-dir", "--config.registry"}
+        ),
+        "yarn": frozenset({"--registry", "--cwd", "--cache-folder", "--modules-folder"}),
+        "bun": frozenset({"--registry", "--cwd", "--cache-dir", "-c", "--config"}),
+    }
+
     def install_tool(self) -> Sequence[InstallTool]:
         """npm and the clients that read its registry: install words npm itself accepts (its
         misspellings included), the other clients' one-off runners, and npx's three spellings."""
@@ -97,39 +133,9 @@ class NpmProjects:
         )
         runners = frozenset({"dlx", "x", "exec"})
         registry = (("--registry", "registry"),)
-        # The npm family differs: -w names a workspace in npm and is a switch in pnpm.
-        npm = frozenset(
-            {
-                "--registry",
-                "--prefix",
-                "-w",
-                "--workspace",
-                "--tag",
-                "--cache",
-                "--userconfig",
-                "-p",
-                "--package",
-            }
+        npm, npx, pnpm, yarn, bun = (
+            self.VALUED[name] for name in ("npm", "npx", "pnpm", "yarn", "bun")
         )
-        npx = frozenset(
-            {
-                "--registry",
-                "--prefix",
-                "-w",
-                "--workspace",
-                "--cache",
-                "--userconfig",
-                "-p",
-                "--package",
-                "-c",
-                "--call",
-            }
-        )
-        pnpm = frozenset(
-            {"--registry", "--filter", "-F", "-C", "--dir", "--store-dir", "--config.registry"}
-        )
-        yarn = frozenset({"--registry", "--cwd", "--cache-folder", "--modules-folder"})
-        bun = frozenset({"--registry", "--cwd", "--cache-dir", "-c", "--config"})
         return (
             InstallTool(
                 frozenset({"npm"}), "npm", subcommands=install, valued=npm, registry_flags=registry
