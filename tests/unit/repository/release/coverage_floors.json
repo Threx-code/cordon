@@ -577,7 +577,7 @@
  "src/cordon_scanner/mcp/tools/workspace.py": 32,
  "src/cordon_scanner/mcp/warm.py": 22,
  "src/cordon_scanner/mcp/workspace.py": 5,
- "src/cordon_scanner/model/client.py": 22,
+ "src/cordon_scanner/model/client.py": 7,
  "src/cordon_scanner/model/features.py": 21,
  "src/cordon_scanner/notify/events.py": 2,
  "src/cordon_scanner/notify/notifier.py": 3,
