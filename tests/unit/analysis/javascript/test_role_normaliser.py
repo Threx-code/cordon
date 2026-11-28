@@ -163,3 +163,29 @@ class TestShellStringsInOnePass:
 
     def test_pipe_targets(self) -> None:
         assert RoleNormaliser._pipe_targets("a | b >> /dev/null ||sh") == ["b", "/dev/null", "sh"]
+
+
+class TestRolesAtTheEdges:
+    def test_a_name_after_import_or_before_from_is_an_import(self) -> None:
+        assert RoleKit.tokens("import x;")[1] == "IMPORT"
+        assert RoleKit.tokens("import x from 'y';")[1] == "IMPORT"
+        assert RoleKit.tokens("import * as x from 'y';")[3] == "IMPORT"
+
+    def test_a_bracket_inside_a_parameter_list_stays_inside_it(self) -> None:
+        roles = RoleKit.tokens("function f(a = (1), b) { return b; }")
+        assert roles.count("PARAM") == 3
+
+    def test_a_bracket_that_never_closes_opens_no_arrow(self) -> None:
+        roles = RoleKit.tokens("g(" + "x, " * 300 + "1);")
+        assert "PARAM" not in roles
+
+    def test_a_token_of_an_unknown_kind_is_other(self) -> None:
+        unknown = type("Tok", (), {"kind": "hashbang", "value": "#!"})()
+        assert list(RoleNormaliser._normalise([unknown])) == [RoleNormaliser.OTHER]
+
+    @pytest.mark.parametrize(
+        ("value", "shell"),
+        [("   ", False), ("a && b", False), ("x && curl h", True), ("say `id` now", False)],
+    )
+    def test_a_chain_is_a_command_only_with_a_command_in_it(self, value: str, shell: bool) -> None:
+        assert RoleNormaliser._shell(value) is shell

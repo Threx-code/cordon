@@ -29,7 +29,6 @@
  "src/cordon_scanner/analysis/javascript/js_eval.py": 2,
  "src/cordon_scanner/analysis/javascript/js_flow.py": 38,
  "src/cordon_scanner/analysis/javascript/js_values.py": 10,
- "src/cordon_scanner/analysis/javascript/role_normaliser.py": 7,
  "src/cordon_scanner/analysis/jvm/jvm_class.py": 3,
  "src/cordon_scanner/analysis/nix/nix_code.py": 3,
  "src/cordon_scanner/analysis/python/analyzer_core.py": 5,
