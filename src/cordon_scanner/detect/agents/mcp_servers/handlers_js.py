@@ -90,8 +90,22 @@ class McpJsCode:
         return {n["name"] for n in Syntax.walk(node) if n.type == "Identifier" and n["name"]}
 
     @staticmethod
-    def _callee(call: Node) -> str | None:
-        callee = call["callee"]
+    def _callee_of(call: Node) -> Node | None:
+        """What a call calls, read through a comma: compiled TypeScript calls an imported function as
+        `(0, child_process_1.exec)(cmd)`, which calls `child_process_1.exec`."""
+        callee: Node | None = call["callee"]
+        while callee is not None:
+            if callee.type == "ParenthesizedExpression":
+                callee = callee["expression"]
+            elif callee.type == "SequenceExpression" and callee["expressions"]:
+                callee = callee["expressions"][-1]
+            else:
+                break
+        return callee
+
+    @classmethod
+    def _callee(cls, call: Node) -> str | None:
+        callee = cls._callee_of(call)
         if callee is None:
             return None
         if callee.type == "Identifier":
@@ -219,7 +233,7 @@ class McpJsCode:
 
     def _shell_kind(self, call: Node) -> str | None:
         """The child_process function a call is, by what the file bound, or None."""
-        callee = call["callee"]
+        callee = self._callee_of(call)
         if callee is None:
             return None
         if callee.type == "Identifier" and callee["name"] in self.shells:
@@ -243,7 +257,7 @@ class McpJsCode:
         name = self._callee(call)
         if call.type == "NewExpression":
             return args if name == "Function" else None
-        callee = call["callee"]
+        callee = self._callee_of(call)
         if (
             name == "eval" and callee is not None and callee.type == "Identifier"
         ) or name in _VM_RUNS:
