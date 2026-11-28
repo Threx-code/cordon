@@ -32,7 +32,7 @@ class ProtocolReading:
     def js_callee(call: Node) -> str | None:
         """The name a call is made by: `f` for `f(...)`, `m` for `a.b.m(...)`; none for `a[b](...)`, whose
         method is whatever `b` holds."""
-        callee = call["callee"]
+        callee = Syntax.callee(call)
         if callee is None:
             return None
         if callee.type == "Identifier":
