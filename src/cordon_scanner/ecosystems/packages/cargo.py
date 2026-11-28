@@ -322,6 +322,27 @@ class CargoEcosystem(BaseEcosystem):
                 subcommands=frozenset({"add", "install"}),
                 version_flags=frozenset({"--version", "--vers"}),
                 at_version=True,
+                valued=frozenset(
+                    {
+                        "--version",
+                        "--vers",
+                        "--git",
+                        "--branch",
+                        "--tag",
+                        "--rev",
+                        "--path",
+                        "--registry",
+                        "--index",
+                        "--root",
+                        "-F",
+                        "--features",
+                        "--target",
+                        "-p",
+                        "--package",
+                        "--rename",
+                    }
+                ),
+                registry_flags=(("--registry", "registry"), ("--index", "index")),
             ),
         )
 

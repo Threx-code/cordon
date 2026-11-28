@@ -596,6 +596,7 @@ class NuGetEcosystem(BaseEcosystem):
             (("dnx",), ("dotnet", "dnx"), ("dotnet", "tool", "exec")),
             "nuget",
             "https://learn.microsoft.com/en-us/dotnet/core/tools/dotnet-tool-exec",
+            registry_flags=(("--source", "source"), ("--add-source", "extra")),
         ),
     )
     manifest_globs: tuple[str, ...] = (
@@ -885,12 +886,21 @@ class NuGetEcosystem(BaseEcosystem):
 
     def install_tool(self) -> Sequence[InstallTool]:
         """`dotnet add [project] package` and `nuget install`, one package each."""
+        valued = frozenset(
+            {
+                "-v", "--version", "-s", "--source", "-f", "--framework", "--package-directory", "-Version",
+                "-Source", "-OutputDirectory",
+            }
+        )  # fmt: skip
+        source = (("-s", "source"), ("--source", "source"), ("-Source", "source"))
         return (
             InstallTool(
                 frozenset({"dotnet"}),
                 "dotnet",
                 version_flags=frozenset({"-v", "--version"}),
                 single=True,
+                valued=valued,
+                registry_flags=source,
             ),
             InstallTool(
                 frozenset({"nuget", "nuget.exe"}),
@@ -899,6 +909,8 @@ class NuGetEcosystem(BaseEcosystem):
                 version_flags=frozenset({"-Version", "-version"}),
                 single=True,
                 any_case=True,
+                valued=valued,
+                registry_flags=source,
             ),
         )
 

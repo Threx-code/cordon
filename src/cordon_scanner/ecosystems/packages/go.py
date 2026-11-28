@@ -410,6 +410,7 @@ class GoEcosystem(BaseEcosystem):
                 subcommands=frozenset({"get", "install"}),
                 at_version=True,
                 version_queries=frozenset({"latest", "upgrade", "patch", "none"}),
+                valued=frozenset({"-modfile", "-C", "-tags"}),
             ),
         )
 

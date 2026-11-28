@@ -530,7 +530,12 @@ class CondaEcosystem(BaseEcosystem):
     purl_type = "conda"
     published_archive = (CondaArchive(),)
     mcp_launch = (
-        Launcher((("pixi", "exec"),), "conda", "https://pixi.sh/latest/reference/cli/pixi/exec/"),
+        Launcher(
+            (("pixi", "exec"),),
+            "conda",
+            "https://pixi.sh/latest/reference/cli/pixi/exec/",
+            registry_flags=(("--channel", "source"), ("-c", "source")),
+        ),
     )
     manifest_globs: tuple[str, ...] = (
         "**/environment.yml",

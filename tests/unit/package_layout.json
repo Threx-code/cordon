@@ -1887,6 +1887,7 @@
   "test_network_failures.py": "foundation/network",
   "test_references_followed.py": "detect/supply",
   "test_scoped_taint_edges.py": "analysis/python/flows",
+  "test_mcp_launch_commands.py": "mcp",
   "test_lookalike_sources.py": "detect/agents/mcp_servers/declared",
   "test_swept_hosting_edges.py": "analysis/python/flows",
   "test_execution_flows_edges.py": "analysis/python/flows",

@@ -96,17 +96,79 @@ class NpmProjects:
             }
         )
         runners = frozenset({"dlx", "x", "exec"})
+        registry = (("--registry", "registry"),)
+        # The npm family differs: -w names a workspace in npm and is a switch in pnpm.
+        npm = frozenset(
+            {
+                "--registry",
+                "--prefix",
+                "-w",
+                "--workspace",
+                "--tag",
+                "--cache",
+                "--userconfig",
+                "-p",
+                "--package",
+            }
+        )
+        npx = frozenset(
+            {
+                "--registry",
+                "--prefix",
+                "-w",
+                "--workspace",
+                "--cache",
+                "--userconfig",
+                "-p",
+                "--package",
+                "-c",
+                "--call",
+            }
+        )
+        pnpm = frozenset(
+            {"--registry", "--filter", "-F", "-C", "--dir", "--store-dir", "--config.registry"}
+        )
+        yarn = frozenset({"--registry", "--cwd", "--cache-folder", "--modules-folder"})
+        bun = frozenset({"--registry", "--cwd", "--cache-dir", "-c", "--config"})
         return (
-            InstallTool(frozenset({"npm"}), "npm", subcommands=install),
             InstallTool(
-                frozenset({"cnpm"}), "npm", subcommands=install, runners=runners, flags_as="npm"
+                frozenset({"npm"}), "npm", subcommands=install, valued=npm, registry_flags=registry
             ),
             InstallTool(
-                frozenset({"pnpm", "yarn", "bun"}), "npm", subcommands=install, runners=runners
+                frozenset({"cnpm"}),
+                "npm",
+                subcommands=install,
+                runners=runners,
+                valued=npm,
+                registry_flags=registry,
             ),
-            InstallTool(frozenset({"npx"}), "npx"),
-            InstallTool(frozenset({"bunx"}), "npx", flags_as="bun"),
-            InstallTool(frozenset({"pnpx"}), "npx", flags_as="pnpm"),
+            InstallTool(
+                frozenset({"pnpm"}),
+                "npm",
+                subcommands=install,
+                runners=runners,
+                valued=pnpm,
+                registry_flags=registry,
+            ),
+            InstallTool(
+                frozenset({"yarn"}),
+                "npm",
+                subcommands=install,
+                runners=runners,
+                valued=yarn,
+                registry_flags=registry,
+            ),
+            InstallTool(
+                frozenset({"bun"}),
+                "npm",
+                subcommands=install,
+                runners=runners,
+                valued=bun,
+                registry_flags=registry,
+            ),
+            InstallTool(frozenset({"npx"}), "npx", valued=npx, registry_flags=registry),
+            InstallTool(frozenset({"bunx"}), "npx", valued=bun, registry_flags=registry),
+            InstallTool(frozenset({"pnpx"}), "npx", valued=pnpm, registry_flags=registry),
         )
 
     def identity_in_metadata(self) -> bool:

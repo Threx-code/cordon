@@ -720,6 +720,41 @@ class PypiEcosystem(PypiLockfiles, BaseEcosystem):
             InstallTool(
                 frozenset({"pip", "pip3", "pipx", "uv", "poetry", "pdm", "rye", "uvx", "pipenv"}),
                 "python",
+                valued=frozenset(
+                    {
+                        "-c",
+                        "--constraint",
+                        "-t",
+                        "--target",
+                        "--prefix",
+                        "--root",
+                        "--python",
+                        "-p",
+                        "--platform",
+                        "--python-version",
+                        "--implementation",
+                        "--abi",
+                        "--src",
+                        "--upgrade-strategy",
+                        "--group",
+                        "--source",
+                        "--with",
+                        "--extras",
+                        "-E",
+                        "--optional",
+                        "--spec",
+                    }
+                ),
+                registry_flags=(
+                    ("-i", "index"),
+                    ("--index-url", "index"),
+                    ("--extra-index-url", "extra"),
+                    ("--trusted-host", "trusted"),
+                    ("-f", "links"),
+                    ("--find-links", "links"),
+                    ("--index", "index"),
+                    ("--default-index", "index"),
+                ),
             ),
         )
 

@@ -610,6 +610,7 @@ class ImageEcosystem(BaseEcosystem):
             (("docker",), ("podman",)),
             "image",
             "https://docs.docker.com/reference/cli/docker/container/run/",
+            installs=False,
         ),
     )
     manifest_globs: tuple[str, ...] = (

@@ -433,7 +433,11 @@ class ComposerEcosystem(BaseEcosystem):
         """`composer require`, with `vendor/name:constraint`."""
         return (
             InstallTool(
-                frozenset({"composer"}), "composer", subcommands=frozenset({"require", "req"})
+                frozenset({"composer"}),
+                "composer",
+                subcommands=frozenset({"require", "req"}),
+                valued=frozenset({"-d", "--working-dir"}),
+                registry_flags=(("--repository", "source"),),
             ),
         )
 

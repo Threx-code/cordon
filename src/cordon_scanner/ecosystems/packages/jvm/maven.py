@@ -565,7 +565,10 @@ class MavenEcosystem(BaseEcosystem):
     published_archive = (MavenArchive(),)
     mcp_launch = (
         Launcher(
-            (("jbang",),), "maven", "https://www.jbang.dev/documentation/jbang/latest/usage.html"
+            (("jbang",),),
+            "maven",
+            "https://www.jbang.dev/documentation/jbang/latest/usage.html",
+            registry_flags=(("--repos", "source"),),
         ),
     )
     manifest_globs: tuple[str, ...] = ("**/pom.xml", "**/.mvn/wrapper/maven-wrapper.properties")

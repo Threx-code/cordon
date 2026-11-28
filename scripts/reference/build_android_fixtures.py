@@ -15,7 +15,7 @@ from pathlib import Path
 # resolves from the repository root.
 from test_dex import Build  # type: ignore[import-not-found]
 
-from kits.androidkit import AndroidKit, Ref  # type: ignore[import-untyped]
+from kits.androidkit import AndroidKit, Ref  # type: ignore[import-not-found]
 
 
 class Fixtures:

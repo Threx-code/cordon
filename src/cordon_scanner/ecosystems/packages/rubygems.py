@@ -654,7 +654,10 @@ class RubyGemsEcosystem(BaseEcosystem):
     published_archive = (GemArchive(),)
     mcp_launch = (
         Launcher(
-            (("gem", "exec"),), "gem", "https://guides.rubygems.org/command-reference/#gem-exec"
+            (("gem", "exec"),),
+            "gem",
+            "https://guides.rubygems.org/command-reference/#gem-exec",
+            registry_flags=(("--source", "source"), ("-s", "source")),
         ),
     )
     manifest_globs: tuple[str, ...] = (
@@ -844,18 +847,29 @@ class RubyGemsEcosystem(BaseEcosystem):
     def install_tool(self) -> Sequence[InstallTool]:
         """`gem install` and `bundle add`, with `-v`."""
         versions = frozenset({"-v", "--version"})
+        valued = frozenset(
+            {
+                "-v", "--version", "--source", "-i", "--install-dir", "-n", "--bindir", "--platform", "--group",
+                "--git", "--branch", "--path",
+            }
+        )  # fmt: skip
+        source = (("--source", "source"), ("-s", "source"))
         return (
             InstallTool(
                 frozenset({"gem"}),
                 "generic",
                 subcommands=frozenset({"install"}),
                 version_flags=versions,
+                valued=valued,
+                registry_flags=source,
             ),
             InstallTool(
                 frozenset({"bundle"}),
                 "generic",
                 subcommands=frozenset({"add"}),
                 version_flags=versions,
+                valued=valued,
+                registry_flags=source,
             ),
         )
 
