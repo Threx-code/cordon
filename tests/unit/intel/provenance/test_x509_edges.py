@@ -5,7 +5,9 @@ from __future__ import annotations
 
 import base64
 import datetime as dt
+import hashlib
 import json
+from dataclasses import FrozenInstanceError
 from typing import Any
 
 import pytest
@@ -119,6 +121,7 @@ class Built:
     def make(
         *,
         version: bytes | None = None,
+        serial: int = 7,
         inner: bytes | None = None,
         outer: bytes | None = None,
         validity: bytes | None = None,
@@ -132,7 +135,7 @@ class Built:
         validity = validity or Asn1.seq(Asn1.utc("200101000000Z"), Asn1.utc("300101000000Z"))
         fields = [
             version,
-            Asn1.integer(7),
+            Asn1.integer(serial),
             inner,
             Asn1.name("issuer"),
             validity,
@@ -498,3 +501,59 @@ class TestKeysOfTheOtherFamilies:
     def test_such_a_key_signs_nothing_without_a_hash(self, name: str) -> None:
         spki, message, signature, _ = self.first_valid(name)
         assert PublicKey.from_spki(spki).verify(message, signature, None) is False
+
+
+class TestWhatTheCertificateStates:
+    def test_the_issuer_and_the_subject_are_kept_as_the_exact_bytes_written(self) -> None:
+        cert = Built.load()
+        assert cert.issuer == Asn1.name("issuer")
+        assert cert.subject == Asn1.name("subject")
+        assert cert.issuer != cert.subject
+
+    def test_a_negative_serial_is_read_as_one(self) -> None:
+        assert Built.load(serial=-5).serial == -5
+
+    def test_a_time_with_the_right_length_and_no_zulu_is_refused(self) -> None:
+        with pytest.raises(DerError, match="a UTCTime not in YYMMDDHHMMSSZ"):
+            Built.load(validity=Asn1.seq(Asn1.utc("2001010000001"), Asn1.utc("300101000000Z")))
+        with pytest.raises(DerError, match="a GeneralizedTime not in YYYYMMDDHHMMSSZ"):
+            Built.load(
+                validity=Asn1.seq(Asn1.general("204001010000001"), Asn1.general("21000101000000Z"))
+            )
+
+    def test_an_alternative_name_that_is_not_ascii_is_refused_not_guessed(self) -> None:
+        names = Asn1.seq(Asn1.tlv(0x81, b"d\xffv@example.org"))
+        cert = Built.load(extensions=[Built.extension(SAN, names)])
+        with pytest.raises(UnicodeDecodeError):
+            cert.subject_alternative_names()
+
+    def test_an_extension_once_read_cannot_be_changed(self) -> None:
+        cert = Built.load(extensions=[Built.extension("1.2.3.4", Asn1.seq())])
+        with pytest.raises(FrozenInstanceError):
+            cert.extensions["1.2.3.4"].critical = True  # type: ignore[misc]
+
+
+class TestTheVerdictsKeptForReuse:
+    @staticmethod
+    def signed(key: PublicKey, text: bytes) -> bytes:
+        signature = Keys.SUBJECT.sign(text)
+        assert key.verify(text, signature, None) is True
+        return signature
+
+    def test_the_verdict_used_most_recently_is_the_last_to_be_dropped(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        key = PublicKey.from_spki(Keys.spki(Keys.SUBJECT.public))
+        monkeypatch.setattr(PublicKey, "VERDICTS", type(PublicKey.VERDICTS)())
+        monkeypatch.setattr(PublicKey, "VERDICTS_MAX", 2)
+        self.signed(key, b"a")
+        self.signed(key, b"b")
+        key.verify(b"a", Keys.SUBJECT.sign(b"a"), None)  # a is used again: b is now the oldest
+        self.signed(key, b"c")
+        kept = [entry[2] for entry in PublicKey.VERDICTS]
+        assert len(kept) == 2
+        assert hashlib.sha512(b"b").digest() not in kept
+        assert hashlib.sha512(b"a").digest() in kept and hashlib.sha512(b"c").digest() in kept
+
+    def test_the_default_bound_is_four_thousand_and_ninety_six(self) -> None:
+        assert PublicKey.VERDICTS_MAX == 4096
