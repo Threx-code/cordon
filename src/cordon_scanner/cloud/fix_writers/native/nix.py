@@ -131,6 +131,8 @@ class NixWriter(FixWriter):
                     narHash=spec.payload["nar_hash"],
                     lastModified=spec.payload["last_modified"],
                 )
+                # The host's archive cannot give a commit count; Nix 2.24.10 takes a git lock without one (flake lock
+                # --no-update-lock-file leaves it as it is and flake metadata reads it).
                 node["locked"].pop("revCount", None)
             RepoFiles.put(path, RepoFiles.dump_json(original, document))
             changed.append(path)
