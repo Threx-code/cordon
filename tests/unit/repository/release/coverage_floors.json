@@ -115,7 +115,6 @@
  "src/cordon_scanner/cli/commands/intel.py": 53,
  "src/cordon_scanner/cli/commands/notify.py": 5,
  "src/cordon_scanner/cli/commands/policy.py": 17,
- "src/cordon_scanner/cli/commands/report.py": 3,
  "src/cordon_scanner/cli/commands/review.py": 25,
  "src/cordon_scanner/cli/commands/rules.py": 11,
  "src/cordon_scanner/cli/commands/runner.py": 17,
