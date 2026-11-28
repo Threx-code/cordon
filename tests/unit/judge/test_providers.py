@@ -436,3 +436,58 @@ class TestProviders:
         nothing about the tool that ships."""
         unknown = sorted(set(SAMPLES) - set(BY_ID))
         assert not unknown, f"samples for rules that do not exist: {unknown}"
+
+
+class TestWhatTheJudgeAnswers:
+    URL = "https://judge.example/v1/chat"
+
+    @staticmethod
+    def answering(monkeypatch, answer: object) -> None:
+        import io
+
+        from cordon_scanner.judge import providers
+
+        class Opener:
+            def open(self, request, timeout: float = 0):
+                if isinstance(answer, BaseException):
+                    raise answer
+                return io.BytesIO(answer)
+
+        monkeypatch.setattr(providers.urllib.request, "build_opener", lambda *handlers: Opener())
+
+    def test_an_object_is_the_answer(self, monkeypatch) -> None:
+        from cordon_scanner.judge.providers import HttpTransport
+
+        TestWhatTheJudgeAnswers.answering(monkeypatch, b'{"choices": []}')
+        assert HttpTransport.send(self.URL, {}, {}) == {"choices": []}
+
+    @pytest.mark.parametrize(
+        ("answer", "reason"),
+        [
+            (b"not json", "did not answer with JSON"),
+            (b"[1, 2]", "did not answer with an object"),
+        ],
+    )
+    def test_anything_else_is_unavailable(self, monkeypatch, answer: bytes, reason: str) -> None:
+        from cordon_scanner.judge.providers import HttpTransport, ProviderUnavailable
+
+        TestWhatTheJudgeAnswers.answering(monkeypatch, answer)
+        with pytest.raises(ProviderUnavailable, match=reason):
+            HttpTransport.send(self.URL, {}, {})
+
+    def test_an_http_error_and_an_oversized_answer_are_unavailable(self, monkeypatch) -> None:
+        import urllib.error
+
+        from cordon_scanner.judge import providers
+        from cordon_scanner.judge.providers import HttpTransport, ProviderUnavailable
+
+        TestWhatTheJudgeAnswers.answering(
+            monkeypatch,
+            urllib.error.HTTPError(self.URL, 503, "busy", {}, None),  # type: ignore[arg-type]
+        )
+        with pytest.raises(ProviderUnavailable, match="answered 503"):
+            HttpTransport.send(self.URL, {}, {})
+        TestWhatTheJudgeAnswers.answering(monkeypatch, b"{}" * 10)
+        monkeypatch.setattr(providers, "MAX_RESPONSE_BYTES", 4)
+        with pytest.raises(ProviderUnavailable, match="too much"):
+            HttpTransport.send(self.URL, {}, {})

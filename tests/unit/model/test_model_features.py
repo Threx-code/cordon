@@ -149,3 +149,56 @@ class TestHowAPackageWasPackedDoesNotShow:
     def test_a_wheel_with_no_shared_root_is_left_alone(self) -> None:
         files = [("x/__init__.py", b""), ("x-1.0.dist-info/METADATA", b"Name: x")]
         assert PackageArchive.rooted(files) == files
+
+
+class TestThePackageArchiveAtItsLimits:
+    @staticmethod
+    def tar(files: dict[str, bytes]) -> bytes:
+        buffer = io.BytesIO()
+        with tarfile.open(fileobj=buffer, mode="w:gz") as archive:
+            for name, body in files.items():
+                info = tarfile.TarInfo(name)
+                info.size = len(body)
+                archive.addfile(info, io.BytesIO(body))
+            link = tarfile.TarInfo("package/link")
+            link.type = tarfile.SYMTYPE
+            link.linkname = "index.js"
+            archive.addfile(link)
+        return buffer.getvalue()
+
+    def test_a_tar_past_its_file_count_or_file_size_keeps_what_fits(self, monkeypatch) -> None:
+        from cordon_scanner.model import features
+
+        data = self.tar({"package/a.js": b"a", "package/b.js": b"bb", "package/c.js": b"ccc"})
+        monkeypatch.setattr(features, "MAX_FILES", 2)
+        assert [n for n, _ in features.PackageArchive.members(data)] == [
+            "package/a.js",
+            "package/b.js",
+        ]
+        monkeypatch.setattr(features, "MAX_FILES", 100)
+        monkeypatch.setattr(features, "MAX_FILE", 1)
+        assert [n for n, _ in features.PackageArchive.members(data)] == ["package/a.js"]
+
+    def test_a_password_is_used_and_a_member_it_cannot_open_is_left_out(self) -> None:
+        buffer = io.BytesIO()
+        with zipfile.ZipFile(buffer, "w") as archive:
+            archive.writestr("a.txt", "plain")
+        flags = bytearray(buffer.getvalue())
+        # Mark the member encrypted in both headers: without its key it cannot be opened.
+        flags[6] |= 0x01
+        central = flags.find(b"PK\x01\x02")
+        flags[central + 8] |= 0x01
+        assert PackageArchive.members(bytes(flags), password=b"key") == []
+
+    def test_a_directory_past_its_count_skips_links_and_an_empty_list_stays_empty(
+        self, tmp_path, monkeypatch
+    ) -> None:
+        from cordon_scanner.model import features
+
+        (tmp_path / "a.js").write_text("a", encoding="utf-8")
+        (tmp_path / "b.js").write_text("b", encoding="utf-8")
+        (tmp_path / "link.js").symlink_to(tmp_path / "a.js")
+        assert [n for n, _ in features.PackageArchive.directory(tmp_path)] == ["a.js", "b.js"]
+        monkeypatch.setattr(features, "MAX_FILES", 1)
+        assert [n for n, _ in features.PackageArchive.directory(tmp_path)] == ["a.js"]
+        assert features.PackageArchive.rooted([]) == []
