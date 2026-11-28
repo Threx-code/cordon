@@ -414,7 +414,6 @@
  "src/cordon_scanner/engine/pipeline/ceilings.py": 11,
  "src/cordon_scanner/engine/pipeline/dependencies.py": 13,
  "src/cordon_scanner/engine/pipeline/dependency_scope.py": 1,
- "src/cordon_scanner/engine/pipeline/detection.py": 1,
  "src/cordon_scanner/engine/pipeline/graph.py": 19,
  "src/cordon_scanner/engine/pipeline/history.py": 16,
  "src/cordon_scanner/engine/pipeline/hooks.py": 11,
