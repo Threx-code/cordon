@@ -196,3 +196,18 @@ class TestCedarTerms:
     def test_a_true_term_makes_a_disjunction_true(self) -> None:
         assert CedarExporter._or(["x == 1", "true"]) == "true"
         assert CedarExporter._or(["false"]) == "false"
+
+
+class TestExportEdges:
+    def test_an_unclosed_bracket_in_a_glob_is_a_literal_bracket(self) -> None:
+        from cordon_scanner.decide.export.rego import RegoExporter
+
+        assert RegoExporter._regex("a[b") == "(?s)^a\\[b$"
+
+    def test_an_unresolved_name_takes_the_policys_own_level(self) -> None:
+        from types import SimpleNamespace
+
+        from cordon_scanner.decide.export.table import ExportTable
+
+        table = SimpleNamespace(unresolved="review")
+        assert ExportTable.level_of(table, "unresolved", "ci") == "review"  # type: ignore[arg-type]
