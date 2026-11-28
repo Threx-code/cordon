@@ -1521,6 +1521,7 @@
   "test_mcp_descriptions.py": "detect/agents/mcp_servers",
   "test_own_tool_sequencing.py": "detect/agents/mcp_servers",
   "test_description_basis.py": "detect/agents/mcp_servers",
+  "test_protocol_reading_edges.py": "detect/agents/mcp_servers/protocol",
   "test_mcp_elicitation.py": "detect/agents/mcp_servers",
   "test_mcp_input_flows.py": "detect/agents/mcp_servers",
   "test_mcp_server_written_differently.py": "detect/agents/mcp_servers",

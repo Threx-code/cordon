@@ -30,13 +30,14 @@ class ProtocolReading:
 
     @staticmethod
     def js_callee(call: Node) -> str | None:
-        """The name a call is made by: `f` for `f(...)`, `m` for `a.b.m(...)`."""
+        """The name a call is made by: `f` for `f(...)`, `m` for `a.b.m(...)`; none for `a[b](...)`, whose
+        method is whatever `b` holds."""
         callee = call["callee"]
         if callee is None:
             return None
         if callee.type == "Identifier":
             return str(callee["name"])
-        if callee.type == "MemberExpression":
+        if callee.type == "MemberExpression" and not callee["computed"]:
             prop = callee["property"]
             if prop is not None and prop.type in ("Identifier", "PrivateIdentifier"):
                 return str(prop["name"])
@@ -47,7 +48,7 @@ class ProtocolReading:
         """The text of a string literal or of a template with nothing in it, else None."""
         if node is None:
             return None
-        if node.type == "Literal" and isinstance(node["value"], str):
+        if node.type == "Literal" and node["kind"] == "string" and isinstance(node["value"], str):
             return str(node["value"])
         if node.type == "TemplateLiteral" and not node["expressions"]:
             return "".join(q["cooked"] or "" for q in node["quasis"] or [])
