@@ -237,3 +237,17 @@ class TestTheCatalogue:
 
         assert RULES[RULE].severity is Severity.HIGH
         assert "agent" in RULES[RULE].title.lower()
+
+
+class TestTheBridgeRecordAtItsEdges:
+    def test_a_file_past_the_limit_has_no_lines(self, monkeypatch) -> None:
+        from cordon_scanner.detect.agents.bridges import shape
+
+        monkeypatch.setattr(shape, "_MAX_CHARS", 4)
+        assert shape.BridgeShape.lines("import socket\n") == {}
+
+    def test_a_record_naming_a_kind_the_table_lacks_is_no_record(self) -> None:
+        from cordon_scanner.detect.agents.bridges.shape import BridgeShape, Signals
+
+        unknown = Signals(frozenset({"nosuchkind"}), frozenset(), frozenset(), False, False)
+        assert BridgeShape.decode(BridgeShape.encode(unknown)) is None
