@@ -184,3 +184,78 @@ class TestWhatTheWriterCannotMoveWholly:
         assert DependencyFixer.apply(tmp_path, FixSpec.from_options(Kit.options())) == [
             "Gemfile.lock"
         ]
+
+
+DISCOURSE = (
+    ROOT / "tests" / "unit" / "cloud" / "fixes" / "fix_captures" / "Gemfile.lock.discourse"
+).read_text(encoding="utf-8")
+RACK_NEW = json.loads(
+    (
+        ROOT / "tests" / "unit" / "cloud" / "fixes" / "fix_captures" / "rubygems-rack-2.2.26.json"
+    ).read_text(encoding="utf-8")
+)
+
+
+class TestDiscoursesRealLock:
+    """Discourse's own Gemfile.lock (one commit, bundler's own layout with GEM, GIT, PATH, PLATFORMS, DEPENDENCIES and
+    CHECKSUMS sections). rack 2.2.25 moves to 2.2.26 with the sha256 rubygems.org serves for it."""
+
+    @staticmethod
+    def options(name: str, old: str, new: str, checksum: str) -> dict[str, Any]:
+        return {
+            "ecosystem": "rubygems",
+            "name": name,
+            "from_version": old,
+            "to_version": new,
+            "branch": f"cordon/fix-{name}-{new}",
+            "commit_message": f"Bump {name} from {old} to {new}",
+            "payload": {"checksum": checksum, "dependencies_from": [], "dependencies_to": []},
+        }
+
+    def test_the_spec_line_and_the_checksum_line_move_and_every_other_line_is_as_it_was(
+        self, tmp_path: Path
+    ) -> None:
+        (tmp_path / "Gemfile.lock").write_text(DISCOURSE, encoding="utf-8")
+        options = self.options("rack", "2.2.25", "2.2.26", RACK_NEW["sha"])
+        assert DependencyFixer.apply(tmp_path, FixSpec.from_options(options)) == ["Gemfile.lock"]
+        before = DISCOURSE.splitlines()
+        after = (tmp_path / "Gemfile.lock").read_text(encoding="utf-8").splitlines()
+        assert len(before) == len(after)
+        moved = [(b, a) for b, a in zip(before, after, strict=True) if b != a]
+        assert [b.split(" sha256=")[0] for b, _ in moved] == [
+            "    rack (2.2.25)",
+            "  rack (2.2.25)",
+        ]
+        assert [a for _, a in moved] == [
+            "    rack (2.2.26)",
+            f"  rack (2.2.26) sha256={RACK_NEW['sha']}",
+        ]
+
+    def test_the_range_in_dependencies_and_the_dependents_ranges_are_left_alone(
+        self, tmp_path: Path
+    ) -> None:
+        (tmp_path / "Gemfile.lock").write_text(DISCOURSE, encoding="utf-8")
+        DependencyFixer.apply(
+            tmp_path,
+            FixSpec.from_options(self.options("rack", "2.2.25", "2.2.26", RACK_NEW["sha"])),
+        )
+        text = (tmp_path / "Gemfile.lock").read_text(encoding="utf-8")
+        assert "\n  rack (< 3)\n" in text and "      rack (>= 1.2.0)\n" in text
+
+    def test_a_gem_with_platform_builds_in_the_real_lock_is_refused_with_bundlers_command(
+        self, tmp_path: Path
+    ) -> None:
+        (tmp_path / "Gemfile.lock").write_text(DISCOURSE, encoding="utf-8")
+        options = self.options("nokogiri", "1.19.7", "1.19.8", "f" * 64)
+        with pytest.raises(FixRefused, match=r"bundle update --conservative nokogiri"):
+            DependencyFixer.apply(tmp_path, FixSpec.from_options(options))
+        assert (tmp_path / "Gemfile.lock").read_text(encoding="utf-8") == DISCOURSE
+
+    def test_a_real_lock_kept_in_crlf_stays_in_crlf(self, tmp_path: Path) -> None:
+        (tmp_path / "Gemfile.lock").write_bytes(DISCOURSE.replace("\n", "\r\n").encode("utf-8"))
+        DependencyFixer.apply(
+            tmp_path,
+            FixSpec.from_options(self.options("rack", "2.2.25", "2.2.26", RACK_NEW["sha"])),
+        )
+        raw = (tmp_path / "Gemfile.lock").read_bytes()
+        assert raw.count(b"\n") == raw.count(b"\r\n") and b"rack (2.2.26)" in raw
