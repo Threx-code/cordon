@@ -5,7 +5,9 @@ resolves to."""
 from __future__ import annotations
 
 import bisect
+import re
 from collections.abc import Callable
+from typing import ClassVar
 
 from cordon_scanner.analysis.javascript.evaluation.values import Tok
 from cordon_scanner.analysis.javascript.flow.vocabulary import (
@@ -35,7 +37,9 @@ class Structure:
         #: Opt-in: a label for a string literal, ahead of every other fact about it -- what a caller
         #: follows that no rule reads (`js_persist.py`). None for every analysis the rules run.
         self.seed = seed
-        self.t: list[Tok] = Structure._uncomma(JsEval.tokens(text, templates=True))
+        self.t: list[Tok] = Structure._uncomma(
+            Structure._joined(JsEval.tokens(text, templates=True))
+        )
         self.n = len(self.t)
         self.newlines = [i for i, c in enumerate(text) if c == "\n"]
         self.match = self._brackets()
@@ -87,6 +91,62 @@ class Structure:
         ] = {}
 
     # -- structure -------------------------------------------------------------------------------
+
+    _IDENTIFIER: ClassVar[re.Pattern[str]] = re.compile(r"[A-Za-z_$][A-Za-z0-9_$]*")
+    #: Operators the tokenizer gives as single characters, joined where their characters touch.
+    _JOINS: ClassVar[dict[tuple[str, str], str]] = {
+        ("?", "."): "?.",
+        ("?", "?"): "??",
+        ("??", "="): "??=",
+        ("||", "="): "||=",
+        ("&&", "="): "&&=",
+    }
+
+    @staticmethod
+    def _joined(t: list[Tok]) -> list[Tok]:
+        """`?.`, `??` and the logical assignments as one token each, as the flow reads them. An
+        optional call or index (`f?.(x)`, `a?.[k]`) reads as the plain one: it runs the same code
+        whenever it runs. `a?.5:b` is a ternary over `.5`, not an access."""
+        out: list[Tok] = []
+        for tok in t:
+            prev = out[-1] if out else None
+            if (
+                prev is not None
+                and prev.kind == "punct"
+                and tok.kind == "punct"
+                and prev.end == tok.start
+                and (prev.value, tok.value) in Structure._JOINS
+            ):
+                out[-1] = Tok(
+                    "punct", Structure._JOINS[(prev.value, tok.value)], prev.start, tok.end
+                )
+                continue
+            if (
+                prev is not None
+                and prev.kind == "punct"
+                and prev.value == "?."
+                and tok.kind == "punct"
+                and tok.value in ("(", "[")
+            ):
+                out.pop()
+            if (
+                tok.kind == "punct"
+                and tok.value == "]"
+                and len(out) >= 3
+                and out[-1].kind == "str"
+                and Structure._IDENTIFIER.fullmatch(str(out[-1].value))
+                and out[-2].kind == "punct"
+                and out[-2].value == "["
+                and (out[-3].kind == "name" or out[-3].value in (")", "]"))
+            ):
+                # `cp["exec"]` is `cp.exec`: a member named by a string literal is that member.
+                key = out.pop()
+                bracket = out.pop()
+                out.append(Tok("punct", ".", bracket.start, key.start))
+                out.append(Tok("name", str(key.value), key.start, tok.end))
+                continue
+            out.append(tok)
+        return out
 
     @staticmethod
     def _uncomma(t: list[Tok]) -> list[Tok]:

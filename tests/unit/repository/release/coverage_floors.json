@@ -9,7 +9,7 @@
  "src/cordon_scanner/analysis/gates/env_gates.py": 1,
  "src/cordon_scanner/analysis/go/go_eval.py": 29,
  "src/cordon_scanner/analysis/javascript/evaluation/expressions.py": 93,
- "src/cordon_scanner/analysis/javascript/flow/bindings.py": 6,
+ "src/cordon_scanner/analysis/javascript/flow/bindings.py": 2,
  "src/cordon_scanner/analysis/javascript/flow/calls.py": 14,
  "src/cordon_scanner/analysis/javascript/flow/origins.py": 2,
  "src/cordon_scanner/analysis/javascript/flow/structure.py": 7,
