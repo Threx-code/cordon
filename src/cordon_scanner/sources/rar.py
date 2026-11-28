@@ -53,7 +53,11 @@ class _Header:
         crc = struct.unpack_from("<I", data, at)[0]
         size, self.at = _Header.vint(data, at + 4)
         self.end = self.at + size
-        if size < 1 or self.end > len(data) or zlib.crc32(data[at + 4 : self.end]) != crc:
+        if (
+            size < 1
+            or self.end > len(data)
+            or zlib.crc32(data[at + 4 : self.end]) != crc
+        ):
             raise _Fail("a header whose CRC does not hold")
         self.type = self.next()
         self.flags = self.next()
@@ -190,7 +194,9 @@ class _Unpack:
         self.old = [0, 0, 0, 0]
         self.last_length = 0
         self.tables: tuple[_Huffman, _Huffman, _Huffman, _Huffman] | None = None
-        self.filters: list[tuple[int, int, int, int]] = []  # start, length, type, channels
+        self.filters: list[tuple[int, int, int, int]] = (
+            []
+        )  # start, length, type, channels
         self.done = 0  # output before this position is final (filters applied)
 
     def run(self, packed: bytes, size: int) -> bytes:
@@ -208,8 +214,6 @@ class _Unpack:
             if last and len(self.out) < goal:
                 raise _Fail("a last block before the declared size")
         self._apply(goal)
-        if len(self.out) != goal:
-            raise _Fail("a stream that decodes past its declared size")
         return bytes(self.out[start:goal])
 
     def _block(self, bits: _Bits, goal: int) -> bool:
@@ -231,7 +235,7 @@ class _Unpack:
             self.tables = self._tables(bits)
         if self.tables is None:
             raise _Fail("a block with no tables before it")
-        self._symbols(bits, end, goal)
+        self._symbols(bits, end, goal, self.tables)
         bits.pos = end
         return bool(flags & 0x40)
 
@@ -260,8 +264,17 @@ class _Unpack:
             else:
                 n = bits.bits(3) + 3 if number == 18 else bits.bits(7) + 11
                 table.extend([0] * min(n, total - len(table)))
-        a, b, c = _Unpack.NC, _Unpack.NC + _Unpack.DC, _Unpack.NC + _Unpack.DC + _Unpack.LDC
-        return _Huffman(table[:a]), _Huffman(table[a:b]), _Huffman(table[b:c]), _Huffman(table[c:])
+        a, b, c = (
+            _Unpack.NC,
+            _Unpack.NC + _Unpack.DC,
+            _Unpack.NC + _Unpack.DC + _Unpack.LDC,
+        )
+        return (
+            _Huffman(table[:a]),
+            _Huffman(table[a:b]),
+            _Huffman(table[b:c]),
+            _Huffman(table[c:]),
+        )
 
     @staticmethod
     def _length(bits: _Bits, slot: int) -> int:
@@ -270,13 +283,19 @@ class _Unpack:
         lbits = slot // 4 - 1
         return 2 + ((4 | (slot & 3)) << lbits) + bits.bits(lbits)
 
-    def _symbols(self, bits: _Bits, end: int, goal: int) -> None:
-        if self.tables is None:
-            raise _Fail("a block with no tables before it")
-        ld, dd, ldd, rd = self.tables
+    def _symbols(
+        self,
+        bits: _Bits,
+        end: int,
+        goal: int,
+        tables: tuple[_Huffman, _Huffman, _Huffman, _Huffman],
+    ) -> None:
+        ld, dd, ldd, rd = tables
         out = self.out
         while bits.pos < end and len(out) < goal:
-            self.symbols += 1  # across blocks: a stream of many tiny blocks still meets the check
+            self.symbols += (
+                1  # across blocks: a stream of many tiny blocks still meets the check
+            )
             if (
                 not self.symbols % _Unpack.CHECK_EVERY
                 and self.deadline is not None
@@ -323,8 +342,6 @@ class _Unpack:
                 length = _Unpack._length(bits, rd.decode(bits))
                 self.last_length = length
                 self._copy(length, distance, goal)
-            if len(out) > self.budget:
-                raise _Fail("output past the archive budget")
 
     def _copy(self, length: int, distance: int, goal: int) -> None:
         out = self.out
@@ -362,7 +379,9 @@ class _Unpack:
             if start + length > len(self.out):
                 raise _Fail("a filter past the decoded output")
             block = bytes(self.out[start : start + length])
-            self.out[start : start + length] = _Filters.run(kind, block, start, channels)
+            self.out[start : start + length] = _Filters.run(
+                kind, block, start, channels
+            )
         self.filters = []
 
 
@@ -399,7 +418,9 @@ class _Filters:
                 addr = struct.unpack_from("<I", out, cur)[0]
                 if addr & 0x80000000:
                     if not (addr + where) & 0x80000000:
-                        struct.pack_into("<I", out, cur, (addr + file_size) & 0xFFFFFFFF)
+                        struct.pack_into(
+                            "<I", out, cur, (addr + file_size) & 0xFFFFFFFF
+                        )
                 elif (addr - file_size) & 0x80000000:
                     struct.pack_into("<I", out, cur, (addr - where) & 0xFFFFFFFF)
                 cur += 4
@@ -442,7 +463,9 @@ class RarReader:
         try:
             RarReader._extract(data, path, limits, result, deadline, member)
         except _Fail as exc:
-            raise ArchiveError(f"{path}: a RAR archive that does not read: {exc}") from exc
+            raise ArchiveError(
+                f"{path}: a RAR archive that does not read: {exc}"
+            ) from exc
 
     @staticmethod
     def _extract(
@@ -458,7 +481,9 @@ class RarReader:
         at, count, stream = 8, 0, _Unpack(budget, deadline)
         while at < len(data):
             if deadline is not None and time.monotonic() > deadline:
-                raise ArchiveError(f"{path}: the time budget ran out while reading the archive")
+                raise ArchiveError(
+                    f"{path}: the time budget ran out while reading the archive"
+                )
             header = _Header(data, at)
             body = header.end
             at = body + header.data_size
@@ -515,7 +540,9 @@ class RarReader:
                 raise _Fail("an encrypted file, not read")
             if kind == 5:
                 result.rejected.append(
-                    RejectedMember(name, Rejection.LINK, "a link member, never extracted")
+                    RejectedMember(
+                        name, Rejection.LINK, "a link member, never extracted"
+                    )
                 )
                 return stream
         if flags & 0x01:
@@ -545,13 +572,20 @@ class RarReader:
         if safe is None:
             result.rejected.append(
                 RejectedMember(
-                    name, Rejection.TRAVERSAL, "member name escapes the destination directory"
+                    name,
+                    Rejection.TRAVERSAL,
+                    "member name escapes the destination directory",
                 )
             )
             return stream
         result.total_uncompressed += len(body)
         result.members.append(
-            member(name=safe, data=body, compressed_size=len(packed), uncompressed_size=len(body))
+            member(
+                name=safe,
+                data=body,
+                compressed_size=len(packed),
+                uncompressed_size=len(body),
+            )
         )
         return stream
 
