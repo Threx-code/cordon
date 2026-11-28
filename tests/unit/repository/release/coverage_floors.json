@@ -28,7 +28,6 @@
  "src/cordon_scanner/analysis/javascript/front/syntax.py": 2,
  "src/cordon_scanner/analysis/javascript/js_eval.py": 2,
  "src/cordon_scanner/analysis/javascript/js_flow.py": 38,
- "src/cordon_scanner/analysis/javascript/js_persist.py": 8,
  "src/cordon_scanner/analysis/javascript/js_string_code.py": 2,
  "src/cordon_scanner/analysis/javascript/js_values.py": 10,
  "src/cordon_scanner/analysis/javascript/role_normaliser.py": 7,
