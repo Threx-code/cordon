@@ -65,3 +65,9 @@ class TestHowItEnds:
         with pytest.raises(SystemExit) as ended:
             runpy.run_module("cordon_scanner.cli.main", run_name="__main__")
         assert ended.value.code == int(ExitCode.CLEAN)
+
+    def test_run_as_the_package_it_exits_with_the_code(self, monkeypatch) -> None:
+        monkeypatch.setattr(sys, "argv", ["cordon"])
+        with pytest.raises(SystemExit) as ended:
+            runpy.run_module("cordon_scanner.cli.__main__", run_name="__main__")
+        assert ended.value.code == int(ExitCode.CLEAN)

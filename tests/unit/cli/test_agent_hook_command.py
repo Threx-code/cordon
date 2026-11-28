@@ -185,3 +185,11 @@ class TestAPulledStoreAnswersThroughTheHook:
         text = json.dumps(World.hook("Bash", command="npm install left-pad@1.3.0"))
         _, answer, _ = Run.hook(text, store_dir=tmp_path)
         assert Run.permission(answer) == "deny"
+
+
+class TestASessionStartWithNothingChanged:
+    def test_says_nothing(self, tmp_path: Path, monkeypatch) -> None:
+        from cordon_scanner.cloud.agent.rug_pull import RugPull
+
+        monkeypatch.setattr(RugPull, "sweep", staticmethod(lambda store, hook_input, clock: []))
+        assert AgentHookCommand._session_start({}, T0, tmp_path) == {}

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import argparse
 import io
 import json
 import tarfile
@@ -120,3 +121,26 @@ class TestDeclaredFromAnArchive(_Base):
     def test_a_manifest_that_is_not_json_declares_nothing(self, tmp_path: Path) -> None:
         target = self.tar(tmp_path / "a.tgz", {"package/package.json": b"{nope"})
         assert DependencyPayload.declared(target) == ("npm", {})
+
+
+class TestADependencyThatCannotBeResolved(_Base):
+    def test_is_skipped_and_the_scan_kept(self, tmp_path: Path, monkeypatch) -> None:
+        from cordon_scanner import Scanner
+        from cordon_scanner.foundation.config.settings import Config
+
+        manifest = {"name": "app", "dependencies": {"left": "^1"}}
+        target = self.tar(
+            tmp_path / "a.tgz", {"package/package.json": json.dumps(manifest).encode()}
+        )
+        config = Config.default().with_overrides(use_cache=False)
+        result = Scanner(config).scan(target)
+
+        def unreadable(*given: object) -> None:
+            raise OSError("store unreadable")
+
+        monkeypatch.setattr(EcosystemDependencies, "resolve", staticmethod(unreadable))
+        args = argparse.Namespace(dependency_store=str(tmp_path), online=False, offline=False)
+        assert (
+            DependencyPayload.applied(args, target, result, config, None).findings
+            == result.findings
+        )
