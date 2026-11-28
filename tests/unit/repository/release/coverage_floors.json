@@ -29,7 +29,6 @@
  "src/cordon_scanner/analysis/python/execution_flows.py": 12,
  "src/cordon_scanner/analysis/python/flows/carried_calls.py": 5,
  "src/cordon_scanner/analysis/python/flows/client_bindings.py": 2,
- "src/cordon_scanner/analysis/python/flows/decoded_drops.py": 7,
  "src/cordon_scanner/analysis/python/flows/free_host_credentials.py": 1,
  "src/cordon_scanner/analysis/python/flows/implants/backdoor_writes.py": 17,
  "src/cordon_scanner/analysis/python/flows/implants/clipboard_replace.py": 6,
