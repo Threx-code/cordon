@@ -55,6 +55,9 @@ class FixSpec:
         "pypi": (_PYPI_NAME, "_pypi_payload"),
     }
 
+    #: The longest package name any ecosystem allows (an image repository name); a longer one is refused before a pattern reads it.
+    MAX_NAME: ClassVar[int] = 255
+
     ecosystem: str
     name: str
     from_version: str
@@ -81,6 +84,8 @@ class FixSpec:
         if writer is None and ecosystem not in FixSpec.FIXABLE:
             known = sorted({*FixSpec.FIXABLE, *FixWriters.TABLE})
             raise FixRefused(f"this runner makes fixes for {', '.join(known)}, not {ecosystem!r}")
+        if len(name) > FixSpec.MAX_NAME:
+            raise FixRefused("the fix names a package longer than any registry allows")
         pattern = writer.NAME if writer is not None else FixSpec.FIXABLE[ecosystem][0]
         if not pattern.match(name):
             raise FixRefused("the fix names a package this runner will not write into a lockfile")

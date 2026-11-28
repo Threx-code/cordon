@@ -1466,6 +1466,7 @@
   "test_fix_writer_vscode.py": "cloud/fixes/infra",
   "test_runner_builds.py": "cloud/fixes",
   "test_fix_writer_composer.py": "cloud/fixes",
+  "test_validators_take_linear_time.py": "cloud/fixes",
   "test_fix_end_to_end.py": "cloud/fixes",
   "test_fix_writer_conda.py": "cloud/fixes",
   "test_fix_writer_cran.py": "cloud/fixes",

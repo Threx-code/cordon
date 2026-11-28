@@ -10,7 +10,7 @@ from typing import Any
 
 from cordon_scanner.cloud.fix_builders.base import BuildRefused, RunnerBuilder
 
-NAME = re.compile(r"^[a-z0-9]([_.-]?[a-z0-9]+)*/[a-z0-9](([_.]|-{1,2})?[a-z0-9]+)*$")
+NAME = re.compile(r"^[a-z0-9]++(?:[_.-][a-z0-9]++)*+/[a-z0-9]++(?:(?:[_.]|-{1,2})[a-z0-9]++)*+$")
 COMMIT = re.compile(r"^[0-9a-f]{40}$")
 
 
