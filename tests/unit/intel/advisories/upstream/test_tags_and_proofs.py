@@ -210,3 +210,60 @@ class TestAProof:
         monkeypatch.setattr(GitFetch, "tree", staticmethod(unreachable))
         outcome, detail = ContentProof.check(self.ARCHIVE, REPO, COMMIT)
         assert outcome == "unprovable" and "tree could not be fetched" in detail
+
+
+class TestInferringAnUpstream:
+    @staticmethod
+    def tag_found(monkeypatch, outcome: str | None) -> None:
+        from cordon_scanner.intel.advisories.upstream import inference
+        from cordon_scanner.intel.advisories.upstream.base import Upstream
+
+        found = Upstream(
+            {"repository": "https://github.com/o/r", "commit": "a" * 40},
+            "the tag, inferred: v1",
+            tag="v1",
+        )
+        monkeypatch.setattr(inference.TagInference, "infer", staticmethod(lambda r, v, n, h: found))
+        monkeypatch.setattr(inference.TagInference, "repository", staticmethod(lambda h: None))
+        monkeypatch.setattr(
+            inference.Conventions,
+            "repositories",
+            staticmethod(lambda urls: ["https://github.com/o/r"]),
+        )
+        if outcome is not None:
+            monkeypatch.setattr(
+                inference.ContentProof, "check", staticmethod(lambda a, r, c, t: (outcome, "x"))
+            )
+
+    def test_a_registry_archive_url_names_the_package(self) -> None:
+        from cordon_scanner.intel.advisories.upstream.inference import Inference
+
+        found = Inference.from_urls(
+            ["https://registry.npmjs.org/left-pad/-/left-pad-1.3.0.tgz"], "the recipe"
+        )
+        assert getattr(found, "query", {}).get("package", {}).get("name") == "left-pad"
+
+    def test_without_a_version_nothing_is_tried(self) -> None:
+        from cordon_scanner.intel.advisories.upstream.inference import Inference
+
+        found = Inference.inferred(Unnamed("first"), ["https://github.com/o/r"], "", ("r",), "how")
+        assert isinstance(found, Unnamed)
+
+    def test_a_conventional_repository_is_never_a_bare_inference(self, monkeypatch) -> None:
+        from cordon_scanner.intel.advisories.upstream.inference import Inference
+
+        self.tag_found(monkeypatch, None)
+        assert isinstance(Inference.inferred(Unnamed("first"), [], "1.0", ("r",), "how"), Unnamed)
+
+    @pytest.mark.parametrize("outcome", ["refuted", "unprovable"])
+    def test_a_conventional_tag_that_is_not_proved_is_not_used(
+        self, monkeypatch, outcome: str
+    ) -> None:
+        from cordon_scanner.intel.advisories.upstream.inference import Inference
+
+        self.tag_found(monkeypatch, outcome)
+        archive = Archive(
+            urls=("https://downloads.example/r-1.0.tar.gz",), digest="sha256:" + "0" * 64
+        )
+        found = Inference.inferred(Unnamed("first"), [], "1.0", ("r",), "how", archive)
+        assert isinstance(found, Unnamed)

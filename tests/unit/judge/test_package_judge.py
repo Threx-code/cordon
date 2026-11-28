@@ -317,3 +317,41 @@ class TestTheBundleHasEveryPart:
             "system",
         }
         assert not imported & {"subprocess", "importlib", "runpy", "socket"}
+
+
+class TestTheBundleAndTheReplyAtTheirEdges:
+    def test_a_wheels_members_are_read_in_memory(self, tmp_path) -> None:
+        import zipfile
+
+        from cordon_scanner.judge.package_judge import ReleaseBundle
+
+        wheel = tmp_path / "p-1.0-py3-none-any.whl"
+        with zipfile.ZipFile(wheel, "w") as archive:
+            archive.writestr("p/__init__.py", "x = 1\n")
+            archive.writestr("p/data/", "")
+        assert ReleaseBundle.members(wheel) == [("p/__init__.py", b"x = 1\n")]
+
+    def test_a_source_that_does_not_parse_folds_nothing(self) -> None:
+        from cordon_scanner.judge.package_judge import ReleaseBundle
+
+        assert ReleaseBundle._resolved([("p/broken.py", b"def (:\n")]) == []
+
+    def test_a_compressed_member_that_will_not_open_is_said_unreadable(self) -> None:
+        from cordon_scanner.judge.package_judge import ReleaseBundle
+
+        rows = ReleaseBundle._data_digest([("p/blob.gz", b"not gzip")])
+        assert any("unreadable" in row for row in rows)
+
+    def test_a_path_like_string_ranks_as_a_path(self) -> None:
+        from cordon_scanner.judge.package_judge import NativeStrings
+
+        assert NativeStrings.rank("/etc/ld.so.preload") == 3
+
+    def test_an_unclosed_thinking_block_runs_to_the_end_and_a_broken_reply_is_no_verdict(
+        self,
+    ) -> None:
+        from cordon_scanner.judge.package_judge import PackageJudge
+
+        assert PackageJudge.without_reasoning('{"a": 1}<think>still going') == '{"a": 1}'
+        with pytest.raises(JudgeError, match="without a readable verdict"):
+            PackageJudge.parse("{not: json}", stage=1, model="m")

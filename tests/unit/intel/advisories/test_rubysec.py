@@ -137,3 +137,39 @@ class TestTheArchive:
 
     def test_the_host_is_fixed(self) -> None:
         assert rubysec.ARCHIVE_URL.startswith(f"https://{rubysec.HOST}/rubysec/")
+
+
+class TestRubysecAtItsEdges:
+    def test_an_excluded_version_narrows_nothing(self) -> None:
+        interval = rubysec.Rubysec._interval(">= 1.0, != 1.5")
+        assert interval is not None and interval.low == "1.0"
+
+    def test_safe_ranges_with_no_upper_end_leave_only_the_gaps_below(self) -> None:
+        safe = [rubysec.Rubysec._interval(">= 2.0")]
+        gaps = rubysec.Rubysec._affected([s for s in safe if s is not None])
+        assert [(g.low, g.high) for g in gaps] == [(None, "2.0")]
+        assert [(g.low, g.high) for g in rubysec.Rubysec._affected([])] == [(None, None)]
+
+    def test_an_open_low_sorts_first_and_never_after(self) -> None:
+        key = rubysec._SortKey
+        assert key(None) < key("1.0") and not key("1.0") < key(None) and not key(None) < key(None)
+
+    def test_the_archive_is_read_and_refused_when_unreachable_or_too_large(
+        self, monkeypatch
+    ) -> None:
+        import urllib.error
+
+        monkeypatch.setattr(
+            rubysec.urllib.request, "urlopen", lambda request, timeout=0: io.BytesIO(b"tar")
+        )
+        assert rubysec.Rubysec._download() == b"tar"
+        monkeypatch.setattr(rubysec, "MAX_DOWNLOAD_BYTES", 2)
+        with pytest.raises(rubysec.RubysecError, match="larger than"):
+            rubysec.Rubysec._download()
+
+        def down(request, timeout=0):
+            raise urllib.error.URLError("refused")
+
+        monkeypatch.setattr(rubysec.urllib.request, "urlopen", down)
+        with pytest.raises(rubysec.RubysecError):
+            rubysec.Rubysec._download()

@@ -209,3 +209,68 @@ class TestIntelUpdate:
         assert status["osv_current"] is False
         assert "pypi" in status["error"].lower()
         assert code == 2
+
+
+class TestTheFetchItself:
+    @staticmethod
+    def answering(monkeypatch, answer: object) -> None:
+        import io
+
+        class Response(io.BytesIO):
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *exc: object) -> None:
+                return None
+
+        class Opener:
+            def open(self, request, timeout: float = 0):
+                if isinstance(answer, BaseException):
+                    raise answer
+                return Response(answer)  # type: ignore[arg-type]
+
+        monkeypatch.setattr(osv_delta.urllib.request, "build_opener", lambda *handlers: Opener())
+
+    def test_a_body_is_read_and_a_range_past_the_end_is_empty(self, monkeypatch) -> None:
+        import urllib.error
+
+        self.answering(monkeypatch, b"2026-01-01T00:00:00Z,A-1\n")
+        assert OsvDelta._get("npm/modified_id.csv", limit=100).startswith(b"2026")
+        self.answering(monkeypatch, urllib.error.HTTPError("u", 416, "range", {}, None))  # type: ignore[arg-type]
+        assert OsvDelta._get("npm/modified_id.csv", byte_range=(10, 20), limit=100) == b""
+
+    @pytest.mark.parametrize(
+        ("answer", "reason"),
+        [
+            ("http", "HTTP 503 from OSV"),
+            ("down", "could not be reached"),
+            ("large", "larger than expected"),
+        ],
+    )
+    def test_anything_else_is_an_error(self, monkeypatch, answer: str, reason: str) -> None:
+        import urllib.error
+
+        given = {
+            "http": urllib.error.HTTPError("u", 503, "busy", {}, None),  # type: ignore[arg-type]
+            "down": urllib.error.URLError("refused"),
+            "large": b"x" * 20,
+        }[answer]
+        self.answering(monkeypatch, given)
+        with pytest.raises(osv_delta.OsvDeltaError, match=reason):
+            OsvDelta._get("npm/x.json", limit=10)
+
+    def test_a_record_that_is_not_json_is_no_record(self, monkeypatch) -> None:
+        monkeypatch.setattr(
+            OsvDelta, "_get", staticmethod(lambda path, byte_range=None, limit=0: b"not json")
+        )
+        assert OsvDelta._record("npm", "A-1") is None
+
+    def test_a_list_past_its_byte_limit_is_not_complete(self, monkeypatch) -> None:
+        line = b"2099-01-01T00:00:00Z,GHSA-x\n"
+        monkeypatch.setattr(osv_delta, "CHUNK", len(line))
+        monkeypatch.setattr(osv_delta, "MAX_LIST_BYTES", len(line) * 2)
+        monkeypatch.setattr(
+            OsvDelta, "_get", staticmethod(lambda path, byte_range=None, limit=0: line)
+        )
+        changes, complete = OsvDelta.changed_since("npm", 0.0)
+        assert complete is False and changes

@@ -280,3 +280,40 @@ class TestAnOciChartTag:
         )
         ChartsImages.helm(dependency)
         assert asked == [("registry.example.com", "charts/chart", "1.2.3_build.4")]
+
+
+class TestChartsAndImagesAtTheirEdges:
+    def test_with_no_platform_named_the_first_listed_manifest_is_taken(self) -> None:
+        from cordon_scanner.intel.advisories.upstream.charts_images import OciConfig
+
+        listed = [{"digest": "sha256:a"}, {"digest": "sha256:b", "platform": {"os": "unknown"}}]
+        assert OciConfig.platform(listed) == "sha256:a"
+        assert OciConfig.platform([]) is None
+
+    def test_a_chart_list_with_blank_lines_or_no_list_at_all(self) -> None:
+        from cordon_scanner.intel.advisories.upstream.charts_images import ChartIndex
+
+        assert ChartIndex.items(["", "  - version: 1.0.0", "    appVersion: 2"], 2) == [
+            ["    version: 1.0.0", "    appVersion: 2"]
+        ]
+        assert ChartIndex.items(["  version: 1.0.0"], 2) == []
+
+    def test_an_image_without_a_tag_or_a_source_is_unnamed(self, monkeypatch) -> None:
+        from cordon_scanner.intel.advisories.upstream.charts_images import ChartsImages, OciConfig
+
+        untagged = ChartsImages.image(
+            Dependency(name="nginx", version="", ecosystem="image", purl="pkg:docker/nginx")
+        )
+        assert "tag or digest" in untagged.reason
+        monkeypatch.setattr(
+            OciConfig, "of", classmethod(lambda cls, r, repo, ref: {"config": {"Labels": None}})
+        )
+        unsourced = ChartsImages.image(
+            Dependency(
+                name="docker.io/library/nginx",
+                version="1.27",
+                ecosystem="image",
+                purl="pkg:docker/library/nginx@1.27",
+            )
+        )
+        assert "names no source" in unsourced.reason

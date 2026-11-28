@@ -503,3 +503,43 @@ class TestOneVendorsNamesOnASite:
         index = {"tool": [["a:tool", ["a.example"]], ["b:tool", ["b.example"]]]}
         product, _ = CpeRule.match(index, ["tool"], ["https://a.example/", "https://b.example/"])
         assert product is None
+
+
+class TestNvdDataWhenSomethingIsWrong:
+    @pytest.fixture(autouse=True)
+    def fresh(self):
+        NvdData.reset()
+        yield
+        NvdData.reset()
+
+    def test_a_url_that_does_not_parse_has_no_site(self) -> None:
+        assert CpeRule.site("http://[::1") is None
+
+    def test_a_file_that_disagrees_with_its_manifest_or_is_not_an_object_loads_empty(
+        self, tmp_path, monkeypatch
+    ) -> None:
+        import gzip
+        import json
+
+        from cordon_scanner.intel.advisories.advisories import AdvisoryFiles
+
+        path = tmp_path / "nvd-x.json.gz"
+        path.write_bytes(gzip.compress(json.dumps(["not", "an", "object"]).encode()))
+        monkeypatch.setattr(NvdData, "_path", staticmethod(lambda name: path))
+        monkeypatch.setattr(AdvisoryFiles, "_digest_manifest", staticmethod(lambda root: {}))
+        assert NvdData.load("nvd-x.json.gz") == {}
+        NvdData.reset()
+        monkeypatch.setattr(
+            AdvisoryFiles,
+            "_digest_manifest",
+            staticmethod(lambda root: {"nvd-x.json.gz": "0" * 64}),
+        )
+        assert NvdData.load("nvd-x.json.gz") == {}
+        NvdData.reset()
+        path.write_bytes(b"not gzip")
+        monkeypatch.setattr(AdvisoryFiles, "_digest_manifest", staticmethod(lambda root: {}))
+        assert NvdData.load("nvd-x.json.gz") == {}
+
+    def test_no_file_at_all_loads_empty(self, monkeypatch) -> None:
+        monkeypatch.setattr(NvdData, "_path", staticmethod(lambda name: None))
+        assert NvdData.load("nvd-none.json.gz") == {}
