@@ -85,7 +85,7 @@ class TestTheRealWorkflow(Fixtures):
         assert lines[1] == f"  - uses: actions/checkout@{COMMIT} # v4.3.0"
         assert lines[2] == f"  - uses: actions/checkout@{OLD_COMMIT} # v4.2.1"
         assert lines[3] == f"  - uses: 'actions/checkout@{COMMIT}' # v4.3.0"
-        assert lines[4] == f"  - uses: actions/checkout/sub@{COMMIT} # v4.3.0"
+        assert lines[4] == f"  - uses: actions/checkout/sub@{COMMIT} # v4.3.0 keep", "the comment the line had stays"
 
     def test_another_action_with_a_longer_name_is_not_taken_for_this_one(
         self, tmp_path: Path
@@ -119,3 +119,32 @@ class TestTheRealWorkflow(Fixtures):
         document["payload"]["tag"] = "v9.9.9"
         with pytest.raises(FixRefused, match="not the version"):
             FixSpec.from_options(document)
+
+
+class TestCommentsAndCase:
+    @staticmethod
+    def apply(tmp_path: Path, line: str) -> str:
+        folder = tmp_path / ".github" / "workflows"
+        folder.mkdir(parents=True)
+        (folder / "ci.yml").write_text(line + "\n", encoding="utf-8")
+        DependencyFixer.apply(tmp_path, FixSpec.from_options(Kit.options()))
+        return (folder / "ci.yml").read_text(encoding="utf-8")
+
+    def test_the_rest_of_a_comment_after_the_old_tag_is_kept(self, tmp_path: Path) -> None:
+        text = self.apply(tmp_path, f"      - uses: actions/checkout@{OLD_COMMIT} # v7 (pinned for the audit)")
+        assert text == f"      - uses: actions/checkout@{COMMIT} # v7.0.1 (pinned for the audit)\n"
+
+    def test_a_comment_on_a_tag_reference_is_kept_after_the_new_tag(self, tmp_path: Path) -> None:
+        text = self.apply(tmp_path, "      - uses: actions/checkout@v7 # needed for submodules")
+        assert text == f"      - uses: actions/checkout@{COMMIT} # v7.0.1 needed for submodules\n"
+
+    @pytest.mark.parametrize("spelling", ["Actions/Checkout", "ACTIONS/checkout", "actions/CheckOut"])
+    def test_the_action_is_found_whatever_the_case_it_is_written_in_and_keeps_it(
+        self, tmp_path: Path, spelling: str
+    ) -> None:
+        text = self.apply(tmp_path, f"      - uses: {spelling}@v7")
+        assert text == f"      - uses: {spelling}@{COMMIT} # v7.0.1\n"
+
+    def test_a_path_inside_the_action_repository_moves_too(self, tmp_path: Path) -> None:
+        text = self.apply(tmp_path, "      - uses: actions/checkout/sub/dir@v7")
+        assert text == f"      - uses: actions/checkout/sub/dir@{COMMIT} # v7.0.1\n"

@@ -32,7 +32,7 @@ class ActionsWriter(FixWriter):
     def write(self, repo: Path, spec: FixSpec) -> list[Path]:
         uses = re.compile(
             r"^(?P<head>\s*(?:-\s+)?uses:\s*)(?P<q>[\"']?)(?P<action>"
-            + re.escape(spec.name)
+            + "(?i:" + re.escape(spec.name) + ")"
             + r"(?:/[^@\s\"']+)?)@(?P<ref>[^\s\"'#]+)(?P=q)(?P<space>\s*)(?:#\s*(?P<comment>[^\r\n]*?))?\s*$"
         )
         changed: list[Path] = []
@@ -45,7 +45,7 @@ class ActionsWriter(FixWriter):
                     continue
                 lines[index] = (
                     f"{found['head']}{found['q']}{found['action']}@{spec.payload['commit']}{found['q']} "
-                    f"# {spec.to_version}{RepoFiles.ending(line)}"
+                    f"# {self._comment(found['ref'], found['comment'], spec)}{RepoFiles.ending(line)}"
                 )
                 touched = True
             if touched:
@@ -54,6 +54,14 @@ class ActionsWriter(FixWriter):
         if not changed:
             raise FixRefused(f"no workflow or action here uses {spec.name} at {spec.from_version}")
         return changed
+
+    @staticmethod
+    def _comment(ref: str, comment: str | None, spec: FixSpec) -> str:
+        """The new comment: the new tag, then what the old comment said after its tag (or all of it, on a tag reference)."""
+        text = (comment or "").strip()
+        if ref != spec.from_version and text.split()[:1] == [spec.from_version]:
+            return spec.to_version + text[len(spec.from_version) :]
+        return f"{spec.to_version} {text}" if text else spec.to_version
 
     @staticmethod
     def _is_old(ref: str, comment: str | None, old: str) -> bool:
