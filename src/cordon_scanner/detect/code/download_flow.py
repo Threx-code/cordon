@@ -255,9 +255,57 @@ class ShellDownloads:
             return False
         return False
 
+    def _is_capture(self, statement: str, value: str) -> bool:
+        """An assignment, not a command with an assignment before it (`A=1 ./t` runs `./t`)."""
+        if value.strip().startswith(("$(", "`", '"$(', '"`')):
+            return True
+        words = self._words(statement)
+        if words and words[0] in ("export", "local", "readonly"):
+            words = words[1:]
+        return len(words) == 1
+
+    #: The `git clone` options that take a value of their own, which is not the repository.
+    _CLONE_VALUED: ClassVar[frozenset[str]] = frozenset(
+        {
+            "-b",
+            "--branch",
+            "-o",
+            "--origin",
+            "-c",
+            "--config",
+            "--depth",
+            "--reference",
+            "--separate-git-dir",
+            "-j",
+            "--jobs",
+            "--filter",
+            "--template",
+            "-u",
+            "--upload-pack",
+        }
+    )
+
+    @classmethod
+    def _clone_places(cls, args: list[str]) -> list[str]:
+        """The repository and the directory a `git clone` names, less its options and their values."""
+        places: list[str] = []
+        skip = False
+        for word in args:
+            if skip:
+                skip = False
+            elif word in cls._CLONE_VALUED:
+                skip = True
+            elif not word.startswith("-"):
+                places.append(word)
+        return places
+
     def _statement(self, statement: str) -> bool:
         captured = self._CAPTURE.match(statement)
-        if captured and not statement.startswith(("if ", "while ")):
+        if (
+            captured
+            and not statement.startswith(("if ", "while "))
+            and self._is_capture(statement, captured.group(2))
+        ):
             name, value = captured.group(1), captured.group(2)
             inner = value.strip()
             if inner.startswith(("$(", "`", '"$(', '"`')):
@@ -292,9 +340,7 @@ class ShellDownloads:
                 if self._executes(words, piped_in=True):
                     return True
                 if head in self._UNPACKERS:
-                    target = self._unpack_target(cmd)
-                    if target is not None:
-                        self.tainted_dirs.add(target)
+                    self.tainted_dirs.add(self._unpack_target(cmd))
                 stream_tainted = head in ("base64", "gunzip", "gzip", "xxd", "openssl", "tr", "rev")
             else:
                 if self._executes(words, piped_in=False):
@@ -304,11 +350,10 @@ class ShellDownloads:
                     if any(self._is_tainted_word(s) for s in sources):
                         self.tainted_paths.add(self._expand(cmd[-1]))
                 if head in self._UNPACKERS and any(self._is_tainted_word(w) for w in cmd[1:]):
-                    target = self._unpack_target(cmd)
-                    self.tainted_dirs.add(target if target is not None else ".")
+                    self.tainted_dirs.add(self._unpack_target(cmd))
                 if head == "git" and len(cmd) > 2 and cmd[1] == "clone":
                     # A checkout is a download: what it holds is whatever the remote serves.
-                    places = [w for w in cmd[2:] if not w.startswith("-")]
+                    places = self._clone_places(cmd[2:])
                     if places:
                         repo = places[0].rstrip("/").rsplit("/", 1)[-1].removesuffix(".git")
                         self.tainted_dirs.add(self._expand(places[1]) if len(places) > 1 else repo)
@@ -327,7 +372,7 @@ class ShellDownloads:
                 stream_tainted = False
         return False
 
-    def _unpack_target(self, cmd: list[str]) -> str | None:
+    def _unpack_target(self, cmd: list[str]) -> str:
         for flag in ("-C", "-d", "--directory"):
             if flag in cmd and cmd.index(flag) + 1 < len(cmd):
                 return self._expand(cmd[cmd.index(flag) + 1])
@@ -566,6 +611,12 @@ class PythonDownloads(DownloadReach):
             return node.value
         if isinstance(node, ast.Name) and node.id in self.constants:
             return self.constants[node.id]
+        if (
+            isinstance(node, ast.Call)
+            and node.args
+            and self._callee(node)[1] in ("Path", "PurePath", "PosixPath", "WindowsPath")
+        ):
+            return self._path(node.args[0])  # a Path is the path it was made from
         return self._name(node)
 
     #: What each kind of node teaches `_walk` about names, by the method that learns it.
@@ -676,7 +727,9 @@ class PythonDownloads(DownloadReach):
             self._carries(call.func.value if isinstance(call.func, ast.Attribute) else None)
             or any(self._carries(a) for a in args)
         ):
-            target = call.args[0] if call.args else None
+            # `shutil.unpack_archive(archive, extract_dir)` names the archive first; the others name the folder
+            place = 1 if name == "unpack_archive" else 0
+            target = call.args[place] if len(call.args) > place else None
             target = next(
                 (k.value for k in call.keywords if k.arg in ("path", "extract_dir")), target
             )
@@ -754,7 +807,7 @@ class PythonDownloads(DownloadReach):
                 continue
             words = [self._path(e) for e in arg.elts]
             if len(words) > 2 and words[0].rsplit("/", 1)[-1] == "git" and words[1] == "clone":
-                places = [w for w in words[2:] if w and not w.startswith("-")]
+                places = [w for w in ShellDownloads._clone_places(words[2:]) if w]
                 if places:
                     repo = places[0].rstrip("/").rsplit("/", 1)[-1].removesuffix(".git")
                     return places[1] if len(places) > 1 else repo
