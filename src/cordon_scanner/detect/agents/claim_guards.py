@@ -142,12 +142,6 @@ class ClaimGuards:
         return "".join(parts)
 
     @staticmethod
-    def _sentence_tail(text: str, end: int) -> str:
-        window = text[end : end + ClaimGuards._TAIL_CHARS]
-        stop = ClaimGuards._SENTENCE_END.search(window)
-        return window[: stop.start()] if stop else window
-
-    @staticmethod
     def _substituted(text: str, end: int) -> bool:
         """Whether the rest of the sentence after the form named says what to use instead, and
         carries nothing but that."""
