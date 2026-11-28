@@ -30,12 +30,9 @@ class BazelBuilder(RunnerBuilder):
             raise BuildRefused("not a Bazel module name")
         self.module = name
         document = self.read_json(f"{self.registry.base.rstrip('/')}/modules/{name}/metadata.json")
-        yanked = (
-            document.get("yanked_versions")
-            if isinstance(document.get("yanked_versions"), dict)
-            else {}
-        )
-        listed = document.get("versions") if isinstance(document.get("versions"), list) else []
+        held_yanked, held_versions = document.get("yanked_versions"), document.get("versions")
+        yanked: dict[str, Any] = held_yanked if isinstance(held_yanked, dict) else {}
+        listed: list[Any] = held_versions if isinstance(held_versions, list) else []
         return {str(v): None for v in listed if str(v) not in yanked and VERSION.match(str(v))}
 
     def file(self, version: str, filename: str) -> bytes:

@@ -63,9 +63,7 @@ class Trees:
     @staticmethod
     def entries(tree: dict, prefix: bytes = b"") -> list[tuple[bytes, Any]]:
         out: list[tuple[bytes, Any]] = []
-        for name in sorted(
-            tree, key=lambda n: n + b"/" if isinstance(tree[n], dict) else n
-        ):
+        for name in sorted(tree, key=lambda n: n + b"/" if isinstance(tree[n], dict) else n):
             node = tree[name]
             path = prefix + name
             out.append((path, node))
@@ -74,9 +72,7 @@ class Trees:
         return out
 
     @staticmethod
-    def tarball(
-        tree: dict, *, top: str = "o-r-abc", order: list | None = None
-    ) -> bytes:
+    def tarball(tree: dict, *, top: str = "o-r-abc", order: list | None = None) -> bytes:
         buffer = io.BytesIO()
         with tarfile.open(fileobj=buffer, mode="w:gz") as tar:
             top_info = tarfile.TarInfo(top + "/")
@@ -96,9 +92,7 @@ class Trees:
                     )
                     tar.addfile(info)
                 else:
-                    executable, contents = (
-                        node if isinstance(node, tuple) else (False, node)
-                    )
+                    executable, contents = node if isinstance(node, tuple) else (False, node)
                     info.size, info.mode = len(contents), 0o755 if executable else 0o644
                     tar.addfile(info, io.BytesIO(contents))
         return buffer.getvalue()
@@ -330,9 +324,7 @@ class TestWhatIsRefused:
             NarStream.of([data])
 
     def test_two_top_directories_and_a_file_at_the_top_are_refused(self) -> None:
-        two = self.tar(
-            lambda t: (self.add(t, "a/x", data=b"1"), self.add(t, "b/y", data=b"2"))
-        )
+        two = self.tar(lambda t: (self.add(t, "a/x", data=b"1"), self.add(t, "b/y", data=b"2")))
         with pytest.raises(NarRefused, match="more than one top"):
             NarStream.of([two])
         loose = self.tar(lambda t: self.add(t, "x", data=b"1"))

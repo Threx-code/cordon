@@ -62,9 +62,7 @@ class TestTheSpillDirectoryOfAScan(Spills):
             spill.remove()
         assert not spill.path.exists()
 
-    def test_a_lock_held_by_another_scan_means_the_directory_is_not_ours(
-        self, monkeypatch
-    ) -> None:
+    def test_a_lock_held_by_another_scan_means_the_directory_is_not_ours(self, monkeypatch) -> None:
         monkeypatch.setattr(FileLocks, "take", staticmethod(lambda fd: False))
         with pytest.raises(OSError, match="held elsewhere"):
             SpillDirectory._hold(self.area / "lock")
@@ -81,24 +79,18 @@ class TestTheSpillDirectoryOfAScan(Spills):
     def test_a_directory_not_yet_ready_is_judged_by_its_age(self) -> None:
         entry = self.abandoned(ready=False, locked=True)
         assert SpillDirectory._abandoned(entry, 10.0) is False
-        assert (
-            SpillDirectory._abandoned(entry, SpillDirectory.STALE_SECONDS + 1) is True
-        )
+        assert SpillDirectory._abandoned(entry, SpillDirectory.STALE_SECONDS + 1) is True
 
     def test_a_ready_directory_with_no_lock_is_judged_by_its_age(self) -> None:
         entry = self.abandoned(ready=True, locked=False)
         assert SpillDirectory._abandoned(entry, 10.0) is False
-        assert (
-            SpillDirectory._abandoned(entry, SpillDirectory.STALE_SECONDS + 1) is True
-        )
+        assert SpillDirectory._abandoned(entry, SpillDirectory.STALE_SECONDS + 1) is True
 
     def test_where_there_is_no_locking_only_age_decides(self, monkeypatch) -> None:
         monkeypatch.setattr(FileLocks, "available", staticmethod(lambda: False))
         entry = self.abandoned(ready=True, locked=True)
         assert SpillDirectory._abandoned(entry, 10.0) is False
-        assert (
-            SpillDirectory._abandoned(entry, SpillDirectory.STALE_SECONDS + 1) is True
-        )
+        assert SpillDirectory._abandoned(entry, SpillDirectory.STALE_SECONDS + 1) is True
 
     def test_a_sweep_removes_what_no_scan_holds_and_keeps_the_rest(self) -> None:
         live = SpillDirectory()
@@ -112,17 +104,12 @@ class TestTheSpillDirectoryOfAScan(Spills):
             assert SpillDirectory.sweep() == 1
             assert not gone.exists()
             assert (
-                live.path.exists()
-                and recent.exists()
-                and plain_file.exists()
-                and link.is_symlink()
+                live.path.exists() and recent.exists() and plain_file.exists() and link.is_symlink()
             )
         finally:
             live.remove()
 
-    def test_a_directory_that_vanishes_during_a_sweep_is_skipped(
-        self, monkeypatch
-    ) -> None:
+    def test_a_directory_that_vanishes_during_a_sweep_is_skipped(self, monkeypatch) -> None:
         self.abandoned(ready=True, locked=True)
         real = Path.lstat
 
@@ -205,9 +192,7 @@ class TestReadingAMemberBack(Spills):
 
         path, size, digest = self.spilled(self.area, b"0123456789")
         got = ArchiveExpander._read_back(path, size, digest, 4)
-        assert (
-            isinstance(got, SpilledBytes) and bytes(got) == b"0123" and got.size == 10
-        )
+        assert isinstance(got, SpilledBytes) and bytes(got) == b"0123" and got.size == 10
 
     @pytest.mark.parametrize("change", ["size", "prefix", "digest"])
     def test_a_member_kept_on_disk_must_still_match_what_was_said(self, change) -> None:
@@ -319,28 +304,20 @@ class TestAnAnswerThatIsRefused:
             (TheAnswer.document(gaps=[["a", 3]]), "coverage of the wrong shape"),
         ],
     )
-    def test_a_section_of_the_wrong_shape_refuses_the_answer(
-        self, document, why
-    ) -> None:
+    def test_a_section_of_the_wrong_shape_refuses_the_answer(self, document, why) -> None:
         accepted, reason = TheAnswer.accept(document)
         assert accepted is None and reason == why
 
     def test_a_document_that_is_not_json_is_refused(self) -> None:
         accepted, why = TheAnswer.expander().accept("{not json", "a.tgz")
-        assert (
-            accepted is None
-            and why == "an answer that is not JSON within the decoder's limits"
-        )
+        assert accepted is None and why == "an answer that is not JSON within the decoder's limits"
 
     def test_a_document_missing_a_section_or_holding_another_is_refused(self) -> None:
         short = TheAnswer.document()
         del short["gaps"]
         for document in (short, {**TheAnswer.document(), "extra": 1}, ["members"]):
             accepted, why = TheAnswer.accept(document)
-            assert (
-                accepted is None
-                and why == "an answer whose sections are not the declared ones"
-            )
+            assert accepted is None and why == "an answer whose sections are not the declared ones"
 
     def test_a_document_nested_past_the_declared_shape_is_refused(self) -> None:
         deep = "[" * 20 + "]" * 20
@@ -354,9 +331,7 @@ class TestAnAnswerThatIsRefused:
         assert accepted is None and "past 268435456" in why
 
     def test_more_members_than_the_scan_reads_at_all_are_refused(self) -> None:
-        document = TheAnswer.document(
-            members=[TheAnswer.member(), TheAnswer.member(e1="c" * 32)]
-        )
+        document = TheAnswer.document(members=[TheAnswer.member(), TheAnswer.member(e1="c" * 32)])
         accepted, why = TheAnswer.accept(document, max_files=1)
         assert accepted is None and why == "more members than an archive may hold"
 
@@ -413,9 +388,7 @@ class TestReplayingWhatTheReaderYielded:
         reader_rejected = [("x", "r", "1"), ("y", "r", "2")]
         rejected: list = []
         marked: set[str] = set()
-        stream = expander._replay(
-            members, reader_rejected, "ended here", rejected, marked
-        )
+        stream = expander._replay(members, reader_rejected, "ended here", rejected, marked)
         assert next(stream) == ("a", b"one")
         assert rejected == [] and marked == {"a"}
         assert next(stream) == ("b", b"two")
@@ -453,10 +426,7 @@ class TestWhyAnArchiveWasNotRead:
         assert "unexamined" in RefusalReasons.remediation(code)
 
     def test_a_member_refused_for_want_of_space_is_recognised(self) -> None:
-        assert (
-            ArchiveExpander._ran_out_of_space([["m", "r", "[Errno 28] No space left"]])
-            is True
-        )
+        assert ArchiveExpander._ran_out_of_space([["m", "r", "[Errno 28] No space left"]]) is True
         assert ArchiveExpander._ran_out_of_space([["m", "r", "bad header"]]) is False
         assert ArchiveExpander._ran_out_of_space([["m", "r"]]) is False
         assert ArchiveExpander._ran_out_of_space("none") is False
@@ -500,9 +470,7 @@ class TestWaitingForSpace(Spills):
 class FakeSupervisor:
     """A supervisor that runs nothing and answers what the test says."""
 
-    outcome: ClassVar[SimpleNamespace] = SimpleNamespace(
-        results={}, failed={}, unstarted=[]
-    )
+    outcome: ClassVar[SimpleNamespace] = SimpleNamespace(results={}, failed={}, unstarted=[])
 
     def __init__(self, *_args, **_kwargs) -> None:
         self.template = None
@@ -520,9 +488,7 @@ class TestAnExpanderThatSaidNothing(Spills):
         monkeypatch.setattr(supervisor_module, "Supervisor", FakeSupervisor)
         archive = tmp_path / "a.tgz"
         archive.write_bytes(b"x")
-        engine = SimpleNamespace(
-            config=SimpleNamespace(limits=DEFAULT_LIMITS), _template=object()
-        )
+        engine = SimpleNamespace(config=SimpleNamespace(limits=DEFAULT_LIMITS), _template=object())
         expander = ArchiveExpander(engine)
         found: list = []
         acc = SimpleNamespace(incomplete=found.append)
@@ -566,12 +532,8 @@ class TestAnExpanderThatSaidNothing(Spills):
     def test_an_answer_that_is_in_shape_is_replayed_and_its_findings_kept(
         self, tmp_path, monkeypatch
     ) -> None:
-        document = TheAnswer.document(
-            members=[], complete=False, gaps=[["rule", "a.tgz"]]
-        )
-        outcome = SimpleNamespace(
-            results={0: json.dumps(document)}, failed={}, unstarted=[]
-        )
+        document = TheAnswer.document(members=[], complete=False, gaps=[["rule", "a.tgz"]])
+        outcome = SimpleNamespace(results={0: json.dumps(document)}, failed={}, unstarted=[])
         from cordon_scanner.engine.isolation import supervisor as supervisor_module
 
         FakeSupervisor.outcome = outcome
@@ -579,9 +541,7 @@ class TestAnExpanderThatSaidNothing(Spills):
         archive = tmp_path / "a.tgz"
         archive.write_bytes(b"x")
         expander = ArchiveExpander(
-            SimpleNamespace(
-                config=SimpleNamespace(limits=DEFAULT_LIMITS), _template=object()
-            )
+            SimpleNamespace(config=SimpleNamespace(limits=DEFAULT_LIMITS), _template=object())
         )
         absorbed: list = []
         acc = SimpleNamespace(

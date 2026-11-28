@@ -160,7 +160,10 @@ class Forge:
     @staticmethod
     def binding(primary: Identity, sub: Identity, **kwargs: object) -> bytes:
         return Forge.signature(
-            primary, primary.framed + sub.framed, kwargs.pop("kind", 0x18), **kwargs  # type: ignore[arg-type]
+            primary,
+            primary.framed + sub.framed,
+            kwargs.pop("kind", 0x18),
+            **kwargs,  # type: ignore[arg-type]
         )
 
     @staticmethod

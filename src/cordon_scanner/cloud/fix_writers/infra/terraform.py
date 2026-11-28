@@ -165,11 +165,8 @@ class TerraformWriter(FixWriter):
             if opening is None or closing is None:
                 raise FixRefused("the lock entry has no hashes list to move")
             ending = RepoFiles.ending(lines[opening])
-            inner = (
-                re.match(r"^(\s*)", lines[opening + 1]).group(1)
-                if closing > opening + 1
-                else "    "
-            )
+            first = lines[opening + 1]
+            inner = first[: len(first) - len(first.lstrip())] if closing > opening + 1 else "    "
             replacement = [f'{inner}"{h}",{ending}' for h in sorted(spec.payload["hashes"])]
             lines[opening + 1 : closing] = replacement
             lines[version] = lines[version].replace(

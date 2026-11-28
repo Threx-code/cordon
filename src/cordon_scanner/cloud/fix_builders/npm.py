@@ -25,11 +25,8 @@ class NpmBuilder(RunnerBuilder):
         )
         out: dict[str, Any] = {}
         for version, meta in (document.get("versions") or {}).items():
-            dist = (
-                meta.get("dist")
-                if isinstance(meta, dict) and isinstance(meta.get("dist"), dict)
-                else {}
-            )
+            held = meta.get("dist") if isinstance(meta, dict) else None
+            dist: dict[str, Any] = held if isinstance(held, dict) else {}
             tarball, integrity = str(dist.get("tarball", "")), str(dist.get("integrity", ""))
             if urllib.parse.urlsplit(
                 tarball

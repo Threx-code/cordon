@@ -121,9 +121,9 @@ class HostArchive:
         import re
 
         owner, _, repo = name.partition("/")
-        if not (
-            re.match(self.OWNER, owner) and re.match(self.REPO, repo)
-        ) or not re.fullmatch(r"[0-9a-f]{40}", rev):
+        if not (re.match(self.OWNER, owner) and re.match(self.REPO, repo)) or not re.fullmatch(
+            r"[0-9a-f]{40}", rev
+        ):
             raise BuildRefused("not a repository and commit on this host")
         return self.kind.url(self.registry.base, owner, repo, rev)
 
@@ -159,11 +159,12 @@ class HostArchive:
                 )
             budget.check()
             try:
-                response = self.opener(urllib.request.Request(url, headers=headers, method="GET"), timeout=self.TIMEOUT)  # type: ignore[call-arg]  # noqa: S310 - https only, checked above
+                request = urllib.request.Request(  # noqa: S310 - https only, checked above
+                    url, headers=headers, method="GET"
+                )
+                response = self.opener(request, timeout=self.TIMEOUT)
             except urllib.error.HTTPError as exc:
-                if exc.code in (301, 302, 303, 307, 308) and exc.headers.get(
-                    "Location"
-                ):
+                if exc.code in (301, 302, 303, 307, 308) and exc.headers.get("Location"):
                     url = urllib.parse.urljoin(url, exc.headers["Location"])
                     continue
                 raise self.failure(exc.code) from None
@@ -178,9 +179,7 @@ class HostArchive:
                 budget.charge(len(chunk))
                 yield chunk
         except (OSError, TimeoutError):
-            raise BuildRefused(
-                "the host stopped answering while the archive was read"
-            ) from None
+            raise BuildRefused("the host stopped answering while the archive was read") from None
         finally:
             close = getattr(response, "close", None)
             if close:

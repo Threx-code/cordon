@@ -59,8 +59,9 @@ class Kit:
     @staticmethod
     def http_error(code: int, challenge: str = "") -> urllib.error.HTTPError:
         headers = {"WWW-Authenticate": challenge} if challenge else {}
-        return urllib.error.HTTPError("https://registry.example/v2/x", code, "status", headers, io.BytesIO(b""))  # type: ignore[arg-type]
-
+        return urllib.error.HTTPError(
+            "https://registry.example/v2/x", code, "status", headers, io.BytesIO(b"")
+        )  # type: ignore[arg-type]
 
     @staticmethod
     def image(*outcomes: Any) -> tuple[RegistryImage, Opener]:
@@ -68,7 +69,6 @@ class Kit:
         fake = Opener(list(outcomes))
         registry.opener = fake  # type: ignore[assignment]
         return registry, fake
-
 
     @staticmethod
     def token_endpoint(monkeypatch: pytest.MonkeyPatch, answer: Any) -> list[str]:
@@ -94,15 +94,11 @@ class TestOpen:
 
     def test_a_server_error_names_its_status(self) -> None:
         registry, _ = Kit.image(Kit.http_error(502))
-        with pytest.raises(
-            RegistryImageError, match=r"registry\.example answered HTTP 502"
-        ):
+        with pytest.raises(RegistryImageError, match=r"registry\.example answered HTTP 502"):
             registry._open(registry._url("manifests", "latest"))
 
     def test_a_registry_that_cannot_be_reached_says_why(self) -> None:
-        registry, _ = Kit.image(
-            urllib.error.URLError(ConnectionRefusedError("Connection refused"))
-        )
+        registry, _ = Kit.image(urllib.error.URLError(ConnectionRefusedError("Connection refused")))
         with pytest.raises(
             RegistryImageError,
             match=r"registry.example could not be reached \(.*Connection refused",
@@ -122,9 +118,7 @@ class TestOpen:
         self, challenge: str
     ) -> None:
         registry, fake = Kit.image(Kit.http_error(401, challenge))
-        with pytest.raises(
-            RegistryImageError, match=r"requires signing in to pull library/app"
-        ):
+        with pytest.raises(RegistryImageError, match=r"requires signing in to pull library/app"):
             registry._open(registry._url("manifests", "latest"))
         assert len(fake.requests) == 1
 
@@ -138,10 +132,7 @@ class TestOpen:
     ) -> None:
         asked = Kit.token_endpoint(monkeypatch, {"token": "tok"})
         registry, fake = Kit.image(Kit.http_error(401, BEARER), Response(b"{}"))
-        assert (
-            registry._open(registry._url("manifests", "latest"), "application/json")
-            is not None
-        )
+        assert registry._open(registry._url("manifests", "latest"), "application/json") is not None
         assert asked == [
             "https://auth.example/token?service=registry.example&scope=repository%3Alibrary%2Fapp%3Apull"
         ]
@@ -149,9 +140,7 @@ class TestOpen:
         assert fake.requests[1].get_header("Authorization") == "Bearer tok"
         assert fake.requests[1].get_header("Accept") == "application/json"
 
-    def test_a_scope_the_registry_names_is_kept(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
+    def test_a_scope_the_registry_names_is_kept(self, monkeypatch: pytest.MonkeyPatch) -> None:
         asked = Kit.token_endpoint(monkeypatch, {"access_token": "tok"})
         registry, _ = Kit.image(
             Kit.http_error(401, BEARER + ',scope="repository:library/app:pull,push"'),
@@ -190,19 +179,17 @@ class TestRedirectHandler:
             "https://registry.example/v2/a/blobs/sha256:x",
             headers={"Authorization": "Bearer tok"},
         )
-        return _AuthOnlyToRegistry().redirect_request(request, io.BytesIO(b""), 307, "Temporary", {}, target)  # type: ignore[arg-type]
+        return _AuthOnlyToRegistry().redirect_request(
+            request, io.BytesIO(b""), 307, "Temporary", {}, target
+        )  # type: ignore[arg-type]
 
     def test_a_blobs_redirect_to_https_goes_without_the_registrys_token(self) -> None:
         followed = self.redirect("https://cdn.example/blob")
         assert followed is not None and followed.full_url == "https://cdn.example/blob"
         assert followed.get_header("Authorization") is None
 
-    @pytest.mark.parametrize(
-        "target", ["http://cdn.example/blob", "http://169.254.169.254/latest"]
-    )
-    def test_a_redirect_to_plain_http_off_this_machine_is_not_followed(
-        self, target: str
-    ) -> None:
+    @pytest.mark.parametrize("target", ["http://cdn.example/blob", "http://169.254.169.254/latest"])
+    def test_a_redirect_to_plain_http_off_this_machine_is_not_followed(self, target: str) -> None:
         assert self.redirect(target) is None
 
     @pytest.mark.parametrize(
@@ -232,19 +219,14 @@ class TestManifestAndBlob:
             ),
         )
         assert registry.manifest("latest")[1] == "application/a"
-        assert (
-            registry.manifest("latest")[1]
-            == "application/vnd.oci.image.manifest.v1+json"
-        )
+        assert registry.manifest("latest")[1] == "application/vnd.oci.image.manifest.v1+json"
 
     def test_a_manifest_larger_than_any_real_one_is_refused(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         monkeypatch.setattr(module, "MAX_MANIFEST", 8)
         registry, _ = Kit.image(Response(b'{"mediaType": "x"}'))
-        with pytest.raises(
-            RegistryImageError, match=r"a manifest larger than any real one"
-        ):
+        with pytest.raises(RegistryImageError, match=r"a manifest larger than any real one"):
             registry.manifest("latest")
 
     def test_a_manifest_that_is_not_the_digest_asked_for_is_refused(self) -> None:
@@ -255,9 +237,7 @@ class TestManifestAndBlob:
     def test_a_manifest_that_is_the_digest_asked_for_is_accepted(self) -> None:
         body = b'{"schemaVersion": 2}'
         registry, _ = Kit.image(Response(body))
-        assert (
-            registry.manifest("sha256:" + hashlib.sha256(body).hexdigest())[0] == body
-        )
+        assert registry.manifest("sha256:" + hashlib.sha256(body).hexdigest())[0] == body
 
     def test_a_manifest_that_is_not_json_is_refused_in_words(self) -> None:
         registry, _ = Kit.image(Response(b"<html>"))
@@ -305,9 +285,7 @@ class TestManifestAndBlob:
         data = b"x" * 10
         registry, _ = Kit.image(Response(data))
         pull = Pull(downloaded=(4 << 30) - 5)
-        with pytest.raises(
-            RegistryImageError, match=r"larger than the 4 GiB a pull may download"
-        ):
+        with pytest.raises(RegistryImageError, match=r"larger than the 4 GiB a pull may download"):
             registry.blob("sha256:" + hashlib.sha256(data).hexdigest(), pull)
 
 
@@ -331,15 +309,11 @@ class TestPullOfAnIndex:
             return outcome, "application/vnd.oci.image.manifest.v1+json"
 
         monkeypatch.setattr(registry, "manifest", manifest)
-        monkeypatch.setattr(
-            registry, "image", lambda child, pull: imaged.append(child.decode())
-        )
+        monkeypatch.setattr(registry, "image", lambda child, pull: imaged.append(child.decode()))
         layout, pulled = registry.pull("latest")
         return layout, pulled, imaged
 
-    def descriptor(
-        self, digest: str, os: str = "linux", arch: str = "amd64"
-    ) -> dict[str, Any]:
+    def descriptor(self, digest: str, os: str = "linux", arch: str = "amd64") -> dict[str, Any]:
         return {"digest": digest, "platform": {"os": os, "architecture": arch}}
 
     def test_attestation_manifests_are_not_platforms_and_are_not_fetched(
@@ -351,9 +325,7 @@ class TestPullOfAnIndex:
                 self.descriptor("sha256:att", "unknown", "unknown"),
             ]
         }
-        _, pulled, imaged = self.pull(
-            monkeypatch, index, {"sha256:a": b'{"layers": []}'}
-        )
+        _, pulled, imaged = self.pull(monkeypatch, index, {"sha256:a": b'{"layers": []}'})
         assert pulled.platforms == ["linux/amd64"] and imaged == ['{"layers": []}']
 
     def test_a_platform_too_large_to_pull_is_left_out_of_the_layout_the_index_lists(
@@ -365,18 +337,10 @@ class TestPullOfAnIndex:
                 self.descriptor("sha256:b", arch="arm64"),
             ]
         }
-        too_big = RegistryImageError(
-            "the image is larger than the 4 GiB a pull may download"
-        )
-        layout, pulled, _ = self.pull(
-            monkeypatch, index, {"sha256:a": b"{}", "sha256:b": too_big}
-        )
-        assert pulled.platforms == ["linux/amd64"] and pulled.skipped_platforms == [
-            "linux/arm64"
-        ]
-        kept = [
-            json.loads(blob) for blob in pulled.blobs.values() if b"manifests" in blob
-        ]
+        too_big = RegistryImageError("the image is larger than the 4 GiB a pull may download")
+        layout, pulled, _ = self.pull(monkeypatch, index, {"sha256:a": b"{}", "sha256:b": too_big})
+        assert pulled.platforms == ["linux/amd64"] and pulled.skipped_platforms == ["linux/arm64"]
+        kept = [json.loads(blob) for blob in pulled.blobs.values() if b"manifests" in blob]
         assert [m["digest"] for m in kept[-1]["manifests"]] == ["sha256:a"]
         assert layout
 
@@ -384,9 +348,7 @@ class TestPullOfAnIndex:
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         index = {"manifests": [self.descriptor("sha256:a")]}
-        too_big = RegistryImageError(
-            "the image is larger than the 4 GiB a pull may download"
-        )
+        too_big = RegistryImageError("the image is larger than the 4 GiB a pull may download")
         with pytest.raises(RegistryImageError, match=r"larger than"):
             self.pull(monkeypatch, index, {"sha256:a": too_big})
 
@@ -403,9 +365,7 @@ class TestPullOfAnIndex:
         with pytest.raises(RegistryImageError, match=r"HTTP 500"):
             self.pull(monkeypatch, index, {"sha256:a": b"{}", "sha256:b": broken})
 
-    def test_a_single_image_is_pulled_as_it_is(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
+    def test_a_single_image_is_pulled_as_it_is(self, monkeypatch: pytest.MonkeyPatch) -> None:
         registry = RegistryImage("registry.example", "library/app")
         body = b'{"schemaVersion": 2, "layers": []}'
         imaged: list[bytes] = []
@@ -432,7 +392,4 @@ class TestPullOfAnIndex:
         registry, fake = Kit.image(Response(config), Response(layer))
         pull = Pull()
         registry.image(manifest, pull)
-        assert (
-            sorted(pull.blobs.values()) == sorted([config, layer])
-            and len(fake.requests) == 2
-        )
+        assert sorted(pull.blobs.values()) == sorted([config, layer]) and len(fake.requests) == 2

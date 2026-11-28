@@ -25,9 +25,7 @@ class TestEscapes:
             (r"\q", "q"),
         ],
     )
-    def test_an_escape_reads_as_javascript_reads_it(
-        self, written: str, read: str
-    ) -> None:
+    def test_an_escape_reads_as_javascript_reads_it(self, written: str, read: str) -> None:
         assert JsLiterals.unescape(written) == read
 
 
@@ -44,9 +42,7 @@ class TestQuote:
             ("café", "'café'"),
         ],
     )
-    def test_a_value_is_written_so_it_reads_back(
-        self, value: str, written: str
-    ) -> None:
+    def test_a_value_is_written_so_it_reads_back(self, value: str, written: str) -> None:
         assert JsLiterals.quote(value) == written
 
     def test_what_is_quoted_unescapes_to_the_value(self) -> None:
@@ -68,14 +64,10 @@ class TestArray:
         "text",
         ["[1]", "['a'", "['abc", "[ ", "[`a${x}`]", "[`a${x`"],
     )
-    def test_an_array_that_is_not_all_strings_or_never_closes_is_refused(
-        self, text: str
-    ) -> None:
+    def test_an_array_that_is_not_all_strings_or_never_closes_is_refused(self, text: str) -> None:
         assert JsLiterals.array(text, 0) is None
 
-    def test_more_elements_than_the_bound_is_refused(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
+    def test_more_elements_than_the_bound_is_refused(self, monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.setattr(deobfuscation, "MAX_ARRAY", 2)
         assert JsLiterals.array("['a','b']", 0) is not None
         assert JsLiterals.array("['a','b','c']", 0) is None
@@ -145,9 +137,7 @@ class TestChecksumValue:
 
     def test_a_call_is_valued_by_parsing_the_string_it_returns(self) -> None:
         checksum = Checksum("parseInt(f(0x1))+parseInt(f(0x2))")
-        assert (
-            checksum.value(lambda fn, args: {1.0: "-0x10", 2.0: "7px"}[args[0]]) == -9.0
-        )
+        assert checksum.value(lambda fn, args: {1.0: "-0x10", 2.0: "7px"}[args[0]]) == -9.0
 
     def test_a_string_with_no_leading_number_is_not_a_number(self) -> None:
         assert math.isnan(Checksum.parse_int("px"))

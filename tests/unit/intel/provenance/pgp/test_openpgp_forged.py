@@ -28,7 +28,6 @@ class Kit:
     def day(n: int) -> dt.datetime:
         return BASE + dt.timedelta(days=n)
 
-
     @staticmethod
     def cert_packets(who: Identity = ALICE, *, extra: bytes = b"", uid: bytes = b"alice") -> bytes:
         return (
@@ -37,11 +36,9 @@ class Kit:
             + Wire.frame(2, Forge.certification(who, uid, extra=extra))
         )
 
-
     @staticmethod
     def armored_signature(body: bytes) -> bytes:
         return Canonical.armor(Wire.frame(2, body))
-
 
     @staticmethod
     def keyring(data: bytes | None = None):
@@ -359,7 +356,9 @@ class TestVerdicts:
         sub = Identity(b"\x02" * 32, created=BASE + dt.timedelta(hours=1))
         extra = Wire.subpacket(27, b"\x02") + Wire.subpacket(32, Forge.back_signature(ALICE, sub))
         data = (
-            Kit.cert_packets() + sub.packet(14) + Wire.frame(2, Forge.binding(ALICE, sub, extra=extra))
+            Kit.cert_packets()
+            + sub.packet(14)
+            + Wire.frame(2, Forge.binding(ALICE, sub, extra=extra))
         )
         ring = Kit.keyring(data)
         raw = Forge.signature(sub, b"x", 0)

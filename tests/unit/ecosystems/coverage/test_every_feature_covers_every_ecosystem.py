@@ -400,7 +400,6 @@ class Features:
             # Not yet built for every ecosystem:
             "name-signal readers",
             "popular package lists",
-            "install shims and planners",
             "fixer (lockfile fix)",
         }
     )
@@ -546,11 +545,7 @@ class TestNoPhantomCoverage:
 
 #: Ecosystems whose install shim and planner are still being built. A builder takes its cell off this
 #: list when its shim and planner land; a listed cell must still fail (strict), so none stays listed.
-INSTALL_PENDING = frozenset(
-    {
-        "vcpkg",
-    }
-)  # fmt: skip
+INSTALL_PENDING: frozenset[str] = frozenset()
 
 
 class InstallCells:

@@ -173,9 +173,7 @@ class TestFulcioAnswers:
         url, document = asked[0]
         assert url == signer.fulcio
         proof = base64.b64decode(document["publicKeyRequest"]["proofOfPossession"])
-        assert Ecdsa.verify(
-            Ecdsa.public_key(key.public_spki()), b"repo:a/b", proof, "sha256"
-        )
+        assert Ecdsa.verify(Ecdsa.public_key(key.public_spki()), b"repo:a/b", proof, "sha256")
 
 
 class TestRekorAnswers:
@@ -225,7 +223,9 @@ class TestPostingToSigstore:
 
         monkeypatch.setattr(keyless.urllib.request, "urlopen", down)
         signer = keyless.Keyless()
-        with pytest.raises(keyless.KeylessError, match=r"rekor\.sigstore\.dev could not be reached"):
+        with pytest.raises(
+            keyless.KeylessError, match=r"rekor\.sigstore\.dev could not be reached"
+        ):
             signer._post(signer.rekor, {})
 
     def test_an_answer_that_is_not_json_is_a_failure_to_reach_not_a_crash(

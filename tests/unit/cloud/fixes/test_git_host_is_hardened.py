@@ -314,9 +314,10 @@ class TestTheThrowawayDirectory(Operator):
 
     def test_what_git_prints_is_bounded(self) -> None:
         big = b"x" * (GitHost.MOST_BYTES + 10)
-        with pytest.raises(BuildRefused, match="larger than a fix reads"), Kit.host(Recorder(out=big)).bare(
-            f"https://{HOST}/o/r.git"
-        ) as clone:
+        with (
+            pytest.raises(BuildRefused, match="larger than a fix reads"),
+            Kit.host(Recorder(out=big)).bare(f"https://{HOST}/o/r.git") as clone,
+        ):
             clone.read("a/b")
         with pytest.raises(BuildRefused, match="more tags"):
             Kit.host(Recorder(out=big)).tags(f"https://{HOST}/o/r.git")

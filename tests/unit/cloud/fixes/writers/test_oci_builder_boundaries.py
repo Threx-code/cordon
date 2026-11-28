@@ -25,9 +25,7 @@ REGISTRY = PrivateRegistry("https://registry.acme.example", "ACME_TOKEN")
 class Registry:
     """The registry's answers by address, and what it was asked."""
 
-    def __init__(
-        self, monkeypatch: pytest.MonkeyPatch, answers: dict[str, Any]
-    ) -> None:
+    def __init__(self, monkeypatch: pytest.MonkeyPatch, answers: dict[str, Any]) -> None:
         self.answers, self.asked = answers, []
         monkeypatch.setenv("ACME_TOKEN", "t")
         monkeypatch.setattr(
@@ -48,9 +46,7 @@ class Registry:
 
 
 class TestTheRepository:
-    @pytest.mark.parametrize(
-        "name", ["", "Team/App", "a//b", "a/b/", "-a", "a b", "a/../b", "a:b"]
-    )
+    @pytest.mark.parametrize("name", ["", "Team/App", "a//b", "a/b/", "-a", "a b", "a/../b", "a:b"])
     def test_a_name_that_is_not_a_repository_is_refused_naming_it_and_the_registry(
         self, name: str
     ) -> None:
@@ -63,8 +59,7 @@ class TestTheRepository:
     @pytest.mark.parametrize("name", ["app", "team/app", "a.b/c_d/e-f", "a__b", "a--b"])
     def test_a_repository_name_is_put_under_the_v2_path(self, name: str) -> None:
         assert (
-            OciBuilder(REGISTRY).repository_url(name)
-            == f"https://registry.acme.example/v2/{name}"
+            OciBuilder(REGISTRY).repository_url(name) == f"https://registry.acme.example/v2/{name}"
         )
 
 
@@ -89,9 +84,7 @@ class TestTheCredential:
         def refuse(*args: Any) -> str:
             raise RegistryError("no token for you")
 
-        monkeypatch.setattr(
-            PrivateRegistries, "_oci_authorization", staticmethod(refuse)
-        )
+        monkeypatch.setattr(PrivateRegistries, "_oci_authorization", staticmethod(refuse))
         with pytest.raises(BuildRefused, match="no token for you"):
             OciBuilder(REGISTRY).tags("team/app")
 
@@ -157,9 +150,7 @@ class TestDigest:
             OciBuilder(REGISTRY).digest("team/app", "1.0")
             == "sha256:" + hashlib.sha256(manifest).hexdigest()
         )
-        assert registry.asked == [
-            (self.URL, ImageRegistries.MANIFEST_TYPES, "Bearer granted")
-        ]
+        assert registry.asked == [(self.URL, ImageRegistries.MANIFEST_TYPES, "Bearer granted")]
 
     @pytest.mark.parametrize("tag", ["", "-x", "a/b", "a b", "t" * 129, "a:b"])
     def test_a_tag_that_is_not_one_is_refused_before_the_registry_is_asked(

@@ -16,9 +16,7 @@ from cordon_scanner.cloud.fix_builders.cran import CranBuilder
 from cordon_scanner.cloud.fix_builders.renv_hash import RenvHash
 from cordon_scanner.intel.base import PrivateRegistry
 
-DESCRIPTION = (
-    "Package: pkg\nVersion: 1.0\nTitle: A Title\nImports: other (>= 1.0), stats\n"
-)
+DESCRIPTION = "Package: pkg\nVersion: 1.0\nTitle: A Title\nImports: other (>= 1.0), stats\n"
 STANZA = b"Package: pkg\nVersion: 1.0\n\nPackage: other\nVersion: 9.9\n"
 
 
@@ -91,23 +89,17 @@ class TestVersions:
     def test_a_package_the_repository_does_not_hold_at_all_is_refused_with_the_hosts_name(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        FakeRegistry(
-            monkeypatch, {"/src/contrib/PACKAGES": b"Package: other\nVersion: 1.0\n"}
-        )
+        FakeRegistry(monkeypatch, {"/src/contrib/PACKAGES": b"Package: other\nVersion: 1.0\n"})
         with pytest.raises(
             BuildRefused,
             match=r"registry\.acme\.example holds no version of this package",
         ):
             Serve.builder().versions("pkg")
 
-    def test_a_version_that_is_not_one_is_not_listed(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
+    def test_a_version_that_is_not_one_is_not_listed(self, monkeypatch: pytest.MonkeyPatch) -> None:
         FakeRegistry(
             monkeypatch,
-            {
-                "/src/contrib/PACKAGES": b"Package: pkg\nVersion: x1\n\nPackage: pkg\nVersion: 2.0\n"
-            },
+            {"/src/contrib/PACKAGES": b"Package: pkg\nVersion: x1\n\nPackage: pkg\nVersion: 2.0\n"},
         )
         assert set(Serve.builder().versions("pkg")) == {"2.0"}
 
@@ -121,17 +113,13 @@ class TestTheTarball:
         self, monkeypatch: pytest.MonkeyPatch, tarball: bytes, current: bool
     ) -> tuple[CranBuilder, FakeRegistry]:
         path = (
-            "/src/contrib/pkg_1.0.tar.gz"
-            if current
-            else "/src/contrib/Archive/pkg/pkg_1.0.tar.gz"
+            "/src/contrib/pkg_1.0.tar.gz" if current else "/src/contrib/Archive/pkg/pkg_1.0.tar.gz"
         )
         registry = FakeRegistry(
             monkeypatch,
             {
                 "/src/contrib/PACKAGES": (
-                    b"Package: pkg\nVersion: 1.0\n"
-                    if current
-                    else b"Package: pkg\nVersion: 2.0\n"
+                    b"Package: pkg\nVersion: 1.0\n" if current else b"Package: pkg\nVersion: 2.0\n"
                 ),
                 path: tarball,
             },
@@ -146,9 +134,7 @@ class TestTheTarball:
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         builder, registry = self.prepare(monkeypatch, Tarballs.of(), True)
-        assert builder.payload({"1.0": None}, "0.9", "1.0")["hash"] == RenvHash.of(
-            DESCRIPTION
-        )
+        assert builder.payload({"1.0": None}, "0.9", "1.0")["hash"] == RenvHash.of(DESCRIPTION)
         assert registry.asked[-1] == (
             f"{BASE}/src/contrib/pkg_1.0.tar.gz",
             "application/gzip",
@@ -232,7 +218,5 @@ class TestTheTarball:
             Tarballs.of(b"Package: pkg\nVersion: 1.0\nImports: 9bad\n"),
             True,
         )
-        with pytest.raises(
-            BuildRefused, match="names a dependency that is not a package name"
-        ):
+        with pytest.raises(BuildRefused, match="names a dependency that is not a package name"):
             builder.payload({"1.0": None}, "0.9", "1.0")

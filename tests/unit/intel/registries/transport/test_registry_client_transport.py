@@ -56,14 +56,11 @@ class Kit:
     def http_error(code: int) -> urllib.error.HTTPError:
         return urllib.error.HTTPError(URL, code, "status", {}, io.BytesIO(b""))  # type: ignore[arg-type]
 
-
     @staticmethod
     def served(monkeypatch: pytest.MonkeyPatch, answer: Any) -> list[str]:
         asked: list[str] = []
 
-        def fetch(
-            url: str, *, accept: str = "application/json", array: bool = False
-        ) -> Any:
+        def fetch(url: str, *, accept: str = "application/json", array: bool = False) -> Any:
             asked.append(url)
             if isinstance(answer, Exception):
                 raise answer
@@ -71,7 +68,6 @@ class Kit:
 
         monkeypatch.setattr(RegistryClient, "_fetch", staticmethod(fetch))
         return asked
-
 
     @staticmethod
     def other_not_asked(asked: list[str]) -> bool:
@@ -102,17 +98,12 @@ class TestFetch(Fixtures):
             RegistryClient._fetch("http://registry.npmjs.org/x")
         assert fake.requests == []
 
-    def test_an_object_is_returned_and_the_request_carries_the_accept_header(
-        self, opener
-    ) -> None:
+    def test_an_object_is_returned_and_the_request_carries_the_accept_header(self, opener) -> None:
         fake = opener(Answer(b'{"name": "left-pad"}'))
-        assert RegistryClient._fetch(
-            URL, accept="application/vnd.npm.install-v1+json"
-        ) == {"name": "left-pad"}
-        assert (
-            fake.requests[0].get_header("Accept")
-            == "application/vnd.npm.install-v1+json"
-        )
+        assert RegistryClient._fetch(URL, accept="application/vnd.npm.install-v1+json") == {
+            "name": "left-pad"
+        }
+        assert fake.requests[0].get_header("Accept") == "application/vnd.npm.install-v1+json"
         assert fake.requests[0].get_header("Accept-encoding") == "gzip"
 
     def test_an_array_endpoint_is_wrapped_only_when_asked_for(self, opener) -> None:
@@ -130,9 +121,7 @@ class TestFetch(Fixtures):
 
     def test_a_body_that_is_not_json_is_unreadable(self, opener) -> None:
         opener(Answer(b"<html>"))
-        with pytest.raises(
-            RegistryError, match=r"unreadable response from registry\.npmjs\.org"
-        ):
+        with pytest.raises(RegistryError, match=r"unreadable response from registry\.npmjs\.org"):
             RegistryClient._fetch(URL)
 
     def test_a_missing_package_is_not_found_and_not_retried(self, opener) -> None:
@@ -160,32 +149,24 @@ class TestFetch(Fixtures):
             module.RETRY_BACKOFF_SECONDS * 2,
         ]
 
-    def test_a_registry_that_stays_busy_is_given_up_on_after_the_attempts(
-        self, opener
-    ) -> None:
+    def test_a_registry_that_stays_busy_is_given_up_on_after_the_attempts(self, opener) -> None:
         fake = opener(*[Kit.http_error(503) for _ in range(module.RETRY_ATTEMPTS)])
         with pytest.raises(RegistryError, match=r"HTTP 503 from registry\.npmjs\.org"):
             RegistryClient._fetch(URL)
         assert len(fake.requests) == module.RETRY_ATTEMPTS
 
-    def test_a_transport_failure_is_retried_and_then_says_what_failed(
-        self, opener
-    ) -> None:
+    def test_a_transport_failure_is_retried_and_then_says_what_failed(self, opener) -> None:
         fake = opener(
             *[
                 urllib.error.URLError(ConnectionResetError("reset by peer"))
                 for _ in range(module.RETRY_ATTEMPTS)
             ]
         )
-        with pytest.raises(
-            RegistryError, match=r"reset by peer asking registry\.npmjs\.org"
-        ):
+        with pytest.raises(RegistryError, match=r"reset by peer asking registry\.npmjs\.org"):
             RegistryClient._fetch(URL)
         assert len(fake.requests) == module.RETRY_ATTEMPTS
 
-    def test_a_transport_failure_followed_by_an_answer_is_an_answer(
-        self, opener
-    ) -> None:
+    def test_a_transport_failure_followed_by_an_answer_is_an_answer(self, opener) -> None:
         opener(OSError("temporary"), Answer(b'{"ok": 1}'))
         assert RegistryClient._fetch(URL) == {"ok": 1}
 
@@ -273,16 +254,10 @@ class TestPypiAttestationCount(Fixtures):
             out["provenance"] = provenance
         return out
 
-    def test_an_attested_file_of_the_version_is_seen(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
+    def test_an_attested_file_of_the_version_is_seen(self, monkeypatch: pytest.MonkeyPatch) -> None:
         Kit.served(
             monkeypatch,
-            self.files(
-                self.entry(
-                    "foo-1.0.tar.gz", "2026-01-02", "https://pypi.org/integrity/x"
-                )
-            ),
+            self.files(self.entry("foo-1.0.tar.gz", "2026-01-02", "https://pypi.org/integrity/x")),
         )
         assert RegistryClient._pypi_attestations("foo", "1.0") == (True, 0)
 
@@ -292,15 +267,9 @@ class TestPypiAttestationCount(Fixtures):
         Kit.served(
             monkeypatch,
             self.files(
-                self.entry(
-                    "foo-0.8.tar.gz", "2025-06-01", "https://pypi.org/integrity/a"
-                ),
-                self.entry(
-                    "foo-0.9.tar.gz", "2025-09-01", "https://pypi.org/integrity/b"
-                ),
-                self.entry(
-                    "foo-1.1.tar.gz", "2026-03-01", "https://pypi.org/integrity/c"
-                ),
+                self.entry("foo-0.8.tar.gz", "2025-06-01", "https://pypi.org/integrity/a"),
+                self.entry("foo-0.9.tar.gz", "2025-09-01", "https://pypi.org/integrity/b"),
+                self.entry("foo-1.1.tar.gz", "2026-03-01", "https://pypi.org/integrity/c"),
                 "not an entry",
                 self.entry("foo-1.0.tar.gz", "2026-01-02"),
                 self.entry("foo-1.0-py3-none-any.whl", "2026-01-03"),
@@ -313,11 +282,7 @@ class TestPypiAttestationCount(Fixtures):
     ) -> None:
         Kit.served(
             monkeypatch,
-            self.files(
-                self.entry(
-                    "foo-0.8.tar.gz", "2025-06-01", "https://pypi.org/integrity/a"
-                )
-            ),
+            self.files(self.entry("foo-0.8.tar.gz", "2025-06-01", "https://pypi.org/integrity/a")),
         )
         assert RegistryClient._pypi_attestations("foo", "1.0") == (False, 0)
 
@@ -394,9 +359,7 @@ class TestAttestationPayloads(Fixtures):
         )
         assert RegistryClient.attestation_payload("npm", "left-pad", "1.0.0") is None
         assert evil not in asked
-        with pytest.raises(
-            RegistryError, match=r"off the npm allowlist: 'evil\.example'"
-        ):
+        with pytest.raises(RegistryError, match=r"off the npm allowlist: 'evil\.example'"):
             RegistryClient._fetch_from_allowlist(evil, "npm")
         with pytest.raises(RegistryError, match=r"allowlist"):
             RegistryClient._fetch_from_allowlist(evil, "an ecosystem nobody lists")
@@ -427,16 +390,10 @@ class TestAttestationPayloads(Fixtures):
             ]
         }
         asked = Kit.served(monkeypatch, lambda u: simple if "simple" in u else {"which": u})
-        assert RegistryClient.attestation_payload("pypi", "foo", "1.0", "CC") == {
-            "which": sdist
-        }
-        assert RegistryClient.attestation_payload("pypi", "foo", "1.0", "bb") == {
-            "which": wheel
-        }
+        assert RegistryClient.attestation_payload("pypi", "foo", "1.0", "CC") == {"which": sdist}
+        assert RegistryClient.attestation_payload("pypi", "foo", "1.0", "bb") == {"which": wheel}
         assert RegistryClient.attestation_payload("pypi", "foo", "1.0", "dd") is None
-        assert RegistryClient.attestation_payload("pypi", "foo", "1.0") == {
-            "which": wheel
-        }
+        assert RegistryClient.attestation_payload("pypi", "foo", "1.0") == {"which": wheel}
         assert Kit.other_not_asked(asked)
 
     def test_pypi_with_a_file_list_that_is_not_a_list_gives_nothing(
@@ -469,9 +426,7 @@ class TestAttestationPayloads(Fixtures):
         }
         assert asked == ["https://rubygems.org/api/v1/attestations/rails-7.1.0.json"]
 
-    def test_rubygems_with_no_bundles_gives_nothing(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
+    def test_rubygems_with_no_bundles_gives_nothing(self, monkeypatch: pytest.MonkeyPatch) -> None:
         Kit.served(monkeypatch, {"items": []})
         assert RegistryClient.attestation_payload("rubygems", "rails", "7.1.0") is None
 
@@ -486,13 +441,11 @@ class TestAttestationPayloads(Fixtures):
         assert RegistryClient._rubygems_attestation_payload(name, version) is None
         assert asked == []
 
-    def test_maven_gives_the_bundle_beside_the_jar(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
+    def test_maven_gives_the_bundle_beside_the_jar(self, monkeypatch: pytest.MonkeyPatch) -> None:
         asked = Kit.served(monkeypatch, {"messageSignature": {}})
-        assert RegistryClient.attestation_payload(
-            "maven", "org.apache:commons", "1.0"
-        ) == {"bundle": {"messageSignature": {}}}
+        assert RegistryClient.attestation_payload("maven", "org.apache:commons", "1.0") == {
+            "bundle": {"messageSignature": {}}
+        }
         assert asked == [
             "https://repo.maven.apache.org/maven2/org/apache/commons/1.0/commons-1.0.jar.sigstore.json"
         ]
@@ -501,10 +454,7 @@ class TestAttestationPayloads(Fixtures):
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         Kit.served(monkeypatch, {})
-        assert (
-            RegistryClient.attestation_payload("gradle", "org.apache:commons", "1.0")
-            is None
-        )
+        assert RegistryClient.attestation_payload("gradle", "org.apache:commons", "1.0") is None
 
     @pytest.mark.parametrize(
         ("name", "version"),
@@ -546,9 +496,7 @@ class TestNpmWeeklyDownloadsAndAge(Fixtures):
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         asked = Kit.served(monkeypatch, {"name": "@scope/pkg"})
-        assert RegistryClient.version_manifest("@scope/pkg", "1.0.0+b/1") == {
-            "name": "@scope/pkg"
-        }
+        assert RegistryClient.version_manifest("@scope/pkg", "1.0.0+b/1") == {"name": "@scope/pkg"}
         assert asked == ["https://registry.npmjs.org/@scope/pkg/1.0.0%2Bb%2F1"]
 
     def test_younger_than_is_false_for_nothing_and_for_a_time_it_cannot_read(

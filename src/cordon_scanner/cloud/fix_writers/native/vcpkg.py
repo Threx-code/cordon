@@ -53,8 +53,9 @@ class VcpkgWriter(FixWriter):
     @staticmethod
     def _move(document: dict[str, Any], spec: FixSpec) -> bool:
         moved = False
-        overrides = document.get("overrides")
-        for index, entry in enumerate(overrides if isinstance(overrides, list) else []):
+        found = document.get("overrides")
+        overrides: list[Any] = found if isinstance(found, list) else []
+        for index, entry in enumerate(overrides):
             key = next(
                 (k for k in KEYS if isinstance(entry, dict) and entry.get(k) == spec.from_version),
                 None,

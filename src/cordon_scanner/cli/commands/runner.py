@@ -54,9 +54,7 @@ class RunnerCommand:
             default=None,
             help="where job workspaces are created and removed",
         )
-        runner.add_argument(
-            "--once", action="store_true", help="take at most one job, then exit"
-        )
+        runner.add_argument("--once", action="store_true", help="take at most one job, then exit")
         runner.add_argument(
             "--allow-online",
             action="store_true",
@@ -142,11 +140,7 @@ class RunnerCommand:
         for spec in args.git_host_types:
             where, _, kind = spec.rpartition("=")
             host = urllib.parse.urlsplit(where).netloc.lower()
-            if (
-                kind not in HostKinds.TABLE
-                or not host
-                or host not in {r.host for r in registries}
-            ):
+            if kind not in HostKinds.TABLE or not host or host not in {r.host for r in registries}:
                 raise ConfigError(
                     f"--git-host-type {where or spec}: the kind is one of {', '.join(sorted(HostKinds.TABLE))} and the URL is a --registry-token one",
                     hint="Name the kind of the host a --registry-token is held for.",
@@ -158,9 +152,7 @@ class RunnerCommand:
             runner_id=args.id or socket.gethostname(),
             allowed_hosts=frozenset(h.lower() for h in args.allow_host),
             labels=tuple(args.label),
-            work_dir=(
-                Path(args.work_dir) if args.work_dir else Path(tempfile.gettempdir())
-            ),
+            work_dir=(Path(args.work_dir) if args.work_dir else Path(tempfile.gettempdir())),
             git_credentials=tuple(credentials),
             make_fixes=bool(getattr(args, "make_fixes", False)),
             registries=registries,

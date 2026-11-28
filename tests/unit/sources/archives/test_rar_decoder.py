@@ -205,7 +205,6 @@ class Kit:
     def decode(packed: bytes, size: int, budget: int = 1 << 24) -> bytes:
         return rar._Unpack(budget).run(packed, size)
 
-
     @staticmethod
     def lits(text: bytes) -> list[tuple]:
         return [("lit", b) for b in text]

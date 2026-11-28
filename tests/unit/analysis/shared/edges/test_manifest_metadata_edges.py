@@ -40,10 +40,7 @@ class TestTextThatStopsEarly:
 
 class TestWhatIsNotMetadata:
     def test_an_object_with_no_name_has_none(self) -> None:
-        assert (
-            DocumentationSpans.manifest_metadata(b'{"homepage": "http://h.invalid"}')
-            == ()
-        )
+        assert DocumentationSpans.manifest_metadata(b'{"homepage": "http://h.invalid"}') == ()
 
     def test_a_script_value_is_not_metadata(self) -> None:
         raw = b'{"name": "x", "scripts": {"homepage": "curl http://h.invalid"}}'
@@ -66,10 +63,5 @@ class TestATiedContentSniff:
     def test_equal_claims_name_no_language(self, two_languages: None) -> None:
         assert LanguageRegistry.identify_from_content("alpha\nbeta\n") is None
 
-    def test_a_language_with_more_markers_wins_the_tie(
-        self, two_languages: None
-    ) -> None:
-        assert (
-            LanguageRegistry.identify_from_content("alpha\nbeta\ngamma\n")
-            == "won-by-more"
-        )
+    def test_a_language_with_more_markers_wins_the_tie(self, two_languages: None) -> None:
+        assert LanguageRegistry.identify_from_content("alpha\nbeta\ngamma\n") == "won-by-more"

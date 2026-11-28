@@ -95,18 +95,16 @@ class NixBuilder(GitBuilder):
             "fallback": why,
         }
 
-    def payload(
-        self, found: dict[str, Any], current: str, target: str
-    ) -> dict[str, Any]:
+    def payload(self, found: dict[str, Any], current: str, target: str) -> dict[str, Any]:
         if not self.COMMIT.match(target):
             raise BuildRefused("not a commit")
         kind = self.kind()
         locked = self.facts.get("nar_hash")
         if kind is None:
             return self.fallback(target, found, "host-type")
-        if not (
-            isinstance(locked, str) and self.SRI.match(locked)
-        ) or not self.COMMIT.match(current):
+        if not (isinstance(locked, str) and self.SRI.match(locked)) or not self.COMMIT.match(
+            current
+        ):
             return self.fallback(target, found, "self-check")
         archive = HostArchive(self.registry, kind, self.opener)
         budget = self.new_budget()

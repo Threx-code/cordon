@@ -66,12 +66,8 @@ class TestAcquire(Fixtures):
         self, store: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         source = Source(Kit.a_record())
-        monkeypatch.setattr(
-            module.RecordSources, "of", staticmethod(lambda ecosystem: source)
-        )
-        monkeypatch.setattr(
-            module.RecordFetch, "documents", staticmethod(lambda *a, **k: None)
-        )
+        monkeypatch.setattr(module.RecordSources, "of", staticmethod(lambda ecosystem: source))
+        monkeypatch.setattr(module.RecordFetch, "documents", staticmethod(lambda *a, **k: None))
         assert RecordAcquire.acquire("pypi", "demo", "1.0") is None
         assert source.built_from == [] and not store.exists()
 
@@ -79,9 +75,7 @@ class TestAcquire(Fixtures):
         self, store: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         source = Source(None)
-        monkeypatch.setattr(
-            module.RecordSources, "of", staticmethod(lambda ecosystem: source)
-        )
+        monkeypatch.setattr(module.RecordSources, "of", staticmethod(lambda ecosystem: source))
         monkeypatch.setattr(
             module.RecordFetch, "documents", staticmethod(lambda *a, **k: {"u": {}})
         )
@@ -95,19 +89,13 @@ class TestAcquire(Fixtures):
         source = Source(record)
         tokens: list[Any] = []
 
-        def documents(
-            src: Any, name: str, version: str, *, token: Any = None
-        ) -> dict[str, Any]:
+        def documents(src: Any, name: str, version: str, *, token: Any = None) -> dict[str, Any]:
             tokens.append(token)
             return {"u": {}}
 
-        monkeypatch.setattr(
-            module.RecordSources, "of", staticmethod(lambda ecosystem: source)
-        )
+        monkeypatch.setattr(module.RecordSources, "of", staticmethod(lambda ecosystem: source))
         monkeypatch.setattr(module.RecordFetch, "documents", staticmethod(documents))
-        assert (
-            RecordAcquire.acquire("pypi", "demo", "1.0", token="host-token") is record
-        )
+        assert RecordAcquire.acquire("pypi", "demo", "1.0", token="host-token") is record
         assert tokens == ["host-token"]
         loaded = RegistryRecord.load("pypi", "demo", "1.0")
         assert loaded is not None and loaded.prior_versions == 3 and loaded == record
@@ -119,9 +107,7 @@ class TestTheStoredRecord(Fixtures):
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(content, encoding="utf-8")
 
-    def test_a_saved_record_reads_back_equal_with_its_lists_as_tuples(
-        self, tmp_path: Path
-    ) -> None:
+    def test_a_saved_record_reads_back_equal_with_its_lists_as_tuples(self, tmp_path: Path) -> None:
         record = Kit.a_record(hooks=("install",), prior_publishers=("a", "b"))
         record.save(tmp_path)
         assert RegistryRecord.load("pypi", "demo", "1.0", tmp_path) == record
@@ -161,15 +147,9 @@ class TestTheStoredRecord(Fixtures):
         }
         self.write(store, json.dumps(stored))
         loaded = RegistryRecord.load("pypi", "demo", "1.0")
-        assert (
-            loaded is not None
-            and loaded.name == "demo"
-            and not hasattr(loaded, "invented")
-        )
+        assert loaded is not None and loaded.name == "demo" and not hasattr(loaded, "invented")
 
-    def test_a_file_missing_a_required_field_is_none_and_not_a_crash(
-        self, store: Path
-    ) -> None:
+    def test_a_file_missing_a_required_field_is_none_and_not_a_crash(self, store: Path) -> None:
         self.write(store, json.dumps({"store_version": STORE_VERSION, "name": "demo"}))
         assert RegistryRecord.load("pypi", "demo", "1.0") is None
 
@@ -218,8 +198,6 @@ class TestPypiUploadTimes(Fixtures):
 
     def test_a_release_with_no_time_anywhere_has_no_record(self) -> None:
         assert (
-            RegistryRecord.from_pypi(
-                self.document(releases={"1.0": [{}]}, urls=[{}]), "1.0"
-            )
+            RegistryRecord.from_pypi(self.document(releases={"1.0": [{}]}, urls=[{}]), "1.0")
             is None
         )

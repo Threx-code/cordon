@@ -37,9 +37,7 @@ class TestFactsAFileMaySend:
     def test_the_budget_grows_with_the_content_read(self) -> None:
         assert Facts.budget(0) == SCAN_BYTES
         assert Facts.budget(1000) > Facts.budget(0)
-        decoded, _ = Facts.accept(
-            '{"js.require":["a"]}', SCAN_BYTES - 5, Facts.budget(1000)
-        )
+        decoded, _ = Facts.accept('{"js.require":["a"]}', SCAN_BYTES - 5, Facts.budget(1000))
         assert decoded == {"js.require": ["a"]}
 
     def test_nesting_past_the_declared_depth_is_refused_before_decoding(self) -> None:
@@ -48,10 +46,7 @@ class TestFactsAFileMaySend:
 
     def test_text_that_is_not_json_is_refused(self) -> None:
         decoded, why = Facts.accept("{not json", 0)
-        assert (
-            decoded is None
-            and why == "facts that are not JSON within the decoder's limits"
-        )
+        assert decoded is None and why == "facts that are not JSON within the decoder's limits"
 
     def test_json_that_is_not_a_mapping_of_kinds_is_refused(self) -> None:
         decoded, why = Facts.accept("[1, 2]", 0)
@@ -71,9 +66,7 @@ class TestFactsAFileMaySend:
             ({"js.require": [5]}, "a js.require fact of the wrong shape"),
         ],
     )
-    def test_a_fact_that_breaks_a_rule_refuses_the_whole_set(
-        self, document, why
-    ) -> None:
+    def test_a_fact_that_breaks_a_rule_refuses_the_whole_set(self, document, why) -> None:
         decoded, reason = Facts.accept(json.dumps(document), 0)
         assert decoded is None and reason == why
 
@@ -161,9 +154,7 @@ class TestTheWorkersSide:
             WorkerFacts.add("js.require", f"./{number}")
         assert json.loads(WorkerFacts.end()) == {"__oversized__": []}
 
-    def test_facts_that_encode_past_the_file_size_never_cross(
-        self, monkeypatch
-    ) -> None:
+    def test_facts_that_encode_past_the_file_size_never_cross(self, monkeypatch) -> None:
         from cordon_scanner.engine.isolation import facts as facts_module
 
         self.fresh()

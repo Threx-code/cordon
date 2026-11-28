@@ -52,12 +52,8 @@ class TestWhereACratesFileIs:
     def test_the_file_is_asked_for_as_text_at_that_path(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        found, registry = Index.versions(
-            monkeypatch, "3/a/abc", "abc", Index.line().encode()
-        )
-        assert set(found) == {"1.0.0"} and registry.asked == [
-            (f"{BASE}/3/a/abc", "text/plain")
-        ]
+        found, registry = Index.versions(monkeypatch, "3/a/abc", "abc", Index.line().encode())
+        assert set(found) == {"1.0.0"} and registry.asked == [(f"{BASE}/3/a/abc", "text/plain")]
 
     @pytest.mark.parametrize("name", ["", "1a", "-a", "a b", "a/b", "a" * 65])
     def test_a_name_that_is_not_a_crate_name_is_refused(self, name: str) -> None:
@@ -84,9 +80,7 @@ class TestWhichLinesAreReleases:
         found, _ = Index.versions(monkeypatch, "1/a", "a", body.encode())
         assert set(found) == {"2.0.0"}
 
-    def test_a_file_that_is_not_utf8_is_read_around(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
+    def test_a_file_that_is_not_utf8_is_read_around(self, monkeypatch: pytest.MonkeyPatch) -> None:
         body = b"\xff\xfe\n" + Index.line("1.0.0").encode()
         found, _ = Index.versions(monkeypatch, "1/a", "a", body)
         assert set(found) == {"1.0.0"}
@@ -101,9 +95,7 @@ class TestWhichLinesAreReleases:
             {"name": "tests", "kind": "dev"},
             "text",
         ]
-        found, _ = Index.versions(
-            monkeypatch, "1/a", "a", Index.line("1.0.0", deps=deps).encode()
-        )
+        found, _ = Index.versions(monkeypatch, "1/a", "a", Index.line("1.0.0", deps=deps).encode())
         assert found["1.0.0"] == {
             "checksum": SUM,
             "dependencies": ["plain", "real", "tool"],

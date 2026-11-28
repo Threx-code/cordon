@@ -60,9 +60,7 @@ class Network:
             message = Message()
             for key, value in headers.items():
                 message[key] = value
-            raise urllib.error.HTTPError(
-                url, status, "status", message, io.BytesIO(data)
-            )
+            raise urllib.error.HTTPError(url, status, "status", message, io.BytesIO(data))
         return Network.Response(data)
 
 
@@ -103,24 +101,17 @@ class TestTheRequestGoesOnlyWhereTheCredentialWasNamed(Fixtures):
 
     def test_the_host_is_compared_without_regard_to_case(self, network) -> None:
         fake = network({"https://REGISTRY.acme.example/v2/x": (200, b"{}", {})})
-        assert (
-            PrivateRegistries.get(OCI, "https://REGISTRY.acme.example/v2/x", TOKEN)
-            == b"{}"
-        )
+        assert PrivateRegistries.get(OCI, "https://REGISTRY.acme.example/v2/x", TOKEN) == b"{}"
         assert fake.requests[0][1]["Authorization"] == f"Bearer {TOKEN}"
 
-    def test_an_explicit_authorization_replaces_the_credentials_own(
-        self, network
-    ) -> None:
+    def test_an_explicit_authorization_replaces_the_credentials_own(self, network) -> None:
         fake = network({APP: (200, b"{}", {})})
         PrivateRegistries.get(OCI, APP, TOKEN, authorization="Bearer other")
         assert fake.requests[0][1]["Authorization"] == "Bearer other"
 
     def test_a_missing_package_is_not_found(self, network) -> None:
         network({})
-        with pytest.raises(
-            PackageNotFound, match=r"registry\.acme\.example has no such package"
-        ):
+        with pytest.raises(PackageNotFound, match=r"registry\.acme\.example has no such package"):
             PrivateRegistries.get(OCI, APP, TOKEN)
 
     @pytest.mark.parametrize("status", [401, 403])
@@ -137,15 +128,11 @@ class TestTheRequestGoesOnlyWhereTheCredentialWasNamed(Fixtures):
 
     def test_any_other_status_names_the_status_and_the_host(self, network) -> None:
         network({APP: (500, b"", {})})
-        with pytest.raises(
-            RegistryError, match=r"HTTP 500 from registry\.acme\.example"
-        ):
+        with pytest.raises(RegistryError, match=r"HTTP 500 from registry\.acme\.example"):
             PrivateRegistries.get(OCI, APP, TOKEN)
 
     def test_a_connection_failure_says_what_failed(self, network) -> None:
-        network(
-            {APP: urllib.error.URLError(ConnectionRefusedError("Connection refused"))}
-        )
+        network({APP: urllib.error.URLError(ConnectionRefusedError("Connection refused"))})
         with pytest.raises(
             RegistryError, match=r"Connection refused asking registry\.acme\.example"
         ):
@@ -171,9 +158,7 @@ class TestTheRequestGoesOnlyWhereTheCredentialWasNamed(Fixtures):
 
 
 class TestNamesThatCouldNotBeAPackage(Fixtures):
-    @pytest.mark.parametrize(
-        "name", ["", "-lead", "has space", "@scope/", "a/b/c", "UP?"]
-    )
+    @pytest.mark.parametrize("name", ["", "-lead", "has space", "@scope/", "a/b/c", "UP?"])
     def test_an_npm_name_that_is_not_one_is_refused_before_any_request(
         self, network, name: str
     ) -> None:
@@ -200,18 +185,12 @@ class TestNamesThatCouldNotBeAPackage(Fixtures):
         assert fake.requests == []
 
     def test_a_python_index_that_does_not_serve_json_says_so(self, network) -> None:
-        network(
-            {"https://pypi.acme.example/simple/demo/": (200, b"<a href='x'>x</a>", {})}
-        )
-        with pytest.raises(
-            RegistryError, match=r"does not serve the JSON simple API \(PEP 691\)"
-        ):
+        network({"https://pypi.acme.example/simple/demo/": (200, b"<a href='x'>x</a>", {})})
+        with pytest.raises(RegistryError, match=r"does not serve the JSON simple API \(PEP 691\)"):
             PrivateRegistries._pypi(PYPI, TOKEN, "Demo_Pkg".replace("_Pkg", ""), None)
 
     def test_a_python_name_is_normalised_into_the_index_path(self, network) -> None:
-        fake = network(
-            {"https://pypi.acme.example/simple/my-pkg/": (200, {"files": []}, {})}
-        )
+        fake = network({"https://pypi.acme.example/simple/my-pkg/": (200, {"files": []}, {})})
         PrivateRegistries._pypi(PYPI, TOKEN, "My_..Pkg", None)
         assert fake.requests[0][0] == "https://pypi.acme.example/simple/my-pkg/"
 
@@ -229,9 +208,7 @@ class TestNamesThatCouldNotBeAPackage(Fixtures):
         self, network, name: str
     ) -> None:
         fake = network({})
-        with pytest.raises(
-            RegistryError, match=r"is not an image on registry\.acme\.example"
-        ):
+        with pytest.raises(RegistryError, match=r"is not an image on registry\.acme\.example"):
             PrivateRegistries._image(OCI, TOKEN, name, None)
         assert fake.requests == []
 
@@ -244,9 +221,7 @@ class TestNamesThatCouldNotBeAPackage(Fixtures):
     ) -> None:
         fake = network({})
         with pytest.raises(RegistryError, match=r"is not a tag or a digest"):
-            PrivateRegistries._image(
-                OCI, TOKEN, "registry.acme.example/team/app", version
-            )
+            PrivateRegistries._image(OCI, TOKEN, "registry.acme.example/team/app", version)
         assert fake.requests == []
 
 
@@ -288,22 +263,15 @@ class TestAnImageOnAPrivateRegistry(Fixtures):
     ) -> None:
         network(self.answers())
         facts = PrivateRegistries._image(OCI, TOKEN, self.NAME, "9.9")
-        assert (
-            facts.yanked
-            and facts.yanked_reason == "not a tag or digest the registry holds"
-        )
+        assert facts.yanked and facts.yanked_reason == "not a tag or digest the registry holds"
         assert facts.digests == () and facts.releases == 2
 
-    def test_no_version_asked_names_no_digest_and_is_not_withdrawn(
-        self, network
-    ) -> None:
+    def test_no_version_asked_names_no_digest_and_is_not_withdrawn(self, network) -> None:
         network(self.answers())
         facts = PrivateRegistries._image(OCI, TOKEN, self.NAME, None)
         assert not facts.yanked and facts.digests == ()
 
-    def test_a_manifest_list_that_is_not_a_table_names_the_one_digest(
-        self, network
-    ) -> None:
+    def test_a_manifest_list_that_is_not_a_table_names_the_one_digest(self, network) -> None:
         network(self.answers(**{f"{APP}/manifests/1.0": (200, b"[1, 2]", {})}))
         assert len(PrivateRegistries._image(OCI, TOKEN, self.NAME, "1.0").digests) == 1
 
@@ -313,18 +281,14 @@ class TestTheAuthorizationAnImageRegistryAccepts(Fixtures):
         self, network
     ) -> None:
         fake = network({V2: (200, b"{}", {})})
-        assert (
-            PrivateRegistries._oci_authorization(OCI, TOKEN, APP) == f"Bearer {TOKEN}"
-        )
+        assert PrivateRegistries._oci_authorization(OCI, TOKEN, APP) == f"Bearer {TOKEN}"
         assert fake.requests[0][1]["Authorization"] == f"Bearer {TOKEN}"
 
     def test_a_registry_that_answers_something_else_than_401_is_still_sent_it_directly(
         self, network
     ) -> None:
         network({V2: (404, b"", {})})
-        assert (
-            PrivateRegistries._oci_authorization(OCI, TOKEN, APP) == f"Bearer {TOKEN}"
-        )
+        assert PrivateRegistries._oci_authorization(OCI, TOKEN, APP) == f"Bearer {TOKEN}"
 
     @pytest.mark.parametrize("status", [401, 403])
     def test_a_registry_that_refuses_the_credential_without_a_token_service_says_so(
@@ -339,15 +303,15 @@ class TestTheAuthorizationAnImageRegistryAccepts(Fixtures):
 
     def test_a_registry_that_cannot_be_reached_says_what_failed(self, network) -> None:
         network({V2: urllib.error.URLError(TimeoutError("timed out"))})
-        with pytest.raises(
-            RegistryError, match=r"timed out asking registry\.acme\.example"
-        ):
+        with pytest.raises(RegistryError, match=r"timed out asking registry\.acme\.example"):
             PrivateRegistries._oci_authorization(OCI, TOKEN, APP)
 
     def test_a_token_service_on_the_registrys_own_host_is_asked_for_a_pull_token_for_the_repository(
         self, network
     ) -> None:
-        challenge = 'Bearer realm="https://registry.acme.example/token",service="registry.acme.example"'
+        challenge = (
+            'Bearer realm="https://registry.acme.example/token",service="registry.acme.example"'
+        )
         fake = network(
             {
                 V2: (401, b"", {"WWW-Authenticate": challenge}),

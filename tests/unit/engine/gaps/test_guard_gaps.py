@@ -20,9 +20,7 @@ from cordon_scanner.engine.guard import (
 )
 from cordon_scanner.foundation.errors import SourceError
 
-pytestmark = pytest.mark.skipif(
-    shutil.which("git") is None, reason="git is not installed"
-)
+pytestmark = pytest.mark.skipif(shutil.which("git") is None, reason="git is not installed")
 
 
 class Repositories:
@@ -46,9 +44,7 @@ class Repositories:
 
 
 class TestAGitPointer:
-    def test_a_worktree_pointer_to_a_real_git_directory_is_followed(
-        self, tmp_path
-    ) -> None:
+    def test_a_worktree_pointer_to_a_real_git_directory_is_followed(self, tmp_path) -> None:
         real = tmp_path / "main" / ".git"
         (real / "objects").mkdir(parents=True)
         (real / "HEAD").write_text("ref: refs/heads/main\n", encoding="utf-8")
@@ -57,9 +53,7 @@ class TestAGitPointer:
         (linked / ".git").write_text(f"gitdir: {real}\n", encoding="utf-8")
         assert Guard._git_dir(linked) == real
 
-    def test_a_pointer_to_a_directory_git_did_not_make_is_refused(
-        self, tmp_path
-    ) -> None:
+    def test_a_pointer_to_a_directory_git_did_not_make_is_refused(self, tmp_path) -> None:
         elsewhere = tmp_path / "home" / ".config" / "autostart"
         elsewhere.mkdir(parents=True)
         linked = tmp_path / "linked"
@@ -68,9 +62,7 @@ class TestAGitPointer:
         with pytest.raises(SourceError, match="not a git directory"):
             Guard._git_dir(linked)
 
-    def test_a_directory_is_a_git_directory_only_by_what_git_puts_in_it(
-        self, tmp_path
-    ) -> None:
+    def test_a_directory_is_a_git_directory_only_by_what_git_puts_in_it(self, tmp_path) -> None:
         plain = tmp_path / "plain"
         plain.mkdir()
         assert Guard._is_git_directory(tmp_path / "absent") is False
@@ -112,9 +104,7 @@ class TestWritingHooks:
         with pytest.raises(OSError):
             os.fstat(opened[0])
 
-    def test_a_hook_that_is_not_ours_is_kept_and_installation_says_so(
-        self, tmp_path
-    ) -> None:
+    def test_a_hook_that_is_not_ours_is_kept_and_installation_says_so(self, tmp_path) -> None:
         root = Repositories.make(tmp_path)
         own = root / ".git" / "hooks" / HOOKS[0]
         own.write_text("#!/bin/sh\necho theirs\n", encoding="utf-8")
@@ -123,11 +113,7 @@ class TestWritingHooks:
         assert own.read_text(encoding="utf-8") == "#!/bin/sh\necho theirs\n"
         backup = own.with_suffix(".cordon-backup")
         assert backup.read_text(encoding="utf-8") == "#!/bin/sh\necho theirs\n"
-        assert (
-            (root / ".git" / "hooks" / HOOKS[1])
-            .read_text(encoding="utf-8")
-            .count(SHIM_MARKER)
-        )
+        assert (root / ".git" / "hooks" / HOOKS[1]).read_text(encoding="utf-8").count(SHIM_MARKER)
 
     def test_a_backup_that_exists_is_not_written_over(self, tmp_path) -> None:
         root = Repositories.make(tmp_path)
@@ -190,9 +176,7 @@ class TestTheGlobalTemplate:
             assert SHIM_MARKER in written.read_text(encoding="utf-8")
             assert os.access(written, os.X_OK)
 
-    def test_an_existing_template_is_used_not_replaced(
-        self, tmp_path, monkeypatch
-    ) -> None:
+    def test_an_existing_template_is_used_not_replaced(self, tmp_path, monkeypatch) -> None:
         config = self.environment(tmp_path, monkeypatch)
         mine = tmp_path / "my-template"
         subprocess.run(
@@ -220,9 +204,7 @@ class TestTheGlobalTemplate:
         (hooks / HOOKS[0]).write_text("#!/bin/sh\necho theirs\n", encoding="utf-8")
         with pytest.raises(SourceError, match="already exist in"):
             Guard.install_global()
-        assert (hooks / HOOKS[0]).read_text(
-            encoding="utf-8"
-        ) == "#!/bin/sh\necho theirs\n"
+        assert (hooks / HOOKS[0]).read_text(encoding="utf-8") == "#!/bin/sh\necho theirs\n"
 
     def test_a_template_that_is_a_link_is_refused(self, tmp_path, monkeypatch) -> None:
         self.environment(tmp_path, monkeypatch)
@@ -245,9 +227,7 @@ class TestTheGlobalTemplate:
 
 
 class TestWhatTheManifestMayName:
-    def test_an_entry_that_climbs_out_of_the_repository_is_tampering(
-        self, tmp_path
-    ) -> None:
+    def test_an_entry_that_climbs_out_of_the_repository_is_tampering(self, tmp_path) -> None:
         root = Repositories.make(tmp_path)
         (tmp_path / "outside.txt").write_text("secret", encoding="utf-8")
         Repositories.manifest(root, f"{'0' * 64}  ../outside.txt")
@@ -290,9 +270,7 @@ class TestWhatTheManifestMayName:
         Repositories.manifest(root, "# a comment", "", "nodigestorpath")
         assert Guard.verify(root, manifest_only=True).ok
 
-    def test_a_path_the_system_cannot_resolve_is_skipped(
-        self, tmp_path, monkeypatch
-    ) -> None:
+    def test_a_path_the_system_cannot_resolve_is_skipped(self, tmp_path, monkeypatch) -> None:
         root = Repositories.make(tmp_path)
         Repositories.manifest(root, f"{'0' * 64}  cordon.yaml")
         real = guard_module.Path.resolve
@@ -307,9 +285,7 @@ class TestWhatTheManifestMayName:
 
 
 class TestWhatTheDefaultManifestCovers:
-    def test_a_pipeline_file_that_cannot_be_read_is_left_out(
-        self, tmp_path, monkeypatch
-    ) -> None:
+    def test_a_pipeline_file_that_cannot_be_read_is_left_out(self, tmp_path, monkeypatch) -> None:
         root = tmp_path / "r"
         root.mkdir()
         (root / "Jenkinsfile").write_text("cordon scan", encoding="utf-8")
@@ -324,9 +300,7 @@ class TestWhatTheDefaultManifestCovers:
         monkeypatch.setattr(guard_module.Path, "read_text", refuse)
         assert Guard._default_guard_files(root) == [".gitlab-ci.yml"]
 
-    def test_a_pipeline_that_does_not_run_the_scanner_is_left_out(
-        self, tmp_path
-    ) -> None:
+    def test_a_pipeline_that_does_not_run_the_scanner_is_left_out(self, tmp_path) -> None:
         root = tmp_path / "r"
         root.mkdir()
         (root / "Jenkinsfile").write_text("make test", encoding="utf-8")

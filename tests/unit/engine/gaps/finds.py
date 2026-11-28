@@ -38,9 +38,7 @@ class CacheHelpers:
             severity=Severity.HIGH,
             confidence=Confidence.MEDIUM,
             message="something",
-            location=Location(
-                path="src/app.py", line=4, column=2, byte_start=10, byte_end=20
-            ),
+            location=Location(path="src/app.py", line=4, column=2, byte_start=10, byte_end=20),
             evidence=Evidence(
                 kind=EvidenceKind.SNIPPET,
                 match_hash=Evidence.hash_bytes(b"x"),

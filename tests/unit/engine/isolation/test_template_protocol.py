@@ -28,7 +28,6 @@ class Kit:
     def idle(_sock: socket.socket) -> None:
         time.sleep(120)
 
-
     @staticmethod
     def gone(pid: int) -> bool:
         """Whether the process has ended (a zombie not yet reaped counts as ended)."""
@@ -45,7 +44,6 @@ class Kit:
                 pass
             time.sleep(0.05)
         return False
-
 
     @staticmethod
     def _is_socket(fd: int) -> bool:
@@ -224,7 +222,9 @@ class TestWhatAForkedChildKeeps:
         monkeypatch.setattr(template_module, "sys", SimpleNamespace(platform="darwin"))
         Lifeline.die_with_parent(os.getppid() + 1)
 
-    def test_a_listing_of_descriptors_that_cannot_be_read_leaves_them_alone(self, monkeypatch) -> None:
+    def test_a_listing_of_descriptors_that_cannot_be_read_leaves_them_alone(
+        self, monkeypatch
+    ) -> None:
         near, far = socket.socketpair()
 
         def refuse(self):
@@ -262,5 +262,3 @@ class TestWhatAForkedChildKeeps:
         for sock in (held_near, held_far, control_near, control_far):
             sock.close()
         assert seen == b"NS"
-
-

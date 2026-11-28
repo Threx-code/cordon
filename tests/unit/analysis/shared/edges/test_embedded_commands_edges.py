@@ -31,9 +31,7 @@ class TestWhereAStatementEnds:
 
     def test_a_semicolon_in_a_block_comment_does_not_end_it(self) -> None:
         text = "a /* ; */ b;"
-        assert EmbeddedCommands._statement_end(text, 0, "javascript") == text.rindex(
-            ";"
-        )
+        assert EmbeddedCommands._statement_end(text, 0, "javascript") == text.rindex(";")
 
     def test_a_block_comment_never_closed_runs_to_the_end(self) -> None:
         text = "a /* ; b"
@@ -44,9 +42,7 @@ class TestWhereAStatementEnds:
 
     def test_a_line_comment_hides_what_follows_on_its_line(self) -> None:
         text = "a // ; x\nb;"
-        assert EmbeddedCommands._statement_end(text, 0, "javascript") == text.index(
-            "\n"
-        )
+        assert EmbeddedCommands._statement_end(text, 0, "javascript") == text.index("\n")
 
 
 class TestOwnArguments:
@@ -54,10 +50,7 @@ class TestOwnArguments:
         self,
     ) -> None:
         arguments = "'a /* x */' /* gone */ + 'b'"
-        assert (
-            EmbeddedCommands._own_arguments(arguments, "javascript")
-            == "'a /* x */'  + 'b'"
-        )
+        assert EmbeddedCommands._own_arguments(arguments, "javascript") == "'a /* x */'  + 'b'"
 
     def test_a_block_comment_never_closed_drops_the_rest(self) -> None:
         assert EmbeddedCommands._own_arguments("'a' /* never", "javascript") == "'a' "
@@ -91,10 +84,7 @@ class TestHowManyCommandsAreKept:
 
 class TestWhichBlobsReadAsText:
     def test_utf16_text_is_read(self) -> None:
-        assert (
-            EmbeddedCommands._decode_blob(Kit.encoded("Write-Host hello"))
-            == "Write-Host hello"
-        )
+        assert EmbeddedCommands._decode_blob(Kit.encoded("Write-Host hello")) == "Write-Host hello"
 
     def test_utf8_text_is_read_when_it_is_not_utf16(self) -> None:
         blob = base64.b64encode(b"echo hell").decode()
@@ -111,7 +101,5 @@ class TestWhichBlobsReadAsText:
         assert EmbeddedCommands._decode_blob("A" * (MAX_ENCODED_BLOB + 1)) == ""
 
     @pytest.mark.parametrize("language", [None, "markdown"])
-    def test_a_language_that_runs_no_commands_has_none(
-        self, language: str | None
-    ) -> None:
+    def test_a_language_that_runs_no_commands_has_none(self, language: str | None) -> None:
         assert EmbeddedCommands.extract('system("echo a")', language) == []

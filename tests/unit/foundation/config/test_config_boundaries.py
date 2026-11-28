@@ -230,7 +230,9 @@ class TestUntrustedFile:
         self, tmp_path: Path
     ) -> None:
         path = tmp_path / ".cordon.yml"
-        path.write_text("scan:\n  limits:\n    max_workers: 3\n    total_timeout: 99999\n", encoding="utf-8")
+        path.write_text(
+            "scan:\n  limits:\n    max_workers: 3\n    total_timeout: 99999\n", encoding="utf-8"
+        )
         config = Config.from_untrusted_file(path)
         assert config.limits.max_workers == 3
         assert config.limits.total_timeout != 99999

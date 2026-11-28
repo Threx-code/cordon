@@ -101,9 +101,9 @@ class TestAnsible:
         )
         with pytest.raises(FixRefused):
             DependencyFixer.apply(tmp_path, FixSpec.from_options(Kit.options()))
-        assert "ansible.posix\n    version: 14.0.0" in (
-            tmp_path / "requirements.yml"
-        ).read_text(encoding="utf-8")
+        assert "ansible.posix\n    version: 14.0.0" in (tmp_path / "requirements.yml").read_text(
+            encoding="utf-8"
+        )
 
     def test_a_payload_with_values_and_a_name_that_is_not_namespace_dot_name_are_refused(
         self,
@@ -115,17 +115,11 @@ class TestAnsible:
 
     def test_the_platforms_empty_payload_is_applied(self, tmp_path: Path) -> None:
         shared = json.loads(
-            (ROOT / "tests/unit/cloud/fixes/payloads/ansible.json").read_text(
-                encoding="utf-8"
-            )
+            (ROOT / "tests/unit/cloud/fixes/payloads/ansible.json").read_text(encoding="utf-8")
         )
         (tmp_path / "requirements.yml").write_text(REQUIREMENTS, encoding="utf-8")
-        DependencyFixer.apply(
-            tmp_path, FixSpec.from_options(Kit.options(shared["payload"]))
-        )
-        assert 'version: "14.0.1"' in (tmp_path / "requirements.yml").read_text(
-            encoding="utf-8"
-        )
+        DependencyFixer.apply(tmp_path, FixSpec.from_options(Kit.options(shared["payload"])))
+        assert 'version: "14.0.1"' in (tmp_path / "requirements.yml").read_text(encoding="utf-8")
 
 
 class TestRealFile:

@@ -97,10 +97,7 @@ class TestWhatIsRefused:
 
     def test_a_field_too_many_or_too_few_is_refused(self) -> None:
         assert Codec.decode(Plain, {**self.GOOD, "extra": 1}) is None
-        assert (
-            Codec.decode(Plain, {k: v for k, v in self.GOOD.items() if k != "count"})
-            is None
-        )
+        assert Codec.decode(Plain, {k: v for k, v in self.GOOD.items() if k != "count"}) is None
 
     @pytest.mark.parametrize(
         ("field", "value"),
@@ -145,9 +142,7 @@ class TestWhatIsRefused:
 
     def test_a_list_past_the_bound_is_refused(self) -> None:
         good = Codec.encode(Holder((), None, Kit.hook()))
-        assert (
-            Codec.decode(Holder, {**good, "hooks": [None] * (LIST_ENTRIES + 1)}) is None
-        )
+        assert Codec.decode(Holder, {**good, "hooks": [None] * (LIST_ENTRIES + 1)}) is None
 
     def test_a_value_is_kept_exactly_as_the_worker_sent_it(self) -> None:
         # A constructor that normalises is run to refuse a record, never to rebuild it.

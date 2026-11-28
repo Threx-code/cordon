@@ -102,20 +102,14 @@ class TestTheReferencesAWorkerSends(Scan):
     def accept(self, references) -> str:
         return Documents.accept([], [], references, self.KNOWN)
 
-    @pytest.mark.parametrize(
-        "references", [[], "x", {"lib/a.js": "b"}, {"elsewhere.js": []}]
-    )
+    @pytest.mark.parametrize("references", [[], "x", {"lib/a.js": "b"}, {"elsewhere.js": []}])
     def test_references_of_the_wrong_shape_are_refused(self, references) -> None:
         assert self.accept(references) == "JavaScript references of the wrong shape"
 
     def test_a_reference_that_is_not_a_short_string_is_refused(self) -> None:
+        assert self.accept({"lib/a.js": [3]}) == "a JavaScript reference of the wrong shape"
         assert (
-            self.accept({"lib/a.js": [3]})
-            == "a JavaScript reference of the wrong shape"
-        )
-        assert (
-            self.accept({"lib/a.js": ["x" * 4097]})
-            == "a JavaScript reference of the wrong shape"
+            self.accept({"lib/a.js": ["x" * 4097]}) == "a JavaScript reference of the wrong shape"
         )
 
     def test_references_in_shape_are_held_and_join_into_a_closure(self) -> None:
@@ -133,26 +127,17 @@ class TestWhatTheStoreSays:
     def test_outside_a_scan_the_closure_is_the_callers_own(self) -> None:
         Documents.end()
         assert Documents.active() is False
-        assert Documents.js_closure(
-            [], {"a.js"}, lambda units, seeds: {"made here"}
-        ) == {"made here"}
+        assert Documents.js_closure([], {"a.js"}, lambda units, seeds: {"made here"}) == {
+            "made here"
+        }
 
     def test_a_script_the_worker_sent_no_references_for_is_a_recorded_gap(self) -> None:
         Documents.end()
         Documents.activate([])
-        unit = SimpleNamespace(
-            path="lib/a.js", content=SimpleNamespace(is_binary=False)
-        )
-        binary = SimpleNamespace(
-            path="lib/b.js", content=SimpleNamespace(is_binary=True)
-        )
-        other = SimpleNamespace(
-            path="lib/c.py", content=SimpleNamespace(is_binary=False)
-        )
-        assert (
-            Documents.js_closure([unit, binary, other], {"lib/a.js"}, lambda *_: set())
-            == set()
-        )
+        unit = SimpleNamespace(path="lib/a.js", content=SimpleNamespace(is_binary=False))
+        binary = SimpleNamespace(path="lib/b.js", content=SimpleNamespace(is_binary=True))
+        other = SimpleNamespace(path="lib/c.py", content=SimpleNamespace(is_binary=False))
+        assert Documents.js_closure([unit, binary, other], {"lib/a.js"}, lambda *_: set()) == set()
         assert Documents._scan().missing == {"lib/a.js": "JavaScript references"}
         Documents.end()
 
@@ -160,9 +145,7 @@ class TestWhatTheStoreSays:
         Documents.end()
         Documents.activate([])
         with pytest.raises(DocumentUnavailable, match="no npm manifest"):
-            Documents.manifest(
-                SimpleNamespace(id="npm"), SimpleNamespace(path="p.json"), None
-            )
+            Documents.manifest(SimpleNamespace(id="npm"), SimpleNamespace(path="p.json"), None)
         assert Documents._scan().missing == {"p.json": "npm manifest"}
         Documents.end()
 
@@ -172,9 +155,7 @@ class TestWhatTheStoreSays:
         content = SimpleNamespace(sha256="abc")
         ecosystem = SimpleNamespace(id="npm", parse_in_tree=lambda *_: None)
         with pytest.raises(DocumentUnavailable, match="manifest, in another view"):
-            Documents.manifest(
-                ecosystem, SimpleNamespace(path="p.json"), {"p.json": content}
-            )
+            Documents.manifest(ecosystem, SimpleNamespace(path="p.json"), {"p.json": content})
         assert Documents._scan().missing == {"p.json": "npm manifest, in another view"}
         Documents.end()
 
@@ -187,9 +168,7 @@ class TestWhatTheStoreSays:
 
 class TestTheDocumentsAWorkerSends(Scan):
     def test_a_documents_section_of_the_wrong_shape_refuses_the_answer(self) -> None:
-        why = Documents.accept(
-            [], [["short", "package.json", None, "x"]], {}, {"package.json"}
-        )
+        why = Documents.accept([], [["short", "package.json", None, "x"]], {}, {"package.json"})
         assert why == "a document entry of the wrong shape"
 
 
@@ -205,15 +184,11 @@ class TestReportingWhatWasMissing(Scan):
         Documents.activate([])
         for path in ("b.json", "a.json"):
             with pytest.raises(DocumentUnavailable):
-                Documents.manifest(
-                    SimpleNamespace(id="npm"), SimpleNamespace(path=path), None
-                )
+                Documents.manifest(SimpleNamespace(id="npm"), SimpleNamespace(path=path), None)
         acc = self.Acc()
         Documents.report_missing(acc)
         assert [f.location.path for f in acc.found] == ["a.json", "b.json"]
-        assert {f.rule_id for f in acc.found} == {
-            "OPERATIONAL.WORKER.DOCUMENT_UNAVAILABLE"
-        }
+        assert {f.rule_id for f in acc.found} == {"OPERATIONAL.WORKER.DOCUMENT_UNAVAILABLE"}
         again = self.Acc()
         Documents.report_missing(again)
         assert again.found == []
@@ -221,9 +196,7 @@ class TestReportingWhatWasMissing(Scan):
     def test_a_scan_whose_context_worker_failed_reports_nothing_per_file(self) -> None:
         Documents.activate([], failed=True)
         with pytest.raises(DocumentUnavailable):
-            Documents.manifest(
-                SimpleNamespace(id="npm"), SimpleNamespace(path="a.json"), None
-            )
+            Documents.manifest(SimpleNamespace(id="npm"), SimpleNamespace(path="a.json"), None)
         acc = self.Acc()
         Documents.report_missing(acc)
         assert acc.found == []

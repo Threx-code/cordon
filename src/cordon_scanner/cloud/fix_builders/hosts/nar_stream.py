@@ -38,7 +38,7 @@ class ChunkReader(io.RawIOBase):
     def readable(self) -> bool:
         return True
 
-    def readinto(self, target: bytearray) -> int:  # type: ignore[override]
+    def readinto(self, target: memoryview) -> int:  # type: ignore[override]
         while not self.buffer:
             try:
                 self.buffer = next(self.chunks)
@@ -95,9 +95,7 @@ class NarStream:
         self.digest.update(self.string(value))
 
     @classmethod
-    def of(
-        cls, chunks: Iterable[bytes], defer: int | None = None
-    ) -> tuple[str, int, int]:
+    def of(cls, chunks: Iterable[bytes], defer: int | None = None) -> tuple[str, int, int]:
         """`(the SRI hash, the newest modification time, the bytes of tarball read)` of the tree in a gzip tarball given as chunks."""
         reader = ChunkReader(chunks)
         stream = cls(defer)
@@ -158,9 +156,7 @@ class NarStream:
                         raise NarRefused("the tarball is not in git's order")
                     parent.last_key = key
                     if member.isdir():
-                        node: File | Link | Folder = parent.children.setdefault(
-                            leaf, Folder()
-                        )
+                        node: File | Link | Folder = parent.children.setdefault(leaf, Folder())
                         trail.append((leaf, node))  # type: ignore[arg-type]
                     elif member.issym():
                         parent.children[leaf] = Link(
@@ -180,25 +176,17 @@ class NarStream:
                         )
                     self.pump(self.root)
         except (tarfile.TarError, EOFError, OSError) as exc:
-            raise NarRefused(
-                f"the tarball could not be read ({type(exc).__name__})"
-            ) from None
+            raise NarRefused(f"the tarball could not be read ({type(exc).__name__})") from None
         if top is None:
             raise NarRefused("the tarball is empty")
         self.close_all(self.root)
         return newest
 
-    def descend(
-        self, trail: list[tuple[bytes, Folder]], folders: list[bytes]
-    ) -> Folder:
+    def descend(self, trail: list[tuple[bytes, Folder]], folders: list[bytes]) -> Folder:
         """The directory the next entry goes into: the open directories are a path, one that is left is closed, and a
         directory never reopened."""
         keep = 0
-        while (
-            keep < len(trail)
-            and keep < len(folders)
-            and trail[keep][0] == folders[keep]
-        ):
+        while keep < len(trail) and keep < len(folders) and trail[keep][0] == folders[keep]:
             keep += 1
         for _, closed in trail[keep:]:
             self.close_all(closed)
@@ -223,9 +211,7 @@ class NarStream:
             if isinstance(child, Folder):
                 self.close_all(child)
 
-    def receive(
-        self, tar: tarfile.TarFile, member: tarfile.TarInfo, node: File
-    ) -> None:
+    def receive(self, tar: tarfile.TarFile, member: tarfile.TarInfo, node: File) -> None:
         source = tar.extractfile(member)
         remaining = member.size
         while remaining > 0 and source is not None:
@@ -238,9 +224,7 @@ class NarStream:
             else:
                 self.deferred += len(chunk)
                 if self.deferred > self.defer:
-                    raise NarRefused(
-                        "the tarball holds more out of order than a hash holds back"
-                    )
+                    raise NarRefused("the tarball holds more out of order than a hash holds back")
                 node.content += chunk
         if remaining:
             raise NarRefused("the tarball ends inside a file")
@@ -298,19 +282,13 @@ class NarStream:
             if not self.safe(folder, name):
                 return False
             child = folder.children[name]
-            self.digest.update(
-                s(b"entry") + s(b"(") + s(b"name") + s(name) + s(b"node")
-            )
+            self.digest.update(s(b"entry") + s(b"(") + s(b"name") + s(name) + s(b"node"))
             if isinstance(child, Folder):
                 self.digest.update(s(b"(") + s(b"type") + s(b"directory"))
                 child.begun = True
             elif isinstance(child, Link):
                 self.digest.update(
-                    s(b"(")
-                    + s(b"type")
-                    + s(b"symlink")
-                    + s(b"target")
-                    + s(child.target)
+                    s(b"(") + s(b"type") + s(b"symlink") + s(b"target") + s(child.target)
                 )
                 self.digest.update(s(b")") + s(b")"))
                 folder.emitted.add(name)
