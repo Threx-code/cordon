@@ -330,6 +330,8 @@ class Readers:
 
     @staticmethod
     def cocoapods(text: str, member: str, paths: frozenset[str]) -> Facts | None:
+        if not member.endswith(".json"):
+            return Readers.podspec(text)
         data = Text.json(text)
         name = Text.string(data.get("name"))
         if not name:
@@ -341,6 +343,26 @@ class Readers:
             description=Text.string(data.get("summary")) or Text.string(data.get("description")),
             source=bool(data.get("homepage") or data.get("source")),
             dependencies=Text.count(data.get("dependencies")),
+            hooks=(("prepare_command", prepare),) if prepare else (),
+        )
+
+    @staticmethod
+    def podspec(text: str) -> Facts | None:
+        """A podspec written in Ruby, as a pod's source repository carries it (`s.name = 'X'`)."""
+
+        def field(key: str) -> str:
+            return Text.first(rf"(?m)^[ \t]*\w{{1,30}}\.{key}[ \t]*=[ \t]*{Text.QUOTED}", text)
+
+        name = field("name")
+        if not name:
+            return None
+        prepare = field("prepare_command")
+        return Facts(
+            name=name,
+            version=field("version"),
+            description=field("summary") or field("description"),
+            source=bool(re.search(r"(?m)^[ \t]*\w{1,30}\.(?:homepage|source)[ \t]*=", text)),
+            dependencies=len(re.findall(r"(?m)^[ \t]*\w{1,30}\.dependency[ \t]", text)),
             hooks=(("prepare_command", prepare),) if prepare else (),
         )
 
@@ -659,7 +681,11 @@ class PublishedMetadata:
         "hex": Row(re.compile(r"^metadata\.config$"), "hex", True, False, (".ex", ".exs", ".erl")),
         "pub": Row(re.compile(r"^(?:[^/]+/)?pubspec\.yaml$"), "pub", True, False, (".dart",)),
         "cocoapods": Row(
-            re.compile(r"^[^/]+\.podspec\.json$"), "cocoapods", True, False, (".m", ".swift", ".c")
+            re.compile(r"^(?:[^/]+/)?[^/]+\.podspec(?:\.json)?$"),
+            "cocoapods",
+            True,
+            False,
+            (".m", ".swift", ".c"),
         ),
         "conda": Row(re.compile(r"^info/index\.json$"), "conda", False, True),
         "cran": Row(re.compile(r"^[^/]+/DESCRIPTION$"), "cran", True, False, (".r", ".c")),

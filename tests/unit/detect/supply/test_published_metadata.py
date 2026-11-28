@@ -282,3 +282,35 @@ class TestImagesAndProviders:
         assert "module" in reason.lower()
         assert "registry address" in reason
         assert PublishedMetadata.kind("main.tf") is None
+
+
+class TestPodspecInARepository:
+    """A pod's source repository carries its podspec in Ruby, not as the registry's `.podspec.json`."""
+
+    RUBY = (
+        "Pod::Spec.new do |s|\n"
+        "  s.name         = 'Example'\n"
+        '  s.version      = "2.3.1"\n'
+        "  s.summary      = 'A small example pod.'\n"
+        "  s.homepage     = 'https://example.org/example'\n"
+        "  s.source       = { :git => 'https://example.org/example.git', :tag => s.version.to_s }\n"
+        "  s.dependency 'Other', '~> 1.0'\n"
+        "end\n"
+    )
+
+    def test_a_ruby_podspec_at_the_root_is_read(self) -> None:
+        member = "Example-2.3.1/Example.podspec"
+        assert PublishedMetadata.kind(member) == "cocoapods"
+        facts = PublishedMetadata.read("cocoapods", self.RUBY, member, frozenset())
+        assert facts is not None
+        assert (facts.name, facts.version) == ("Example", "2.3.1")
+        assert facts.description
+        assert facts.source
+        assert facts.dependencies == 1
+
+    def test_a_podspec_without_a_name_is_not_an_identity(self) -> None:
+        member = "Example-2.3.1/Example.podspec"
+        assert (
+            PublishedMetadata.read("cocoapods", "Pod::Spec.new do |s|\nend\n", member, frozenset())
+            is None
+        )
