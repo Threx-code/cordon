@@ -60,20 +60,23 @@ Real registry documents and tool outputs; `tests/unit/cloud/fixes` serve them th
 | terraform-provider-null_3.2.1_linux_amd64.zip | https://releases.hashicorp.com/terraform-provider-null/3.2.1/terraform-provider-null_3.2.1_linux_amd64.zip | MPL-2.0 (terraform-provider-null) | plain GET with a generic User-Agent and no token, kept as served | 74cb22c6700e48486b7cabefa10b33b801dfcab56f1a6ac9b6624531f3d36ea3 |
 | terraform-provider-random_3.1.3_SHA256SUMS | https://releases.hashicorp.com/terraform-provider-random/3.1.3/terraform-provider-random_3.1.3_SHA256SUMS | MPL-2.0 (terraform-provider-random) | plain GET with a generic User-Agent and no token, kept as served | 58f90ddfca0b3447e013eb9ba1d7e552162366d21ddbed2e93e4c5f41aaec82c |
 | terraform-vpc-module-versions.json | https://registry.terraform.io/v1/modules/terraform-aws-modules/vpc/aws/versions | none stated (registry metadata) | plain GET with a generic User-Agent and no token, kept as served | c0c3736f00753f006b644e902353a2363bf12dbbbb2d2900a14dce901738a534 |
+| composer.lock.symfony-demo | https://raw.githubusercontent.com/symfony/demo/f42980c690b4bf335fa41bbafdb075bb67b719c2/composer.lock | MIT (symfony/demo) | plain GET with a generic User-Agent and no token, kept as served at the commit `git ls-remote` gave for HEAD | 9d7a36d1d849f2af9900026fd80fd5885cdca3c202fa55517969b727460f71cb |
+| go.mod.zerolog-v1.18.0 | https://raw.githubusercontent.com/rs/zerolog/f7c93dce1c970bb6e76646ef657fd55b066d0b45/go.mod | MIT (rs/zerolog) | plain GET with a generic User-Agent and no token, kept as served at the commit of tag v1.18.0 | 29789ba0c55b9fe47f519b1fad5d38ffc5332a1b0dba04c97db7e824be261032 |
+| go.sum.zerolog-v1.18.0 | https://raw.githubusercontent.com/rs/zerolog/f7c93dce1c970bb6e76646ef657fd55b066d0b45/go.sum | MIT (rs/zerolog) | plain GET with a generic User-Agent and no token, kept as served at the commit of tag v1.18.0 | 206c87a6a581043d61490d350f70daac1d38345e0bfd10451e5616215bdf3c4e |
+| mix.lock.phoenix-v1.7.7 | https://raw.githubusercontent.com/phoenixframework/phoenix/7b5cd358aadb507cd90aa3a52e013f9e9e947ac4/mix.lock | MIT (phoenix) | plain GET with a generic User-Agent and no token, kept as served at the commit of tag v1.7.7 | 160580d98241472b331fe4716f116b0b5367d01cdda20f87a38829268847af23 |
+| pubspec.lock.flutter-gallery | https://raw.githubusercontent.com/flutter/gallery/d12640d4b08ee6e706fd8c64a83fba0620c9aa8d/pubspec.lock | BSD-3-Clause (flutter/gallery) | plain GET with a generic User-Agent and no token, kept as served at the commit `git ls-remote` gave for HEAD | ac0a435bb723efdc4edd99361bbea924203d52703ab68506753575f3440c825d |
+| cabal.config.stackage-lts-18.28 | https://www.stackage.org/lts-18.28/cabal.config | none stated (snapshot listing; the snapshot is immutable) | plain GET with a generic User-Agent and no token, kept as served | 3476abb203c209a28e4f2d19f4e9de85ed665bdf6e7a2bfe914952a2ab7568b2 |
 
 ## What is still hand-written
 
 The writer tests of these ecosystems still build their repository files in the test (`Kit` strings), because no real file from a public
 project has been located and checked for them yet; each is to be replaced by a real committed file with a row above. Real files are used
-by the tests of bazel, cargo, cocoapods, conan, helm, julia, nix, opam, rubygems, swift, terraform, nuget and actions.
+by the tests of bazel, cargo, cocoapods, composer, conan, gomod, hackage, helm, hex, julia, nix, opam, pub, rubygems, swift, terraform, nuget and actions.
+The hackage test uses a Stackage `cabal.config` (a freeze file Cabal reads), because no public project's `cabal.project.freeze` pinning an
+older release of a package with a newer one was found; the hand-written tests of these ecosystems stay beside the real-file ones.
 
-- composer: composer.lock (hand-written; a real lock (composer/composer's own) is fetchable, and the move needs a release with the same requirements to be named)
 - conda: environment.yml, conda-lock (hand-written)
 - cran: renv.lock (hand-written; the DESCRIPTION used for Requirements is real)
-- gomod: go.mod, go.sum (hand-written)
-- hackage: cabal.project.freeze (hand-written)
-- hex: mix.lock (hand-written)
-- pub: pubspec.lock (hand-written)
 - vcpkg: vcpkg.json (hand-written)
 - vscode: devcontainer.json (hand-written)
 - maven: pom.xml (hand-written)

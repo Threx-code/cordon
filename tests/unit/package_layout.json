@@ -1472,6 +1472,7 @@
   "test_fix_writer_cran.py": "cloud/fixes",
   "test_cran_requirements.py": "cloud/fixes",
   "test_fix_writers_keep_line_endings.py": "cloud/fixes",
+  "test_fix_writers_on_real_lock_files.py": "cloud/fixes",
   "test_git_host_builders.py": "cloud/fixes",
   "test_git_host_is_hardened.py": "cloud/fixes",
   "test_nar_stream.py": "cloud/fixes",
