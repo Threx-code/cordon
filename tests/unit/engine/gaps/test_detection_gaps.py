@@ -532,3 +532,17 @@ class TestThePoolAndWhatItLeavesBehind:
         assert found == [held]
         assert "a.js" in acc.ledger_read
         assert acc.facts_bytes == 2
+
+    def test_a_cached_result_with_no_facts_absorbs_none(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(
+            detection_module.ParallelScanner, "run", staticmethod(lambda **keywords: [])
+        )
+        detection, store = Machine.make()
+        ctx, unit = Machine.context(), Findings.unit("a.js")
+        held = Findings.about("a.js")
+        store.entries[detection.cache_key(unit, ctx, "sig")] = ((held,), "")  # type: ignore[arg-type]
+        acc = Accumulator()
+        assert detection.parallel([unit], Path(), ctx, acc, [Probe("rules")], "sig") == [held]  # type: ignore[list-item, arg-type]
+        assert acc.facts_bytes == 0 and acc.facts == {}
