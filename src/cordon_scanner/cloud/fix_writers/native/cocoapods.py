@@ -119,7 +119,7 @@ class CocoapodsWriter(FixWriter):
         moved = pin.sub(lambda m: f"{m['head']}{spec.to_version}{m['v']}", text)
         if moved == text:
             return False
-        podfile.write_text(moved, encoding="utf-8", newline="")
+        RepoFiles.put(podfile, moved)
         digest = hashlib.sha1(moved.encode("utf-8")).hexdigest()  # noqa: S324 - CocoaPods' own checksum
         for index, line in enumerate(lines):
             if line.startswith("PODFILE CHECKSUM:"):

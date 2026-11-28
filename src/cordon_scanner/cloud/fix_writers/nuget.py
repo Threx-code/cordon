@@ -78,7 +78,7 @@ class NugetWriter(FixWriter):
                     entry["requested"] = f"[{spec.to_version}, )"
                 touched = True
         if touched:
-            path.write_text(RepoFiles.dump_json(original, document), encoding="utf-8", newline="")
+            RepoFiles.put(path, RepoFiles.dump_json(original, document))
         return touched
 
     @staticmethod

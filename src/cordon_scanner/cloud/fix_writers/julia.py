@@ -143,7 +143,7 @@ class JuliaWriter(FixWriter):
         if touched:
             RepoFiles.write(manifest, lines)
             if project_text is not None:
-                project.write_text(project_text, encoding="utf-8", newline="")
+                RepoFiles.put(project, project_text)
         return touched, project_text
 
     @staticmethod

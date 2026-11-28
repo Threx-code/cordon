@@ -44,7 +44,7 @@ class ConanWriter(FixWriter):
                 else self._recipe(original, spec)
             )
             if moved is not None and moved != original:
-                path.write_text(moved, encoding="utf-8", newline="")
+                RepoFiles.put(path, moved)
                 changed.append(path)
         if not changed:
             raise FixRefused(
@@ -66,13 +66,14 @@ class ConanWriter(FixWriter):
         new = (
             f"{spec.name}/{spec.to_version}#{spec.payload['revision']}%{spec.payload['timestamp']}"
         )
+        matched = False
         for section in SECTIONS:
             entries = document.get(section)
             if isinstance(entries, list):
-                document[section] = [
-                    new if isinstance(e, str) and old.match(e) else e for e in entries
-                ]
-        return RepoFiles.dump_json(text, document)
+                moved = [new if isinstance(e, str) and old.match(e) else e for e in entries]
+                matched = matched or moved != entries
+                document[section] = moved
+        return RepoFiles.dump_json(text, document) if matched else None
 
     @staticmethod
     def _recipe(text: str, spec: FixSpec) -> str:

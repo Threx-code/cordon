@@ -97,7 +97,7 @@ class CranWriter(FixWriter):
             entry["RemoteSha"] = remote["sha"]
         entry["Version"] = spec.to_version
         entry["Hash"] = spec.payload["hash"]
-        path.write_text(RepoFiles.dump_json(original, document), encoding="utf-8", newline="")
+        RepoFiles.put(path, RepoFiles.dump_json(original, document))
         return True
 
     @staticmethod

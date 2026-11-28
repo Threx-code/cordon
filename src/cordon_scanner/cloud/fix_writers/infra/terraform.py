@@ -77,14 +77,29 @@ class TerraformWriter(FixWriter):
             raise FixRefused("a provider fix carries its hashes and nothing else")
 
     def write(self, repo: Path, spec: FixSpec) -> list[Path]:
-        changed: list[Path] = []
+        """Every file is read and every refusal made before the first is written: a lock whose constraint cannot take the
+        new version refuses the fix whole, and one whose constraint is the very exact pin the `.tf` files hold moves with them."""
+        pins = {
+            path: self._pin_lines(RepoFiles.read(path), spec)
+            for path in RepoFiles.find(repo, (), TF)
+        }
+        pins = {path: found for path, found in pins.items() if found}
+        locks: dict[Path, list[str]] = {}
         if spec.name.count("/") == 1:
             for path in RepoFiles.find(repo, (".terraform.lock.hcl",)):
-                if self._lock(path, spec):
-                    changed.append(path)
-        for path in RepoFiles.find(repo, (), TF):
-            if self._pins(path, spec):
-                changed.append(path)
+                moved = self._lock(path, spec, exact_moves=bool(pins))
+                if moved is not None:
+                    locks[path] = moved
+        changed: list[Path] = []
+        for path, lines in locks.items():
+            RepoFiles.write(path, lines)
+            changed.append(path)
+        for path, found in pins.items():
+            lines = RepoFiles.read(path)
+            for number, held in found:
+                lines[number] = lines[number].replace(f'"{held}"', f'"{spec.to_version}"', 1)
+            RepoFiles.write(path, lines)
+            changed.append(path)
         if not changed:
             raise FixRefused(f"no Terraform file here pins {spec.name} {spec.from_version}")
         return changed
@@ -95,7 +110,8 @@ class TerraformWriter(FixWriter):
         return source.strip().removeprefix(REGISTRY_PREFIX).partition("//")[0]
 
     @classmethod
-    def _lock(cls, path: Path, spec: FixSpec) -> bool:
+    def _lock(cls, path: Path, spec: FixSpec, exact_moves: bool = False) -> list[str] | None:
+        """The lock file's lines with the entry moved, or None when no entry is this provider at the old version."""
         lines = RepoFiles.read(path)
         touched = False
         index = 0
@@ -124,7 +140,14 @@ class TerraformWriter(FixWriter):
             )
             if constraint is not None:
                 held = re.search(r'"([^"]*)"', lines[constraint])
-                if not held or not Constraints.admits(held.group(1), spec.to_version):
+                if held and exact_moves and cls._exact(held.group(1), spec.from_version):
+                    # the constraint is the exact pin the .tf files move too: it moves with them, in its own spelling
+                    lines[constraint] = lines[constraint].replace(
+                        f'"{held.group(1)}"',
+                        f'"{held.group(1).replace(spec.from_version, spec.to_version)}"',
+                        1,
+                    )
+                elif not held or not Constraints.admits(held.group(1), spec.to_version):
                     raise FixRefused(
                         f"the lock entry's constraints ({held.group(1) if held else '?'}) do not admit "
                         f"{spec.to_version}: change the constraint, then run terraform init -upgrade"
@@ -154,9 +177,11 @@ class TerraformWriter(FixWriter):
             )
             touched = True
             index = opening + len(replacement) + 2
-        if touched:
-            RepoFiles.write(path, lines)
-        return touched
+        return lines if touched else None
+
+    @staticmethod
+    def _exact(constraint: str, version: str) -> bool:
+        return constraint in (version, f"= {version}", f"={version}")
 
     @staticmethod
     def _blank_strings(line: str) -> str:
@@ -179,9 +204,8 @@ class TerraformWriter(FixWriter):
         return "".join(out)
 
     @classmethod
-    def _pins(cls, path: Path, spec: FixSpec) -> bool:
-        """An exact `version` next to a `source` that is this provider or module, in the same block."""
-        lines = RepoFiles.read(path)
+    def _pin_lines(cls, lines: list[str], spec: FixSpec) -> list[tuple[int, str]]:
+        """The lines holding an exact `version` next to a `source` that is this provider or module, in the same block."""
         depth = 0
         stack: list[dict[str, Any]] = []
         found: list[tuple[int, str]] = []
@@ -213,8 +237,4 @@ class TerraformWriter(FixWriter):
                         )
                     ):
                         found.append(done["version"])
-        for number, held in found:
-            lines[number] = lines[number].replace(f'"{held}"', f'"{spec.to_version}"', 1)
-        if found:
-            RepoFiles.write(path, lines)
-        return bool(found)
+        return found
