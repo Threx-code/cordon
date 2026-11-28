@@ -59,6 +59,10 @@ class Client:
             return subprocess.CompletedProcess(argv, self.integrity, "", "")
         if words[:2] == ["cache", "path"]:
             return subprocess.CompletedProcess(argv, 0, f"{self.folder}\n", "")
+        if words[:2] == ["graph", "info"]:
+            return subprocess.CompletedProcess(
+                argv, 0, json.dumps({"graph": {"nodes": {"0": {"ref": "conanfile"}}}}), ""
+            )
         raise AssertionError(argv)
 
 
@@ -103,6 +107,7 @@ class TestThePlan:
             ["download", REFERENCE],
             ["cache", "check-integrity"],
             ["cache", "path"],
+            ["graph", "info"],
         ]
         assert client.asked[0] == [
             "conan",
@@ -240,3 +245,130 @@ class TestTheRecipeIsTheOneTheLockNames:
         revision = ConanPlanner.revision_of(listed)
         with pytest.raises(InstallRefused, match="not a file in its folder"):
             ConanPlanner.verified(folder, f"x/1.0#{revision}")
+
+
+PACKAGE_ID = "d" * 40
+
+
+class BinaryClient(Client):
+    """A client whose graph holds zlib at the locked revision with one package id, and whose binary downloads into its own folder."""
+
+    def __init__(
+        self, recipe: Path, binary: Path, *, graph: Any = None, binary_download: int = 0
+    ) -> None:
+        super().__init__(recipe)
+        self.binary, self.binary_download = binary, binary_download
+        node = {"ref": f"zlib/1.3.1#{REVISION}", "package_id": PACKAGE_ID, "binary": "Missing"}
+        self.graph = (
+            {"graph": {"nodes": {"0": {"ref": "conanfile"}, "1": node}}} if graph is None else graph
+        )
+
+    def __call__(
+        self, argv: list[str], cwd: Path, env: dict[str, str]
+    ) -> subprocess.CompletedProcess[str]:
+        words = argv[1:]
+        if words[:2] == ["graph", "info"]:
+            self.asked.append(list(argv))
+            body = self.graph if isinstance(self.graph, str) else json.dumps(self.graph)
+            return subprocess.CompletedProcess(argv, 0, body, "")
+        if words[0] == "download" and ":" in words[1]:
+            self.asked.append(list(argv))
+            return subprocess.CompletedProcess(
+                argv, self.binary_download, "", "no such binary" if self.binary_download else ""
+            )
+        if words[:2] == ["cache", "path"] and ":" in words[2]:
+            self.asked.append(list(argv))
+            return subprocess.CompletedProcess(argv, 0, f"{self.binary}\n", "")
+        if words[:2] == ["cache", "check-integrity"] and ":" in words[2]:
+            self.asked.append(list(argv))
+            return subprocess.CompletedProcess(argv, 0, "", "")
+        return super().__call__(argv, cwd, env)
+
+
+class TestTheBinariesAreCheckedToo:
+    @staticmethod
+    def binary(tmp_path: Path) -> Path:
+        folder = tmp_path / "binary"
+        (folder / "lib").mkdir(parents=True)
+        (folder / "lib" / "libz.a").write_bytes(b"archive")
+        import hashlib
+
+        md5 = hashlib.md5(b"archive").hexdigest()  # noqa: S324 - Conan's own manifest hash
+        (folder / "conanmanifest.txt").write_text(f"1\nlib/libz.a: {md5}\n", encoding="utf-8")
+        return folder
+
+    def plan(self, tmp_path: Path, client: Client, args: list[str] | None = None):
+        project = tmp_path / "project"
+        project.mkdir(exist_ok=True)
+        Kit.lock(project)
+        scratch = tmp_path / "scratch"
+        scratch.mkdir(exist_ok=True)
+        return ConanPlanner.plan("conan", args or ["install", "."], project, scratch, client, {})
+
+    def test_each_package_id_the_graph_names_is_downloaded_integrity_checked_and_set_out_for_the_scan(
+        self, tmp_path: Path
+    ) -> None:
+        client = BinaryClient(Kit.cache(tmp_path), self.binary(tmp_path))
+        plan = self.plan(tmp_path, client)
+        reference = f"zlib/1.3.1#{REVISION}:{PACKAGE_ID}"
+        assert ["conan", "download", reference, "-r", "conancenter"] in client.asked
+        assert ["conan", "cache", "check-integrity", reference] in client.asked
+        assert len(plan.local) == 2
+        scanned = [p for p in plan.local if (p / "lib" / "libz.a").is_file()]
+        assert len(scanned) == 1 and (scanned[0] / "lib" / "libz.a").read_bytes() == b"archive"
+
+    def test_a_package_id_with_no_binary_on_the_remote_is_refused(self, tmp_path: Path) -> None:
+        client = BinaryClient(Kit.cache(tmp_path), self.binary(tmp_path), binary_download=1)
+        with pytest.raises(InstallRefused, match="no binary"):
+            self.plan(tmp_path, client)
+
+    def test_a_binary_that_is_not_the_files_its_manifest_lists_is_refused(
+        self, tmp_path: Path
+    ) -> None:
+        binary = self.binary(tmp_path)
+        (binary / "lib" / "libz.a").write_bytes(b"swapped")
+        with pytest.raises(InstallRefused, match="not the file its manifest lists"):
+            self.plan(tmp_path, BinaryClient(Kit.cache(tmp_path), binary))
+
+    @pytest.mark.parametrize(
+        "graph",
+        [
+            "not json",
+            {"graph": {}},
+            {"graph": {"nodes": {"1": {"ref": "zlib/1.3.1", "package_id": PACKAGE_ID}}}},
+            {"graph": {"nodes": {"1": {"ref": f"zlib/1.3.1#{REVISION}", "package_id": "short"}}}},
+        ],
+    )
+    def test_a_graph_that_is_not_one_with_pinned_revisions_and_package_ids_is_refused(
+        self, tmp_path: Path, graph: Any
+    ) -> None:
+        with pytest.raises(InstallRefused, match="graph"):
+            self.plan(
+                tmp_path, BinaryClient(Kit.cache(tmp_path), self.binary(tmp_path), graph=graph)
+            )
+
+    @pytest.mark.parametrize("flag", ["--build=missing", "--build", "-b", "--build=*"])
+    def test_a_build_from_source_is_refused_because_source_runs_code_nothing_scanned(
+        self, tmp_path: Path, flag: str
+    ) -> None:
+        with pytest.raises(InstallRefused, match="build"):
+            self.plan(
+                tmp_path,
+                BinaryClient(Kit.cache(tmp_path), self.binary(tmp_path)),
+                ["install", ".", flag],
+            )
+
+
+class TestTheRunIsOffline:
+    @pytest.mark.parametrize("command", ["install", "create", "build", "test", "graph", "lock"])
+    def test_a_command_that_resolves_is_told_to_use_the_checked_cache_only(
+        self, command: str
+    ) -> None:
+        assert ConanPlanner.offline([command, "."]) == [command, ".", "--no-remote"]
+
+    def test_the_flag_is_not_added_twice(self) -> None:
+        assert ConanPlanner.offline(["install", ".", "--no-remote"]).count("--no-remote") == 1
+
+    @pytest.mark.parametrize("command", ["export", "inspect", "source", "export-pkg"])
+    def test_a_command_that_never_reaches_a_remote_is_left_as_it_is(self, command: str) -> None:
+        assert ConanPlanner.offline([command, "."]) == [command, "."]

@@ -12,9 +12,9 @@ from cordon_scanner.sources.install.managers.gradle import GradlePlanner
 from cordon_scanner.sources.install.plan import InstallRefused
 from support import ROOT
 
-REAL = (ROOT / "tests/unit/sources/install/gradle_captures/gradle-verification-metadata.xml").read_text(
-    encoding="utf-8"
-)
+REAL = (
+    ROOT / "tests/unit/sources/install/gradle_captures/gradle-verification-metadata.xml"
+).read_text(encoding="utf-8")
 
 
 class TestTheVerificationMetadata:
