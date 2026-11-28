@@ -146,7 +146,7 @@ class TestEachDisagreementIsNamed:
             body = f"{calls[0]}".encode() if varies else b"same"
             return SimpleNamespace(
                 canonical_bytes=lambda: body, blocked=blocked, state="BLOCK" if blocked else "ALLOW",
-                explanation=SimpleNamespace(reasons=reasons), reason_codes=codes, to_json=lambda: {},
+                explanation=SimpleNamespace(reasons=reasons), reason_codes=codes, to_json=dict,
             )  # fmt: skip
 
         monkeypatch.setattr(legacy.Decider, "decide", staticmethod(decide))

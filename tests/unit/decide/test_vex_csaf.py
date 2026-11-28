@@ -150,7 +150,7 @@ class TestVexDocumentsAtTheirEdges:
         assert statement.vulnerabilities == frozenset({"CVE-2024-1"})
         broken = tmp_path / "broken.json"
         broken.write_text("{not json")
-        with pytest.raises(VexError, match="broken.json"):
+        with pytest.raises(VexError, match=r"broken\.json"):
             VexDocuments.load([str(broken)])
         monkeypatch.setattr(vex, "MAX_BYTES", 4)
         with pytest.raises(VexError, match="larger than"):
