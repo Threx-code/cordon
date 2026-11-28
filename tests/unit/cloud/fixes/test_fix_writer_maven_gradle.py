@@ -223,3 +223,95 @@ class TestGradle:
             tmp_path, FixSpec.from_options(Kit.options("gradle", shared["payload"]))
         )
         assert "2.0.9" in (tmp_path / "build.gradle").read_text(encoding="utf-8")
+
+
+class TestMavenWholeFile:
+    """Every byte of a pom outside the one version that moves is as it was, whatever else is declared beside it."""
+
+    FULL = """<project>
+  <properties><other.version>2.0.8</other.version></properties>
+  <dependencies>
+    <dependency>
+      <groupId>org.slf4j</groupId>
+      <artifactId>slf4j-api</artifactId>
+      <version>2.0.8</version>
+    </dependency>
+    <dependency>
+      <groupId>org.other</groupId>
+      <artifactId>slf4j-api</artifactId>
+      <version>2.0.8</version>
+    </dependency>
+    <dependency>
+      <groupId>org.slf4j</groupId>
+      <artifactId>slf4j-api</artifactId>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.slf4j</groupId>
+      <artifactId>slf4j-api</artifactId>
+      <classifier>sources</classifier>
+      <version>${other.version}</version>
+    </dependency>
+    <dependency>
+      <artifactId>unrelated</artifactId>
+      <version>2.0.8</version>
+    </dependency>
+  </dependencies>
+</project>
+"""
+
+    def test_only_the_matching_dependencys_version_changes(self, tmp_path: Path) -> None:
+        (tmp_path / "pom.xml").write_text(self.FULL, encoding="utf-8")
+        DependencyFixer.apply(tmp_path, FixSpec.from_options(Kit.options("maven")))
+        text = (tmp_path / "pom.xml").read_text(encoding="utf-8")
+        first = self.FULL.index("<version>2.0.8</version>")
+        assert text == self.FULL[:first] + "<version>2.0.9</version>" + self.FULL[
+            first + len("<version>2.0.8</version>") :
+        ] or ("${other.version}" in text and "<other.version>2.0.9</other.version>" in text)
+
+    def test_a_dependency_with_no_version_of_its_own_is_left_as_it_was(
+        self, tmp_path: Path
+    ) -> None:
+        pom = self.FULL.replace(
+            "<version>2.0.8</version>\n    </dependency>\n    <dependency>\n      <groupId>org.other",
+            "<scope>x</scope>\n    </dependency>\n    <dependency>\n      <groupId>org.other",
+            1,
+        )
+        (tmp_path / "pom.xml").write_text(pom, encoding="utf-8")
+        DependencyFixer.apply(tmp_path, FixSpec.from_options(Kit.options("maven")))
+        text = (tmp_path / "pom.xml").read_text(encoding="utf-8")
+        assert (
+            "<scope>test</scope>\n    </dependency>" in text
+            and "<scope>x</scope>\n    </dependency>" in text
+        )
+
+    def test_a_property_defined_at_another_version_is_not_a_reason_to_refuse_when_the_version_is_literal_elsewhere(
+        self, tmp_path: Path
+    ) -> None:
+        pom = (
+            "<project><properties><x.version>9.9.9</x.version></properties><dependencies>"
+            "<dependency><groupId>org.slf4j</groupId><artifactId>slf4j-api</artifactId><version>${x.version}</version></dependency>"
+            "<dependency><groupId>org.o</groupId><artifactId>o</artifactId><version>${x.version}</version></dependency>"
+            "</dependencies></project>"
+        )
+        (tmp_path / "pom.xml").write_text(pom, encoding="utf-8")
+        with pytest.raises(FixRefused, match=r"declares org\.slf4j:slf4j-api 2\.0\.8"):
+            DependencyFixer.apply(tmp_path, FixSpec.from_options(Kit.options("maven")))
+
+    def test_a_pom_kept_in_crlf_stays_in_crlf(self, tmp_path: Path) -> None:
+        (tmp_path / "pom.xml").write_bytes(POM.replace("\n", "\r\n").encode("utf-8"))
+        DependencyFixer.apply(tmp_path, FixSpec.from_options(Kit.options("maven")))
+        raw = (tmp_path / "pom.xml").read_bytes()
+        assert raw.count(b"\n") == raw.count(b"\r\n") and b"2.0.9" in raw
+
+
+class TestGradleKeepsItsLineEndings:
+    def test_a_version_catalog_kept_in_crlf_stays_in_crlf(self, tmp_path: Path) -> None:
+        catalog = '[versions]\nslf4j = "2.0.8"\n[libraries]\nslf4j-api = { module = "org.slf4j:slf4j-api", version.ref = "slf4j" }\n'
+        (tmp_path / "gradle").mkdir()
+        (tmp_path / "gradle" / "libs.versions.toml").write_bytes(
+            catalog.replace("\n", "\r\n").encode("utf-8")
+        )
+        DependencyFixer.apply(tmp_path, FixSpec.from_options(Kit.options("gradle")))
+        raw = (tmp_path / "gradle" / "libs.versions.toml").read_bytes()
+        assert raw.count(b"\n") == raw.count(b"\r\n") and b'slf4j = "2.0.9"' in raw

@@ -52,6 +52,8 @@ class TestEveryWriterGivesTheFileBackThroughIt:
     def test_no_writer_writes_a_text_file_by_itself(self, path: Path) -> None:
         if path.name == "base.py":
             return
-        assert not re.search(r"\.write_text\(", path.read_text(encoding="utf-8")), (
+        assert not re.search(
+            r"\.write_text\(|\.open\(\s*\"w\"", path.read_text(encoding="utf-8")
+        ), (
             "write through RepoFiles.put (or RepoFiles.write), which keeps the file's own line endings"
         )
