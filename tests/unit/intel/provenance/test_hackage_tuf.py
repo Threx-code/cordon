@@ -829,7 +829,9 @@ class TestTheRepositoryOverHttps:
         assert HackageRepository().document("root.json") == b'{"a": 1}'
         ((request, timeout),) = opener.requests
         assert request.full_url == "https://hackage.haskell.org/root.json"
-        assert request.get_header("User-agent") == "cordon-scanner"
+        from cordon_scanner.version import USER_AGENT
+
+        assert request.get_header("User-agent") == USER_AGENT
         assert timeout == HackageRepository.TIMEOUT
 
     def test_a_document_past_the_size_cap_is_refused(self, monkeypatch) -> None:
