@@ -66,6 +66,11 @@ class FixSpec:
     commit_message: str
     payload: dict[str, Any] = field(default_factory=dict)
 
+    @property
+    def lock_pending(self) -> bool:
+        """The payload moves a reference without its lock entry: the lock is for CI to regenerate."""
+        return "fallback" in self.payload
+
     @classmethod
     def from_options(
         cls, options: dict[str, Any], private_hosts: frozenset[str] = frozenset()

@@ -42,6 +42,14 @@ from cordon_scanner.version import PROGRAM, USER_AGENT
 
 MAX_ARTIFACT_BYTES: Final = 2 << 30
 CLONE_TIMEOUT_SECONDS: Final = 600
+FIX_IDENTITY: Final = (
+    "-c",
+    "user.name=Cordon",
+    "-c",
+    "user.email=fix@cordonscan.com",
+    "-c",
+    "commit.gpgsign=false",
+)
 #: A full or abbreviated commit, or a pull or merge request's ref: fetched exactly, not cloned
 #: by branch name.
 EXACT_REVISION: Final = re.compile(
@@ -86,12 +94,12 @@ class RunnerConfig:
     the control plane does not decide that a customer's machine makes outbound requests."""
 
     registries: tuple[PrivateRegistry, ...] = ()
-    git_host_types: tuple[tuple[str, str], ...] = ()
-    """The kind of git host (`github`, `gitlab` or `gitea`) the operator names for a registry host (`--git-host-type URL=KIND`),
-    where the host's own archive is how a flake input is hashed."""
     """The organisation's own registries (`--registry-token URL=VARIABLE`) this runner builds a fix's versions and values
     from, for a package that came from one of them. The credential stays in this machine's environment; Cordon is
     told only what was built."""
+    git_host_types: tuple[tuple[str, str], ...] = ()
+    """The kind of git host (`github`, `gitlab` or `gitea`) the operator names for a registry host (`--git-host-type URL=KIND`),
+    where the host's own archive is how a flake input is hashed."""
 
 
 #: The user name a bare token is sent with, by host. Anything else takes `user:token`.
@@ -654,6 +662,27 @@ class CloudRunner:
         }
 
     @staticmethod
+    def _git_in(
+        runner_call: Callable[..., Any], prefix: list[str], environment: dict[str, str]
+    ) -> Callable[..., str]:
+        """`git` run with `prefix` in front of its arguments: its output, or a refusal naming the command."""
+
+        def git(*args: str) -> str:
+            completed = runner_call(
+                [*prefix, *args],
+                env=environment,
+                capture_output=True,
+                timeout=CLONE_TIMEOUT_SECONDS,
+                check=False,
+            )
+            if completed.returncode != 0:
+                raise JobRefused(f"git {args[0]} failed (exit {completed.returncode})")
+            out = completed.stdout
+            return out.decode("utf-8", "replace") if isinstance(out, bytes) else str(out or "")
+
+        return git
+
+    @staticmethod
     def execute_fix(
         job: Job,
         config: RunnerConfig,
@@ -706,34 +735,7 @@ class CloudRunner:
             command, environment = CloudRunner.git_environment(
                 parsed, job.target, config, workspace
             )
-            identity = [
-                "-c",
-                "user.name=Cordon",
-                "-c",
-                "user.email=fix@cordonscan.com",
-                "-c",
-                "commit.gpgsign=false",
-            ]
-
-            def git(*args: str) -> str:
-                completed = runner_call(
-                    [*command, *identity, "-C", str(repo), *args],
-                    env=environment,
-                    capture_output=True,
-                    timeout=CLONE_TIMEOUT_SECONDS,
-                    check=False,
-                )
-                if completed.returncode != 0:
-                    raise JobRefused(
-                        f"git {args[0]} failed (exit {completed.returncode})"
-                    )
-                out = completed.stdout
-                return (
-                    out.decode("utf-8", "replace")
-                    if isinstance(out, bytes)
-                    else str(out or "")
-                )
-
+            git = CloudRunner._git_in(runner_call, [*command, *FIX_IDENTITY, "-C", str(repo)], environment)
             git("checkout", "-q", "-b", spec.branch)
             changed = DependencyFixer.apply(
                 repo, spec, private_hosts=frozenset(r.host for r in config.registries)
@@ -756,7 +758,7 @@ class CloudRunner:
                 ) from None
             commit = git("rev-parse", "HEAD").strip()
             reported = {"branch": spec.branch, "commit": commit}
-            if spec.ecosystem == "nix" and "fallback" in spec.payload:
+            if spec.lock_pending:
                 reported["lock"] = "pending"
             return {"status": "succeeded", "fix": reported}
         except JobRefused as exc:

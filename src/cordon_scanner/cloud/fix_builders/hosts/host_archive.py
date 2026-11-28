@@ -19,6 +19,7 @@ from typing import TYPE_CHECKING, ClassVar
 
 from cordon_scanner.cloud.fix_builders.base import BuildRefused
 from cordon_scanner.cloud.fix_builders.hosts.nar_stream import NarRefused, NarStream
+from cordon_scanner.foundation.network.downloads import Download
 from cordon_scanner.foundation.network.redirects import NoRedirects
 from cordon_scanner.intel.base import PrivateRegistry
 from cordon_scanner.intel.registries.private_registries import PrivateRegistries
@@ -173,10 +174,7 @@ class HostArchive:
 
     def chunks(self, response: object, budget: Budget) -> Iterator[bytes]:
         try:
-            while True:
-                chunk = response.read(self.CHUNK)  # type: ignore[attr-defined]
-                if not chunk:
-                    return
+            for chunk in Download.chunks(response, budget=budget.seconds, size=self.CHUNK):
                 budget.charge(len(chunk))
                 yield chunk
         except (OSError, TimeoutError):
