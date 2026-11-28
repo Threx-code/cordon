@@ -545,7 +545,6 @@
  "src/cordon_scanner/intel/advisories/upstream/base.py": 1,
  "src/cordon_scanner/intel/advisories/upstream/charts_images.py": 7,
  "src/cordon_scanner/intel/advisories/upstream/conan.py": 25,
- "src/cordon_scanner/intel/advisories/upstream/conda.py": 35,
  "src/cordon_scanner/intel/advisories/upstream/fetch.py": 1,
  "src/cordon_scanner/intel/advisories/upstream/inference.py": 7,
  "src/cordon_scanner/intel/advisories/upstream/tags.py": 41,

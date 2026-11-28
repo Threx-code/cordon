@@ -1562,6 +1562,7 @@
   "test_vcpkg_ports.py": "intel/advisories/upstream",
   "test_cocoapods_sources.py": "intel/advisories/upstream",
   "test_homebrew_sources.py": "intel/advisories/upstream",
+  "test_conda_package.py": "intel/advisories/upstream",
   "test_openpgp.py": "intel/provenance",
   "test_osv_delta.py": "intel/advisories",
   "test_osv_import.py": "intel/advisories",
