@@ -164,3 +164,22 @@ class TestAPluginChangesTheDecision:
         with pytest.raises(PluginRefused):
             EvaluatorPlugins.load({"manifest": Asking.MANIFEST}, PINNED)
         assert Asking.decide(()).state != "BLOCK"
+
+
+class TestATableEntry:
+    @pytest.mark.parametrize(
+        "change",
+        [{"id": "has space"}, {"reason": "x" * 301}, {"severity": "fatal"}, {"when": {"a": 1}}],
+    )
+    def test_with_the_right_keys_but_wrong_values_is_malformed(self, change: dict) -> None:
+        from cordon_scanner.decide.plugins.evaluator_plugins import EvaluatorPlugins, PluginRefused
+
+        entry = {
+            "id": "rule-1",
+            "when": {"kind": "npm"},
+            "severity": "high",
+            "reason": "why",
+            **change,
+        }
+        with pytest.raises(PluginRefused, match="malformed"):
+            EvaluatorPlugins._entry(entry)
