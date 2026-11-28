@@ -87,3 +87,18 @@ class TestRecordChecksAtTheirEdges:
             rule_id="X.A.001", severity="high", confidence="low", category="suspicious"
         )
         assert (fact.severity_rank, fact.confidence_rank) == (3, 0)
+
+
+class TestTheDecidersKeyAndTheDefaults:
+    def test_a_key_for_a_time_without_a_zone_is_refused(self) -> None:
+        from cordon_scanner.decide.decision.decider import Decider
+
+        with pytest.raises(DecisionError, match="a time with a zone is required"):
+            Decider.key(None, None, None, None, datetime(2026, 11, 28, 12, 0))  # type: ignore[arg-type]
+
+    def test_defaults_without_a_star_entry_are_refused(self) -> None:
+        from cordon_scanner.decide.decision.records import PolicyError
+        from cordon_scanner.decide.decision.table import Defaults
+
+        with pytest.raises(PolicyError, match="needs a `\\*` entry"):
+            Defaults(on_incomplete={"ci": "block"})
