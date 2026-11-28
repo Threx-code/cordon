@@ -1298,6 +1298,7 @@
   "test_scan_output.py": "cli/commands",
   "test_report_command.py": "cli/commands",
   "test_baseline_command.py": "cli/commands/decisions",
+  "test_organisation_policy.py": "cli/commands/decisions",
   "test_atr_gate.py": "intel/malware",
   "test_reuse_delta.py": "intel/malware",
   "test_reuse_delta_producer.py": "intel/malware",
