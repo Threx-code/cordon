@@ -6,7 +6,6 @@ import hashlib
 
 import pytest
 
-from cordon_scanner.cloud._p256 import P256Signer
 from cordon_scanner.foundation.signatures.der import Der, DerError
 from cordon_scanner.foundation.signatures.dsa import Dsa
 from cordon_scanner.foundation.signatures.ecdsa import Ecdsa
@@ -110,7 +109,10 @@ class TestEcdsaKeys:
     def test_a_compressed_point_gives_the_generator_whichever_parity(self, curve_name: str) -> None:
         c = getattr(Ecdsa, curve_name)
         parity = 2 + (c.gy & 1)
-        assert Ecdsa.point(c, bytes([parity]) + c.gx.to_bytes(c.size, "big")) == (c.gx, c.gy)
+        assert Ecdsa.point(c, bytes([parity]) + c.gx.to_bytes(c.size, "big")) == (
+            c.gx,
+            c.gy,
+        )
         flipped = 2 + (1 - (c.gy & 1))
         assert Ecdsa.point(c, bytes([flipped]) + c.gx.to_bytes(c.size, "big")) == (
             c.gx,
@@ -153,7 +155,8 @@ class TestEcdsaVerify:
     def sign(curve, d: int, digest: bytes, k: int) -> tuple[int, int]:  # type: ignore[no-untyped-def]
         n = curve.n
         point = Ecdsa._affine(
-            curve, Ecdsa._fixed(curve, k, Ecdsa._base_table(curve))  # type: ignore[arg-type]
+            curve,
+            Ecdsa._fixed(curve, k, Ecdsa._base_table(curve)),  # type: ignore[arg-type]
         )
         r = point[0] % n
         e = int.from_bytes(digest, "big")
@@ -246,6 +249,6 @@ class TestDsaGroup:
             Dsa.checked(p, q, g, p - 1)
 
     def test_a_trivial_generator_is_refused(self) -> None:
-        p, q, g, y = self.group()
+        p, q, _g, y = self.group()
         with pytest.raises(ValueError, match="not a DSA group"):
             Dsa.checked(p, q, 1, y)

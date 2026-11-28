@@ -36,10 +36,7 @@ class TextEncoding:
             encoding = "utf-8-sig"
         elif raw.startswith((b"\xff\xfe", b"\xfe\xff")) and TextEncoding.looks_utf16(raw):
             encoding = "utf-16"
-        try:
-            return data.decode(encoding, errors="replace")
-        except (UnicodeDecodeError, LookupError):
-            return data.decode("latin-1", errors="replace")
+        return data.decode(encoding, errors="replace")
 
     @staticmethod
     def looks_utf16(raw: bytes) -> bool:
