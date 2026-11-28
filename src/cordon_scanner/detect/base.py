@@ -38,7 +38,7 @@ from cordon_scanner.foundation.models import (
     RiskScore,
     Severity,
 )
-from cordon_scanner.foundation.scoring import RiskScorer, ScoringContext
+from cordon_scanner.foundation.scoring import RiskScorer
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Mapping, Sequence
@@ -518,76 +518,6 @@ class BaseDetector:
         raise NotImplementedError
 
     # -- Finding construction -------------------------------------------
-
-    def build_finding(
-        self,
-        *,
-        rule: Rule,
-        location: Location,
-        evidence: Evidence,
-        ctx: ScanContext,
-        capabilities: Sequence[Capability] = (),
-        is_obfuscated: bool = False,
-        extra_escalations: Sequence[str] = (),
-        message: str | None = None,
-    ) -> Finding:
-        """Assemble a finding from a rule match.
-
-        Applies, in order: the category severity floor, context-based scoring,
-        and explanation assembly. Centralised so that a rule's declared severity
-        and the score it produces can never disagree about the same context.
-        """
-        in_hook = ctx.in_install_hook(location.path)
-
-        severity = RiskScorer.apply_category_floor(rule.category, rule.severity)
-
-        escalations: list[str] = list(extra_escalations)
-        if in_hook:
-            escalations.append(
-                "executes during install or build, as the user, before other controls"
-            )
-            # An install hook is where a capability stops being a capability and
-            # becomes a mechanism. Escalating severity here rather than writing a
-            # second rule keeps the rule set small enough to audit. Only where the hook
-            # REACHES: a function in `setup.py` that `setup()` never calls runs at no install
-            # (review 98, FP-5; `ScanContext.install_hook_reaches`).
-            reached = location.line is None or ctx.install_hook_reaches(
-                location.path, location.line
-            )
-            if rule.category in {Category.SUSPICIOUS, Category.MALICIOUS} and reached:
-                severity = max(severity, Severity.HIGH)
-
-        risk = ctx.scorer.score(
-            severity,
-            rule.confidence,
-            ScoringContext(
-                in_install_hook=in_hook,
-                capabilities=frozenset(capabilities),
-                is_obfuscated=is_obfuscated,
-            ),
-        )
-
-        return Finding(
-            rule_id=rule.id,
-            category=rule.category,
-            severity=severity,
-            confidence=rule.confidence,
-            message=message or rule.message,
-            location=location,
-            evidence=evidence,
-            remediation=rule.remediation,
-            explanation=Explanation(
-                summary=rule.title,
-                matched_rule=rule.id,
-                escalations=tuple(escalations),
-            ),
-            risk=risk,
-            detector=self.id,
-            rule_version=rule.version,
-            rulepack=rule.rulepack,
-            references=rule.references,
-            capabilities=tuple(capabilities),
-        )
 
     def operational(
         self,

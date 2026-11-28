@@ -47,3 +47,11 @@ class TestDetectorRun:
     def test_it_adds_no_deadline_of_its_own(self) -> None:
         DetectorRun.findings(Slow(), DetectorRunKit.unit(), DetectorRunKit.ctx(1e-9))
         assert Slow.seen_deadline is None
+
+
+class TestWhatRunsAtEveryStart:
+    def test_a_file_no_startup_hook_reaches_never_runs_at_start(self) -> None:
+        from cordon_scanner.rules.loader import RuleLoader
+
+        ctx = ScanContext(config=Config.default(), rules=RuleSet(RuleLoader.load_builtin()))
+        assert ctx.startup_reaches("pkg/mod.py", 3) is False
