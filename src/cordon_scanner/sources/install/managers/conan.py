@@ -7,7 +7,15 @@ A recipe is Python that Conan runs as soon as it loads it, so what is scanned mu
 the recipe's `conanmanifest.txt` (`conan cache check-integrity`), re-checks every listed file's md5 itself, and scans the
 files. The recipe revision in the reference is the hash of that manifest, so a recipe other than the one the lock names is
 never the one scanned or loaded. Only then does `conan install` run, from the same cache and the same lock. A project with
-no lock, and a requirement pinned without a revision, are refused."""
+no lock, and a requirement pinned without a revision, are refused.
+
+The binaries a lock's graph installs are checked the same way: each package id is downloaded, integrity-checked against its own
+manifest, and scanned, and Conan then runs with `--no-remote`, so it installs what was checked.
+
+Known limit: a build from source (`--build`) is refused. Building runs a recipe's `source()` and `build()`, which fetch and run
+code Cordon has not scanned, and the sources a recipe declares in `conandata.yml` are not downloaded and held to their sha256 here.
+Refusing is the safe side of that gap; checking declared sources is the way to lift it. The shape of `conan graph info` that
+the planner reads is the documented one, not a capture of the real client, and any other shape is refused."""
 
 from __future__ import annotations
 
