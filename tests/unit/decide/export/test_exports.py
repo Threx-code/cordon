@@ -190,3 +190,9 @@ class TestTheFactsDocument:
         case = next(item for item in Recorded.cases() if item["evidence"].get("findings"))
         finding = Recorded.facts(case)["findings"][0]
         assert {"severity_rank", "confidence_rank", "rule_id", "category", "domain"} <= set(finding)
+
+
+class TestCedarTerms:
+    def test_a_true_term_makes_a_disjunction_true(self) -> None:
+        assert CedarExporter._or(["x == 1", "true"]) == "true"
+        assert CedarExporter._or(["false"]) == "false"
