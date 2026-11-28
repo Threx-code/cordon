@@ -425,6 +425,12 @@ class TestTheWeightsFile:
             (lambda m: m.update(scanner_commit=""), "scanner_commit"),
             (lambda m: m["threshold_benign"].update(upper=0.006), "T5"),
             (lambda m: m.update(scope=[]), "M3"),
+            (lambda m: m.update(format=99), "format 99"),
+            (lambda m: m.update(threshold=0), "no positive threshold"),
+            (lambda m: m.update(rows=[]), "no rows"),
+            (lambda m: m["rows"].update(hook="heavy"), "hook: not a row"),
+            (lambda m: m["rows"]["hook"].update(ratio=0.5), "conservative ratio not above 1"),
+            (lambda m: m.pop("envelopes"), "no purpose envelopes"),
         ],
     )
     def test_a_file_breaking_a_rule_is_refused(self, breakage, complaint) -> None:
@@ -432,6 +438,9 @@ class TestTheWeightsFile:
         breakage(model)
         problems = IntentWeights.problems(model)
         assert any(complaint in p for p in problems), problems
+
+    def test_a_file_that_is_not_an_object_is_refused(self) -> None:
+        assert IntentWeights.problems(["rows"]) == ["not an object"]
 
     def test_every_admitted_fact_is_content_and_nothing_else_is(self) -> None:
         assert IntentFacts.provenance("t:install:egress") == IntentFacts.CONTENT
