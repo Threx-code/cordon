@@ -1,113 +1,92 @@
 """Conan: the versions a Conan remote holds for a recipe and the recipe revision and timestamp of a version's latest
-revision, asked of the remote with the real `conan` client on this machine (`conan search`, `conan list`), which holds the
-remote's address and credential. ConanCenter answers plain HTTP clients with 403, so no other reader exists. The client is
-run with fixed arguments, never through a shell; a name or version that is not a Conan reference is refused before it."""
+revision, read from the remote's own REST v2 API (`/v2/conans/search`, `/v2/conans/<name>/<version>/_/_/latest`). ConanCenter
+is read as any client reads it, with no credential; a private remote is read with the credential this runner holds for its host
+(`--registry-token`), sent to that host only. Nothing is run: no client, no subprocess. A name or version that is not a Conan
+reference is refused before anything is asked."""
 
 from __future__ import annotations
 
-import json
 import re
-import subprocess
 import urllib.parse
-from typing import Any, ClassVar
+from datetime import datetime
+from typing import Any, Final
 
-from cordon_scanner.cloud.fix_builders.base import BuildRefused
+from cordon_scanner.cloud.fix_builders.base import BuildRefused, RunnerBuilder
+from cordon_scanner.intel.base import PrivateRegistry
+from cordon_scanner.intel.registries.registry_client import (
+    PackageNotFound,
+    RegistryClient,
+    RegistryError,
+)
 
 NAME = re.compile(r"^[a-z0-9][a-z0-9_+.-]{1,99}$")
 VERSION = re.compile(r"^[0-9][0-9A-Za-z.+_-]{0,63}$")
 REVISION = re.compile(r"^[0-9a-f]{32}$")
-PUBLIC = "conancenter"
-MOST_BYTES = 4 * 1024 * 1024
+#: ConanCenter's own host, whose answers need no credential.
+PUBLIC_HOST: Final = "center2.conan.io"
 
 
-class ConanClient:
-    TIMEOUT: ClassVar[int] = 120
-
-    @classmethod
-    def run(cls, *arguments: str) -> Any:
-        """The JSON the client prints for `arguments`."""
-        try:
-            done = subprocess.run(  # noqa: S603
-                ["conan", *arguments, "--format=json"],  # noqa: S607
-                capture_output=True,
-                timeout=cls.TIMEOUT,
-                check=False,
-                stdin=subprocess.DEVNULL,
-            )
-        except (OSError, subprocess.TimeoutExpired) as exc:
-            raise BuildRefused(
-                f"the conan client could not be run ({type(exc).__name__})"
-            ) from None
-        if done.returncode != 0:
-            raise BuildRefused("the conan client could not read the remote")
-        try:
-            return json.loads(done.stdout[:MOST_BYTES])
-        except ValueError:
-            raise BuildRefused(
-                "the conan client answered with something that is not JSON"
-            ) from None
-
-
-class ConanBuilder:
+class ConanBuilder(RunnerBuilder):
     ecosystem = "conan"
 
-    def __init__(self, source: str) -> None:
-        self.source = source
-        self.remote = ""
+    def __init__(self, registry: PrivateRegistry | None = None) -> None:
+        self.registry = registry  # type: ignore[assignment]
         self.package = ""
 
-    def choose(self) -> str:
-        """The configured remote the dependency came from: the one at the source's host (ConanCenter when none is named)."""
-        host = (urllib.parse.urlsplit(self.source).hostname or "").lower()
-        remotes = ConanClient.run("remote", "list")
-        if not isinstance(remotes, list):
-            raise BuildRefused("the conan client's remote list is not a list")
-        matches = [
-            r["name"]
-            for r in remotes
-            if isinstance(r, dict)
-            and isinstance(r.get("name"), str)
-            and re.fullmatch(r"[A-Za-z0-9_.-]{1,64}", r["name"])
-            and r.get("enabled", True) is not False
-            and (urllib.parse.urlsplit(str(r.get("url", ""))).hostname or "").lower() == host
-        ]
-        if not host:
-            return PUBLIC
-        if len(matches) != 1:
-            raise BuildRefused(
-                f"exactly one remote on {host} must be configured for conan on this runner"
-            )
-        return matches[0]
+    @property
+    def base(self) -> str:
+        return f"https://{PUBLIC_HOST}" if self.registry is None else f"{self.registry.base}"
+
+    def document(self, path: str) -> dict[str, Any]:
+        """The JSON object the remote answers `path` with: ConanCenter with no credential, a private remote with its own."""
+        url = f"{self.base}{path}"
+        if self.registry is not None:
+            return self.read_json(url)
+        try:
+            found = RegistryClient._fetch(url)
+        except PackageNotFound:
+            raise BuildRefused(f"{PUBLIC_HOST} does not hold this package") from None
+        except RegistryError as exc:
+            raise BuildRefused(str(exc)) from None
+        if not isinstance(found, dict):
+            raise BuildRefused(f"{PUBLIC_HOST} answered with something that is not a JSON object")
+        return found
 
     def versions(self, name: str) -> dict[str, Any]:
         if not NAME.match(name):
             raise BuildRefused("not a conan package name")
         self.package = name
-        self.remote = self.choose()
-        found = ConanClient.run("search", f"{name}/*", "-r", self.remote)
-        listed = found.get(self.remote) if isinstance(found, dict) else None
-        if not isinstance(listed, dict) or "error" in listed:
+        found = self.document(f"/v2/conans/search?q={urllib.parse.quote(name, safe='')}/*")
+        listed = found.get("results")
+        if not isinstance(listed, list):
             raise BuildRefused("the remote did not answer the search")
         out: dict[str, Any] = {}
         for reference in listed:
-            package, _, version = str(reference).partition("/")
+            package, _, rest = str(reference).partition("/")
+            version = rest.partition("@")[0]
             if package == name and VERSION.match(version):
                 out[version] = {}
         return out
 
+    @staticmethod
+    def epoch(stamp: Any) -> str:
+        """`2025-12-09T12:51:39.337+0000` as the seconds a lock records (`1765284699.337`)."""
+        if not isinstance(stamp, str):
+            raise BuildRefused("the remote's revision has no readable timestamp")
+        for layout in ("%Y-%m-%dT%H:%M:%S.%f%z", "%Y-%m-%dT%H:%M:%S%z"):
+            try:
+                return repr(float(datetime.strptime(stamp, layout).timestamp()))
+            except ValueError:
+                continue
+        raise BuildRefused("the remote's revision has no readable timestamp")
+
     def payload(self, found: dict[str, Any], current: str, target: str) -> dict[str, Any]:
         if not VERSION.match(target):
             raise BuildRefused("not a conan version")
-        reference = f"{self.package}/{target}"
-        listed = ConanClient.run("list", f"{reference}#latest", "-r", self.remote or self.choose())
-        entry = (listed.get(self.remote) if isinstance(listed, dict) else None) or {}
-        revisions = (
-            (entry.get(reference) or {}).get("revisions") if isinstance(entry, dict) else None
+        latest = self.document(
+            f"/v2/conans/{urllib.parse.quote(self.package, safe='')}/{urllib.parse.quote(target, safe='')}/_/_/latest"
         )
-        if not isinstance(revisions, dict) or len(revisions) != 1:
+        revision = latest.get("revision")
+        if not isinstance(revision, str) or not REVISION.match(revision):
             raise BuildRefused("the remote did not name one latest revision")
-        ((revision, info),) = revisions.items()
-        stamp = info.get("timestamp") if isinstance(info, dict) else None
-        if not REVISION.match(str(revision)) or type(stamp) not in (int, float):
-            raise BuildRefused("the remote's revision has no readable timestamp")
-        return {"revision": revision, "timestamp": repr(float(stamp))}
+        return {"revision": revision, "timestamp": self.epoch(latest.get("time"))}

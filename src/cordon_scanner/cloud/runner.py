@@ -486,7 +486,7 @@ class CloudRunner:
             if not config.make_fixes:
                 raise JobRefused("this runner does not make fixes (start it with --make-fixes)")
             if str(options.get("ecosystem", "")) in ClientBuilders.TABLE:
-                return CloudRunner._build_with_client(job)
+                return CloudRunner._build_with_client(job, config)
             builder_class = RunnerBuilders.TABLE.get(str(options.get("ecosystem", "")))
             if builder_class is None:
                 raise JobRefused(
@@ -521,12 +521,25 @@ class CloudRunner:
             return {"status": "failed", "error": f"{type(exc).__name__} while building the fix"}
 
     @staticmethod
-    def _build_with_client(job: Job) -> dict[str, Any]:
-        """`execute_build` for an ecosystem read with its own client on this machine (conan): the same stages, no token."""
+    def _build_with_client(job: Job, config: RunnerConfig) -> dict[str, Any]:
+        """`execute_build` for an ecosystem whose public registry needs no credential (conan): the same stages. Its public
+        host is read with none; any other host needs the registry configured on this runner, or it is unsupported."""
         from cordon_scanner.cloud.fix_builders import ClientBuilders
+        from cordon_scanner.cloud.fix_builders.conan import PUBLIC_HOST
 
         options = job.options
-        builder = ClientBuilders.TABLE[str(options["ecosystem"])](str(options.get("source", "")))
+        host = (urllib.parse.urlsplit(str(options.get("source", ""))).hostname or "").lower()
+        registry = None
+        if host and host != PUBLIC_HOST:
+            matches = [r for r in config.registries if r.host.split(":")[0] == host]
+            if len(matches) != 1:
+                raise JobRefused(
+                    f"fixes for conan on {host} are not supported on this runner: exactly one registry on that host must "
+                    "be configured (--registry-token)"
+                )
+            registry = matches[0]
+        builder = ClientBuilders.TABLE[str(options["ecosystem"])](registry)
+        builder.source = str(options.get("source", ""))
         name, current = str(options.get("name", "")), str(options.get("from_version", ""))
         found = builder.versions(name)
         if options["stage"] == "versions":

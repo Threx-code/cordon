@@ -1,8 +1,0 @@
-[
-    {
-        "name": "conancenter",
-        "url": "https://center2.conan.io",
-        "verify_ssl": true,
-        "enabled": true
-    }
-]

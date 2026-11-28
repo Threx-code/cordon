@@ -1,31 +1,31 @@
-"""Conan's fix writer and the Runner's conan-client builder. The lock (conan.lock) and conanfile.txt are a real project's,
-and the lock was produced by the real Conan 2.9.3 client in a container (`conan lock create`); the revision and timestamp
-of zlib/1.3.1 are what the same client printed for `conan list "zlib/1.3.1#latest" -r conancenter --format=json`, and
-the versions are its `conan search "zlib/*" -r conancenter --format=json`. The project is moved from zlib/1.3 to the
-real lock's own zlib/1.3.1, so the written files are the real ones; `conan remote list` is the same client's
-answer on a fresh install."""
+"""Conan's fix writer and the Runner's builder. The lock (conan.lock) and conanfile.txt are a real project's, and the lock
+was produced by the real Conan 2.9.3 client in a container (`conan lock create`); the versions and the revision with its
+time of zlib/1.3.1 are what ConanCenter's REST v2 API answered (`fix_captures/conancenter-rest-*.json`). The project is
+moved from zlib/1.3 to the real lock's own zlib/1.3.1, so the written files are the real ones."""
 
 from __future__ import annotations
 
 import json
 import shutil
 from pathlib import Path
-from typing import Any, ClassVar
+from typing import Any
 
 import pytest
 
 from cordon_scanner.cloud import JobRefused, runner
 from cordon_scanner.cloud.fix_builders import BuildRefused, ClientBuilders
-from cordon_scanner.cloud.fix_builders.conan import ConanBuilder, ConanClient
+from cordon_scanner.cloud.fix_builders.conan import ConanBuilder
 from cordon_scanner.cloud.fixer import DependencyFixer, FixRefused, FixSpec
+from cordon_scanner.intel.base import PrivateRegistry
+from cordon_scanner.intel.registries.registry_client import RegistryClient
 from support import ROOT
 
 FIXES = ROOT / "tests" / "unit" / "cloud" / "fixes"
 CAPTURED = FIXES / "fix_captures"
 SHARED = json.loads((FIXES / "payloads" / "conan.json").read_text(encoding="utf-8"))
-SEARCH = json.loads((CAPTURED / "conancenter-search-zlib.json").read_text(encoding="utf-8"))
-LISTED = json.loads(
-    (CAPTURED / "conancenter-list-zlib-1.3.1-latest.json").read_text(encoding="utf-8")
+SEARCH = json.loads((CAPTURED / "conancenter-rest-search-zlib.json").read_text(encoding="utf-8"))
+LATEST = json.loads(
+    (CAPTURED / "conancenter-rest-latest-zlib-1.3.1.json").read_text(encoding="utf-8")
 )
 OLD = "zlib/1.3#" + "e" * 32 + "%1700000000.1"
 
@@ -103,110 +103,97 @@ class TestTheWriter(Fixtures):
             FixSpec.from_options(Kit.options(payload))
 
 
-class FakeClient:
-    """`ConanClient.run` standing for the client: what it printed for each command."""
+class Wire:
+    """The two answers ConanCenter's REST API gave, by path; every address the builder asked is kept."""
 
-    REMOTES: ClassVar[list[dict[str, Any]]] = json.loads(
-        (CAPTURED / "conan-remote-list.json").read_text(encoding="utf-8")
-    )
+    def __init__(self) -> None:
+        self.asked: list[str] = []
 
-    def __init__(self, remotes: Any = None) -> None:
-        self.remotes = self.REMOTES if remotes is None else remotes
-        self.asked: list[tuple[str, ...]] = []
-
-    def __call__(self, *arguments: str) -> Any:
-        self.asked.append(arguments)
-        if arguments[:2] == ("remote", "list"):
-            return self.remotes
-        if arguments[0] == "search":
-            return {arguments[-1]: SEARCH["conancenter"]}
-        if arguments[0] == "list":
-            return {arguments[-1]: LISTED["conancenter"]}
-        raise AssertionError(arguments)
+    def __call__(self, url: str, **_: Any) -> dict[str, Any]:
+        self.asked.append(url)
+        if url.startswith("https://center2.conan.io/v2/conans/search?q=zlib/"):
+            return SEARCH
+        if url == "https://center2.conan.io/v2/conans/zlib/1.3.1/_/_/latest":
+            return LATEST
+        raise AssertionError(url)
 
 
-class TestTheClientBuilder(Fixtures):
+class TestTheBuilder(Fixtures):
     @pytest.fixture
-    def client(self, monkeypatch: pytest.MonkeyPatch) -> FakeClient:
-        fake = FakeClient()
-        monkeypatch.setattr(ConanClient, "run", classmethod(lambda cls, *a: fake(*a)))
-        return fake
+    def wire(self, monkeypatch: pytest.MonkeyPatch) -> Wire:
+        wire = Wire()
+        monkeypatch.setattr(RegistryClient, "_fetch", staticmethod(wire))
+        return wire
 
-    def test_the_versions_are_what_the_client_printed_for_the_search_and_ask_the_public_remote_by_default(
-        self, client: FakeClient
+    def test_the_versions_are_what_the_search_answered_asked_of_conancenter_with_no_client(
+        self, wire: Wire, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        found = ConanBuilder("").versions("zlib")
-        assert sorted(found) == sorted(r.partition("/")[2] for r in SEARCH["conancenter"])
-        assert ("search", "zlib/*", "-r", "conancenter") in client.asked
+        monkeypatch.setattr("subprocess.run", lambda *a, **k: pytest.fail("a client was run"))
+        found = ConanBuilder().versions("zlib")
+        assert sorted(found) == sorted(
+            r.partition("/")[2].partition("@")[0] for r in SEARCH["results"]
+        )
+        assert wire.asked == ["https://center2.conan.io/v2/conans/search?q=zlib/*"]
 
-    def test_the_revision_and_time_are_what_the_client_printed_for_the_latest_revision(
-        self, client: FakeClient
+    def test_the_revision_and_time_are_what_the_remote_answered_for_the_latest_revision(
+        self, wire: Wire
     ) -> None:
-        builder = ConanBuilder("")
+        builder = ConanBuilder()
         found = builder.versions("zlib")
         assert builder.payload(found, "1.3", "1.3.1") == SHARED["payload"]
-        assert ("list", "zlib/1.3.1#latest", "-r", "conancenter") in client.asked
+        assert wire.asked[-1] == "https://center2.conan.io/v2/conans/zlib/1.3.1/_/_/latest"
 
-    def test_a_private_remote_is_the_one_configured_at_the_sources_host(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        fake = FakeClient(
-            [{"name": "acme", "url": "https://art.acme.test/artifactory/api/conan/conan"}]
-        )
-        monkeypatch.setattr(ConanClient, "run", classmethod(lambda cls, *a: fake(*a)))
-        ConanBuilder("https://art.acme.test").versions("zlib")
-        assert ("search", "zlib/*", "-r", "acme") in fake.asked
-
-    def test_no_remote_or_two_remotes_at_the_sources_host_is_refused(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        for remotes in (
-            [],
-            [{"name": "a", "url": "https://x.test/1"}, {"name": "b", "url": "https://x.test/2"}],
-        ):
-            fake = FakeClient(remotes)
-            monkeypatch.setattr(ConanClient, "run", classmethod(lambda cls, *a, f=fake: f(*a)))
-            with pytest.raises(BuildRefused, match=r"exactly one remote on x\.test"):
-                ConanBuilder("https://x.test").versions("zlib")
+    def test_the_time_is_the_seconds_a_lock_records(self) -> None:
+        assert ConanBuilder.epoch("2025-12-09T12:51:39.337+0000") == "1765284699.337"
+        assert ConanBuilder.epoch("2025-12-09T12:51:39+0000") == "1765284699.0"
+        for bad in ("soon", None, 5, "2025-12-09"):
+            with pytest.raises(BuildRefused, match="timestamp"):
+                ConanBuilder.epoch(bad)
 
     @pytest.mark.parametrize("name", ["", "Zlib", "z", "../x", "a b", "zlib;rm"])
-    def test_a_name_that_is_not_a_conan_package_is_refused_before_the_client_runs(
-        self, client: FakeClient, name: str
+    def test_a_name_that_is_not_a_conan_package_is_refused_before_anything_is_asked(
+        self, wire: Wire, name: str
     ) -> None:
         with pytest.raises(BuildRefused):
-            ConanBuilder("").versions(name)
-        assert client.asked == []
+            ConanBuilder().versions(name)
+        assert wire.asked == []
 
-    def test_a_remote_that_names_more_than_one_latest_revision_is_refused(
-        self, client: FakeClient, monkeypatch: pytest.MonkeyPatch
+    @pytest.mark.parametrize(
+        "answer",
+        [{"revision": "x" * 32, "time": "2025-12-09T12:51:39.337+0000"}, {"time": "x"}, {}],
+    )
+    def test_an_answer_that_names_no_revision_is_refused(
+        self, answer: dict[str, Any], monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        builder = ConanBuilder("")
-        found = builder.versions("zlib")
-        doubled = json.loads(json.dumps(LISTED))
-        doubled["conancenter"]["zlib/1.3.1"]["revisions"]["f" * 32] = {"timestamp": 1.0}
-        monkeypatch.setattr(ConanClient, "run", classmethod(lambda cls, *a: doubled))
-        with pytest.raises(BuildRefused, match="one latest revision"):
-            builder.payload(found, "1.3", "1.3.1")
+        monkeypatch.setattr(RegistryClient, "_fetch", staticmethod(lambda url, **k: answer))
+        builder = ConanBuilder()
+        builder.package = "zlib"
+        with pytest.raises(BuildRefused, match="revision"):
+            builder.payload({}, "1.3", "1.3.1")
 
-    def test_the_client_that_fails_or_prints_no_json_is_a_refusal_never_a_crash(
+    def test_a_private_remote_is_read_at_its_own_base_with_its_own_credential_and_never_the_public_reader(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        class Done:
-            returncode, stdout = 0, b"not json"
+        asked: list[str] = []
 
-        monkeypatch.setattr("subprocess.run", lambda *a, **k: Done())
-        with pytest.raises(BuildRefused, match="not JSON"):
-            ConanClient.run("search", "x/*")
-        Done.returncode = 1
-        with pytest.raises(BuildRefused, match="could not read the remote"):
-            ConanClient.run("search", "x/*")
+        def read(self: ConanBuilder, url: str, accept: str = "application/json") -> bytes:
+            asked.append(url)
+            return json.dumps(SEARCH).encode()
 
-        def missing(*a: Any, **k: Any) -> None:
-            raise FileNotFoundError
-
-        monkeypatch.setattr("subprocess.run", missing)
-        with pytest.raises(BuildRefused, match="could not be run"):
-            ConanClient.run("search", "x/*")
+        monkeypatch.setattr(ConanBuilder, "read", read)
+        monkeypatch.setattr(
+            RegistryClient,
+            "_fetch",
+            staticmethod(lambda *a, **k: pytest.fail("public reader used")),
+        )
+        registry = PrivateRegistry(
+            "https://art.acme.test/artifactory/api/conan/conan", "ACME_TOKEN"
+        )
+        found = ConanBuilder(registry).versions("zlib")
+        assert "1.3.1" in found
+        assert asked == [
+            "https://art.acme.test/artifactory/api/conan/conan/v2/conans/search?q=zlib/*"
+        ]
 
 
 class TestTheBuildJob(Fixtures):
@@ -235,11 +222,11 @@ class TestTheBuildJob(Fixtures):
         make_fixes=True,
     )
 
-    def test_the_versions_stage_reports_them_and_the_payload_stage_the_revision_with_no_token_and_no_registry_flag(
+    def test_the_versions_stage_reports_them_and_the_payload_stage_the_revision_with_no_token_and_no_client(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        fake = FakeClient()
-        monkeypatch.setattr(ConanClient, "run", classmethod(lambda cls, *a: fake(*a)))
+        monkeypatch.setattr(RegistryClient, "_fetch", staticmethod(Wire()))
+        monkeypatch.setattr("subprocess.run", lambda *a, **k: pytest.fail("a client was run"))
         out = runner.CloudRunner.execute_build(self.job(), self.CONFIG)
         assert out["status"] == "succeeded" and "1.3.1" in out["built"]["versions"]
         out = runner.CloudRunner.execute_build(
@@ -250,12 +237,23 @@ class TestTheBuildJob(Fixtures):
     def test_a_version_the_remote_does_not_hold_is_refused(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        fake = FakeClient()
-        monkeypatch.setattr(ConanClient, "run", classmethod(lambda cls, *a: fake(*a)))
+        monkeypatch.setattr(RegistryClient, "_fetch", staticmethod(Wire()))
         out = runner.CloudRunner.execute_build(
             self.job(stage="payload", to_version="9.9"), self.CONFIG
         )
         assert out["status"] == "refused" and "does not hold zlib 9.9" in out["error"]
+
+    def test_a_private_remote_with_no_registry_configured_on_this_runner_is_unsupported_and_says_why(
+        self,
+    ) -> None:
+        out = runner.CloudRunner.execute_build(
+            self.job(source="https://art.acme.test"), self.CONFIG
+        )
+        assert (
+            out["status"] == "refused"
+            and "art.acme.test" in out["error"]
+            and "--registry-token" in out["error"]
+        )
 
     def test_a_runner_that_does_not_make_fixes_refuses(self) -> None:
         config = runner.RunnerConfig(
