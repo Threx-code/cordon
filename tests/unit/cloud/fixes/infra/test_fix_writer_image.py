@@ -107,3 +107,29 @@ class TestTheReferences:
     def test_a_digest_or_tag_that_is_not_the_move_is_refused(self, payload: dict) -> None:
         with pytest.raises(FixRefused):
             FixSpec.from_options(Kit.options(payload=payload))
+
+
+class TestCopyFromAnImage:
+    @staticmethod
+    def apply(tmp_path: Path, text: str) -> list[str]:
+        (tmp_path / "Dockerfile").write_text(text, encoding="utf-8")
+        DependencyFixer.apply(tmp_path, FixSpec.from_options(Kit.options()))
+        return (tmp_path / "Dockerfile").read_text(encoding="utf-8").splitlines()
+
+    def test_a_copy_that_takes_files_from_the_image_moves_with_it(self, tmp_path: Path) -> None:
+        lines = self.apply(
+            tmp_path,
+            "FROM alpine:3.20 AS build\nCOPY --from=nginx:1.27.3 /etc/nginx/nginx.conf /nginx.conf\n"
+            "COPY --from=build /out /out\nCOPY --from=0 /a /b\nCOPY --chown=1:1 --from=nginx:1.27.3 /x /y\n",
+        )
+        assert lines[1] == "COPY --from=nginx:1.27.4 /etc/nginx/nginx.conf /nginx.conf"
+        assert lines[2:4] == ["COPY --from=build /out /out", "COPY --from=0 /a /b"]
+        assert lines[4] == "COPY --chown=1:1 --from=nginx:1.27.4 /x /y"
+
+    def test_a_copy_from_another_tag_or_a_path_that_looks_like_a_tag_is_left_alone(self, tmp_path: Path) -> None:
+        lines = self.apply(
+            tmp_path,
+            "FROM nginx:1.27.3\nCOPY --from=nginx:1.27.2 /a /b\nCOPY nginx:1.27.3 /c\n",
+        )
+        assert lines[0] == "FROM nginx:1.27.4"
+        assert lines[1:] == ["COPY --from=nginx:1.27.2 /a /b", "COPY nginx:1.27.3 /c"]
