@@ -217,8 +217,7 @@ class TestBundleContents:
 class TestFollowingTheHeldBundle:
     @staticmethod
     def held(**changes: Any) -> dict[str, Any]:
-        document = BundleChain.unverified_payload_document(Built.bundle(**changes))
-        return document
+        return BundleChain.unverified_payload_document(Built.bundle(**changes))
 
     def test_a_bundle_for_another_scope_than_the_held_one_breaks_the_chain(self) -> None:
         with pytest.raises(BundleRefused) as caught:
