@@ -82,7 +82,7 @@ class OpamPlanner:
         """Every `(name, version)` the lock pins exactly."""
         out: list[tuple[str, str]] = []
         for name, version in re.findall(
-            r'"([^"]+)"\s*\{[^}]*?=\s*"([^"]+)"', cls.block(text, "depends")
+            r'"([^"]+)"\s*\{[^}]{0,300}?=\s*"([^"]+)"', cls.block(text, "depends")
         ):
             if not (cls.NAME.match(name) and cls.VERSION.match(version)):
                 raise InstallRefused(f"the lock names a package opam does not: {name!r}")

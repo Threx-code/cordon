@@ -25,7 +25,7 @@ CAPTURED = FIXES / "captured"
 class Kit:
     @staticmethod
     def shared(ecosystem: str) -> dict[str, Any]:
-        return json.loads((FIXES / "payloads" / f"{ecosystem}.json").read_text())
+        return json.loads((FIXES / "payloads" / f"{ecosystem}.json").read_text(encoding="utf-8"))
 
     @staticmethod
     def built(
@@ -83,7 +83,11 @@ class TestComposerGomodHexAndPub:
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         expected = Kit.shared("pub")
-        text = (CAPTURED / "pub-path-listing.json").read_text().replace("pub.dev", HOST)
+        text = (
+            (CAPTURED / "pub-path-listing.json")
+            .read_text(encoding="utf-8")
+            .replace("pub.dev", HOST)
+        )
         FakeRegistry(monkeypatch, {"/api/packages/path": text.encode()})
         assert (
             Kit.built(
@@ -190,7 +194,7 @@ class TestHackageAndAnsible:
     def test_hackage_lists_the_normal_versions_and_leaves_out_the_deprecated(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        listed = json.loads((CAPTURED / "hackage-random-versions.json").read_text())
+        listed = json.loads((CAPTURED / "hackage-random-versions.json").read_text(encoding="utf-8"))
         FakeRegistry(
             monkeypatch,
             {"/package/random.json": (CAPTURED / "hackage-random-versions.json").read_bytes()},
@@ -349,10 +353,11 @@ class TestCondaChannel:
             private_hosts=frozenset({HOST}),
         )
         (tmp_path / "conda-linux.lock").write_text(
-            f"# platform: noarch\n@EXPLICIT\nhttps://{HOST}/repo/noarch/tzdata-2026c-h151e31d_0.conda#{'a' * 32}\n"
+            f"# platform: noarch\n@EXPLICIT\nhttps://{HOST}/repo/noarch/tzdata-2026c-h151e31d_0.conda#{'a' * 32}\n",
+            encoding="utf-8",
         )
         DependencyFixer.apply(tmp_path, spec, private_hosts=frozenset({HOST}))
-        written = (tmp_path / "conda-linux.lock").read_text()
+        written = (tmp_path / "conda-linux.lock").read_text(encoding="utf-8")
         md5 = expected["payload"]["files"][0]["md5"]
         assert f"https://{HOST}/repo/noarch/tzdata-2026e-h5d301ff_0.conda#{md5}\n" in written
 
@@ -385,7 +390,9 @@ class TestTerraform:
 
     def serve(self, monkeypatch: pytest.MonkeyPatch) -> FakeRegistry:
         own = f"https://{HOST}/repo/files"
-        download = (CAPTURED / "terraform-null-3.2.1-download-linux-amd64.json").read_text()
+        download = (CAPTURED / "terraform-null-3.2.1-download-linux-amd64.json").read_text(
+            encoding="utf-8"
+        )
         download = download.replace(
             "https://releases.hashicorp.com/terraform-provider-null/3.2.1", own
         )

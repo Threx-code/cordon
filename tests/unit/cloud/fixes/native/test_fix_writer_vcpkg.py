@@ -15,7 +15,9 @@ from cordon_scanner.cloud.fix_facts import FactReaders, FactsRefused
 from cordon_scanner.cloud.fixer import DependencyFixer, FixRefused, FixSpec
 from support import ROOT
 
-SHARED = json.loads((ROOT / "tests/unit/cloud/fixes/payloads/vcpkg.json").read_text())
+SHARED = json.loads(
+    (ROOT / "tests/unit/cloud/fixes/payloads/vcpkg.json").read_text(encoding="utf-8")
+)
 BASELINE = "c" * 40
 
 
@@ -34,7 +36,7 @@ class Kit:
 
     @staticmethod
     def write(path: Path, document: dict[str, Any]) -> None:
-        path.write_text(json.dumps(document, indent=2) + "\n")
+        path.write_text(json.dumps(document, indent=2) + "\n", encoding="utf-8")
 
 
 MANIFEST = {
@@ -56,7 +58,7 @@ class TestTheWriter:
         assert DependencyFixer.apply(tmp_path, FixSpec.from_options(Kit.options())) == [
             "vcpkg.json"
         ]
-        moved = json.loads((tmp_path / "vcpkg.json").read_text())
+        moved = json.loads((tmp_path / "vcpkg.json").read_text(encoding="utf-8"))
         assert moved["overrides"][0] == {"name": "zlib", "version": "1.3.2", "port-version": 3}
         assert (
             moved["overrides"][1] == MANIFEST["overrides"][1]
@@ -69,7 +71,9 @@ class TestTheWriter:
         DependencyFixer.apply(
             tmp_path, FixSpec.from_options(Kit.options({**SHARED["payload"], "port_version": 0}))
         )
-        assert json.loads((tmp_path / "vcpkg.json").read_text())["overrides"][0] == {
+        assert json.loads((tmp_path / "vcpkg.json").read_text(encoding="utf-8"))["overrides"][
+            0
+        ] == {
             "name": "zlib",
             "version": "1.3.2",
         }

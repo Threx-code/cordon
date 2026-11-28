@@ -43,28 +43,35 @@ class TestEndToEnd:
             + "0"
             * 64
             + '"\n'
-            'dependencies = [\n "serde_derive",\n]\n'
+            'dependencies = [\n "serde_derive",\n]\n',
+            encoding="utf-8",
         )
-        (tmp_path / "Cargo.toml").write_text('[dependencies]\nserde = "1.0.199"\n')
+        (tmp_path / "Cargo.toml").write_text(
+            '[dependencies]\nserde = "1.0.199"\n', encoding="utf-8"
+        )
         assert DependencyFixer.apply(tmp_path, FixSpec.from_options(Kit.options("cargo"))) == [
             "Cargo.lock",
             "Cargo.toml",
         ]
-        lock = (tmp_path / "Cargo.lock").read_text()
+        lock = (tmp_path / "Cargo.lock").read_text(encoding="utf-8")
         assert f'version = "{document["to_version"]}"' in lock
         assert f'checksum = "{document["payload"]["checksum"]}"' in lock
-        assert 'serde = "1.0.200"' in (tmp_path / "Cargo.toml").read_text()
+        assert 'serde = "1.0.200"' in (tmp_path / "Cargo.toml").read_text(encoding="utf-8")
 
     def test_go(self, tmp_path: Path) -> None:
         document = Kit.shared("gomod")
         name, old, new = document["name"], document["from_version"], document["to_version"]
-        (tmp_path / "go.mod").write_text(f"module example.test/app\n\nrequire {name} {old}\n")
-        (tmp_path / "go.sum").write_text(f"{name} {old} h1:old=\n{name} {old}/go.mod h1:oldmod=\n")
+        (tmp_path / "go.mod").write_text(
+            f"module example.test/app\n\nrequire {name} {old}\n", encoding="utf-8"
+        )
+        (tmp_path / "go.sum").write_text(
+            f"{name} {old} h1:old=\n{name} {old}/go.mod h1:oldmod=\n", encoding="utf-8"
+        )
         assert DependencyFixer.apply(tmp_path, FixSpec.from_options(Kit.options("gomod"))) == [
             "go.mod",
             "go.sum",
         ]
-        total = (tmp_path / "go.sum").read_text()
+        total = (tmp_path / "go.sum").read_text(encoding="utf-8")
         assert f"{name} {new} {document['payload']['h1']}\n" in total
         assert f"{name} {new}/go.mod {document['payload']['go_mod_h1']}\n" in total
 
@@ -90,12 +97,14 @@ class TestEndToEnd:
                 }
             ]
         }
-        (tmp_path / "composer.lock").write_text(json.dumps(lock, indent=4) + "\n")
-        (tmp_path / "composer.json").write_text(json.dumps({"require": {document["name"]: "^2.8"}}))
+        (tmp_path / "composer.lock").write_text(json.dumps(lock, indent=4) + "\n", encoding="utf-8")
+        (tmp_path / "composer.json").write_text(
+            json.dumps({"require": {document["name"]: "^2.8"}}), encoding="utf-8"
+        )
         assert DependencyFixer.apply(tmp_path, FixSpec.from_options(Kit.options("composer"))) == [
             "composer.lock"
         ]
-        entry = json.loads((tmp_path / "composer.lock").read_text())["packages"][0]
+        entry = json.loads((tmp_path / "composer.lock").read_text(encoding="utf-8"))["packages"][0]
         assert entry["version"] == document["to_version"]
         assert entry["dist"]["reference"] == payload["reference"] == entry["source"]["reference"]
         assert entry["dist"]["url"] == payload["dist_url"]

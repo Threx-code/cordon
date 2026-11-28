@@ -304,7 +304,7 @@ The VS Code extensions a workspace recommends or pins, from Open VSX. Ecosystem 
 │ MANIFESTS       .vscode/extensions.json, *.code-workspace,                 │
 │                 .devcontainer/devcontainer.json,                           │
 │                 .devcontainer/*/devcontainer.json, .devcontainer.json,     │
-│                 .gitpod.yml, extension.vsixmanifest                        │
+│                 .gitpod.yml, .gitpod.yaml, extension.vsixmanifest          │
 │ LOCKFILES       none                                                       │
 │                                                                            │
 │ OFFLINE         the dependency graph, lockfile integrity, licences,        │
@@ -876,27 +876,6 @@ C and C++ ports. Ecosystem id `vcpkg`.
 ```
 cordon-scanner scan .                      # every file above, in the project
 cordon-scanner scan pkg:vcpkg/<name>@<version> --online
-cordon-scanner deps .                      # every package found, with its findings
-```
-
-## VS Code extensions
-
-Editor extensions from the VS Code Marketplace and Open VSX. Ecosystem id `vscode`.
-
-```
-┌────────────────────────────────────────────────────────────────────────────┐
-│ MANIFESTS       .vscode/extensions.json, .devcontainer/devcontainer.json,  │
-│                 .devcontainer.json, extension.vsixmanifest                 │
-│ LOCKFILES       none                                                       │
-│                                                                            │
-│ OFFLINE         the dependency graph, lockfile integrity, licences,        │
-│                 install hooks                                              │
-│                 known-malicious and known-vulnerable releases, offline     │
-└────────────────────────────────────────────────────────────────────────────┘
-```
-
-```
-cordon-scanner scan .                      # every file above, in the project
 cordon-scanner deps .                      # every package found, with its findings
 ```
 ## Every language

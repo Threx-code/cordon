@@ -13,7 +13,9 @@ import pytest
 from cordon_scanner.cloud.fixer import DependencyFixer, FixRefused, FixSpec
 from support import ROOT
 
-SHARED = json.loads((ROOT / "tests/unit/cloud/fixes/payloads/vscode.json").read_text())
+SHARED = json.loads(
+    (ROOT / "tests/unit/cloud/fixes/payloads/vscode.json").read_text(encoding="utf-8")
+)
 
 DEVCONTAINER = """// A dev container (comments are allowed in this file)
 {
@@ -53,11 +55,11 @@ class TestVscode:
     ) -> None:
         (tmp_path / ".devcontainer").mkdir()
         path = tmp_path / ".devcontainer" / "devcontainer.json"
-        path.write_text(DEVCONTAINER)
+        path.write_text(DEVCONTAINER, encoding="utf-8")
         assert DependencyFixer.apply(tmp_path, FixSpec.from_options(Kit.options())) == [
             ".devcontainer/devcontainer.json"
         ]
-        text = path.read_text()
+        text = path.read_text(encoding="utf-8")
         assert '"dracula-theme.theme-dracula@2.25.1", // the theme' in text
         assert (
             '"Dracula-Theme.Theme-Dracula-Extra@2.24.2"' in text
@@ -68,16 +70,16 @@ class TestVscode:
 
     def test_the_id_is_matched_without_case_and_written_as_it_was(self, tmp_path: Path) -> None:
         (tmp_path / ".devcontainer.json").write_text(
-            '{"extensions": ["Dracula-Theme.THEME-dracula@2.24.2"]}\n'
+            '{"extensions": ["Dracula-Theme.THEME-dracula@2.24.2"]}\n', encoding="utf-8"
         )
         DependencyFixer.apply(tmp_path, FixSpec.from_options(Kit.options()))
-        assert (
-            tmp_path / ".devcontainer.json"
-        ).read_text() == '{"extensions": ["Dracula-Theme.THEME-dracula@2.25.1"]}\n'
+        assert (tmp_path / ".devcontainer.json").read_text(
+            encoding="utf-8"
+        ) == '{"extensions": ["Dracula-Theme.THEME-dracula@2.25.1"]}\n'
 
     def test_nothing_that_pins_the_old_version_is_refused(self, tmp_path: Path) -> None:
         (tmp_path / "devcontainer.json").write_text(
-            '{"extensions": ["dracula-theme.theme-dracula"]}\n'
+            '{"extensions": ["dracula-theme.theme-dracula"]}\n', encoding="utf-8"
         )
         with pytest.raises(FixRefused, match=r"pins dracula-theme\.theme-dracula@2\.24\.2"):
             DependencyFixer.apply(tmp_path, FixSpec.from_options(Kit.options()))

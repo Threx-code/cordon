@@ -22,6 +22,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, ClassVar
 
+from cordon_scanner.ecosystems.archive_shapes import HexArchive
 from cordon_scanner.ecosystems.base import (
     BaseEcosystem,
     DeclaredDependency,
@@ -29,6 +30,7 @@ from cordon_scanner.ecosystems.base import (
     LockGraph,
     Manifest,
 )
+from cordon_scanner.ecosystems.launchers import NoLauncher
 from cordon_scanner.ecosystems.own_names import OwnName
 from cordon_scanner.ecosystems.packages.hex_literals import ElixirLiterals
 from cordon_scanner.foundation.models import Hook, Scope
@@ -775,13 +777,19 @@ class HexEcosystem(BaseEcosystem):
 
     id = "hex"
     own_name = OwnName(
-        ("mix.exs", "metadata.config"), readers=(("metadata.config", "hex_metadata"),)
+        ("mix.exs", "metadata.config"),
+        readers=(("metadata.config", "hex_metadata"),),
+        parsers=(("metadata.config", "hex_manifest"),),
     )
 
     def namespace(self, name: str, alias: str | None = None) -> str | None:
         return name.split("/", 1)[0] if "/" in name else None
 
     purl_type = "hex"
+    published_archive = (HexArchive(),)
+    mcp_launch = NoLauncher(
+        "`mix escript.install hex <package>` installs an escript and a later command runs it: two steps (https://hexdocs.pm/mix/Mix.Tasks.Escript.Install.html)"
+    )
     manifest_globs: tuple[str, ...] = ("**/mix.exs", "**/rebar.config")
     lockfile_globs: tuple[str, ...] = ("**/mix.lock", "**/rebar.lock")
     registry_hosts: frozenset[str] = frozenset({"hex.pm", "repo.hex.pm"})

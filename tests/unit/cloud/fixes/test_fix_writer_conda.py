@@ -13,7 +13,9 @@ import pytest
 from cordon_scanner.cloud.fixer import DependencyFixer, FixRefused, FixSpec
 from support import ROOT
 
-SHARED = json.loads((ROOT / "tests/unit/cloud/fixes/payloads/conda.json").read_text())
+SHARED = json.loads(
+    (ROOT / "tests/unit/cloud/fixes/payloads/conda.json").read_text(encoding="utf-8")
+)
 NEW = SHARED["payload"]["files"][0]
 OLD_URL = "https://conda.anaconda.org/conda-forge/noarch/tzdata-2026c-h151e31d_0.conda"
 OLD_MD5, OLD_SHA = "0" * 32, "1" * 64
@@ -94,10 +96,11 @@ class TestConda:
     ) -> None:
         (tmp_path / "environment.yml").write_text(
             "dependencies:\n  - tzdata=2026c\n  - conda-forge::tzdata==2026c  # pinned\n  - tzdata>=2026c\n"
-            "  - tzdata=2026c=h151e31d_0\n  - tzdata-extra=2026c\n"
+            "  - tzdata=2026c=h151e31d_0\n  - tzdata-extra=2026c\n",
+            encoding="utf-8",
         )
         assert Kit.apply(tmp_path) == ["environment.yml"]
-        text = (tmp_path / "environment.yml").read_text()
+        text = (tmp_path / "environment.yml").read_text(encoding="utf-8")
         assert "  - tzdata=2026e\n" in text and "conda-forge::tzdata==2026e  # pinned" in text
         assert (
             "tzdata>=2026c" in text
@@ -108,9 +111,9 @@ class TestConda:
     def test_a_lock_entry_takes_the_new_version_url_and_both_digests_and_a_neighbour_is_left(
         self, tmp_path: Path
     ) -> None:
-        (tmp_path / "conda-lock.yml").write_text(LOCK)
+        (tmp_path / "conda-lock.yml").write_text(LOCK, encoding="utf-8")
         assert Kit.apply(tmp_path) == ["conda-lock.yml"]
-        text = (tmp_path / "conda-lock.yml").read_text()
+        text = (tmp_path / "conda-lock.yml").read_text(encoding="utf-8")
         assert (
             f"  version: 2026e\n  manager: conda\n  platform: noarch\n  dependencies: {{}}\n  url: {NEW['url']}"
             in text
@@ -120,10 +123,11 @@ class TestConda:
 
     def test_an_explicit_lock_line_takes_the_new_file_and_its_md5(self, tmp_path: Path) -> None:
         (tmp_path / "conda-linux-64.lock").write_text(
-            f"@EXPLICIT\n{OLD_URL}#{OLD_MD5}\nhttps://conda.anaconda.org/conda-forge/noarch/other-1-0_0.conda#{OLD_MD5}\n"
+            f"@EXPLICIT\n{OLD_URL}#{OLD_MD5}\nhttps://conda.anaconda.org/conda-forge/noarch/other-1-0_0.conda#{OLD_MD5}\n",
+            encoding="utf-8",
         )
         assert Kit.apply(tmp_path) == ["conda-linux-64.lock"]
-        text = (tmp_path / "conda-linux-64.lock").read_text()
+        text = (tmp_path / "conda-linux-64.lock").read_text(encoding="utf-8")
         assert (
             text.splitlines()[1] == f"{NEW['url']}#{NEW['md5']}"
             and "other-1-0_0.conda#" + OLD_MD5 in text
@@ -133,12 +137,15 @@ class TestConda:
         self, tmp_path: Path
     ) -> None:
         (tmp_path / "conda-lock.yml").write_text(
-            LOCK.replace("/noarch/", "/linux-64/").replace("platform: noarch", "platform: linux-64")
+            LOCK.replace("/noarch/", "/linux-64/").replace(
+                "platform: noarch", "platform: linux-64"
+            ),
+            encoding="utf-8",
         )
-        before = (tmp_path / "conda-lock.yml").read_text()
+        before = (tmp_path / "conda-lock.yml").read_text(encoding="utf-8")
         with pytest.raises(FixRefused, match="no file of tzdata 2026e for linux-64"):
             Kit.apply(tmp_path)
-        assert (tmp_path / "conda-lock.yml").read_text() == before
+        assert (tmp_path / "conda-lock.yml").read_text(encoding="utf-8") == before
 
     def test_several_builds_none_like_the_old_one_are_refused_but_the_same_family_is_chosen(
         self, tmp_path: Path
@@ -149,7 +156,7 @@ class TestConda:
             basename="tzdata-2026e-pyh0000000_0.conda",
             url=NEW["url"].replace("h5d301ff_0", "pyh0000000_0"),
         )
-        (tmp_path / "conda-linux-64.lock").write_text(f"{OLD_URL}#{OLD_MD5}\n")
+        (tmp_path / "conda-linux-64.lock").write_text(f"{OLD_URL}#{OLD_MD5}\n", encoding="utf-8")
         with pytest.raises(FixRefused, match="several builds"):
             Kit.apply(
                 tmp_path,
@@ -169,7 +176,7 @@ class TestConda:
         assert Kit.apply(tmp_path, {"channel": "conda-forge", "files": [other, NEW]}) == [
             "conda-linux-64.lock"
         ]
-        assert (tmp_path / "conda-linux-64.lock").read_text().startswith(NEW["url"])
+        assert (tmp_path / "conda-linux-64.lock").read_text(encoding="utf-8").startswith(NEW["url"])
 
     @pytest.mark.parametrize(
         "change",
@@ -230,12 +237,12 @@ class TestCondaChannelsAndDependencies:
     def test_another_public_channel_is_read_from_the_entry_and_the_dependencies_map_follows_the_new_file(
         self, tmp_path: Path
     ) -> None:
-        (tmp_path / "conda-lock.yml").write_text(BIO_LOCK)
+        (tmp_path / "conda-lock.yml").write_text(BIO_LOCK, encoding="utf-8")
         payload = Kit.bio_files(
             ["libgcc-ng >=12", "htslib 1.20.*", "zlib", "ncurses >=6.4 h0_0", "htslib 1.20.*"]
         )
         DependencyFixer.apply(tmp_path, FixSpec.from_options(Kit.bio_options(payload)))
-        text = (tmp_path / "conda-lock.yml").read_text()
+        text = (tmp_path / "conda-lock.yml").read_text(encoding="utf-8")
         assert (
             "  dependencies:\n    libgcc-ng: '>=12'\n    htslib: '1.20.*'\n    zlib: ''\n    ncurses: '>=6.4'\n  url: "
             in text
@@ -247,23 +254,24 @@ class TestCondaChannelsAndDependencies:
         )
 
     def test_a_new_file_with_no_dependencies_leaves_an_empty_map(self, tmp_path: Path) -> None:
-        (tmp_path / "conda-lock.yml").write_text(BIO_LOCK)
+        (tmp_path / "conda-lock.yml").write_text(BIO_LOCK, encoding="utf-8")
         DependencyFixer.apply(tmp_path, FixSpec.from_options(Kit.bio_options(Kit.bio_files([]))))
-        assert (
-            "  dependencies: {}\n  url: " + Kit.bio_files([])["files"][0]["url"]
-            in (tmp_path / "conda-lock.yml").read_text()
-        )
+        assert "  dependencies: {}\n  url: " + Kit.bio_files([])["files"][0]["url"] in (
+            tmp_path / "conda-lock.yml"
+        ).read_text(encoding="utf-8")
 
     def test_an_entry_on_another_channel_than_the_fix_reads_is_refused_and_nothing_is_written(
         self, tmp_path: Path
     ) -> None:
-        (tmp_path / "conda-lock.yml").write_text(BIO_LOCK.replace("/bioconda/", "/conda-forge/"))
-        before = (tmp_path / "conda-lock.yml").read_text()
+        (tmp_path / "conda-lock.yml").write_text(
+            BIO_LOCK.replace("/bioconda/", "/conda-forge/"), encoding="utf-8"
+        )
+        before = (tmp_path / "conda-lock.yml").read_text(encoding="utf-8")
         with pytest.raises(FixRefused, match="conda-forge channel and the fix reads bioconda"):
             DependencyFixer.apply(
                 tmp_path, FixSpec.from_options(Kit.bio_options(Kit.bio_files([])))
             )
-        assert (tmp_path / "conda-lock.yml").read_text() == before
+        assert (tmp_path / "conda-lock.yml").read_text(encoding="utf-8") == before
 
     @pytest.mark.parametrize("depends", [["bad'quote"], ["x\ny"], ["a" * 300], [3]])
     def test_a_dependency_that_is_not_a_conda_spec_is_refused(self, depends: list) -> None:

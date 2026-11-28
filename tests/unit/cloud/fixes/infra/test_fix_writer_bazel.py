@@ -58,11 +58,12 @@ class TestTheRealProject(Fixtures):
             "MODULE.bazel",
             "MODULE.bazel.lock",
         ]
-        assert (
-            'bazel_dep(name = "bazel_skylib", version = "1.9.1")'
-            in (project / "MODULE.bazel").read_text()
-        )
-        hashes = json.loads((project / "MODULE.bazel.lock").read_text())["registryFileHashes"]
+        assert 'bazel_dep(name = "bazel_skylib", version = "1.9.1")' in (
+            project / "MODULE.bazel"
+        ).read_text(encoding="utf-8")
+        hashes = json.loads((project / "MODULE.bazel.lock").read_text(encoding="utf-8"))[
+            "registryFileHashes"
+        ]
         assert hashes[f"{BCR}/bazel_skylib/1.9.1/MODULE.bazel"] == MODULE_SUM
         assert hashes[f"{BCR}/bazel_skylib/1.9.1/source.json"] == SOURCE_SUM
         assert (
@@ -75,16 +76,18 @@ class TestTheRealProject(Fixtures):
         self, project: Path
     ) -> None:
         DependencyFixer.apply(project, FixSpec.from_options(Kit.options()))
-        before = json.loads((CAPTURED / "MODULE.bazel.lock").read_text())
-        after = json.loads((project / "MODULE.bazel.lock").read_text())
+        before = json.loads((CAPTURED / "MODULE.bazel.lock").read_text(encoding="utf-8"))
+        after = json.loads((project / "MODULE.bazel.lock").read_text(encoding="utf-8"))
         for key in before:
             if key != "registryFileHashes":
                 assert before[key] == after[key]
         added = set(after["registryFileHashes"]) - set(before["registryFileHashes"])
         removed = set(before["registryFileHashes"]) - set(after["registryFileHashes"])
         assert len(added) == 2 and len(removed) == 1
-        original = (CAPTURED / "MODULE.bazel").read_text()
-        assert (project / "MODULE.bazel").read_text().replace('"1.9.1")', '"1.9.0")', 1) == original
+        original = (CAPTURED / "MODULE.bazel").read_text(encoding="utf-8")
+        assert (project / "MODULE.bazel").read_text(encoding="utf-8").replace(
+            '"1.9.1")', '"1.9.0")', 1
+        ) == original
 
     def test_a_module_with_an_extension_the_lock_digests_is_refused_and_nothing_is_written(
         self, project: Path
@@ -96,7 +99,9 @@ class TestTheRealProject(Fixtures):
             DependencyFixer.apply(
                 project, FixSpec.from_options(Kit.options("bazel_ci_rules", "2.1.2", "2.1.3"))
             )
-        assert (project / "MODULE.bazel").read_text() == (CAPTURED / "MODULE.bazel").read_text()
+        assert (project / "MODULE.bazel").read_text(encoding="utf-8") == (
+            CAPTURED / "MODULE.bazel"
+        ).read_text(encoding="utf-8")
 
     def test_a_dependency_with_no_version_in_the_module_file_is_not_a_pin(
         self, project: Path

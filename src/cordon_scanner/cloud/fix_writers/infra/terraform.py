@@ -158,6 +158,26 @@ class TerraformWriter(FixWriter):
             RepoFiles.write(path, lines)
         return touched
 
+    @staticmethod
+    def _blank_strings(line: str) -> str:
+        """The line with each double-quoted string emptied (`"a\\"b"` becomes `""`), read once from left to right."""
+        out: list[str] = []
+        index = 0
+        while index < len(line):
+            if line[index] != '"':
+                out.append(line[index])
+                index += 1
+                continue
+            end = index + 1
+            while end < len(line) and line[end] != '"':
+                end += 2 if line[end] == "\\" else 1
+            if end >= len(line):
+                out.append(line[index:])
+                break
+            out.append('""')
+            index = end + 1
+        return "".join(out)
+
     @classmethod
     def _pins(cls, path: Path, spec: FixSpec) -> bool:
         """An exact `version` next to a `source` that is this provider or module, in the same block."""
@@ -166,7 +186,7 @@ class TerraformWriter(FixWriter):
         stack: list[dict[str, Any]] = []
         found: list[tuple[int, str]] = []
         for number, line in enumerate(lines):
-            bare = re.sub(r'"(?:[^"\\]|\\.)*"', '""', line.split("#")[0].split("//")[0])
+            bare = cls._blank_strings(line.split("#")[0].split("//")[0])
             for _ in range(bare.count("{")):
                 stack.append({"source": None, "version": None, "depth": depth})
                 depth += 1

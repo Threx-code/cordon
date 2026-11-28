@@ -51,13 +51,13 @@ class SemverConstraints:
 
     @classmethod
     def _group(cls, group: str, target: tuple[tuple[int, int, int], bool, str]) -> bool:
-        text = re.sub(r"\s+-\s+", " - ", group.strip())
+        text = " ".join(group.split())
         hyphen = re.fullmatch(r"(\S+) - (\S+)", text)
         clauses = (
             [f">={hyphen.group(1)}", f"<={hyphen.group(2)}"]
             if hyphen
             else re.findall(
-                r"(?:~>|\^|~|>=|<=|!=|=|>|<)?\s*v?[0-9xX*][0-9A-Za-z.*+-]*", text.replace(",", " ")
+                r"(?:~>|\^|~|>=|<=|!=|=|>|<)? ?v?[0-9xX*][0-9A-Za-z.*+-]*", text.replace(",", " ")
             )
         )
         if not clauses or (text.strip() == "" and not hyphen):

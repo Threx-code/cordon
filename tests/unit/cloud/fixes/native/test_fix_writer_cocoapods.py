@@ -55,7 +55,7 @@ NEW_SUM = "a" * 40
 
 class TestTheRealProject(Fixtures):
     def test_the_podfile_checksum_is_the_sha1_of_the_podfile(self, project: Path) -> None:
-        lock = (project / "Podfile.lock").read_text()
+        lock = (project / "Podfile.lock").read_text(encoding="utf-8")
         assert f"PODFILE CHECKSUM: {Kit.sha1_of((project / 'Podfile').read_bytes())}\n" in lock
 
     def test_an_exact_pin_moves_in_the_lock_and_the_podfile_and_both_checksums_follow(
@@ -65,7 +65,10 @@ class TestTheRealProject(Fixtures):
             "Podfile",
             "Podfile.lock",
         ]
-        lock, podfile = (project / "Podfile.lock").read_text(), (project / "Podfile").read_text()
+        lock, podfile = (
+            (project / "Podfile.lock").read_text(encoding="utf-8"),
+            (project / "Podfile").read_text(encoding="utf-8"),
+        )
         assert "  - SDWebImage (5.19.2):" in lock and "  - SDWebImage (= 5.19.2)" in lock
         assert "5.19.1" not in "".join(
             line for line in lock.splitlines(True) if "SDWebImage" in line and ">=" not in line
@@ -76,8 +79,8 @@ class TestTheRealProject(Fixtures):
 
     def test_everything_else_in_the_lock_and_the_podfile_is_as_it_was(self, project: Path) -> None:
         DependencyFixer.apply(project, FixSpec.from_options(Kit.options()))
-        before = (CAPTURED / "Podfile.lock").read_text().splitlines()
-        after = (project / "Podfile.lock").read_text().splitlines()
+        before = (CAPTURED / "Podfile.lock").read_text(encoding="utf-8").splitlines()
+        after = (project / "Podfile.lock").read_text(encoding="utf-8").splitlines()
         changed = [i for i, (a, b) in enumerate(zip(before, after, strict=True)) if a != b]
         assert len(before) == len(after) and 3 <= len(changed) <= 8
         assert all(
@@ -90,7 +93,7 @@ class TestTheRealProject(Fixtures):
         DependencyFixer.apply(
             project, FixSpec.from_options(Kit.options("AFNetworking", "2.7.0", "2.7.1"))
         )
-        lock = (project / "Podfile.lock").read_text()
+        lock = (project / "Podfile.lock").read_text(encoding="utf-8")
         assert (
             "  - AFNetworking/NSURLConnection (2.7.1):" in lock
             and "  - AFNetworking/NSURLSession (= 2.7.1)" in lock
@@ -98,7 +101,7 @@ class TestTheRealProject(Fixtures):
         assert "AFNetworking" not in "".join(
             line for line in lock.splitlines(True) if "2.7.0" in line
         )
-        assert "pod 'AFNetworking', '2.7.1'," in (project / "Podfile").read_text()
+        assert "pod 'AFNetworking', '2.7.1'," in (project / "Podfile").read_text(encoding="utf-8")
 
     def test_a_podspec_that_depends_on_other_pods_is_refused_with_the_command(
         self, project: Path
@@ -113,8 +116,12 @@ class TestTheRealProject(Fixtures):
             DependencyFixer.apply(project, FixSpec.from_options(Kit.options(old="1.0.0")))
 
     def test_a_pod_from_another_spec_repository_is_refused(self, project: Path) -> None:
-        text = (project / "Podfile.lock").read_text().replace("  trunk:\n", "  private-specs:\n", 1)
-        (project / "Podfile.lock").write_text(text)
+        text = (
+            (project / "Podfile.lock")
+            .read_text(encoding="utf-8")
+            .replace("  trunk:\n", "  private-specs:\n", 1)
+        )
+        (project / "Podfile.lock").write_text(text, encoding="utf-8")
         with pytest.raises(FixRefused, match="public spec repository"):
             DependencyFixer.apply(project, FixSpec.from_options(Kit.options()))
 

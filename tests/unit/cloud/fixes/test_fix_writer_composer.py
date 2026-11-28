@@ -65,13 +65,13 @@ class Kit:
 
 class TestComposer:
     def test_the_entry_at_the_old_version_moves_and_nothing_else(self, tmp_path: Path) -> None:
-        (tmp_path / "composer.lock").write_text(Kit.lock())
+        (tmp_path / "composer.lock").write_text(Kit.lock(), encoding="utf-8")
         (tmp_path / "composer.json").write_text(
-            json.dumps({"require": {"monolog/monolog": "^2.8"}})
+            json.dumps({"require": {"monolog/monolog": "^2.8"}}), encoding="utf-8"
         )
         changed = DependencyFixer.apply(tmp_path, FixSpec.from_options(Kit.options()))
         assert changed == ["composer.lock"]
-        text = (tmp_path / "composer.lock").read_text()
+        text = (tmp_path / "composer.lock").read_text(encoding="utf-8")
         document = json.loads(text)
         entry = document["packages"][0]
         assert entry["version"] == "2.9.1" and entry["source"]["reference"] == NEW_REF
@@ -87,27 +87,31 @@ class TestComposer:
         )
 
     def test_the_manifest_is_never_edited(self, tmp_path: Path) -> None:
-        (tmp_path / "composer.lock").write_text(Kit.lock())
+        (tmp_path / "composer.lock").write_text(Kit.lock(), encoding="utf-8")
         manifest = json.dumps({"require": {"monolog/monolog": "~2.8.0"}})
-        (tmp_path / "composer.json").write_text(manifest)
+        (tmp_path / "composer.json").write_text(manifest, encoding="utf-8")
         DependencyFixer.apply(tmp_path, FixSpec.from_options(Kit.options()))
-        assert (tmp_path / "composer.json").read_text() == manifest
+        assert (tmp_path / "composer.json").read_text(encoding="utf-8") == manifest
 
     @pytest.mark.parametrize("pin", ["2.8.0", "=2.8.0", "v2.8.0"])
     def test_an_exact_pin_in_the_manifest_is_refused_with_the_command_to_run(
         self, tmp_path: Path, pin: str
     ) -> None:
-        (tmp_path / "composer.lock").write_text(Kit.lock())
-        (tmp_path / "composer.json").write_text(json.dumps({"require": {"monolog/monolog": pin}}))
+        (tmp_path / "composer.lock").write_text(Kit.lock(), encoding="utf-8")
+        (tmp_path / "composer.json").write_text(
+            json.dumps({"require": {"monolog/monolog": pin}}), encoding="utf-8"
+        )
         with pytest.raises(FixRefused, match=r"composer require monolog/monolog:2\.9\.1"):
             DependencyFixer.apply(tmp_path, FixSpec.from_options(Kit.options()))
         assert (
-            json.loads((tmp_path / "composer.lock").read_text())["packages"][0]["version"]
+            json.loads((tmp_path / "composer.lock").read_text(encoding="utf-8"))["packages"][0][
+                "version"
+            ]
             == "2.8.0"
         )
 
     def test_a_lock_without_the_package_at_the_old_version_is_refused(self, tmp_path: Path) -> None:
-        (tmp_path / "composer.lock").write_text(json.dumps({"packages": []}))
+        (tmp_path / "composer.lock").write_text(json.dumps({"packages": []}), encoding="utf-8")
         with pytest.raises(FixRefused, match=r"holds monolog/monolog 2\.8\.0"):
             DependencyFixer.apply(tmp_path, FixSpec.from_options(Kit.options()))
 

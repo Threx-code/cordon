@@ -61,11 +61,11 @@ class TestRubygems:
     def test_the_gems_lines_move_and_another_gem_with_the_same_prefix_does_not(
         self, tmp_path: Path
     ) -> None:
-        (tmp_path / "Gemfile.lock").write_text(LOCK)
+        (tmp_path / "Gemfile.lock").write_text(LOCK, encoding="utf-8")
         assert DependencyFixer.apply(tmp_path, FixSpec.from_options(Kit.options())) == [
             "Gemfile.lock"
         ]
-        text = (tmp_path / "Gemfile.lock").read_text()
+        text = (tmp_path / "Gemfile.lock").read_text(encoding="utf-8")
         assert f"    rake ({NEW})\n" in text and f"  rake (= {NEW})\n" in text
         assert f"  rake ({NEW}) sha256={SUM_NEW}\n" in text
         assert "rake-compiler (1.0)" in text and "      rake (>= 12.2)" in text, (
@@ -76,29 +76,30 @@ class TestRubygems:
     def test_an_exact_pin_in_the_gemfile_moves_and_a_pessimistic_one_does_not(
         self, tmp_path: Path
     ) -> None:
-        (tmp_path / "Gemfile.lock").write_text(LOCK)
+        (tmp_path / "Gemfile.lock").write_text(LOCK, encoding="utf-8")
         (tmp_path / "Gemfile").write_text(
-            f'source "https://rubygems.org"\ngem "rake", "{OLD}"\ngem "rails", "~> 7.0"\n'
+            f'source "https://rubygems.org"\ngem "rake", "{OLD}"\ngem "rails", "~> 7.0"\n',
+            encoding="utf-8",
         )
         DependencyFixer.apply(tmp_path, FixSpec.from_options(Kit.options()))
-        assert f'gem "rake", "{NEW}"' in (tmp_path / "Gemfile").read_text()
+        assert f'gem "rake", "{NEW}"' in (tmp_path / "Gemfile").read_text(encoding="utf-8")
 
     def test_a_pessimistic_requirement_admits_the_new_version_and_is_left_alone(
         self, tmp_path: Path
     ) -> None:
-        (tmp_path / "Gemfile.lock").write_text(LOCK)
-        (tmp_path / "Gemfile").write_text("gem 'rake', '~> 13.2.0'\n")
+        (tmp_path / "Gemfile.lock").write_text(LOCK, encoding="utf-8")
+        (tmp_path / "Gemfile").write_text("gem 'rake', '~> 13.2.0'\n", encoding="utf-8")
         DependencyFixer.apply(tmp_path, FixSpec.from_options(Kit.options()))
-        assert (tmp_path / "Gemfile").read_text() == "gem 'rake', '~> 13.2.0'\n"
+        assert (tmp_path / "Gemfile").read_text(encoding="utf-8") == "gem 'rake', '~> 13.2.0'\n"
 
     def test_a_lock_without_a_checksums_section_is_written_without_one(
         self, tmp_path: Path
     ) -> None:
         (tmp_path / "Gemfile.lock").write_text(
-            LOCK.split("CHECKSUMS")[0] + "BUNDLED WITH\n   2.4.0\n"
+            LOCK.split("CHECKSUMS")[0] + "BUNDLED WITH\n   2.4.0\n", encoding="utf-8"
         )
         DependencyFixer.apply(tmp_path, FixSpec.from_options(Kit.options()))
-        text = (tmp_path / "Gemfile.lock").read_text()
+        text = (tmp_path / "Gemfile.lock").read_text(encoding="utf-8")
         assert "CHECKSUMS" not in text and f"    rake ({NEW})" in text
 
     def test_crlf_endings_stay_crlf(self, tmp_path: Path) -> None:
@@ -112,7 +113,7 @@ class TestRubygems:
             FixSpec.from_options(Kit.options(dependencies_to=["rack:>= 2"]))
 
     def test_nothing_that_pins_the_old_version_is_refused(self, tmp_path: Path) -> None:
-        (tmp_path / "Gemfile.lock").write_text(LOCK.replace(OLD, "13.1.0"))
+        (tmp_path / "Gemfile.lock").write_text(LOCK.replace(OLD, "13.1.0"), encoding="utf-8")
         with pytest.raises(FixRefused, match=r"pins rake 13\.2\.0"):
             DependencyFixer.apply(tmp_path, FixSpec.from_options(Kit.options()))
 
@@ -126,12 +127,13 @@ class TestRubygems:
     def test_the_payload_the_platform_builds_from_the_registrys_answer_is_applied(
         self, tmp_path: Path
     ) -> None:
-        shared = json.loads((ROOT / "tests/unit/cloud/fixes/payloads/rubygems.json").read_text())
-        (tmp_path / "Gemfile.lock").write_text(LOCK)
+        shared = json.loads(
+            (ROOT / "tests/unit/cloud/fixes/payloads/rubygems.json").read_text(encoding="utf-8")
+        )
+        (tmp_path / "Gemfile.lock").write_text(LOCK, encoding="utf-8")
         document = Kit.options()
         document["payload"] = shared["payload"]
         DependencyFixer.apply(tmp_path, FixSpec.from_options(document))
-        assert (
-            f"  rake ({NEW}) sha256={shared['payload']['checksum']}\n"
-            in (tmp_path / "Gemfile.lock").read_text()
-        )
+        assert f"  rake ({NEW}) sha256={shared['payload']['checksum']}\n" in (
+            tmp_path / "Gemfile.lock"
+        ).read_text(encoding="utf-8")
