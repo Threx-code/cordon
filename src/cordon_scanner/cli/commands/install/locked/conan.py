@@ -33,7 +33,7 @@ class ConanTools:
             verdict = context.check(plan, files)
             if not verdict.ok:
                 return context.blocked(verdict)
-        return context.run([conan, *args], project)
+        return context.run([conan, *ConanPlanner.offline(args)], project)
 
 
 __all__ = ["ConanTools"]
