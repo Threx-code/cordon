@@ -1,9 +1,11 @@
 """The image fix writer: a reference to the old tag moves in a Dockerfile, a Compose file and a Kubernetes manifest, in any
 spelling of the name, carrying the new index digest only where it carried one. The files are written to the formats'
-documentation (real ones are on the list); the tag and digest are real (nginx 1.27.4's index, as the registry sent it)."""
+documentation (real ones are on the list); the tag and digest are real (nginx 1.27.4's index, as the registry sent it).
+"""
 
 from __future__ import annotations
 
+import hashlib
 import json
 from pathlib import Path
 from typing import Any
@@ -72,9 +74,13 @@ class TestTheReferences:
         assert lines[1] == f"FROM --platform=linux/amd64 nginx:1.27.4@{DIGEST} AS web"
         assert lines[2] == "FROM docker.io/library/nginx:1.27.4 AS plain"
         assert (
-            lines[3] == "FROM nginx:1.27.2 AS other" and lines[4] == f"FROM nginx@{OLD} AS bydigest"
+            lines[3] == "FROM nginx:1.27.2 AS other"
+            and lines[4] == f"FROM nginx@{OLD} AS bydigest"
         )
-        assert lines[5] == "FROM nginxinc/nginx:1.27.3" and lines[6] == "COPY --from=web /x /y"
+        assert (
+            lines[5] == "FROM nginxinc/nginx:1.27.3"
+            and lines[6] == "COPY --from=web /x /y"
+        )
 
     def test_a_compose_file_and_a_manifest_move_with_their_quotes_comments_and_indentation(
         self, tmp_path: Path
@@ -86,7 +92,9 @@ class TestTheReferences:
             "docker-compose.yml",
             "k8s/pod.yaml",
         ]
-        compose = (tmp_path / "docker-compose.yml").read_text(encoding="utf-8").splitlines()
+        compose = (
+            (tmp_path / "docker-compose.yml").read_text(encoding="utf-8").splitlines()
+        )
         assert compose[2] == '    image: "nginx:1.27.4"'
         assert compose[4] == f"    image: library/nginx:1.27.4@{DIGEST}  # keep"
         assert compose[6] == "    image: postgres:1.27.3"
@@ -96,15 +104,20 @@ class TestTheReferences:
             and pod[4] == "    - image: index.docker.io/library/nginx:1.27.4"
         )
 
-    def test_a_repository_with_no_such_reference_is_refused(self, tmp_path: Path) -> None:
+    def test_a_repository_with_no_such_reference_is_refused(
+        self, tmp_path: Path
+    ) -> None:
         (tmp_path / "Dockerfile").write_text("FROM nginx:1.27.2\n", encoding="utf-8")
         with pytest.raises(FixRefused, match=r"references nginx:1\.27\.3"):
             DependencyFixer.apply(tmp_path, FixSpec.from_options(Kit.options()))
 
     @pytest.mark.parametrize(
-        "payload", [{"digest": "sha256:abc", "tag": "1.27.4"}, {"digest": DIGEST, "tag": "9.9.9"}]
+        "payload",
+        [{"digest": "sha256:abc", "tag": "1.27.4"}, {"digest": DIGEST, "tag": "9.9.9"}],
     )
-    def test_a_digest_or_tag_that_is_not_the_move_is_refused(self, payload: dict) -> None:
+    def test_a_digest_or_tag_that_is_not_the_move_is_refused(
+        self, payload: dict
+    ) -> None:
         with pytest.raises(FixRefused):
             FixSpec.from_options(Kit.options(payload=payload))
 
@@ -116,7 +129,9 @@ class TestCopyFromAnImage:
         DependencyFixer.apply(tmp_path, FixSpec.from_options(Kit.options()))
         return (tmp_path / "Dockerfile").read_text(encoding="utf-8").splitlines()
 
-    def test_a_copy_that_takes_files_from_the_image_moves_with_it(self, tmp_path: Path) -> None:
+    def test_a_copy_that_takes_files_from_the_image_moves_with_it(
+        self, tmp_path: Path
+    ) -> None:
         lines = self.apply(
             tmp_path,
             "FROM alpine:3.20 AS build\nCOPY --from=nginx:1.27.3 /etc/nginx/nginx.conf /nginx.conf\n"
@@ -135,3 +150,74 @@ class TestCopyFromAnImage:
         )
         assert lines[0] == "FROM nginx:1.27.4"
         assert lines[1:] == ["COPY --from=nginx:1.27.2 /a /b", "COPY nginx:1.27.3 /c"]
+
+
+class TestRealFiles:
+    """A Dockerfile and a Compose file from docker/awesome-compose, with the index digest of the new tag as Docker Hub
+    served it (`fix_captures/`): the reference moves and every other byte stays."""
+
+    CAPTURES = ROOT / "tests/unit/cloud/fixes/fix_captures"
+
+    def options(self, name: str, old: str, new: str, index: str) -> dict[str, Any]:
+        digest = (
+            "sha256:" + hashlib.sha256((self.CAPTURES / index).read_bytes()).hexdigest()
+        )
+        return {
+            "ecosystem": "image",
+            "name": name,
+            "from_version": old,
+            "to_version": new,
+            "branch": "cordon/fix-image",
+            "commit_message": f"Bump {name} from {old} to {new}",
+            "payload": {"digest": digest, "tag": new},
+        }
+
+    def test_the_index_file_is_what_the_registry_named_by_its_digest(self) -> None:
+        index = (
+            self.CAPTURES / "dockerhub-index-mariadb-10.6.5-focal.json"
+        ).read_bytes()
+        assert hashlib.sha256(index).hexdigest() == (
+            "ca31f38b6e325ece985d857db7eba1fe59928b4fd83ff8a55cb912c9684b9e43"
+        )
+
+    def test_the_spring_backends_dockerfile_moves_the_maven_stage_and_nothing_else(
+        self, tmp_path: Path
+    ) -> None:
+        original = (
+            self.CAPTURES / "awesome-compose-spring-postgres-backend.Dockerfile"
+        ).read_bytes()
+        (tmp_path / "Dockerfile").write_bytes(original)
+        options = self.options(
+            "maven",
+            "3.8.5-eclipse-temurin-17",
+            "3.8.6-eclipse-temurin-17",
+            "dockerhub-index-maven-3.8.6-eclipse-temurin-17.json",
+        )
+        assert DependencyFixer.apply(tmp_path, FixSpec.from_options(options)) == [
+            "Dockerfile"
+        ]
+        assert original.count(b"maven:3.8.5-eclipse-temurin-17") == 1
+        assert (tmp_path / "Dockerfile").read_bytes() == original.replace(
+            b"maven:3.8.5-eclipse-temurin-17", b"maven:3.8.6-eclipse-temurin-17"
+        )
+
+    def test_the_wordpress_compose_file_moves_mariadb_and_leaves_the_commented_mysql_line(
+        self, tmp_path: Path
+    ) -> None:
+        original = (
+            self.CAPTURES / "awesome-compose-wordpress-mysql-compose.yaml"
+        ).read_bytes()
+        (tmp_path / "compose.yaml").write_bytes(original)
+        options = self.options(
+            "mariadb",
+            "10.6.4-focal",
+            "10.6.5-focal",
+            "dockerhub-index-mariadb-10.6.5-focal.json",
+        )
+        assert DependencyFixer.apply(tmp_path, FixSpec.from_options(options)) == [
+            "compose.yaml"
+        ]
+        assert original.count(b"mariadb:10.6.4-focal") == 1
+        assert (tmp_path / "compose.yaml").read_bytes() == original.replace(
+            b"mariadb:10.6.4-focal", b"mariadb:10.6.5-focal"
+        )
