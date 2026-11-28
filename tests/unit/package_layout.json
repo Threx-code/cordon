@@ -1293,6 +1293,7 @@
   "test_js_scan_in_place.py": "analysis/javascript",
   "test_scan_caches.py": "foundation",
   "test_scan_enrichment.py": "cli/commands",
+  "test_sbom_command.py": "cli/commands",
   "test_atr_gate.py": "intel/malware",
   "test_reuse_delta.py": "intel/malware",
   "test_reuse_delta_producer.py": "intel/malware",

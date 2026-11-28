@@ -119,7 +119,6 @@
  "src/cordon_scanner/cli/commands/review.py": 25,
  "src/cordon_scanner/cli/commands/rules.py": 11,
  "src/cordon_scanner/cli/commands/runner.py": 17,
- "src/cordon_scanner/cli/commands/sbom.py": 9,
  "src/cordon_scanner/cli/commands/scan/command.py": 23,
  "src/cordon_scanner/cli/commands/scan/enrichment.py": 3,
  "src/cordon_scanner/cli/commands/scan/organisation_policy.py": 1,
