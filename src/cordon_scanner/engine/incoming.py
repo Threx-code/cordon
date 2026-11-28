@@ -270,20 +270,20 @@ class Incoming:
             # written: WinError 32), so the delete is retried briefly before it is given up.
             with contextlib.suppress(OSError):
                 Path(path).chmod(stat.S_IWRITE)
-            for attempt in range(_REMOVE_ATTEMPTS):
+            for attempt in range(_REMOVE_ATTEMPTS - 1):
                 try:
                     function(path)
                     return
                 except FileNotFoundError:
                     return
                 except PermissionError:
-                    if attempt == _REMOVE_ATTEMPTS - 1:
-                        raise
                     time.sleep(0.05 * (attempt + 1))
+            with contextlib.suppress(FileNotFoundError):
+                function(path)
 
         if sys.version_info >= (3, 12):
             shutil.rmtree(root, onexc=writable)
-        else:
+        else:  # pragma: no cover - Python 3.11 only
             shutil.rmtree(root, onerror=writable)
         if keep_directory:
             root.mkdir(exist_ok=True)
@@ -343,7 +343,11 @@ class Incoming:
         behind = cls.own_git(["merge-base", "--is-ancestor", incoming, head], root)
         if behind.returncode == 0:
             return None, "already up to date"
-        check = cls.check(GitRepository(root), incoming, config, base_rev=head)
+        repository = GitRepository(root)
+        try:
+            check = cls.check(repository, incoming, config, base_rev=head)
+        finally:
+            repository.close()
         if not check.ok:
             return check, f"not merged: {incoming[:12]} was blocked; your checkout is unchanged"
         done = cls.own_git(
@@ -377,12 +381,15 @@ class Incoming:
         if os.environ.get(INCOMING_ENV) or branch_switch != "1" or previous == current:
             return None
         repository = GitRepository(root)
-        if cls._is_null(previous):
-            check = cls.check(repository, current, config)
-            if not check.ok:
-                cls._empty_working_tree(root, repository)
-            return check
-        check = cls.check(repository, current, config, base_rev=previous)
+        try:
+            if cls._is_null(previous):
+                check = cls.check(repository, current, config)
+                if not check.ok:
+                    cls._empty_working_tree(root, repository)
+                return check
+            check = cls.check(repository, current, config, base_rev=previous)
+        finally:
+            repository.close()
         if not check.ok:
             back = cls.own_git(["checkout", "--quiet", "-"], root)
             if back.returncode != 0:
@@ -401,7 +408,11 @@ class Incoming:
         after = cls._rev(root, "HEAD")
         if before is None or after is None or before == after:
             return None
-        check = cls.check(GitRepository(root), after, config, base_rev=before)
+        repository = GitRepository(root)
+        try:
+            check = cls.check(repository, after, config, base_rev=before)
+        finally:
+            repository.close()
         if not check.ok:
             cls.own_git(["reset", "--quiet", "--merge", before], root)
         return check
