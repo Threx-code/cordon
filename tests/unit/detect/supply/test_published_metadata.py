@@ -294,6 +294,16 @@ class TestImagesAndProviders:
         assert facts is not None
         assert (facts.name, facts.version) == ("null", "3.2.2")
 
+    def test_a_provider_binary_with_no_version_in_its_name_still_names_the_provider(self) -> None:
+        member = "terraform-provider-cloudstack"
+        assert PublishedMetadata.kind(member) == "terraform"
+        facts = PublishedMetadata.read("terraform", "", member, frozenset())
+        assert facts is not None
+        assert (facts.name, facts.version) == ("cloudstack", "")
+
+    def test_a_readme_beside_the_binary_is_not_a_provider(self) -> None:
+        assert PublishedMetadata.kind("terraform-provider-notes.md") != "terraform"
+
     def test_a_terraform_module_has_no_name_to_read_and_the_table_says_why(self) -> None:
         reason = PublishedMetadata.MODULE_REASON
         assert "module" in reason.lower()

@@ -649,12 +649,12 @@ class ImageReaders:
     def terraform(text: str, member: str, paths: frozenset[str]) -> Facts | None:
         """A provider's release zip holds one binary whose own name carries the provider and its version."""
         found = re.match(
-            r"^terraform-provider-([a-z0-9][a-z0-9-]{0,100})_v?(\d[^_/]{0,50}?)(?:_x\d{1,2})?(?:\.exe)?$",
+            r"^terraform-provider-([a-z0-9][a-z0-9-]{0,100})(?:_v?(\d[^_/]{0,50}?)(?:_x\d{1,2})?)?(?:\.exe)?$",
             member,
         )
         if not found:
             return None
-        return Facts(name=found.group(1), version=found.group(2), runs=True)
+        return Facts(name=found.group(1), version=found.group(2) or "", runs=True)
 
 
 class PublishedMetadata:
@@ -714,7 +714,7 @@ class PublishedMetadata:
             re.compile(r"^(?:blobs/sha256/[0-9a-f]{64}|[0-9a-f]{64}\.json)$"), "image", True, False
         ),
         "terraform": Row(
-            re.compile(r"^terraform-provider-[^/]+_v?\d[^/]*$"),
+            re.compile(r"^terraform-provider-[^/.]+(?:_v?\d[^/]*)?(?:\.exe)?$"),
             "terraform",
             False,
             True,
