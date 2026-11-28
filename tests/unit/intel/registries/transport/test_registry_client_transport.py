@@ -49,25 +49,53 @@ class Opener:
         return outcome
 
 
-def http_error(code: int) -> urllib.error.HTTPError:
-    return urllib.error.HTTPError(URL, code, "status", {}, io.BytesIO(b""))  # type: ignore[arg-type]
+class Kit:
+    """Helpers the tests below share."""
+
+    @staticmethod
+    def http_error(code: int) -> urllib.error.HTTPError:
+        return urllib.error.HTTPError(URL, code, "status", {}, io.BytesIO(b""))  # type: ignore[arg-type]
 
 
-@pytest.fixture
-def opener(monkeypatch: pytest.MonkeyPatch):
-    slept: list[float] = []
-    monkeypatch.setattr(module.time, "sleep", slept.append)
+    @staticmethod
+    def served(monkeypatch: pytest.MonkeyPatch, answer: Any) -> list[str]:
+        asked: list[str] = []
 
-    def install(*outcomes: Any) -> Opener:
-        fake = Opener(list(outcomes))
-        monkeypatch.setattr(urllib.request, "build_opener", lambda *a: fake)
-        fake.slept = slept  # type: ignore[attr-defined]
-        return fake
+        def fetch(
+            url: str, *, accept: str = "application/json", array: bool = False
+        ) -> Any:
+            asked.append(url)
+            if isinstance(answer, Exception):
+                raise answer
+            return answer(url) if callable(answer) else answer
 
-    return install
+        monkeypatch.setattr(RegistryClient, "_fetch", staticmethod(fetch))
+        return asked
 
 
-class TestFetch:
+    @staticmethod
+    def other_not_asked(asked: list[str]) -> bool:
+        return all("other" not in url for url in asked)
+
+
+class Fixtures:
+    """The fixtures the tests below use."""
+
+    @pytest.fixture
+    def opener(self, monkeypatch: pytest.MonkeyPatch):
+        slept: list[float] = []
+        monkeypatch.setattr(module.time, "sleep", slept.append)
+
+        def install(*outcomes: Any) -> Opener:
+            fake = Opener(list(outcomes))
+            monkeypatch.setattr(urllib.request, "build_opener", lambda *a: fake)
+            fake.slept = slept  # type: ignore[attr-defined]
+            return fake
+
+        return install
+
+
+class TestFetch(Fixtures):
     def test_a_plain_http_address_is_refused_before_any_request(self, opener) -> None:
         fake = opener()
         with pytest.raises(RegistryError, match=r"non-HTTPS registry URL: http"):
@@ -108,7 +136,7 @@ class TestFetch:
             RegistryClient._fetch(URL)
 
     def test_a_missing_package_is_not_found_and_not_retried(self, opener) -> None:
-        fake = opener(http_error(404))
+        fake = opener(Kit.http_error(404))
         with pytest.raises(
             PackageNotFound, match=r"registry\.npmjs\.org has no package by that name"
         ):
@@ -116,7 +144,7 @@ class TestFetch:
         assert len(fake.requests) == 1
 
     def test_a_status_that_is_an_answer_is_raised_at_once(self, opener) -> None:
-        fake = opener(http_error(403))
+        fake = opener(Kit.http_error(403))
         with pytest.raises(RegistryError, match=r"HTTP 403 from registry\.npmjs\.org"):
             RegistryClient._fetch(URL)
         assert len(fake.requests) == 1
@@ -124,7 +152,7 @@ class TestFetch:
     def test_a_busy_registry_is_asked_again_with_a_growing_wait_and_then_answers(
         self, opener
     ) -> None:
-        fake = opener(http_error(503), http_error(429), Answer(b'{"ok": true}'))
+        fake = opener(Kit.http_error(503), Kit.http_error(429), Answer(b'{"ok": true}'))
         assert RegistryClient._fetch(URL) == {"ok": True}
         assert len(fake.requests) == 3
         assert fake.slept == [
@@ -135,7 +163,7 @@ class TestFetch:
     def test_a_registry_that_stays_busy_is_given_up_on_after_the_attempts(
         self, opener
     ) -> None:
-        fake = opener(*[http_error(503) for _ in range(module.RETRY_ATTEMPTS)])
+        fake = opener(*[Kit.http_error(503) for _ in range(module.RETRY_ATTEMPTS)])
         with pytest.raises(RegistryError, match=r"HTTP 503 from registry\.npmjs\.org"):
             RegistryClient._fetch(URL)
         assert len(fake.requests) == module.RETRY_ATTEMPTS
@@ -210,7 +238,7 @@ class TestFetch:
             RegistryClient._fetch(URL)
 
 
-class TestPypiFileForAVersion:
+class TestPypiFileForAVersion(Fixtures):
     @pytest.mark.parametrize(
         "filename",
         [
@@ -235,22 +263,7 @@ class TestPypiFileForAVersion:
         assert RegistryClient._is_file_for_version("foo-1.2.3-1.2.tar.gz", "1.2")
 
 
-def served(monkeypatch: pytest.MonkeyPatch, answer: Any) -> list[str]:
-    asked: list[str] = []
-
-    def fetch(
-        url: str, *, accept: str = "application/json", array: bool = False
-    ) -> Any:
-        asked.append(url)
-        if isinstance(answer, Exception):
-            raise answer
-        return answer(url) if callable(answer) else answer
-
-    monkeypatch.setattr(RegistryClient, "_fetch", staticmethod(fetch))
-    return asked
-
-
-class TestPypiAttestationCount:
+class TestPypiAttestationCount(Fixtures):
     def files(self, *entries: Any) -> dict[str, Any]:
         return {"files": list(entries)}
 
@@ -263,7 +276,7 @@ class TestPypiAttestationCount:
     def test_an_attested_file_of_the_version_is_seen(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        served(
+        Kit.served(
             monkeypatch,
             self.files(
                 self.entry(
@@ -276,7 +289,7 @@ class TestPypiAttestationCount:
     def test_an_unattested_version_counts_the_attested_releases_that_came_before_it(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        served(
+        Kit.served(
             monkeypatch,
             self.files(
                 self.entry(
@@ -298,7 +311,7 @@ class TestPypiAttestationCount:
     def test_a_version_the_index_does_not_list_has_no_attestation_and_no_earlier_count(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        served(
+        Kit.served(
             monkeypatch,
             self.files(
                 self.entry(
@@ -311,42 +324,42 @@ class TestPypiAttestationCount:
     def test_an_unanswered_question_is_no_attestation_seen(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        served(monkeypatch, RegistryError("down"))
+        Kit.served(monkeypatch, RegistryError("down"))
         assert RegistryClient._pypi_attestations("foo", "1.0") == (False, 0)
 
     def test_a_file_list_that_is_not_a_list_is_no_attestation_seen(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        served(monkeypatch, {"files": "none"})
+        Kit.served(monkeypatch, {"files": "none"})
         assert RegistryClient._pypi_attestations("foo", "1.0") == (False, 0)
 
     def test_the_name_is_quoted_into_the_simple_index_path(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        asked = served(monkeypatch, {"files": []})
+        asked = Kit.served(monkeypatch, {"files": []})
         RegistryClient._pypi_attestations("a/b", "1.0")
         assert asked == ["https://pypi.org/simple/a%2Fb/"]
 
 
-class TestAttestationPayloads:
+class TestAttestationPayloads(Fixtures):
     def test_no_version_gives_nothing_and_asks_nothing(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        asked = served(monkeypatch, {})
+        asked = Kit.served(monkeypatch, {})
         assert RegistryClient.attestation_payload("npm", "left-pad", None) is None
         assert asked == []
 
     def test_an_ecosystem_with_no_attestations_gives_nothing(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        asked = served(monkeypatch, {})
+        asked = Kit.served(monkeypatch, {})
         assert RegistryClient.attestation_payload("cargo", "serde", "1.0.0") is None
         assert asked == []
 
     def test_a_registry_that_cannot_be_reached_gives_nothing(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        served(monkeypatch, RegistryError("down"))
+        Kit.served(monkeypatch, RegistryError("down"))
         assert RegistryClient.attestation_payload("npm", "left-pad", "1.0.0") is None
 
     def test_npm_follows_the_attestations_url_the_packument_names(
@@ -359,7 +372,7 @@ class TestAttestationPayloads:
             },
             url: {"attestations": [1]},
         }
-        asked = served(monkeypatch, lambda u: documents[u])
+        asked = Kit.served(monkeypatch, lambda u: documents[u])
         assert RegistryClient.attestation_payload("npm", "left-pad", "1.0.0") == {
             "attestations": [1]
         }
@@ -368,14 +381,14 @@ class TestAttestationPayloads:
     def test_npm_with_no_attestations_url_gives_nothing(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        served(monkeypatch, {"versions": {"1.0.0": {"dist": {}}}})
+        Kit.served(monkeypatch, {"versions": {"1.0.0": {"dist": {}}}})
         assert RegistryClient.attestation_payload("npm", "left-pad", "1.0.0") is None
 
     def test_an_attestations_url_off_the_ecosystems_hosts_is_refused_and_not_fetched(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         evil = "https://evil.example/attestations"
-        asked = served(
+        asked = Kit.served(
             monkeypatch,
             {"versions": {"1.0.0": {"dist": {"attestations": {"url": evil}}}}},
         )
@@ -413,7 +426,7 @@ class TestAttestationPayloads:
                 },
             ]
         }
-        asked = served(monkeypatch, lambda u: simple if "simple" in u else {"which": u})
+        asked = Kit.served(monkeypatch, lambda u: simple if "simple" in u else {"which": u})
         assert RegistryClient.attestation_payload("pypi", "foo", "1.0", "CC") == {
             "which": sdist
         }
@@ -424,18 +437,18 @@ class TestAttestationPayloads:
         assert RegistryClient.attestation_payload("pypi", "foo", "1.0") == {
             "which": wheel
         }
-        assert other_not_asked(asked)
+        assert Kit.other_not_asked(asked)
 
     def test_pypi_with_a_file_list_that_is_not_a_list_gives_nothing(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        served(monkeypatch, {"files": {}})
+        Kit.served(monkeypatch, {"files": {}})
         assert RegistryClient.attestation_payload("pypi", "foo", "1.0") is None
 
     def test_pypi_file_with_hashes_that_are_not_a_table_never_matches_a_digest(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        served(
+        Kit.served(
             monkeypatch,
             {
                 "files": [
@@ -450,7 +463,7 @@ class TestAttestationPayloads:
         assert RegistryClient.attestation_payload("pypi", "foo", "1.0", "aa") is None
 
     def test_rubygems_names_its_bundles(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        asked = served(monkeypatch, {"items": [{"b": 1}]})
+        asked = Kit.served(monkeypatch, {"items": [{"b": 1}]})
         assert RegistryClient.attestation_payload("rubygems", "rails", "7.1.0") == {
             "bundles": [{"b": 1}]
         }
@@ -459,7 +472,7 @@ class TestAttestationPayloads:
     def test_rubygems_with_no_bundles_gives_nothing(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        served(monkeypatch, {"items": []})
+        Kit.served(monkeypatch, {"items": []})
         assert RegistryClient.attestation_payload("rubygems", "rails", "7.1.0") is None
 
     @pytest.mark.parametrize(
@@ -469,14 +482,14 @@ class TestAttestationPayloads:
     def test_rubygems_never_builds_a_url_from_a_name_that_could_climb(
         self, monkeypatch: pytest.MonkeyPatch, name: str, version: str
     ) -> None:
-        asked = served(monkeypatch, {"items": [1]})
+        asked = Kit.served(monkeypatch, {"items": [1]})
         assert RegistryClient._rubygems_attestation_payload(name, version) is None
         assert asked == []
 
     def test_maven_gives_the_bundle_beside_the_jar(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        asked = served(monkeypatch, {"messageSignature": {}})
+        asked = Kit.served(monkeypatch, {"messageSignature": {}})
         assert RegistryClient.attestation_payload(
             "maven", "org.apache:commons", "1.0"
         ) == {"bundle": {"messageSignature": {}}}
@@ -487,7 +500,7 @@ class TestAttestationPayloads:
     def test_maven_with_an_empty_document_gives_nothing(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        served(monkeypatch, {})
+        Kit.served(monkeypatch, {})
         assert (
             RegistryClient.attestation_payload("gradle", "org.apache:commons", "1.0")
             is None
@@ -508,35 +521,31 @@ class TestAttestationPayloads:
     def test_maven_never_builds_a_url_from_a_name_or_version_that_could_climb(
         self, monkeypatch: pytest.MonkeyPatch, name: str, version: str
     ) -> None:
-        asked = served(monkeypatch, {"x": 1})
+        asked = Kit.served(monkeypatch, {"x": 1})
         assert RegistryClient._maven_attestation_payload(name, version) is None
         assert asked == []
 
 
-def other_not_asked(asked: list[str]) -> bool:
-    return all("other" not in url for url in asked)
-
-
-class TestNpmWeeklyDownloadsAndAge:
+class TestNpmWeeklyDownloadsAndAge(Fixtures):
     def test_the_weekly_count_is_the_registrys_integer(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        asked = served(monkeypatch, {"downloads": 1234})
+        asked = Kit.served(monkeypatch, {"downloads": 1234})
         assert RegistryClient._npm_weekly_downloads("@scope/pkg") == 1234
         assert asked[0].endswith("/downloads/point/last-week/@scope/pkg")
 
     def test_a_count_that_is_not_an_integer_or_an_unanswered_question_is_none(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        served(monkeypatch, {"downloads": "many"})
+        Kit.served(monkeypatch, {"downloads": "many"})
         assert RegistryClient._npm_weekly_downloads("pkg") is None
-        served(monkeypatch, RegistryError("down"))
+        Kit.served(monkeypatch, RegistryError("down"))
         assert RegistryClient._npm_weekly_downloads("pkg") is None
 
     def test_the_version_manifest_asks_for_that_version_with_the_name_unquoted_at_the_scope(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        asked = served(monkeypatch, {"name": "@scope/pkg"})
+        asked = Kit.served(monkeypatch, {"name": "@scope/pkg"})
         assert RegistryClient.version_manifest("@scope/pkg", "1.0.0+b/1") == {
             "name": "@scope/pkg"
         }

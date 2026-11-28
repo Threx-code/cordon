@@ -121,19 +121,23 @@ class Tree:
         self.documents[f"{VcpkgArchive.API}/trees/{'1' * 40}"] = {"tree": entries}
 
 
-def located(
-    portfile: str,
-    manifest: str | None = '{"version": "2.0.1"}',
-    version: str = "2.0.1#4",
-):
-    return SOURCE.locate("demo", version, Tree(portfile, manifest).documents)
+class Kit:
+    """Helpers the tests below share."""
+
+    @staticmethod
+    def located(
+        portfile: str,
+        manifest: str | None = '{"version": "2.0.1"}',
+        version: str = "2.0.1#4",
+    ):
+        return SOURCE.locate("demo", version, Tree(portfile, manifest).documents)
 
 
 class TestTheArchiveEachCallNames:
     def test_a_github_port_names_the_archive_of_its_ref_with_the_version_filled_in(
         self,
     ) -> None:
-        found = located(
+        found = Kit.located(
             f"vcpkg_from_github(OUT_SOURCE_PATH P REPO owner/${{PORT}} REF v${{VERSION}} SHA512 {SHA512})"
         )
         assert found is not None
@@ -145,7 +149,7 @@ class TestTheArchiveEachCallNames:
         self,
     ) -> None:
         for manifest in (None, "{not json", "{}"):
-            found = located(
+            found = Kit.located(
                 f"vcpkg_from_github(REPO o/r REF v${{VERSION}} SHA512 {SHA512})",
                 manifest,
             )
@@ -153,7 +157,7 @@ class TestTheArchiveEachCallNames:
 
     def test_the_manifest_may_name_its_version_under_any_of_its_four_keys(self) -> None:
         for key in ("version", "version-semver", "version-date", "version-string"):
-            found = located(
+            found = Kit.located(
                 f"vcpkg_from_github(REPO o/r REF ${{VERSION}} SHA512 {SHA512})",
                 json.dumps({key: "9.9"}),
             )
@@ -163,16 +167,16 @@ class TestTheArchiveEachCallNames:
     def test_a_github_repo_that_is_not_owner_slash_name_has_no_archive(
         self, repo: str
     ) -> None:
-        assert located(f"vcpkg_from_github(REPO {repo} REF v1 SHA512 {SHA512})") is None
+        assert Kit.located(f"vcpkg_from_github(REPO {repo} REF v1 SHA512 {SHA512})") is None
 
     @pytest.mark.parametrize("ref", ["", "a..b", "x?y=1"])
     def test_a_ref_that_is_empty_climbs_or_carries_a_query_has_no_archive(
         self, ref: str
     ) -> None:
-        assert located(f"vcpkg_from_github(REPO o/r REF {ref} SHA512 {SHA512})") is None
+        assert Kit.located(f"vcpkg_from_github(REPO o/r REF {ref} SHA512 {SHA512})") is None
 
     def test_a_ref_with_a_slash_is_kept_as_one_path_segment(self) -> None:
-        found = located(f"vcpkg_from_github(REPO o/r REF release/1.0 SHA512 {SHA512})")
+        found = Kit.located(f"vcpkg_from_github(REPO o/r REF release/1.0 SHA512 {SHA512})")
         assert (
             found is not None
             and found.url == "https://github.com/o/r/archive/release%2F1.0.tar.gz"
@@ -181,7 +185,7 @@ class TestTheArchiveEachCallNames:
     def test_a_gitlab_port_names_the_archive_on_its_own_host_or_gitlab_com(
         self,
     ) -> None:
-        own = located(
+        own = Kit.located(
             f"vcpkg_from_gitlab(GITLAB_URL https://gitlab.example.org/ REPO group/proj REF v1 SHA512 {SHA512})"
         )
         assert own is not None
@@ -189,7 +193,7 @@ class TestTheArchiveEachCallNames:
             own.url
             == "https://gitlab.example.org/group/proj/-/archive/v1/proj-v1.tar.gz"
         )
-        public = located(f"vcpkg_from_gitlab(REPO group/proj REF v1 SHA512 {SHA512})")
+        public = Kit.located(f"vcpkg_from_gitlab(REPO group/proj REF v1 SHA512 {SHA512})")
         assert public is not None and public.url.startswith(
             "https://gitlab.com/group/proj/-/archive/v1/"
         )
@@ -207,12 +211,12 @@ class TestTheArchiveEachCallNames:
     def test_a_gitlab_port_with_a_missing_or_climbing_repo_or_ref_has_no_archive(
         self, arguments: str
     ) -> None:
-        assert located(f"vcpkg_from_gitlab({arguments} SHA512 {SHA512})") is None
+        assert Kit.located(f"vcpkg_from_gitlab({arguments} SHA512 {SHA512})") is None
 
     def test_a_distfile_port_names_the_first_https_url_with_its_own_file_name(
         self,
     ) -> None:
-        found = located(
+        found = Kit.located(
             f"vcpkg_download_distfile(ARCHIVE URLS http://insecure.example/a.tgz https://example.org/${{PORT}}-${{VERSION}}.tar.gz "
             f"FILENAME demo-${{VERSION}}.tgz SHA512 {SHA512})"
         )
@@ -224,20 +228,20 @@ class TestTheArchiveEachCallNames:
         self,
     ) -> None:
         assert (
-            located(
+            Kit.located(
                 f"vcpkg_download_distfile(A URLS http://example.org/a.tgz SHA512 {SHA512})"
             )
             is None
         )
         assert (
-            located(
+            Kit.located(
                 f"vcpkg_download_distfile(A URLS https://example.org/${{OTHER}}.tgz SHA512 {SHA512})"
             )
             is None
         )
 
     def test_a_distfile_without_a_filename_is_named_after_its_url(self) -> None:
-        found = located(
+        found = Kit.located(
             f"vcpkg_download_distfile(A URLS https://example.org/dl/x%20y.tgz SHA512 {SHA512})"
         )
         assert found is not None and found.filename == "x y.tgz"
@@ -246,12 +250,12 @@ class TestTheArchiveEachCallNames:
     def test_a_port_with_no_sha512_of_the_right_width_has_no_archive(
         self, digest: str
     ) -> None:
-        assert located(f"vcpkg_from_github(REPO o/r REF v1 SHA512 {digest})") is None
+        assert Kit.located(f"vcpkg_from_github(REPO o/r REF v1 SHA512 {digest})") is None
 
     def test_a_portfile_with_no_download_call_or_no_portfile_has_no_archive(
         self,
     ) -> None:
-        assert located("message(nothing)") is None
+        assert Kit.located("message(nothing)") is None
         assert SOURCE.locate("demo", "1.0", {}) is None
 
     def test_a_tree_without_a_portfile_blob_has_no_archive(self) -> None:

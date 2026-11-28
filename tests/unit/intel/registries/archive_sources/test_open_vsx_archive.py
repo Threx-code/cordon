@@ -5,7 +5,6 @@ from __future__ import annotations
 
 import hashlib
 import json
-from pathlib import Path
 from typing import Any
 
 import pytest
@@ -17,12 +16,10 @@ from cordon_scanner.intel.registries.registry_request import (
     RegistryError,
     RegistryRequest,
 )
+from support import ROOT
 
-CAPTURE = (
-    Path(__file__).resolve().parents[3]
-    / "cloud/fixes/git_captures/openvsx-Catppuccin-catppuccin-vsc.json"
-)
-LISTING = json.loads(CAPTURE.read_text())
+CAPTURE = ROOT / "tests/unit/cloud/fixes/git_captures/openvsx-Catppuccin-catppuccin-vsc.json"
+LISTING = json.loads(CAPTURE.read_text(encoding="utf-8"))
 NAME = "Catppuccin.catppuccin-vsc"
 API = "https://open-vsx.org/api/Catppuccin/catppuccin-vsc"
 
@@ -30,9 +27,7 @@ API = "https://open-vsx.org/api/Catppuccin/catppuccin-vsc"
 class Served:
     """The registry in place of the network: URL to the JSON or text it answers."""
 
-    def __init__(
-        self, monkeypatch: pytest.MonkeyPatch, answers: dict[str, Any]
-    ) -> None:
+    def __init__(self, monkeypatch: pytest.MonkeyPatch, answers: dict[str, Any]) -> None:
         self.asked: list[str] = []
 
         def json_of(url: str) -> Any:
@@ -76,9 +71,7 @@ class TestTimeline:
         monkeypatch.setattr(
             openvsx.MoreVersions,
             "listed",
-            staticmethod(
-                lambda listing: ["3.19.0", "3.18.1", "3.18.0", "3.17.0", "9.9.9"]
-            ),
+            staticmethod(lambda listing: ["3.19.0", "3.18.1", "3.18.0", "3.17.0", "9.9.9"]),
         )
         timeline = OpenVsx.timeline(NAME, "3.19.0")
         assert list(timeline) == ["3.19.0", "3.18.1"]
@@ -86,14 +79,10 @@ class TestTimeline:
         assert f"{API}/9.9.9" not in served.asked
         assert served.asked.index(f"{API}/3.19.0") < served.asked.index(f"{API}/3.17.0")
 
-    def test_no_more_than_the_newest_forty_are_asked(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
+    def test_no_more_than_the_newest_forty_are_asked(self, monkeypatch: pytest.MonkeyPatch) -> None:
         numbers = [f"1.{n}.0" for n in range(60)]
         answers: dict[str, Any] = {API: {"allVersions": dict.fromkeys(numbers, "u")}}
-        answers.update(
-            {f"{API}/{n}": {"timestamp": "2026-01-01T00:00:00Z"} for n in numbers}
-        )
+        answers.update({f"{API}/{n}": {"timestamp": "2026-01-01T00:00:00Z"} for n in numbers})
         served = Served(monkeypatch, answers)
         timeline = OpenVsx.timeline(NAME, "1.59.0")
         assert len(timeline) == OpenVsx.MAX_VERSIONS
@@ -171,9 +160,7 @@ class TestArchive:
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         self.serve(monkeypatch, hashlib.sha256(b"something else").hexdigest())
-        with pytest.raises(
-            RegistryError, match="does not match the SHA-256 Open VSX publishes"
-        ):
+        with pytest.raises(RegistryError, match="does not match the SHA-256 Open VSX publishes"):
             OpenVsx.archive(NAME, "3.19.0")
 
     @pytest.mark.parametrize("published", ["", "   \n", "not-a-digest", "ab" * 31])
@@ -193,7 +180,5 @@ class TestArchive:
             OpenVsx.archive(NAME, "3.19.0")
 
     def test_a_name_that_is_not_publisher_dot_extension_is_refused(self) -> None:
-        with pytest.raises(
-            RegistryError, match=r"not an Open VSX publisher\.extension"
-        ):
+        with pytest.raises(RegistryError, match=r"not an Open VSX publisher\.extension"):
             OpenVsx.archive("../etc", "1.0.0")

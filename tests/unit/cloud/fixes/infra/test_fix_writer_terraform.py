@@ -206,7 +206,8 @@ class TestModules:
     ) -> None:
         (tmp_path / "main.tf").write_text(TF, encoding="utf-8")
         DependencyFixer.apply(
-            tmp_path, FixSpec.from_options(Kit.options("terraform-aws-modules/vpc/aws", payload={}))
+            tmp_path,
+            FixSpec.from_options(Kit.options("terraform-aws-modules/vpc/aws", payload={})),
         )
         text = (tmp_path / "main.tf").read_text(encoding="utf-8")
         assert 'version = "3.2.1"\n  providers = {' in text and 'version = "~> 3.2"' in text
@@ -242,7 +243,7 @@ class TestConstraints:
         assert Constraints.admits(constraints, version) is admitted
 
 
-LEARN = Path(__file__).resolve().parents[1] / "fix_captures"
+LEARN = ROOT / "tests/unit/cloud/fixes/fix_captures"
 PROJECT = "learn-terraform-provider-versioning"
 RANDOM_ZH = "zh:bcf7806b99b4c248439ae02c8e21f77aff9fadbc019ce619b929eef09d1221bb"
 RANDOM_H1 = "h1:" + "R" * 43 + "="
@@ -251,7 +252,8 @@ RANDOM_H1 = "h1:" + "R" * 43 + "="
 class TestHashiCorpsTutorialProject:
     """HashiCorp's provider-versioning tutorial repository (one commit): `terraform.tf` pins hashicorp/random to exactly 3.1.0,
     hashicorp/aws to `>= 4.5.0`, and `.terraform.lock.hcl` records both. The new hashes' zh value is the one in
-    releases.hashicorp.com's SHA256SUMS for random 3.1.3's linux_amd64 zip; the h1 value is a test value."""
+    releases.hashicorp.com's SHA256SUMS for random 3.1.3's linux_amd64 zip; the h1 value is a test value.
+    """
 
     @staticmethod
     def project(tmp_path: Path) -> Path:

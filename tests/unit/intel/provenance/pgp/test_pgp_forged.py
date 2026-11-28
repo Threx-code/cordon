@@ -29,8 +29,12 @@ SUB = Identity(b"\x02" * 32, created=BASE + dt.timedelta(hours=1))
 V6 = Identity(b"\x03" * 32, version=6)
 
 
-def day(n: int) -> dt.datetime:
-    return BASE + dt.timedelta(days=n)
+class Kit:
+    """Helpers the tests below share."""
+
+    @staticmethod
+    def day(n: int) -> dt.datetime:
+        return BASE + dt.timedelta(days=n)
 
 
 class TestPacketFraming:
@@ -211,7 +215,7 @@ class TestSignatureReading:
         assert sig.salt == b"\x09" * 16
         assert isinstance(sig.values, bytes)
         assert len(sig.values) == 64
-        assert sig.created == day(1)
+        assert sig.created == Kit.day(1)
 
     def test_the_salt_is_hashed_so_another_salt_does_not_verify(self) -> None:
         raw = Forge.signature(V6, b"data", 0, salt=b"\x09" * 16)
@@ -270,7 +274,7 @@ class TestSignatureReading:
             Wire.subpacket(16, b"\x11" * 8)
             + Wire.subpacket(33, bytes([4]) + b"\x22" * 20)
             + Wire.subpacket(32, b"embedded")
-            + Wire.subpacket(2, Wire.stamp(day(500)))
+            + Wire.subpacket(2, Wire.stamp(Kit.day(500)))
             + Wire.subpacket(3, (5).to_bytes(4, "big"))
             + Wire.subpacket(27, b"\xff")
         )
@@ -279,7 +283,7 @@ class TestSignatureReading:
         assert b"\x22" * 20 in sig.issuer_fingerprints
         assert sig.embedded == [b"embedded"]
         # what the unhashed area says about time and flags is never believed
-        assert sig.created == day(1)
+        assert sig.created == Kit.day(1)
         assert sig.expires_after is None
         assert sig.key_flags is None
 
@@ -333,14 +337,14 @@ class TestSignatureReading:
 
     def test_a_signature_is_valid_from_its_creation_until_its_expiry(self) -> None:
         extra = Wire.subpacket(3, (3600).to_bytes(4, "big"))
-        sig = Signature.parse(Forge.signature(ALICE, b"d", 0, created=day(1), extra=extra))
-        assert sig.valid_at(day(1)) is True
-        assert sig.valid_at(day(1) + dt.timedelta(seconds=3599)) is True
-        assert sig.valid_at(day(1) + dt.timedelta(seconds=3600)) is False
-        assert sig.valid_at(day(1) - dt.timedelta(minutes=4)) is True
-        assert sig.valid_at(day(1) - dt.timedelta(minutes=6)) is False
+        sig = Signature.parse(Forge.signature(ALICE, b"d", 0, created=Kit.day(1), extra=extra))
+        assert sig.valid_at(Kit.day(1)) is True
+        assert sig.valid_at(Kit.day(1) + dt.timedelta(seconds=3599)) is True
+        assert sig.valid_at(Kit.day(1) + dt.timedelta(seconds=3600)) is False
+        assert sig.valid_at(Kit.day(1) - dt.timedelta(minutes=4)) is True
+        assert sig.valid_at(Kit.day(1) - dt.timedelta(minutes=6)) is False
         sig.created = None
-        assert sig.valid_at(day(1)) is False
+        assert sig.valid_at(Kit.day(1)) is False
 
 
 class TestACertificatesSelfSignatures:
@@ -356,9 +360,9 @@ class TestACertificatesSelfSignatures:
 
     def test_a_user_id_certification_makes_the_cert_current_and_dates_it(self) -> None:
         extra = Wire.subpacket(9, (86400 * 30).to_bytes(4, "big")) + Wire.subpacket(27, b"\x03")
-        cert = self.cert(ALICE.packet(), self.with_uid(created=day(2), extra=extra))
+        cert = self.cert(ALICE.packet(), self.with_uid(created=Kit.day(2), extra=extra))
         assert cert.user_ids == [b"alice"]
-        assert cert.certified == [day(2)]
+        assert cert.certified == [Kit.day(2)]
         assert cert.current is not None
         assert cert.expiration() == BASE + dt.timedelta(days=30)
         assert cert.signing_keys()[0].fingerprint == ALICE.fingerprint
@@ -399,7 +403,7 @@ class TestACertificatesSelfSignatures:
         extra = Wire.subpacket(9, (3600).to_bytes(4, "big"))
         cert = self.cert(ALICE.packet(), Wire.frame(2, Forge.direct(ALICE, extra=extra)))
         assert cert.current is not None
-        assert cert.certified == [day(1)]
+        assert cert.certified == [Kit.day(1)]
         assert cert.expiration() == BASE + dt.timedelta(hours=1)
 
     def test_a_direct_key_signature_that_does_not_verify_is_not_believed(self) -> None:
@@ -412,11 +416,11 @@ class TestACertificatesSelfSignatures:
         newer = Wire.subpacket(9, (200).to_bytes(4, "big"))
         cert = self.cert(
             ALICE.packet(),
-            Wire.frame(2, Forge.direct(ALICE, created=day(5), extra=newer)),
-            Wire.frame(2, Forge.direct(ALICE, created=day(3), extra=older)),
+            Wire.frame(2, Forge.direct(ALICE, created=Kit.day(5), extra=newer)),
+            Wire.frame(2, Forge.direct(ALICE, created=Kit.day(3), extra=older)),
         )
         assert cert.current is not None and cert.current.key_expires_after == 200
-        assert cert.certified == [day(3), day(5)]
+        assert cert.certified == [Kit.day(3), Kit.day(5)]
 
     def test_a_key_revocation_marks_the_cert_revoked(self) -> None:
         cert = self.cert(ALICE.packet(), Wire.frame(2, Forge.direct(ALICE, kind=0x20)))
@@ -489,7 +493,7 @@ class TestSubkeys:
             ALICE.fingerprint,
             SUB.fingerprint,
         ]
-        assert cert.bindings()[SUB.fingerprint.hex().upper()] == [day(1)]
+        assert cert.bindings()[SUB.fingerprint.hex().upper()] == [Kit.day(1)]
         assert SUB.fingerprint.hex().upper() in cert.key_ids()
         assert SUB.fingerprint[-8:].hex().upper() in cert.key_ids()
 
@@ -540,16 +544,16 @@ class TestSubkeys:
         assert cert.subkeys[0].binding is None
 
     def test_the_newer_of_two_bindings_is_the_one_kept(self) -> None:
-        older = Forge.binding(ALICE, SUB, created=day(2), extra=self.back_extra())
-        newer = Forge.binding(ALICE, SUB, created=day(9), extra=self.back_extra())
+        older = Forge.binding(ALICE, SUB, created=Kit.day(2), extra=self.back_extra())
+        newer = Forge.binding(ALICE, SUB, created=Kit.day(9), extra=self.back_extra())
         for order in ((older, newer), (newer, older)):
             cert = Certs.split(
                 ALICE.packet() + SUB.packet(14) + b"".join(Wire.frame(2, b) for b in order),
                 now=NOW,
             )[0]
             assert cert.subkeys[0].binding is not None
-            assert cert.subkeys[0].binding.created == day(9)
-        assert cert.bindings()[SUB.fingerprint.hex().upper()] == [day(9)]
+            assert cert.subkeys[0].binding.created == Kit.day(9)
+        assert cert.bindings()[SUB.fingerprint.hex().upper()] == [Kit.day(9)]
 
 
 class TestCleartext:

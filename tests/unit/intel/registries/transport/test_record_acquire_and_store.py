@@ -20,10 +20,13 @@ from cordon_scanner.intel.registries.registry_record import (
 )
 
 
-@pytest.fixture
-def store(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    monkeypatch.setattr(StatePaths, "default_cache_dir", staticmethod(lambda: tmp_path))
-    return tmp_path / "registry-record"
+class Fixtures:
+    """The fixtures the tests below use."""
+
+    @pytest.fixture
+    def store(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+        monkeypatch.setattr(StatePaths, "default_cache_dir", staticmethod(lambda: tmp_path))
+        return tmp_path / "registry-record"
 
 
 class Source:
@@ -38,17 +41,21 @@ class Source:
         return self.record_built
 
 
-def a_record(**fields: Any) -> RegistryRecord:
-    return RegistryRecord(
-        ecosystem="pypi",
-        name="demo",
-        version="1.0",
-        published="2026-01-01T00:00:00",
-        **fields,
-    )
+class Kit:
+    """Helpers the tests below share."""
+
+    @staticmethod
+    def a_record(**fields: Any) -> RegistryRecord:
+        return RegistryRecord(
+            ecosystem="pypi",
+            name="demo",
+            version="1.0",
+            published="2026-01-01T00:00:00",
+            **fields,
+        )
 
 
-class TestAcquire:
+class TestAcquire(Fixtures):
     def test_an_ecosystem_with_no_record_source_gives_nothing_and_writes_nothing(
         self, store: Path
     ) -> None:
@@ -58,7 +65,7 @@ class TestAcquire:
     def test_a_name_the_registry_does_not_hold_is_not_built_or_stored(
         self, store: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        source = Source(a_record())
+        source = Source(Kit.a_record())
         monkeypatch.setattr(
             module.RecordSources, "of", staticmethod(lambda ecosystem: source)
         )
@@ -84,7 +91,7 @@ class TestAcquire:
     def test_a_built_record_is_kept_where_a_scan_reads_it_and_the_token_goes_to_the_fetch(
         self, store: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        record = a_record(prior_versions=3)
+        record = Kit.a_record(prior_versions=3)
         source = Source(record)
         tokens: list[Any] = []
 
@@ -106,16 +113,16 @@ class TestAcquire:
         assert loaded is not None and loaded.prior_versions == 3 and loaded == record
 
 
-class TestTheStoredRecord:
+class TestTheStoredRecord(Fixtures):
     def write(self, store: Path, content: str, name: str = "demo@1.0") -> None:
         path = store / "pypi" / f"{name.replace('@', '%40')}.json"
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(content)
+        path.write_text(content, encoding="utf-8")
 
     def test_a_saved_record_reads_back_equal_with_its_lists_as_tuples(
         self, tmp_path: Path
     ) -> None:
-        record = a_record(hooks=("install",), prior_publishers=("a", "b"))
+        record = Kit.a_record(hooks=("install",), prior_publishers=("a", "b"))
         record.save(tmp_path)
         assert RegistryRecord.load("pypi", "demo", "1.0", tmp_path) == record
 
@@ -167,7 +174,7 @@ class TestTheStoredRecord:
         assert RegistryRecord.load("pypi", "demo", "1.0") is None
 
 
-class TestPypiUploadTimes:
+class TestPypiUploadTimes(Fixtures):
     def document(self, **parts: Any) -> dict[str, Any]:
         return {
             "info": {"name": "demo", "version": "1.0", "project_urls": None},

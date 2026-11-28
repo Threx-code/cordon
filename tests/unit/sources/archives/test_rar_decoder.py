@@ -198,12 +198,17 @@ class Enc:
         w.put(*lowc[rest & 0xF])
 
 
-def decode(packed: bytes, size: int, budget: int = 1 << 24) -> bytes:
-    return rar._Unpack(budget).run(packed, size)
+class Kit:
+    """Helpers the tests below share."""
+
+    @staticmethod
+    def decode(packed: bytes, size: int, budget: int = 1 << 24) -> bytes:
+        return rar._Unpack(budget).run(packed, size)
 
 
-def lits(text: bytes) -> list[tuple]:
-    return [("lit", b) for b in text]
+    @staticmethod
+    def lits(text: bytes) -> list[tuple]:
+        return [("lit", b) for b in text]
 
 
 class TestHeaderFields:
@@ -271,8 +276,8 @@ class TestBitsAndCodes:
     def test_a_code_longer_than_the_quick_table_is_decoded(self) -> None:
         """Three 2-bit codes and two 12-bit ones: the long ones are found by the walk."""
         lit = {97: 2, 98: 2, 99: 2, 100: 12, 101: 12}
-        ops = lits(b"abcdeabcde")
-        assert decode(Enc.stream(ops, lit=lit), 10) == b"abcdeabcde"
+        ops = Kit.lits(b"abcdeabcde")
+        assert Kit.decode(Enc.stream(ops, lit=lit), 10) == b"abcdeabcde"
 
     def test_a_code_no_table_holds_is_refused(self) -> None:
         huffman = rar._Huffman([2, 2, 2, 12, 12])
@@ -295,15 +300,15 @@ class TestBitsAndCodes:
 class TestTables:
     def test_runs_of_zeros_and_of_one_length_are_expanded(self) -> None:
         """The default alphabets are written with all four run symbols (16 to 19)."""
-        assert decode(Enc.stream(lits(b"hello"), runs=True), 5) == b"hello"
+        assert Kit.decode(Enc.stream(Kit.lits(b"hello"), runs=True), 5) == b"hello"
 
     def test_the_same_tables_written_without_runs_decode_alike(self) -> None:
-        assert decode(Enc.stream(lits(b"hello"), runs=False), 5) == b"hello"
+        assert Kit.decode(Enc.stream(Kit.lits(b"hello"), runs=False), 5) == b"hello"
 
     def test_a_run_of_zeros_and_a_fifteen_in_the_code_lengths_are_read(self) -> None:
         """Symbols 16 to 19 are not used (a zero run of four), and symbol 8 has a length of 15."""
         bc = [5, 5, 5, 5, 5, 5, 5, 5, 15, 5, 5, 5, 5, 5, 5, 5, 0, 0, 0, 0]
-        assert decode(Enc.stream(lits(b"ok"), bc=bc, runs=False), 2) == b"ok"
+        assert Kit.decode(Enc.stream(Kit.lits(b"ok"), bc=bc, runs=False), 2) == b"ok"
 
     def test_a_repeat_with_nothing_before_it_is_refused(self) -> None:
         w = Bits()
@@ -313,29 +318,29 @@ class TestTables:
         w.put(0, 3)
         packed = Enc.pack(w)
         with pytest.raises(rar._Fail, match="repeat with nothing before it"):
-            decode(packed, 1)
+            Kit.decode(packed, 1)
 
     def test_a_block_with_no_tables_before_it_is_refused(self) -> None:
         packed = Enc.pack(Bits(), tables=False)
         with pytest.raises(rar._Fail, match="no tables before it"):
-            decode(packed + b"\x00\x00", 1)
+            Kit.decode(packed + b"\x00\x00", 1)
 
 
 class TestMatches:
     def test_a_short_distance_is_a_slot_of_its_own(self) -> None:
-        assert decode(Enc.stream([*lits(b"ab"), ("match", 4, 2)]), 6) == b"ababab"
+        assert Kit.decode(Enc.stream([*Kit.lits(b"ab"), ("match", 4, 2)]), 6) == b"ababab"
 
     def test_distances_with_extra_bits_copy_from_where_they_say(self) -> None:
         text = bytes(i % 251 for i in range(300))
         for distance in (5, 9, 17, 20, 26, 40, 100, 255):
             expected = text + text[len(text) - distance : len(text) - distance + 3]
-            got = decode(Enc.stream([*lits(text), ("match", 3, distance)]), len(expected))
+            got = Kit.decode(Enc.stream([*Kit.lits(text), ("match", 3, distance)]), len(expected))
             assert got == expected, distance
 
     def test_a_long_length_reads_its_extra_bits(self) -> None:
         for length in (10, 18, 40, 100, 300):
             expected = b"ab" + (b"ab" * 200)[:length]
-            got = decode(Enc.stream([*lits(b"ab"), ("match", length, 2)]), len(expected))
+            got = Kit.decode(Enc.stream([*Kit.lits(b"ab"), ("match", length, 2)]), len(expected))
             assert got == expected, length
 
     @staticmethod
@@ -355,31 +360,31 @@ class TestMatches:
 
     def test_a_match_over_256_back_is_one_byte_longer_than_coded(self) -> None:
         head = bytes(i % 251 for i in range(400))
-        got = decode(Enc.stream([*lits(head), ("match", 2, 300)]), 403)
+        got = Kit.decode(Enc.stream([*Kit.lits(head), ("match", 2, 300)]), 403)
         assert got == head + head[100:103]
 
     def test_a_match_over_8192_back_is_two_bytes_longer_than_coded(self) -> None:
-        ops = [*lits(bytes(i % 251 for i in range(9000))), ("match", 2, 9000)]
-        got = decode(Enc.stream(ops), 9004)
+        ops = [*Kit.lits(bytes(i % 251 for i in range(9000))), ("match", 2, 9000)]
+        got = Kit.decode(Enc.stream(ops), 9004)
         assert got == self.naive(ops) and len(got) == 9004
 
     def test_a_match_over_262144_back_is_three_bytes_longer_than_coded(self) -> None:
         """The distance's bits beyond the low four are read as extra bits, then the low symbol."""
-        ops = [*lits(b"abcdefg"), *[("match", 4000, 7)] * 70, ("match", 2, 270000)]
+        ops = [*Kit.lits(b"abcdefg"), *[("match", 4000, 7)] * 70, ("match", 2, 270000)]
         expected = self.naive(ops)
         assert len(expected) == 7 + 4000 * 70 + 5
-        assert decode(Enc.stream(ops), len(expected)) == expected
+        assert Kit.decode(Enc.stream(ops), len(expected)) == expected
 
     def test_the_last_length_repeats_at_the_last_distance(self) -> None:
-        packed = Enc.stream([*lits(b"abcd"), ("match", 4, 4), ("last",)])
-        assert decode(packed, 12) == b"abcdabcdabcd"
+        packed = Enc.stream([*Kit.lits(b"abcd"), ("match", 4, 4), ("last",)])
+        assert Kit.decode(packed, 12) == b"abcdabcdabcd"
 
     def test_a_repeat_with_nothing_before_it_copies_nothing(self) -> None:
-        assert decode(Enc.stream([*lits(b"ab"), ("last",), *lits(b"c")]), 3) == b"abc"
+        assert Kit.decode(Enc.stream([*Kit.lits(b"ab"), ("last",), *Kit.lits(b"c")]), 3) == b"abc"
 
     def test_a_remembered_distance_is_used_again_and_moves_to_the_front(self) -> None:
         ops = [
-            *lits(b"abcdefgh"),
+            *Kit.lits(b"abcdefgh"),
             ("match", 2, 8),
             ("match", 2, 3),
             ("old", 1, 2),
@@ -390,57 +395,57 @@ class TestMatches:
             out += out[len(out) - distance : len(out) - distance + length]
         # the third copy moved 8 to the front, so the repeat of index 0 is distance 8 again
         out += out[len(out) - 8 : len(out) - 8 + 3]
-        assert decode(Enc.stream(ops), len(out)) == bytes(out)
+        assert Kit.decode(Enc.stream(ops), len(out)) == bytes(out)
 
     def test_a_match_that_overlaps_itself_repeats_the_pattern(self) -> None:
-        assert decode(Enc.stream([*lits(b"xyz"), ("match", 9, 3)]), 12) == b"xyzxyzxyzxyz"
+        assert Kit.decode(Enc.stream([*Kit.lits(b"xyz"), ("match", 9, 3)]), 12) == b"xyzxyzxyzxyz"
 
     def test_a_file_ends_at_its_declared_size_inside_a_match(self) -> None:
-        assert decode(Enc.stream([*lits(b"ab"), ("match", 9, 2)]), 5) == b"ababa"
+        assert Kit.decode(Enc.stream([*Kit.lits(b"ab"), ("match", 9, 2)]), 5) == b"ababa"
 
     def test_a_distance_past_what_was_written_is_refused(self) -> None:
         with pytest.raises(rar._Fail, match="distance past what was written"):
-            decode(Enc.stream([("lit", 97), ("match", 3, 9)]), 4)
+            Kit.decode(Enc.stream([("lit", 97), ("match", 3, 9)]), 4)
 
     def test_a_repeat_of_an_unset_distance_is_refused(self) -> None:
         with pytest.raises(rar._Fail, match="distance past what was written"):
-            decode(Enc.stream([("lit", 97), ("old", 2, 2)]), 3)
+            Kit.decode(Enc.stream([("lit", 97), ("old", 2, 2)]), 3)
 
 
 class TestBlocksAndRuns:
     def test_a_block_size_field_of_four_bytes_is_refused(self) -> None:
         with pytest.raises(rar._Fail, match="block size field of four bytes"):
-            decode(bytes([0x18, 0, 0, 0, 0, 0]), 1)
+            Kit.decode(bytes([0x18, 0, 0, 0, 0, 0]), 1)
 
     def test_a_block_header_whose_checksum_fails_is_refused(self) -> None:
         with pytest.raises(rar._Fail, match="checksum does not hold"):
-            decode(bytes([0x08, 0xFF, 0, 0, 0, 0]), 1)
+            Kit.decode(bytes([0x08, 0xFF, 0, 0, 0, 0]), 1)
 
     def test_a_block_past_the_stream_s_end_is_refused(self) -> None:
         flags, size = 0x08, 0xFFFF
         check = (0x5A ^ flags ^ size ^ (size >> 8)) & 0xFF
         with pytest.raises(rar._Fail, match="block past the stream's end"):
-            decode(bytes([flags, check, 0xFF, 0xFF, 0, 0]), 1)
+            Kit.decode(bytes([flags, check, 0xFF, 0xFF, 0, 0]), 1)
 
     def test_a_block_with_a_size_of_zero_and_no_tables_is_refused(self) -> None:
         with pytest.raises(rar._Fail, match="no tables before it"):
-            decode(bytes([0x00, 0x5A, 0x00, 0x00]), 1)
+            Kit.decode(bytes([0x00, 0x5A, 0x00, 0x00]), 1)
 
     def test_an_empty_stream_before_its_declared_size_is_refused(self) -> None:
         with pytest.raises(rar._Fail, match="ends before its declared size"):
-            decode(b"", 1)
+            Kit.decode(b"", 1)
 
     def test_a_last_block_before_the_declared_size_is_refused(self) -> None:
         with pytest.raises(rar._Fail, match="last block before the declared size"):
-            decode(Enc.stream(lits(b"ab")), 5)
+            Kit.decode(Enc.stream(Kit.lits(b"ab")), 5)
 
     def test_output_past_the_budget_is_refused_before_a_byte_is_decoded(self) -> None:
         with pytest.raises(rar._Fail, match="past the archive budget"):
-            decode(Enc.stream(lits(b"ab")), 100, budget=10)
+            Kit.decode(Enc.stream(Kit.lits(b"ab")), 100, budget=10)
 
     def test_a_solid_run_continues_the_same_output(self) -> None:
         unpack = rar._Unpack(1 << 20)
-        first = unpack.run(Enc.stream([*lits(b"abc")], last=True), 3)
+        first = unpack.run(Enc.stream([*Kit.lits(b"abc")], last=True), 3)
         second = unpack.run(Enc.stream([("match", 3, 3)]), 3)
         assert (first, second) == (b"abc", b"abc")
 
@@ -453,14 +458,14 @@ class TestBlocksAndRuns:
         unpack = rar._Unpack(1 << 20, deadline=5.0)
         unpack.symbols = 1  # the next symbol is the second: the check falls due
         with pytest.raises(ArchiveError, match="time budget"):
-            unpack.run(Enc.stream(lits(b"abcd")), 4)
+            unpack.run(Enc.stream(Kit.lits(b"abcd")), 4)
 
 
 class TestFilters:
     @staticmethod
     def filtered(kind: int, channels: int, stored: bytes) -> bytes:
-        ops = [("filter", 0, len(stored), kind, channels), *lits(stored)]
-        return decode(Enc.stream(ops), len(stored))
+        ops = [("filter", 0, len(stored), kind, channels), *Kit.lits(stored)]
+        return Kit.decode(Enc.stream(ops), len(stored))
 
     def test_delta_with_one_channel_subtracts_from_the_one_before(self) -> None:
         assert self.filtered(0, 1, bytes([1, 1, 1, 1])) == bytes([255, 254, 253, 252])
@@ -493,20 +498,20 @@ class TestFilters:
         assert got == b"\x00\x00\x00\x00" + bytes([0x0F, 0, 0, 0xEB]) + bytes([0x10, 0, 0, 0x00])
 
     def test_a_filter_starts_after_what_was_already_written(self) -> None:
-        ops = [*lits(b"xy"), ("filter", 0, 2, 0, 1), *lits(bytes([1, 1]))]
-        assert decode(Enc.stream(ops), 4) == b"xy" + bytes([255, 254])
+        ops = [*Kit.lits(b"xy"), ("filter", 0, 2, 0, 1), *Kit.lits(bytes([1, 1]))]
+        assert Kit.decode(Enc.stream(ops), 4) == b"xy" + bytes([255, 254])
 
     def test_a_filter_of_an_unknown_type_is_refused(self) -> None:
         with pytest.raises(rar._Fail, match="filter of unknown type 5"):
-            decode(Enc.stream([("filter", 0, 4, 5, 0), *lits(b"abcd")]), 4)
+            Kit.decode(Enc.stream([("filter", 0, 4, 5, 0), *Kit.lits(b"abcd")]), 4)
 
     def test_a_filter_block_past_four_megabytes_is_refused(self) -> None:
         with pytest.raises(rar._Fail, match="filter block past 4 MB"):
-            decode(Enc.stream([("filter", 0, 0x400001, 1, 0), *lits(b"abcd")]), 4)
+            Kit.decode(Enc.stream([("filter", 0, 0x400001, 1, 0), *Kit.lits(b"abcd")]), 4)
 
     def test_a_filter_past_the_decoded_output_is_refused(self) -> None:
         with pytest.raises(rar._Fail, match="filter past the decoded output"):
-            decode(Enc.stream([("filter", 0, 10, 1, 0), *lits(b"abcd")]), 4)
+            Kit.decode(Enc.stream([("filter", 0, 10, 1, 0), *Kit.lits(b"abcd")]), 4)
 
 
 class TestTheArchiveAround:

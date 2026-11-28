@@ -17,7 +17,7 @@ class TestWalkerOddTrees:
     def test_a_directory_reached_twice_is_walked_once(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        (tmp_path / "a.txt").write_text("x")
+        (tmp_path / "a.txt").write_text("x", encoding="utf-8")
         root = str(tmp_path.resolve())
         monkeypatch.setattr(
             walk_module.os,
@@ -52,21 +52,21 @@ class TestWalkerOddTrees:
     @pytest.mark.skipif(not hasattr(os, "mkfifo"), reason="no named pipes here")
     def test_a_named_pipe_is_not_read_as_a_file(self, tmp_path: Path) -> None:
         os.mkfifo(tmp_path / "pipe")
-        (tmp_path / "real.txt").write_text("x")
+        (tmp_path / "real.txt").write_text("x", encoding="utf-8")
         assert [e.real_path.name for e in Walker().walk(tmp_path)] == ["real.txt"]
 
     def test_an_exclusion_that_covers_a_directory_already_pruned_still_counts_as_used(
         self, tmp_path: Path
     ) -> None:
         (tmp_path / "node_modules").mkdir()
-        (tmp_path / "node_modules" / "x.js").write_text("x")
-        (tmp_path / "keep.js").write_text("x")
+        (tmp_path / "node_modules" / "x.js").write_text("x", encoding="utf-8")
+        (tmp_path / "keep.js").write_text("x", encoding="utf-8")
         walker = Walker(exclude=("node_modules/",))
         assert [e.real_path.name for e in walker.walk(tmp_path)] == ["keep.js"]
         assert walker.stats.unmatched_patterns == ()
 
     def test_an_exclusion_that_matches_nothing_is_reported(self, tmp_path: Path) -> None:
-        (tmp_path / "keep.js").write_text("x")
+        (tmp_path / "keep.js").write_text("x", encoding="utf-8")
         walker = Walker(exclude=("nothing-here/",))
         assert [e.real_path.name for e in walker.walk(tmp_path)] == ["keep.js"]
         assert walker.stats.unmatched_patterns == ("nothing-here/",)
@@ -77,7 +77,7 @@ class TestWalkerOddTrees:
         big = tmp_path / "generated"
         big.mkdir()
         for index in range(6):
-            (big / f"f{index}.txt").write_text("x")
+            (big / f"f{index}.txt").write_text("x", encoding="utf-8")
         monkeypatch.setattr(walk_module, "MAX_COUNTED_EXCLUDED_FILES", 2)
         walker = Walker(exclude=("generated/**",))
         assert list(walker.walk(tmp_path)) == []
@@ -87,7 +87,7 @@ class TestWalkerOddTrees:
 class TestWalkerSingleFiles:
     def test_an_excluded_single_file_is_counted_and_not_yielded(self, tmp_path: Path) -> None:
         target = tmp_path / "secret.env"
-        target.write_text("x")
+        target.write_text("x", encoding="utf-8")
         walker = Walker(exclude=("*.env",))
         assert list(walker.walk(target)) == []
         assert walker.stats.files_excluded == 1

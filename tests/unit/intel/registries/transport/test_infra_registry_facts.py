@@ -7,7 +7,6 @@ from __future__ import annotations
 
 import hashlib
 import json
-from pathlib import Path
 from typing import Any
 
 import pytest
@@ -18,18 +17,17 @@ from cordon_scanner.intel.registries.registry_request import (
     PackageNotFound,
     RegistryError,
 )
+from support import ROOT
 
-CAPTURES = Path(__file__).resolve().parents[3] / "cloud/fixes/git_captures"
-ZLIB = json.loads((CAPTURES / "vcpkg-versions-z-zlib.json").read_text())
-CHECKOUT_TAGS = (CAPTURES / "ls-remote-tags-actions-checkout.txt").read_text()
+CAPTURES = ROOT / "tests/unit/cloud/fixes/git_captures"
+ZLIB = json.loads((CAPTURES / "vcpkg-versions-z-zlib.json").read_text(encoding="utf-8"))
+CHECKOUT_TAGS = (CAPTURES / "ls-remote-tags-actions-checkout.txt").read_text(encoding="utf-8")
 
 
 class Served:
     """The registry in place of the network: every method that reads answers from one URL-keyed table."""
 
-    def __init__(
-        self, monkeypatch: pytest.MonkeyPatch, answers: dict[str, Any]
-    ) -> None:
+    def __init__(self, monkeypatch: pytest.MonkeyPatch, answers: dict[str, Any]) -> None:
         self.answers = answers
         self.asked: list[str] = []
         for method in ("get", "json", "text", "oci"):
@@ -42,9 +40,7 @@ class Served:
             if isinstance(answer, Exception):
                 raise answer
             if method == "get":
-                return (
-                    answer if isinstance(answer, bytes) else json.dumps(answer).encode()
-                )
+                return answer if isinstance(answer, bytes) else json.dumps(answer).encode()
             if method == "text":
                 return answer if isinstance(answer, str) else answer.decode()
             return answer
@@ -52,16 +48,18 @@ class Served:
         return read
 
 
-def pkt(line: str) -> bytes:
-    body = line.encode()
-    return f"{len(body) + 4:04x}".encode() + body
+class Kit:
+    """Helpers the tests below share."""
+
+    @staticmethod
+    def pkt(line: str) -> bytes:
+        body = line.encode()
+        return f"{len(body) + 4:04x}".encode() + body
 
 
 class TestHelmChartNamesAndRepositories:
     @pytest.mark.parametrize("name", ["", "-x", "has space", "a" * 129, "a/b"])
-    def test_a_chart_name_that_is_not_one_is_refused_before_any_request(
-        self, name: str
-    ) -> None:
+    def test_a_chart_name_that_is_not_one_is_refused_before_any_request(self, name: str) -> None:
         with pytest.raises(RegistryError, match=r"is not a chart name"):
             InfraRegistries.helm(name, None, "https://charts.example.org")
 
@@ -88,9 +86,7 @@ class TestHelmChartNamesAndRepositories:
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         Served(monkeypatch, {"https://charts.example.org/index.yaml": "a: [unclosed"})
-        with pytest.raises(
-            RegistryError, match=r"an unreadable chart repository index"
-        ):
+        with pytest.raises(RegistryError, match=r"an unreadable chart repository index"):
             InfraRegistries.helm("nginx", "1.0.0", "https://charts.example.org/")
 
     def test_an_index_that_lists_no_such_chart_is_not_found(
@@ -98,13 +94,9 @@ class TestHelmChartNamesAndRepositories:
     ) -> None:
         Served(
             monkeypatch,
-            {
-                "https://charts.example.org/index.yaml": "entries:\n  other:\n    - version: 1.0.0\n"
-            },
+            {"https://charts.example.org/index.yaml": "entries:\n  other:\n    - version: 1.0.0\n"},
         )
-        with pytest.raises(
-            PackageNotFound, match=r"the repository lists no chart nginx"
-        ):
+        with pytest.raises(PackageNotFound, match=r"the repository lists no chart nginx"):
             InfraRegistries.helm("nginx", "1.0.0", "https://charts.example.org")
 
     def test_a_listed_version_gives_its_digest_deprecation_and_the_latest_release(
@@ -128,10 +120,7 @@ class TestHelmChartNamesAndRepositories:
             },
         )
         facts = InfraRegistries.helm("nginx", "9.9.9", "https://charts.example.org")
-        assert (
-            facts.yanked
-            and facts.yanked_reason == "not a version the repository's index lists"
-        )
+        assert facts.yanked and facts.yanked_reason == "not a version the repository's index lists"
         assert facts.digests == () and facts.deprecated is None
 
     def test_a_digest_that_is_not_sha256_hex_is_not_a_digest(
@@ -143,10 +132,7 @@ class TestHelmChartNamesAndRepositories:
                 "https://charts.example.org/index.yaml": "entries:\n  nginx:\n    - version: 1.0.0\n      digest: short\n"
             },
         )
-        assert (
-            InfraRegistries.helm("nginx", "1.0.0", "https://charts.example.org").digests
-            == ()
-        )
+        assert InfraRegistries.helm("nginx", "1.0.0", "https://charts.example.org").digests == ()
 
 
 class TestHelmOnAnOciRegistry:
@@ -197,15 +183,10 @@ class TestHelmOnAnOciRegistry:
                 },
             },
         )
-        facts = InfraRegistries.helm(
-            "nginx", "1.0.0+build", "oci://registry.example.org"
-        )
+        facts = InfraRegistries.helm("nginx", "1.0.0+build", "oci://registry.example.org")
         assert facts.digests == ("sha256:" + "cd" * 32,)
         assert not facts.yanked and facts.releases == 2
-        assert (
-            "https://registry.example.org/v2/nginx/manifests/1.0.0_build"
-            in served.asked
-        )
+        assert "https://registry.example.org/v2/nginx/manifests/1.0.0_build" in served.asked
 
     def test_a_tag_the_registry_does_not_hold_is_withdrawn(
         self, monkeypatch: pytest.MonkeyPatch
@@ -239,9 +220,7 @@ class TestBazelModules:
     def test_the_source_json_is_hashed_and_its_integrity_kept_beside_the_hash(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        source = json.dumps(
-            {"integrity": "sha256-AAAA", "url": "https://example.org/x"}
-        ).encode()
+        source = json.dumps({"integrity": "sha256-AAAA", "url": "https://example.org/x"}).encode()
         Served(
             monkeypatch,
             {
@@ -271,9 +250,7 @@ class TestBazelModules:
 
 
 class TestVcpkgPorts:
-    URL = (
-        "https://raw.githubusercontent.com/microsoft/vcpkg/master/versions/z-/zlib.json"
-    )
+    URL = "https://raw.githubusercontent.com/microsoft/vcpkg/master/versions/z-/zlib.json"
 
     @pytest.mark.parametrize("name", ["", "-a", "a--b", "A", "a_b", "a" * 129])
     def test_a_port_name_that_is_not_one_is_refused(self, name: str) -> None:
@@ -285,9 +262,7 @@ class TestVcpkgPorts:
     ) -> None:
         Served(monkeypatch, {self.URL: ZLIB})
         facts = InfraRegistries.vcpkg("zlib", "1.4")
-        assert facts.digests == (
-            "git-tree-sha1:318707972085eef7ea54f533c69040b05e3bf6b6",
-        )
+        assert facts.digests == ("git-tree-sha1:318707972085eef7ea54f533c69040b05e3bf6b6",)
         assert (
             facts.latest == "1.4"
             and not facts.yanked
@@ -330,9 +305,7 @@ class TestVcpkgPorts:
             {"port-version": 1},
         ]
         Served(monkeypatch, {self.URL: {"versions": versions}})
-        assert InfraRegistries.vcpkg("zlib", "1.0.0").digests == (
-            "git-tree-sha1:" + "a" * 40,
-        )
+        assert InfraRegistries.vcpkg("zlib", "1.0.0").digests == ("git-tree-sha1:" + "a" * 40,)
         assert InfraRegistries.vcpkg("zlib", "2026-01-01").digests == ()
         assert InfraRegistries.vcpkg("zlib", "abc").digests == ()
         assert InfraRegistries.vcpkg("zlib", None).latest == "1.0.0"
@@ -343,10 +316,7 @@ class TestGitRefAdvertisement:
         self,
     ) -> None:
         advertisement = (
-            b"".join(
-                pkt(line.replace("\t", " ") + "\n")
-                for line in CHECKOUT_TAGS.splitlines()
-            )
+            b"".join(Kit.pkt(line.replace("\t", " ") + "\n") for line in CHECKOUT_TAGS.splitlines())
             + b"0000"
         )
         tags = InfraRegistries.tags(advertisement)
@@ -359,12 +329,12 @@ class TestGitRefAdvertisement:
     ) -> None:
         sha = "ab" * 20
         advertisement = (
-            pkt("# service=git-upload-pack\n")
+            Kit.pkt("# service=git-upload-pack\n")
             + b"0000"
-            + pkt(f"{sha} HEAD\0multi_ack thin-pack\n")
-            + pkt(f"{sha} refs/heads/main\n")
-            + pkt(f"{'zz' * 20} refs/tags/bad\n")
-            + pkt(f"{sha} refs/tags/v1\n")
+            + Kit.pkt(f"{sha} HEAD\0multi_ack thin-pack\n")
+            + Kit.pkt(f"{sha} refs/heads/main\n")
+            + Kit.pkt(f"{'zz' * 20} refs/tags/bad\n")
+            + Kit.pkt(f"{sha} refs/tags/v1\n")
             + b"0000"
         )
         assert InfraRegistries.tags(advertisement) == {"v1": sha}
@@ -374,18 +344,16 @@ class TestGitRefAdvertisement:
     ) -> None:
         a, b = "aa" * 20, "bb" * 20
         advertisement = (
-            pkt(f"{a} refs/tags/v1\n")
-            + pkt(f"{b} refs/tags/v1\n")
-            + pkt(f"{b} refs/tags/v1^{{}}\n")
+            Kit.pkt(f"{a} refs/tags/v1\n")
+            + Kit.pkt(f"{b} refs/tags/v1\n")
+            + Kit.pkt(f"{b} refs/tags/v1^{{}}\n")
         )
         assert InfraRegistries.tags(advertisement) == {"v1": b}
         assert InfraRegistries.tags(
-            pkt(f"{a} refs/tags/v1\n") + pkt(f"{b} refs/tags/v1\n")
+            Kit.pkt(f"{a} refs/tags/v1\n") + Kit.pkt(f"{b} refs/tags/v1\n")
         ) == {"v1": a}
 
-    @pytest.mark.parametrize(
-        "advertisement", [b"zzzz", b"0003x", b"0010short", b"ffffabc"]
-    )
+    @pytest.mark.parametrize("advertisement", [b"zzzz", b"0003x", b"0010short", b"ffffabc"])
     def test_a_length_that_is_not_hex_too_small_or_past_the_end_is_an_unreadable_advertisement(
         self, advertisement: bytes
     ) -> None:

@@ -21,24 +21,31 @@ MALLORY = Identity(b"\x05" * 32)
 TEXT = b"hello\nworld"
 
 
-def day(n: int) -> dt.datetime:
-    return BASE + dt.timedelta(days=n)
+class Kit:
+    """Helpers the tests below share."""
+
+    @staticmethod
+    def day(n: int) -> dt.datetime:
+        return BASE + dt.timedelta(days=n)
 
 
-def cert_packets(who: Identity = ALICE, *, extra: bytes = b"", uid: bytes = b"alice") -> bytes:
-    return (
-        who.packet()
-        + Wire.frame(13, uid)
-        + Wire.frame(2, Forge.certification(who, uid, extra=extra))
-    )
+    @staticmethod
+    def cert_packets(who: Identity = ALICE, *, extra: bytes = b"", uid: bytes = b"alice") -> bytes:
+        return (
+            who.packet()
+            + Wire.frame(13, uid)
+            + Wire.frame(2, Forge.certification(who, uid, extra=extra))
+        )
 
 
-def armored_signature(body: bytes) -> bytes:
-    return Canonical.armor(Wire.frame(2, body))
+    @staticmethod
+    def armored_signature(body: bytes) -> bytes:
+        return Canonical.armor(Wire.frame(2, body))
 
 
-def keyring(data: bytes | None = None):
-    return OpenPgp.from_bytes(data or cert_packets(), "memory")
+    @staticmethod
+    def keyring(data: bytes | None = None):
+        return OpenPgp.from_bytes(data or Kit.cert_packets(), "memory")
 
 
 class TestArmor:
@@ -147,8 +154,8 @@ class TestLoading:
         ring = OpenPgp.from_bytes(b"x" * 11, "big.gpg")
         assert ring.keys == ()
         assert ring.problems == ("big.gpg: larger than a keyring",)
-        monkeypatch.setattr(openpgp, "MAX_KEYRING_BYTES", len(cert_packets()))
-        assert len(OpenPgp.from_bytes(cert_packets(), "exact.gpg").keys) == 1
+        monkeypatch.setattr(openpgp, "MAX_KEYRING_BYTES", len(Kit.cert_packets()))
+        assert len(OpenPgp.from_bytes(Kit.cert_packets(), "exact.gpg").keys) == 1
 
     def test_a_keybox_that_is_malformed_is_a_problem(self) -> None:
         ring = OpenPgp.from_bytes(Blobs.HEADER, "pubring.kbx")
@@ -158,11 +165,11 @@ class TestLoading:
         )
 
     def test_the_certificates_of_a_keybox_are_loaded(self) -> None:
-        ring = OpenPgp.from_bytes(Blobs.HEADER + Blobs.openpgp(cert_packets()), "pubring.kbx")
+        ring = OpenPgp.from_bytes(Blobs.HEADER + Blobs.openpgp(Kit.cert_packets()), "pubring.kbx")
         assert [k.fingerprint for k in ring.keys] == [ALICE.fingerprint.hex().upper()]
 
     def test_a_malformed_armored_block_is_a_problem(self) -> None:
-        block = Canonical.armor(cert_packets(), b"PUBLIC KEY BLOCK")
+        block = Canonical.armor(Kit.cert_packets(), b"PUBLIC KEY BLOCK")
         ring = OpenPgp.from_bytes(block[: block.index(b"-----END")], "k.asc")
         assert ring.keys == ()
         assert ring.problems == ("k.asc: not an OpenPGP keyring (a malformed armored block)",)
@@ -181,15 +188,15 @@ class TestLoading:
         )
 
     def test_a_certificates_own_problems_are_named_with_its_key(self) -> None:
-        data = cert_packets() + Wire.frame(14, b"\x03junk")
+        data = Kit.cert_packets() + Wire.frame(14, b"\x03junk")
         ring = OpenPgp.from_bytes(data, "k.gpg")
         assert len(ring.keys) == 1
         (problem,) = ring.problems
         assert problem.startswith(f"k.gpg: key {ALICE.fingerprint.hex().upper()}: a subkey")
 
     def test_armored_exports_are_one_keyring(self) -> None:
-        both = Canonical.armor(cert_packets(), b"PUBLIC KEY BLOCK") + Canonical.armor(
-            cert_packets(MALLORY, uid=b"mallory"), b"PUBLIC KEY BLOCK"
+        both = Canonical.armor(Kit.cert_packets(), b"PUBLIC KEY BLOCK") + Canonical.armor(
+            Kit.cert_packets(MALLORY, uid=b"mallory"), b"PUBLIC KEY BLOCK"
         )
         assert len(OpenPgp.from_bytes(both, "k.asc").keys) == 2
 
@@ -197,7 +204,7 @@ class TestLoading:
         self, tmp_path: Path
     ) -> None:
         good = tmp_path / "good.gpg"
-        good.write_bytes(cert_packets())
+        good.write_bytes(Kit.cert_packets())
         missing = tmp_path / "missing.gpg"
         ring = OpenPgp.load((str(good), str(missing)))
         assert len(ring.keys) == 1
@@ -209,7 +216,7 @@ class TestLoading:
 class TestVerdicts:
     @staticmethod
     def detached(data: bytes, *, kind: int = 0, who: Identity = ALICE, **kw: object) -> bytes:
-        return armored_signature(Forge.signature(who, data, kind, **kw))  # type: ignore[arg-type]
+        return Kit.armored_signature(Forge.signature(who, data, kind, **kw))  # type: ignore[arg-type]
 
     @staticmethod
     def cleartext(text: bytes, *, kind: int = 1, **kw: object) -> bytes:
@@ -217,68 +224,68 @@ class TestVerdicts:
         sig = Forge.signature(ALICE, covered, kind, **kw)  # type: ignore[arg-type]
         return (
             b"-----BEGIN PGP SIGNED MESSAGE-----\nHash: SHA256\n\n" + text + b"\n"
-        ) + armored_signature(sig)
+        ) + Kit.armored_signature(sig)
 
     def test_a_detached_signature_verifies_and_names_the_signer(self) -> None:
-        result = OpenPgp.verify(b"payload", keyring(), signature=self.detached(b"payload"))
+        result = OpenPgp.verify(b"payload", Kit.keyring(), signature=self.detached(b"payload"))
         assert result.outcome is Outcome.VERIFIED
         assert result.signer == ALICE.fingerprint.hex().upper()
         assert result.detail == f"signed by {ALICE.fingerprint.hex().upper()}"
         assert result.signed == b"payload"
 
     def test_a_cleartext_message_verifies_and_gives_the_text_inside_it(self) -> None:
-        result = OpenPgp.verify(self.cleartext(TEXT), keyring())
+        result = OpenPgp.verify(self.cleartext(TEXT), Kit.keyring())
         assert result.outcome is Outcome.VERIFIED
         assert result.signed == TEXT + b"\n"
 
     def test_a_text_signature_covers_the_data_with_crlf_line_ends(self) -> None:
         signature = self.detached(b"line one\r\nline two", kind=1)
         for data in (b"line one\nline two", b"line one\r\nline two"):
-            result = OpenPgp.verify(data, keyring(), signature=signature)
+            result = OpenPgp.verify(data, Kit.keyring(), signature=signature)
             assert result.outcome is Outcome.VERIFIED
-        changed = OpenPgp.verify(b"line one\nline 2", keyring(), signature=signature)
+        changed = OpenPgp.verify(b"line one\nline 2", Kit.keyring(), signature=signature)
         assert changed.outcome is Outcome.INVALID
 
     def test_a_detached_signature_of_another_type_is_unreadable(self) -> None:
-        result = OpenPgp.verify(b"x", keyring(), signature=self.detached(b"x", kind=0x10))
+        result = OpenPgp.verify(b"x", Kit.keyring(), signature=self.detached(b"x", kind=0x10))
         assert result == openpgp.Result(Outcome.UNVERIFIABLE, "the signature could not be read")
 
     def test_a_cleartext_message_signed_as_binary_is_unreadable(self) -> None:
-        result = OpenPgp.verify(self.cleartext(TEXT, kind=0), keyring())
+        result = OpenPgp.verify(self.cleartext(TEXT, kind=0), Kit.keyring())
         assert result.outcome is Outcome.UNVERIFIABLE
         assert result.detail == "the signature could not be read"
 
     def test_data_that_is_not_a_cleartext_message_is_unreadable(self) -> None:
-        result = OpenPgp.verify(b"just text", keyring())
+        result = OpenPgp.verify(b"just text", Kit.keyring())
         assert result.outcome is Outcome.UNVERIFIABLE
         assert result.detail == "the signature could not be read"
 
     def test_a_cleartext_signature_block_that_does_not_decode_is_unreadable(self) -> None:
         message = self.cleartext(TEXT)
         broken = message.replace(b"=", b"==", 1)
-        assert OpenPgp.verify(broken, keyring()).detail == "the signature could not be read"
+        assert OpenPgp.verify(broken, Kit.keyring()).detail == "the signature could not be read"
 
     @pytest.mark.parametrize(
         "signature",
         [b"-----BEGIN PGP SIGNATURE-----\nno end", Canonical.armor(Wire.frame(13, b"alice"))],
     )
     def test_a_signature_block_with_no_signature_packet_is_unreadable(self, signature) -> None:
-        result = OpenPgp.verify(b"x", keyring(), signature=signature)
+        result = OpenPgp.verify(b"x", Kit.keyring(), signature=signature)
         assert result.detail == "the signature could not be read"
 
     def test_binary_signature_packets_are_read(self) -> None:
         raw = Wire.frame(2, Forge.signature(ALICE, b"x", 0))
-        assert OpenPgp.verify(b"x", keyring(), signature=raw).outcome is Outcome.VERIFIED
+        assert OpenPgp.verify(b"x", Kit.keyring(), signature=raw).outcome is Outcome.VERIFIED
 
     def test_a_signer_the_keyring_does_not_hold_is_invalid_and_named(self) -> None:
-        result = OpenPgp.verify(b"x", keyring(), signature=self.detached(b"x", who=MALLORY))
+        result = OpenPgp.verify(b"x", Kit.keyring(), signature=self.detached(b"x", who=MALLORY))
         assert result.outcome is Outcome.INVALID
         assert result.signer == MALLORY.fingerprint.hex().upper()
         assert "which the configured keyring does not hold" in result.detail
 
     def test_a_signature_naming_no_issuer_is_invalid_as_unnamed(self) -> None:
         raw = Forge.signature(ALICE, b"x", 0, stated_fingerprint=False)
-        result = OpenPgp.verify(b"x", keyring(), signature=armored_signature(raw))
+        result = OpenPgp.verify(b"x", Kit.keyring(), signature=Kit.armored_signature(raw))
         assert result.outcome is Outcome.INVALID
         assert result.detail == "signed by key unnamed, which the configured keyring does not hold"
         assert result.signer == ""
@@ -286,19 +293,19 @@ class TestVerdicts:
     def test_a_signature_naming_only_a_key_id_finds_the_key(self) -> None:
         extra = Wire.subpacket(16, ALICE.fingerprint[-8:])
         raw = Forge.signature(ALICE, b"x", 0, stated_fingerprint=False, extra=extra)
-        result = OpenPgp.verify(b"x", keyring(), signature=armored_signature(raw))
+        result = OpenPgp.verify(b"x", Kit.keyring(), signature=Kit.armored_signature(raw))
         assert result.outcome is Outcome.VERIFIED
         assert result.signer == ALICE.fingerprint.hex().upper()
 
     def test_altered_content_is_invalid(self) -> None:
-        result = OpenPgp.verify(b"payload!", keyring(), signature=self.detached(b"payload"))
+        result = OpenPgp.verify(b"payload!", Kit.keyring(), signature=self.detached(b"payload"))
         assert result.outcome is Outcome.INVALID
         assert "does not verify" in result.detail
 
     @pytest.mark.parametrize(("hash_id", "name"), [(2, "sha1"), (1, "md5")])
     def test_a_weak_hash_proves_nothing(self, hash_id: int, name: str) -> None:
         signature = self.detached(b"x", hash_id=hash_id)
-        result = OpenPgp.verify(b"x", keyring(), signature=signature)
+        result = OpenPgp.verify(b"x", Kit.keyring(), signature=signature)
         assert result.outcome is Outcome.UNVERIFIABLE
         assert f"uses {name}, which no longer proves who signed" in result.detail
         assert result.signer == ALICE.fingerprint.hex().upper()
@@ -307,32 +314,32 @@ class TestVerdicts:
         raw = bytearray(Forge.certification(ALICE, b"alice"))
         raw[-1] ^= 1
         data = ALICE.packet() + Wire.frame(13, b"alice") + Wire.frame(2, bytes(raw))
-        result = OpenPgp.verify(b"x", keyring(data), signature=self.detached(b"x"))
+        result = OpenPgp.verify(b"x", Kit.keyring(data), signature=self.detached(b"x"))
         assert result.outcome is Outcome.UNVERIFIABLE
         assert "has no valid self-signature binding it" in result.detail
 
     def test_a_revoked_key_is_invalid(self) -> None:
         revocation = Wire.frame(2, Forge.direct(ALICE, kind=0x20))
-        data = ALICE.packet() + revocation + cert_packets()[len(ALICE.packet()) :]
-        result = OpenPgp.verify(b"x", keyring(data), signature=self.detached(b"x"))
+        data = ALICE.packet() + revocation + Kit.cert_packets()[len(ALICE.packet()) :]
+        result = OpenPgp.verify(b"x", Kit.keyring(data), signature=self.detached(b"x"))
         assert result.outcome is Outcome.INVALID
         assert result.detail == f"key {ALICE.fingerprint.hex().upper()} is revoked"
 
     def test_a_key_that_expired_before_it_signed_is_invalid_and_gives_when(self) -> None:
         extra = Wire.subpacket(9, (86400 * 10).to_bytes(4, "big"))
-        data = cert_packets(extra=extra)
-        late = self.detached(b"x", created=day(40))
-        result = OpenPgp.verify(b"x", keyring(data), signature=late)
+        data = Kit.cert_packets(extra=extra)
+        late = self.detached(b"x", created=Kit.day(40))
+        result = OpenPgp.verify(b"x", Kit.keyring(data), signature=late)
         assert result.outcome is Outcome.INVALID
         assert result.expires == BASE + dt.timedelta(days=10)
         assert "expired on 2024-01-11, before it made this signature on 2024-02-10" in result.detail
-        early = self.detached(b"x", created=day(5))
-        assert OpenPgp.verify(b"x", keyring(data), signature=early).outcome is Outcome.VERIFIED
+        early = self.detached(b"x", created=Kit.day(5))
+        assert OpenPgp.verify(b"x", Kit.keyring(data), signature=early).outcome is Outcome.VERIFIED
 
     def test_a_signature_that_has_itself_expired_is_invalid(self) -> None:
         expiry = Wire.subpacket(3, (3600).to_bytes(4, "big"))
-        signature = self.detached(b"x", created=day(2), extra=expiry)
-        result = OpenPgp.verify(b"x", keyring(), signature=signature)
+        signature = self.detached(b"x", created=Kit.day(2), extra=expiry)
+        result = OpenPgp.verify(b"x", Kit.keyring(), signature=signature)
         assert result.outcome is Outcome.INVALID
         assert result.detail == (
             f"the signature by key {ALICE.fingerprint.hex().upper()} has expired"
@@ -352,17 +359,17 @@ class TestVerdicts:
         sub = Identity(b"\x02" * 32, created=BASE + dt.timedelta(hours=1))
         extra = Wire.subpacket(27, b"\x02") + Wire.subpacket(32, Forge.back_signature(ALICE, sub))
         data = (
-            cert_packets() + sub.packet(14) + Wire.frame(2, Forge.binding(ALICE, sub, extra=extra))
+            Kit.cert_packets() + sub.packet(14) + Wire.frame(2, Forge.binding(ALICE, sub, extra=extra))
         )
-        ring = keyring(data)
+        ring = Kit.keyring(data)
         raw = Forge.signature(sub, b"x", 0)
-        result = OpenPgp.verify(b"x", ring, signature=armored_signature(raw))
+        result = OpenPgp.verify(b"x", ring, signature=Kit.armored_signature(raw))
         assert result.outcome is Outcome.VERIFIED
         assert result.signer == ALICE.fingerprint.hex().upper()
         unbound = Forge.signature(sub, b"x", 0)
-        no_binding = keyring(cert_packets() + sub.packet(14))
+        no_binding = Kit.keyring(Kit.cert_packets() + sub.packet(14))
         assert (
-            OpenPgp.verify(b"x", no_binding, signature=armored_signature(unbound)).outcome
+            OpenPgp.verify(b"x", no_binding, signature=Kit.armored_signature(unbound)).outcome
             is Outcome.INVALID
         )
 

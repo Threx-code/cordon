@@ -20,8 +20,18 @@ from cordon_scanner.intel.registries.registry_request import (
 URL = "https://files.example.org/pkg-1.0.tgz"
 
 
-def allow_files(host: str) -> bool:
-    return host == "files.example.org"
+class Kit:
+    """Helpers the tests below share."""
+
+    @staticmethod
+    def allow_files(host: str) -> bool:
+        return host == "files.example.org"
+
+
+    @staticmethod
+    def redirect(code: int, location: str | None) -> urllib.error.HTTPError:
+        headers = {"Location": location} if location is not None else {}
+        return urllib.error.HTTPError(URL, code, "status", headers, io.BytesIO(b""))  # type: ignore[arg-type]
 
 
 class Answer:
@@ -53,25 +63,23 @@ class Opener:
         return outcome
 
 
-def redirect(code: int, location: str | None) -> urllib.error.HTTPError:
-    headers = {"Location": location} if location is not None else {}
-    return urllib.error.HTTPError(URL, code, "status", headers, io.BytesIO(b""))  # type: ignore[arg-type]
+class Fixtures:
+    """The fixtures the tests below use."""
+
+    @pytest.fixture
+    def opener(self, monkeypatch: pytest.MonkeyPatch):
+        def install(*outcomes: Any) -> Opener:
+            fake = Opener(list(outcomes))
+            monkeypatch.setattr(urllib.request, "build_opener", lambda *a: fake)
+            return fake
+
+        return install
 
 
-@pytest.fixture
-def opener(monkeypatch: pytest.MonkeyPatch):
-    def install(*outcomes: Any) -> Opener:
-        fake = Opener(list(outcomes))
-        monkeypatch.setattr(urllib.request, "build_opener", lambda *a: fake)
-        return fake
-
-    return install
-
-
-class TestFetchBytes:
+class TestFetchBytes(Fixtures):
     def test_the_bytes_are_returned_from_an_admitted_https_host(self, opener) -> None:
         fake = opener(Answer(b"archive"))
-        assert RegistryRequest.fetch_bytes(URL, allow_files) == b"archive"
+        assert RegistryRequest.fetch_bytes(URL, Kit.allow_files) == b"archive"
         assert fake.requests[0].get_method() == "GET"
 
     @pytest.mark.parametrize(
@@ -90,24 +98,24 @@ class TestFetchBytes:
         with pytest.raises(
             RegistryError, match=r"refusing an archive URL off the allowlist"
         ):
-            RegistryRequest.fetch_bytes(url, allow_files)
+            RegistryRequest.fetch_bytes(url, Kit.allow_files)
         assert fake.requests == []
 
     def test_a_redirect_is_not_followed_unless_asked_for(self, opener) -> None:
-        fake = opener(redirect(302, "https://files.example.org/other"))
+        fake = opener(Kit.redirect(302, "https://files.example.org/other"))
         with pytest.raises(RegistryError, match=r"HTTP 302 from files\.example\.org"):
-            RegistryRequest.fetch_bytes(URL, allow_files)
+            RegistryRequest.fetch_bytes(URL, Kit.allow_files)
         assert len(fake.requests) == 1
 
     def test_a_redirect_is_followed_to_an_admitted_host_and_resolved_against_the_current_url(
         self, opener
     ) -> None:
         fake = opener(
-            redirect(301, "/moved/pkg.tgz"),
-            redirect(307, "https://files.example.org/final.tgz"),
+            Kit.redirect(301, "/moved/pkg.tgz"),
+            Kit.redirect(307, "https://files.example.org/final.tgz"),
             Answer(b"final"),
         )
-        assert RegistryRequest.fetch_bytes(URL, allow_files, redirects=2) == b"final"
+        assert RegistryRequest.fetch_bytes(URL, Kit.allow_files, redirects=2) == b"final"
         assert [r.full_url for r in fake.requests] == [
             URL,
             "https://files.example.org/moved/pkg.tgz",
@@ -117,43 +125,43 @@ class TestFetchBytes:
     def test_a_redirect_to_a_host_that_is_not_admitted_is_refused_and_not_requested(
         self, opener
     ) -> None:
-        fake = opener(redirect(302, "https://evil.example/x"))
+        fake = opener(Kit.redirect(302, "https://evil.example/x"))
         with pytest.raises(RegistryError, match=r"off the allowlist: 'evil\.example'"):
-            RegistryRequest.fetch_bytes(URL, allow_files, redirects=3)
+            RegistryRequest.fetch_bytes(URL, Kit.allow_files, redirects=3)
         assert len(fake.requests) == 1
 
     def test_a_redirect_to_plain_http_is_refused_and_not_requested(
         self, opener
     ) -> None:
-        fake = opener(redirect(302, "http://files.example.org/x"))
+        fake = opener(Kit.redirect(302, "http://files.example.org/x"))
         with pytest.raises(RegistryError, match=r"off the allowlist"):
-            RegistryRequest.fetch_bytes(URL, allow_files, redirects=3)
+            RegistryRequest.fetch_bytes(URL, Kit.allow_files, redirects=3)
         assert len(fake.requests) == 1
 
     def test_a_redirect_with_no_location_is_the_status_it_is(self, opener) -> None:
-        opener(redirect(302, None))
+        opener(Kit.redirect(302, None))
         with pytest.raises(RegistryError, match=r"HTTP 302"):
-            RegistryRequest.fetch_bytes(URL, allow_files, redirects=3)
+            RegistryRequest.fetch_bytes(URL, Kit.allow_files, redirects=3)
 
     def test_redirects_past_the_allowed_number_end_in_the_status_of_the_last(
         self, opener
     ) -> None:
-        fake = opener(redirect(302, "/a"), redirect(302, "/b"))
+        fake = opener(Kit.redirect(302, "/a"), Kit.redirect(302, "/b"))
         with pytest.raises(RegistryError, match=r"HTTP 302 from files\.example\.org"):
-            RegistryRequest.fetch_bytes(URL, allow_files, redirects=1)
+            RegistryRequest.fetch_bytes(URL, Kit.allow_files, redirects=1)
         assert len(fake.requests) == 2
 
     def test_a_failing_status_names_the_status_and_host(self, opener) -> None:
-        opener(redirect(503, None))
+        opener(Kit.redirect(503, None))
         with pytest.raises(RegistryError, match=r"HTTP 503 from files\.example\.org"):
-            RegistryRequest.fetch_bytes(URL, allow_files)
+            RegistryRequest.fetch_bytes(URL, Kit.allow_files)
 
     def test_a_connection_failure_says_what_failed(self, opener) -> None:
         opener(urllib.error.URLError(ConnectionResetError("reset by peer")))
         with pytest.raises(
             RegistryError, match=r"reset by peer fetching from files\.example\.org"
         ):
-            RegistryRequest.fetch_bytes(URL, allow_files)
+            RegistryRequest.fetch_bytes(URL, Kit.allow_files)
 
     def test_an_archive_over_the_ceiling_is_refused_and_one_at_it_is_read(
         self, opener, monkeypatch: pytest.MonkeyPatch
@@ -163,16 +171,16 @@ class TestFetchBytes:
         with pytest.raises(
             RegistryError, match=r"archive from files\.example\.org exceeded 5 bytes"
         ):
-            RegistryRequest.fetch_bytes(URL, allow_files)
-        assert RegistryRequest.fetch_bytes(URL, allow_files) == b"12345"
+            RegistryRequest.fetch_bytes(URL, Kit.allow_files)
+        assert RegistryRequest.fetch_bytes(URL, Kit.allow_files) == b"12345"
 
 
-class TestHeaders:
+class TestHeaders(Fixtures):
     def test_the_response_headers_are_returned_with_lower_case_names(
         self, opener
     ) -> None:
         fake = opener(Answer(headers={"Content-Length": "12", "ETag": '"abc"'}))
-        assert RegistryRequest.headers(URL, allow_files) == {
+        assert RegistryRequest.headers(URL, Kit.allow_files) == {
             "content-length": "12",
             "etag": '"abc"',
         }
@@ -186,13 +194,13 @@ class TestHeaders:
     ) -> None:
         fake = opener()
         with pytest.raises(RegistryError, match=r"off the allowlist"):
-            RegistryRequest.headers(url, allow_files)
+            RegistryRequest.headers(url, Kit.allow_files)
         assert fake.requests == []
 
     def test_a_status_names_itself_and_is_not_followed(self, opener) -> None:
-        fake = opener(redirect(302, "https://files.example.org/other"))
+        fake = opener(Kit.redirect(302, "https://files.example.org/other"))
         with pytest.raises(RegistryError, match=r"HTTP 302 from files\.example\.org"):
-            RegistryRequest.headers(URL, allow_files)
+            RegistryRequest.headers(URL, Kit.allow_files)
         assert len(fake.requests) == 1
 
     def test_a_connection_failure_says_what_failed(self, opener) -> None:
@@ -201,4 +209,4 @@ class TestHeaders:
             RegistryError,
             match=r"Network is unreachable fetching from files\.example\.org",
         ):
-            RegistryRequest.headers(URL, allow_files)
+            RegistryRequest.headers(URL, Kit.allow_files)

@@ -1,6 +1,7 @@
 """The fix writers of the ecosystems beyond npm and PyPI: each moves one dependency from its old version to the new one in the
 files that pin it, and nothing else. A writer is built from the registry's own values the fix carries, which are checked
-before anything is touched, and refuses (with what to do instead) when nothing pins the old version."""
+before anything is touched, and refuses (with what to do instead) when nothing pins the old version.
+"""
 
 from __future__ import annotations
 
@@ -11,6 +12,7 @@ from typing import Any, ClassVar
 import pytest
 
 from cordon_scanner.cloud.fixer import DependencyFixer, FixRefused, FixSpec
+from support import ROOT
 
 CHECKSUM_OLD = "a" * 64
 CHECKSUM_NEW = "b" * 64
@@ -66,7 +68,11 @@ class TestCargo:
     )
 
     def options(self, **over: Any) -> dict[str, Any]:
-        payload = {"checksum": CHECKSUM_NEW, "dependencies_from": ["a"], "dependencies_to": ["a"]}
+        payload = {
+            "checksum": CHECKSUM_NEW,
+            "dependencies_from": ["a"],
+            "dependencies_to": ["a"],
+        }
         return Kit.options("cargo", "serde", "1.0.200", "1.0.201", {**payload, **over})
 
     def test_the_lock_block_at_the_old_version_gets_the_new_version_and_checksum(
@@ -217,7 +223,13 @@ class TestGo:
     def test_a_module_path_that_climbs_is_refused(self) -> None:
         with pytest.raises(FixRefused, match=r"will not write"):
             FixSpec.from_options(
-                Kit.options("gomod", "../../x", "v1.0.0", "v1.0.1", {"h1": H1, "go_mod_h1": H1_MOD})
+                Kit.options(
+                    "gomod",
+                    "../../x",
+                    "v1.0.0",
+                    "v1.0.1",
+                    {"h1": H1, "go_mod_h1": H1_MOD},
+                )
             )
 
 
@@ -227,7 +239,11 @@ class TestCargoBlockEdgesAndWhatIsReported:
 
     @staticmethod
     def options() -> dict[str, Any]:
-        payload = {"checksum": CHECKSUM_NEW, "dependencies_from": ["a"], "dependencies_to": ["a"]}
+        payload = {
+            "checksum": CHECKSUM_NEW,
+            "dependencies_from": ["a"],
+            "dependencies_to": ["a"],
+        }
         return Kit.options("cargo", "serde", "1.0.200", "1.0.201", payload)
 
     def test_a_table_after_the_last_package_is_not_part_of_its_block(self, tmp_path: Path) -> None:
@@ -277,7 +293,10 @@ class TestCargoBlockEdgesAndWhatIsReported:
         self, tmp_path: Path
     ) -> None:
         lock = self.CRATE.replace("1.0.200", "0.9.0")
-        Kit.put(tmp_path, {"Cargo.lock": lock, "Cargo.toml": '[dependencies]\nserde = "1.0.200"\n'})
+        Kit.put(
+            tmp_path,
+            {"Cargo.lock": lock, "Cargo.toml": '[dependencies]\nserde = "1.0.200"\n'},
+        )
         assert DependencyFixer.apply(tmp_path, FixSpec.from_options(self.options())) == [
             "Cargo.toml"
         ]
@@ -287,7 +306,10 @@ class TestCargoBlockEdgesAndWhatIsReported:
         ("toml", "moved"),
         [
             ('[dependencies]\nserde = "1.0.200"\n', 'serde = "1.0.201"'),
-            ('[dependencies]\nserde = { version = "=1.0.200" }\n', 'version = "=1.0.201"'),
+            (
+                '[dependencies]\nserde = { version = "=1.0.200" }\n',
+                'version = "=1.0.201"',
+            ),
             ('[dependencies.serde]\nversion = "~1.0.200"\n', 'version = "~1.0.201"'),
             ('[workspace.dependencies]\nserde = "^1.0.200"\n', 'serde = "^1.0.201"'),
         ],
@@ -305,16 +327,21 @@ class TestCargoBlockEdgesAndWhatIsReported:
     def test_dependency_lists_that_are_not_lists_of_names_are_refused_as_malformed(
         self, value: Any
     ) -> None:
-        payload = {"checksum": CHECKSUM_NEW, "dependencies_from": ["a"], "dependencies_to": value}
+        payload = {
+            "checksum": CHECKSUM_NEW,
+            "dependencies_from": ["a"],
+            "dependencies_to": value,
+        }
         with pytest.raises(FixRefused, match="dependency lists are malformed"):
             FixSpec.from_options(Kit.options("cargo", "serde", "1.0.200", "1.0.201", payload))
 
 
 class TestRipgrepsRealLock:
     """ripgrep's own Cargo.lock (one commit). anyhow 1.0.104 moves to 1.0.105 with the checksum and dependencies the
-    crates.io index records for it (`crates-index-anyhow.jsonl`, the index file as served)."""
+    crates.io index records for it (`crates-index-anyhow.jsonl`, the index file as served).
+    """
 
-    FIXES = Path(__file__).resolve().parent
+    FIXES = ROOT / "tests" / "unit" / "cloud" / "fixes"
     LOCK = (FIXES / "fix_captures" / "Cargo.lock.ripgrep").read_text(encoding="utf-8")
     INDEX: ClassVar[list[dict[str, Any]]] = [
         json.loads(line)
@@ -341,7 +368,10 @@ class TestRipgrepsRealLock:
         assert DependencyFixer.apply(tmp_path, FixSpec.from_options(self.options())) == [
             "Cargo.lock"
         ]
-        before, after = self.LOCK.splitlines(), Kit.get(tmp_path, "Cargo.lock").splitlines()
+        before, after = (
+            self.LOCK.splitlines(),
+            Kit.get(tmp_path, "Cargo.lock").splitlines(),
+        )
         assert len(before) == len(after)
         moved = [(b, a) for b, a in zip(before, after, strict=True) if b != a]
         new = next(row for row in self.INDEX if row["vers"] == "1.0.105")

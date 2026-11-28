@@ -99,12 +99,13 @@ class TestTheLabelsOfAFile:
         assert ParentAnalysis.of(self.FACTS, "c.js") == {"js.require": ["./a"]}
 
 
-@pytest.mark.parametrize("reuse", [None, False])
-def test_a_context_without_the_setting_reads_nothing(monkeypatch, reuse) -> None:
-    monkeypatch.setattr(
-        CampaignFingerprint, "root_manifest", staticmethod(lambda p: "npm")
-    )
-    ctx = SimpleNamespace(
-        config=SimpleNamespace() if reuse is None else SimpleNamespace(reuse_keys=reuse)
-    )
-    assert Worker.collect(Worker.unit(), ctx) == {}
+class TestWithoutTheSetting:
+    @pytest.mark.parametrize("reuse", [None, False])
+    def test_a_context_without_the_setting_reads_nothing(self, monkeypatch, reuse) -> None:
+        monkeypatch.setattr(
+            CampaignFingerprint, "root_manifest", staticmethod(lambda p: "npm")
+        )
+        ctx = SimpleNamespace(
+            config=SimpleNamespace() if reuse is None else SimpleNamespace(reuse_keys=reuse)
+        )
+        assert Worker.collect(Worker.unit(), ctx) == {}

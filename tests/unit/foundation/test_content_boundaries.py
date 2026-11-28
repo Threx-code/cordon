@@ -60,7 +60,7 @@ class TestInterpreterLanguage:
 class TestLoadingAFile:
     def test_a_symlink_is_reported_as_one_not_as_unreadable(self, tmp_path: Path) -> None:
         target = tmp_path / "real.txt"
-        target.write_text("hello")
+        target.write_text("hello", encoding="utf-8")
         link = tmp_path / "link.txt"
         link.symlink_to(target)
         got = FileContent.load(link, "link.txt")
@@ -72,7 +72,7 @@ class TestLoadingAFile:
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         target = tmp_path / "real.txt"
-        target.write_text("hello")
+        target.write_text("hello", encoding="utf-8")
         link = tmp_path / "link.txt"
         link.symlink_to(target)
 
@@ -95,7 +95,7 @@ class TestLoadingAFile:
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         path = tmp_path / "a.txt"
-        path.write_text("hello")
+        path.write_text("hello", encoding="utf-8")
         opened: list[int] = []
         real_open = os.open
         real_fstat = os.fstat
@@ -144,7 +144,7 @@ class TestLoadingAFile:
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         path = tmp_path / "a.txt"
-        path.write_text("hello")
+        path.write_text("hello", encoding="utf-8")
 
         def broken(fd: int) -> None:
             raise OSError("input/output error")

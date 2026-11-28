@@ -32,6 +32,7 @@ from cordon_scanner.intel.provenance.install_verify import (
 )
 from cordon_scanner.intel.registries.registry_http import RegistryHttp
 from cordon_scanner.intel.registries.registry_request import RegistryError
+from support import ROOT
 
 
 class Kit:
@@ -62,10 +63,12 @@ class Kit:
             (root / path).parent.mkdir(parents=True, exist_ok=True)
             (root / path).write_text(text, encoding="utf-8")
         (info / "METADATA").write_text(
-            "Metadata-Version: 2.1\nName: cordon-scanner\nVersion: 9.9.9\n", encoding="utf-8"
+            "Metadata-Version: 2.1\nName: cordon-scanner\nVersion: 9.9.9\n",
+            encoding="utf-8",
         )
         (info / "WHEEL").write_text(
-            "Wheel-Version: 1.0\n" + "".join(f"Tag: {t}\n" for t in tags), encoding="utf-8"
+            "Wheel-Version: 1.0\n" + "".join(f"Tag: {t}\n" for t in tags),
+            encoding="utf-8",
         )
         rows = [
             cls.row(root, p)
@@ -116,7 +119,9 @@ class TestFindingTheDistribution:
     def test_another_distribution_in_the_directory_is_passed_over(self, tmp_path) -> None:
         other = tmp_path / "other-1.0.dist-info"
         other.mkdir()
-        (other / "METADATA").write_text("Metadata-Version: 2.1\nName: Other_Thing\nVersion: 1.0\n")
+        (other / "METADATA").write_text(
+            "Metadata-Version: 2.1\nName: Other_Thing\nVersion: 1.0\n", encoding="utf-8"
+        )
         Kit.install(tmp_path)
         found = InstallRecord.find(tmp_path)
         assert found is not None and found.version == "9.9.9"
@@ -126,7 +131,9 @@ class TestFindingTheDistribution:
 class TestReadingRecord:
     GOOD = "a.py,sha256=" + "A" * 43 + ",7"
 
-    def test_rows_are_read_with_the_hash_in_hex_and_blank_lines_passed_over(self) -> None:
+    def test_rows_are_read_with_the_hash_in_hex_and_blank_lines_passed_over(
+        self,
+    ) -> None:
         rows = InstallRecord.parse(f"{self.GOOD}\n\nb.pyc,,\nRECORD,,\n")
         assert rows == [("a.py", "00" * 32, 7), ("b.pyc", "", -1), ("RECORD", "", -1)]
 
@@ -190,8 +197,10 @@ class TestCheckingTheInstallation:
         (root / "listed.pth").write_text("import os\n", encoding="utf-8")
         other = root / "other-1.0.dist-info"
         other.mkdir()
-        (other / "METADATA").write_text("Metadata-Version: 2.1\nName: other\nVersion: 1.0\n")
-        (other / "RECORD").write_text("listed.pth,,\n")
+        (other / "METADATA").write_text(
+            "Metadata-Version: 2.1\nName: other\nVersion: 1.0\n", encoding="utf-8"
+        )
+        (other / "RECORD").write_text("listed.pth,,\n", encoding="utf-8")
         (root / "unlisted.pth").write_text("import sys\n", encoding="utf-8")
         problems = InstallRecord.check(root).problems
         assert problems == ("unlisted.pth: a .pth no installed distribution lists",)
@@ -219,7 +228,8 @@ class TestCompiledCaches:
         assert problems[0].startswith("cordon_scanner/engine/__pycache__/core.")
 
     @pytest.mark.parametrize(
-        "failure", [subprocess.TimeoutExpired("x", 1), OSError("no interpreter"), ValueError("x")]
+        "failure",
+        [subprocess.TimeoutExpired("x", 1), OSError("no interpreter"), ValueError("x")],
     )
     def test_a_child_that_cannot_answer_leaves_every_cache_unchecked(
         self, monkeypatch, tmp_path, failure
@@ -265,7 +275,9 @@ class TestCompiledCaches:
         assert InstallRecord._this_interpreters_cache(other) is None
         assert InstallRecord._this_interpreters_cache(Path("/site/pkg/__pycache__/mod.pyc")) is None
 
-    def test_a_cache_of_this_interpreter_outside_a_pycache_directory_has_no_source(self) -> None:
+    def test_a_cache_of_this_interpreter_outside_a_pycache_directory_has_no_source(
+        self,
+    ) -> None:
         tag = sys.implementation.cache_tag
         assert InstallRecord._this_interpreters_cache(Path(f"/site/pkg/mod.{tag}.pyc")) is None
 
@@ -388,7 +400,9 @@ class TestTheOnlineCheck:
 
     def test_an_unknown_wheel_name_is_unverified(self, tmp_path) -> None:
         root, report = self.offline(tmp_path)
-        (root / "cordon_scanner-9.9.9.dist-info/WHEEL").write_text("Wheel-Version: 1.0\n")
+        (root / "cordon_scanner-9.9.9.dist-info/WHEEL").write_text(
+            "Wheel-Version: 1.0\n", encoding="utf-8"
+        )
         checked = ReleaseCheck.check(report, root, provenance={}, wheel=b"")
         assert checked.state is InstallState.UNVERIFIED
         assert checked.reason == "the installed wheel's name is unknown"
@@ -522,7 +536,7 @@ class TestTheOnlineCheck:
 
 
 class TestWhichAttestationCounts:
-    REAL = Path(__file__).resolve().parents[3] / "data" / "sigstore"
+    REAL = ROOT / "tests" / "unit" / "data" / "sigstore"
 
     def real(self) -> dict[str, Any]:
         text = (self.REAL / "pypi-cordon-scanner-0.6.0-provenance.json").read_text(encoding="utf-8")
@@ -531,7 +545,10 @@ class TestWhichAttestationCounts:
     def test_a_signature_that_verifies_but_fails_the_bundle_check_is_refused_with_its_reason(
         self, monkeypatch
     ) -> None:
-        from cordon_scanner.intel.provenance.sigstore_bundle import BundleVerifier, Rejected
+        from cordon_scanner.intel.provenance.sigstore_bundle import (
+            BundleVerifier,
+            Rejected,
+        )
 
         original = BundleVerifier.verify
         calls: list[int] = []
@@ -566,7 +583,10 @@ class TestTheSealedRecord:
             ),
         )
         elsewhere = InstallReport(
-            InstallState.VERIFIED, version="9.9.9", root=str(tmp_path / "other"), reason="signed"
+            InstallState.VERIFIED,
+            version="9.9.9",
+            root=str(tmp_path / "other"),
+            reason="signed",
         )
         VerifiedRecord.write(elsewhere, "t")
         assert VerifiedRecord.line() is None
@@ -578,7 +598,11 @@ class TestTheSealedRecord:
 class TestTheReport:
     def test_it_is_said_as_plain_data(self) -> None:
         report = InstallReport(
-            InstallState.MODIFIED, version="1.2.3", root="/sp", checked=4, problems=("a: changed",)
+            InstallState.MODIFIED,
+            version="1.2.3",
+            root="/sp",
+            checked=4,
+            problems=("a: changed",),
         )
         assert report.as_dict() == {
             "state": "modified",

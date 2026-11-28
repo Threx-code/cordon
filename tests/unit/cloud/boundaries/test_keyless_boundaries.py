@@ -23,11 +23,15 @@ CI_VARIABLES = (
 )
 
 
-def jwt(claims: dict[str, Any]) -> str:
-    def part(document: dict[str, Any]) -> str:
-        return base64.urlsafe_b64encode(json.dumps(document).encode()).decode().rstrip("=")
+class Kit:
+    """Helpers the tests below share."""
 
-    return ".".join([part({"alg": "RS256"}), part(claims), "sig"])
+    @staticmethod
+    def jwt(claims: dict[str, Any]) -> str:
+        def part(document: dict[str, Any]) -> str:
+            return base64.urlsafe_b64encode(json.dumps(document).encode()).decode().rstrip("=")
+
+        return ".".join([part({"alg": "RS256"}), part(claims), "sig"])
 
 
 class FakeReply(io.BytesIO):
@@ -129,10 +133,10 @@ class TestSubject:
     @pytest.mark.parametrize("claims", [{}, {"sub": ""}, {"sub": 5}])
     def test_a_token_that_names_no_subject_is_named(self, claims: dict[str, Any]) -> None:
         with pytest.raises(keyless.KeylessError, match="names no subject"):
-            keyless.OidcToken.subject(jwt(claims))
+            keyless.OidcToken.subject(Kit.jwt(claims))
 
     def test_the_subject_is_read_as_it_is(self) -> None:
-        assert keyless.OidcToken.subject(jwt({"sub": "repo:a/b"})) == "repo:a/b"
+        assert keyless.OidcToken.subject(Kit.jwt({"sub": "repo:a/b"})) == "repo:a/b"
 
 
 class TestFulcioAnswers:
@@ -154,7 +158,7 @@ class TestFulcioAnswers:
     def test_an_answer_with_no_usable_certificate_chain_is_refused(self, reply: Any) -> None:
         signer = self.signer_answering(reply)
         with pytest.raises(keyless.KeylessError, match="no certificate with an embedded timestamp"):
-            signer._certificate(P256Signer(1234567), jwt({"sub": "s"}))
+            signer._certificate(P256Signer(1234567), Kit.jwt({"sub": "s"}))
 
     def test_the_request_proves_possession_of_the_key_over_the_subject(self) -> None:
         asked: list[tuple[str, dict[str, Any]]] = []
@@ -165,7 +169,7 @@ class TestFulcioAnswers:
 
         signer = keyless.Keyless(post)
         key = P256Signer(1234567)
-        assert signer._certificate(key, jwt({"sub": "repo:a/b"})) == ["PEM"]
+        assert signer._certificate(key, Kit.jwt({"sub": "repo:a/b"})) == ["PEM"]
         url, document = asked[0]
         assert url == signer.fulcio
         proof = base64.b64decode(document["publicKeyRequest"]["proofOfPossession"])

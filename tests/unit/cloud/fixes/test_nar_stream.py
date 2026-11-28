@@ -116,8 +116,12 @@ class Trees:
         return out
 
 
-def chunks(data: bytes, size: int = 1000) -> list[bytes]:
-    return [data[i : i + size] for i in range(0, len(data), size)]
+class Kit:
+    """Helpers the tests below share."""
+
+    @staticmethod
+    def chunks(data: bytes, size: int = 1000) -> list[bytes]:
+        return [data[i : i + size] for i in range(0, len(data), size)]
 
 
 class TestRealTarballsAgainstRealLocks:
@@ -159,7 +163,7 @@ class TestRealTarballsAgainstRealLocks:
     ) -> None:
         locked = self.locked(lock, owner, repo)
         data = (GIT / archive).read_bytes()
-        digest, newest, read = NarStream.of(chunks(data, 4096))
+        digest, newest, read = NarStream.of(Kit.chunks(data, 4096))
         assert digest == locked["narHash"]
         assert newest == locked["lastModified"] and read == len(data)
 
@@ -167,7 +171,7 @@ class TestRealTarballsAgainstRealLocks:
         self,
     ) -> None:
         data = (GIT / "sourcehut-sircmpwn-scdoc-24be30ef.tar.gz").read_bytes()
-        assert NarStream.of([data])[0] == NarStream.of(chunks(data, 1))[0]
+        assert NarStream.of([data])[0] == NarStream.of(Kit.chunks(data, 1))[0]
 
 
 class TestGitsOrderAgainstNars:
@@ -189,7 +193,7 @@ class TestGitsOrderAgainstNars:
             b"foo.c",
             b"foo",
         ], "git's order"
-        assert NarStream.of(chunks(data))[0] == Reference.of(Trees.reference(tree))
+        assert NarStream.of(Kit.chunks(data))[0] == Reference.of(Trees.reference(tree))
 
     @pytest.mark.parametrize("seed", range(40))
     def test_random_trees_hash_as_the_plain_way_does(self, seed: int) -> None:
@@ -214,7 +218,7 @@ class TestGitsOrderAgainstNars:
             return out
 
         tree = make(0)
-        assert NarStream.of(chunks(Trees.tarball(tree), 333))[0] == Reference.of(
+        assert NarStream.of(Kit.chunks(Trees.tarball(tree), 333))[0] == Reference.of(
             Trees.reference(tree)
         )
 
@@ -227,13 +231,13 @@ class TestGitsOrderAgainstNars:
             b"link": b"->bin/run",
             b"README": b"hi",
         }
-        assert NarStream.of(chunks(Trees.tarball(tree)))[0] == Reference.of(
+        assert NarStream.of(Kit.chunks(Trees.tarball(tree)))[0] == Reference.of(
             Trees.reference(tree)
         )
         other = {**tree, b"bin": {b"run": (False, b"#!/bin/sh\n")}}
         assert (
-            NarStream.of(chunks(Trees.tarball(other)))[0]
-            != NarStream.of(chunks(Trees.tarball(tree)))[0]
+            NarStream.of(Kit.chunks(Trees.tarball(other)))[0]
+            != NarStream.of(Kit.chunks(Trees.tarball(tree)))[0]
         )
 
 
@@ -243,18 +247,18 @@ class TestBounded:
     ) -> None:
         big = b"\x01" * (40 << 20)
         tree = {b"data": big, b"readme": b"r"}
-        digest = NarStream.of(chunks(Trees.tarball(tree), 1 << 20), defer=1 << 20)[0]
+        digest = NarStream.of(Kit.chunks(Trees.tarball(tree), 1 << 20), defer=1 << 20)[0]
         assert digest == Reference.of(Trees.reference(tree))
 
     def test_a_file_that_must_wait_for_a_directory_that_sorts_before_it_is_held_up_to_the_cap(
         self,
     ) -> None:
         tree = {b"foo.c": b"x" * (3 << 20), b"foo": {b"y": b"1"}}
-        assert NarStream.of(chunks(Trees.tarball(tree), 1 << 20), defer=4 << 20)[
+        assert NarStream.of(Kit.chunks(Trees.tarball(tree), 1 << 20), defer=4 << 20)[
             0
         ] == Reference.of(Trees.reference(tree))
         with pytest.raises(NarRefused, match="holds back"):
-            NarStream.of(chunks(Trees.tarball(tree), 1 << 20), defer=1 << 20)
+            NarStream.of(Kit.chunks(Trees.tarball(tree), 1 << 20), defer=1 << 20)
 
     def test_too_many_entries_and_too_much_unpacked_are_refused(
         self, monkeypatch: pytest.MonkeyPatch
@@ -262,18 +266,18 @@ class TestBounded:
         tree = {f"f{i}".encode(): b"x" for i in range(30)}
         monkeypatch.setattr(NarStream, "MOST_ENTRIES", 10)
         with pytest.raises(NarRefused, match="too many entries"):
-            NarStream.of(chunks(Trees.tarball(tree)))
+            NarStream.of(Kit.chunks(Trees.tarball(tree)))
         monkeypatch.setattr(NarStream, "MOST_ENTRIES", 1000)
         monkeypatch.setattr(NarStream, "MOST_BYTES", 10)
         with pytest.raises(NarRefused, match="too much"):
-            NarStream.of(chunks(Trees.tarball(tree)))
+            NarStream.of(Kit.chunks(Trees.tarball(tree)))
 
     def test_chunks_are_taken_as_they_are_needed_not_all_at_once(self) -> None:
         data = Trees.tarball({b"a": b"x" * 200_000, b"b": b"y"})
         taken: list[int] = []
 
         def source():
-            for index, chunk in enumerate(chunks(data, 5000)):
+            for index, chunk in enumerate(Kit.chunks(data, 5000)):
                 taken.append(index)
                 yield chunk
 
@@ -339,7 +343,7 @@ class TestWhatIsRefused:
         tree = {b"a": b"1", b"b": b"2"}
         backwards = list(reversed(Trees.entries(tree)))
         with pytest.raises(NarRefused, match="not in git's order"):
-            NarStream.of(chunks(Trees.tarball(tree, order=backwards)))
+            NarStream.of(Kit.chunks(Trees.tarball(tree, order=backwards)))
 
     def test_an_entry_named_twice_is_refused(self) -> None:
         data = self.tar(
@@ -379,5 +383,5 @@ class TestWhatIsRefused:
         tree = {f"f{i:05d}".encode(): b"x" for i in range(5000)}
         data = Trees.tarball(tree)
         started = time.perf_counter()
-        NarStream.of(chunks(data, 1 << 16))
+        NarStream.of(Kit.chunks(data, 1 << 16))
         assert time.perf_counter() - started < 5
