@@ -482,3 +482,14 @@ class TestTheEquivalences:
             '"closure": ctx.library_closure_paths,',
         )
         assert FeatureSchema.version(root, FeatureSchema.names()) != FeatureSchema.version()
+
+
+class TestATreeFromBeforeAPieceWasAdded:
+    def test_a_missing_file_or_a_piece_not_yet_written_changes_nothing(self, monkeypatch) -> None:
+        before = FeatureSchema.version()
+        extra = (
+            ("decide/no_such_file.py", "Nothing"),
+            ("decide/feature_schema.py", "NoSuchPiece.at_all"),
+        )
+        monkeypatch.setattr(FeatureSchema, "ADDED", (*FeatureSchema.ADDED, *extra))
+        assert FeatureSchema.version() == before
