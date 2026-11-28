@@ -134,7 +134,6 @@
  "src/cordon_scanner/cloud/bundle_loosening.py": 5,
  "src/cordon_scanner/cloud/bundle_puller.py": 8,
  "src/cordon_scanner/cloud/declared_packages.py": 2,
- "src/cordon_scanner/cloud/device.py": 35,
  "src/cordon_scanner/cloud/device_attestation.py": 3,
  "src/cordon_scanner/cloud/extensions/extension_integrity.py": 14,
  "src/cordon_scanner/cloud/fixer.py": 8,
