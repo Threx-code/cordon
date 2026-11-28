@@ -179,7 +179,7 @@
  "src/cordon_scanner/detect/agents/bridges/shape.py": 2,
  "src/cordon_scanner/detect/agents/chain.py": 1,
  "src/cordon_scanner/detect/agents/ci_workflows.py": 1,
- "src/cordon_scanner/detect/agents/claim_guards.py": 4,
+ "src/cordon_scanner/detect/agents/claim_guards.py": 1,
  "src/cordon_scanner/detect/agents/configuration.py": 30,
  "src/cordon_scanner/detect/agents/declared/docker_launch.py": 1,
  "src/cordon_scanner/detect/agents/declared/reading.py": 2,
