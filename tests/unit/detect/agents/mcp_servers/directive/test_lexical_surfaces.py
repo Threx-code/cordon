@@ -781,3 +781,16 @@ class TestAFileOfUnfinishedOpenersIsReadOnce:
     def test_an_unfinished_raw_string_does_not_hide_a_finished_one_before_it(self) -> None:
         tokens = Lexer.tokens('a = r#"one"#; b = r#"two', "rust")
         assert [t.text for t in tokens if t.kind == "str"] == ["one"]
+
+
+class TestTheLexersEdges:
+    def test_escapes_decoded_and_a_malformed_one_kept(self) -> None:
+        assert Lexer.unescape("\\101\\x42") == "AB"
+        assert Lexer.unescape("\\u{110000}") == "\\u{110000}"
+
+    def test_a_one_line_block_needs_no_dedent(self) -> None:
+        assert Lexer.dedent("  one line") == "  one line"
+
+    def test_a_verbatim_string_that_never_closes_reads_no_string(self) -> None:
+        tokens = Lexer.tokens('var a = @"never closed\nvar b = 1;\n', "csharp")
+        assert not [t for t in tokens if t.kind == "str"]

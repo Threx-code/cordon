@@ -231,8 +231,7 @@ class Lexer:
         closers = _Closers(text)
         while pos < size and len(out) < MAX_TOKENS:
             match = _GO.match(text, pos)
-            if match is None:
-                break
+            assert match is not None  # noqa: S101 - `other` reads any one character
             start, kind = pos, match.lastgroup
             pos = match.end()
             if kind == "quote":
@@ -257,8 +256,7 @@ class Lexer:
         closers = _Closers(text)
         while pos < size and len(out) < MAX_TOKENS:
             match = _RUST.match(text, pos)
-            if match is None:
-                break
+            assert match is not None  # noqa: S101 - `other` reads any one character
             start, kind = pos, match.lastgroup
             pos = match.end()
             body: str | None = None
@@ -293,8 +291,7 @@ class Lexer:
         closers = _Closers(text)
         while pos < size and len(out) < MAX_TOKENS:
             match = _JAVA.match(text, pos)
-            if match is None:
-                break
+            assert match is not None  # noqa: S101 - `other` reads any one character
             start, kind = pos, match.lastgroup
             pos = match.end()
             if kind == "blockopen":
@@ -324,8 +321,7 @@ class Lexer:
         closers = _Closers(text)
         while pos < size and len(out) < MAX_TOKENS:
             match = _CSHARP.match(text, pos)
-            if match is None:
-                break
+            assert match is not None  # noqa: S101 - `other` reads any one character
             start, kind = pos, match.lastgroup
             pos = match.end()
             body: str | None = None
