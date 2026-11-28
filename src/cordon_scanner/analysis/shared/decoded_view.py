@@ -90,7 +90,9 @@ class DecodedView:
 
     def to_raw(self, start: int, end: int) -> tuple[int, int]:
         """The raw span of a view span: an end inside a re-spelt piece takes the whole piece."""
-        return self._raw_point(start, low=True), self._raw_point(max(start, end), low=False)
+        return self._raw_point(start, low=True), self._raw_point(
+            max(start, end), low=False
+        )
 
     def _raw_point(self, offset: int, *, low: bool) -> int:
         i = bisect.bisect_right(_Starts(self.flat), offset) - 1
@@ -107,7 +109,8 @@ class DecodedView:
     @functools.lru_cache(maxsize=8)
     def readings(text: str, language: str | None) -> tuple[str, ...]:
         """The text, and the view's text where it differs: what an excuse granted on an absence must
-        find nothing in (note 18 §6). Raises `ViewOverBudget` for a text past the budget."""
+        find nothing in (note 18 §6). Raises `ViewOverBudget` for a text past the budget.
+        """
         view = DecodedView.of(text, language)
         return (text, view.text) if view.differs else (text,)
 
@@ -148,7 +151,9 @@ class _Builder:
 
     def view(self, *, partial: bool = False) -> DecodedView:
         self.copy_to(len(self.raw))
-        return DecodedView(text=self.out.getvalue(), raw=self.raw, flat=self.flat, partial=partial)
+        return DecodedView(
+            text=self.out.getvalue(), raw=self.raw, flat=self.flat, partial=partial
+        )
 
 
 # -- Python ---------------------------------------------------------------------------------------
@@ -162,7 +167,8 @@ _PREFIX = re.compile(r"(?i)^([rbuf]{0,3})('''|\"\"\"|'|\")")
 
 class _FString:
     """Our own split of an f-string's source, the same on every Python (up to 3.11 it is one STRING
-    token; 3.12 tokenizes its parts): prefix, quote, literal parts and `{...}` fields in order."""
+    token; 3.12 tokenizes its parts): prefix, quote, literal parts and `{...}` fields in order.
+    """
 
     @staticmethod
     def split(source: str) -> tuple[str, str, list[tuple[str, str]]] | None:
@@ -237,7 +243,10 @@ class _FString:
             return None
         prefix, quote, parts = split
         plain = re.sub("(?i)f", "", prefix)
-        if "\\" not in "".join(t for k, t in parts if k == "lit") or "r" in prefix.lower():
+        if (
+            "\\" not in "".join(t for k, t in parts if k == "lit")
+            or "r" in prefix.lower()
+        ):
             return None
         out = []
         for kind, part in parts:
@@ -290,7 +299,8 @@ class _Python:
     def tokens(self) -> Iterator[tokenize.TokenInfo]:
         """The file's tokens, one at a time: nothing but the current run of literals is held, so
         a file of millions of tokens is read in the memory of a few. Past `MAX_TOKENS` the file is
-        refused; where `tokenize` stops, the view is `partial` and the rest stays raw."""
+        refused; where `tokenize` stops, the view is `partial` and the rest stays raw.
+        """
         count = 0
         try:
             for tok in tokenize.generate_tokens(io.StringIO(self.raw).readline):
@@ -319,7 +329,9 @@ class _Python:
                     tok = next(stream, None)
                 if tok is not None and self._opens_literal(tok):
                     if len(run) >= DecodedView.MAX_RUN:
-                        raise ViewOverBudget(f"a run of more than {DecodedView.MAX_RUN} literals")
+                        raise ViewOverBudget(
+                            f"a run of more than {DecodedView.MAX_RUN} literals"
+                        )
                     continue
                 self._literals(b, run)
                 run = []
@@ -329,8 +341,6 @@ class _Python:
                 if normal != tok.string:
                     b.replace(self.at(tok.start), self.at(tok.end), normal)
             tok = next(stream, None)
-        if run:
-            self._literals(b, run)
         return b.view(partial=self.partial)
 
     @staticmethod
@@ -341,7 +351,8 @@ class _Python:
         self, tok: tokenize.TokenInfo, stream: Iterator[tokenize.TokenInfo]
     ) -> tuple[int, int]:
         """The raw span of the literal `tok` opens: one STRING token, or a whole f-string from
-        FSTRING_START to its FSTRING_END (3.12), nested ones included, read off the stream."""
+        FSTRING_START to its FSTRING_END (3.12), nested ones included, read off the stream.
+        """
         if tok.type != _FSTRING_START:
             return self.at(tok.start), self.at(tok.end)
         depth = 1
@@ -403,12 +414,16 @@ class _Python:
             if isinstance(v, bytes):
                 v = v.decode("latin-1")
             quote = m.group(2)
-            b.replace(s, e, self._lines_kept(f"{quote}{self.body(v, quote)}{quote}", src))
+            b.replace(
+                s, e, self._lines_kept(f"{quote}{self.body(v, quote)}{quote}", src)
+            )
 
 
 # -- JavaScript / TypeScript ----------------------------------------------------------------------
 
-_JS_ESCAPE = re.compile(r"\\u\{([0-9A-Fa-f]{1,6})\}|\\u([0-9A-Fa-f]{4})|\\x([0-9A-Fa-f]{2})")
+_JS_ESCAPE = re.compile(
+    r"\\u\{([0-9A-Fa-f]{1,6})\}|\\u([0-9A-Fa-f]{4})|\\x([0-9A-Fa-f]{2})"
+)
 _REGEX_BEFORE = frozenset("(,=:[!&|?{};+-*%<>~^")
 
 
@@ -421,9 +436,9 @@ class _Script:
         if "\\" not in self.raw:
             return b.view()
         raw, i, n = self.raw, 0, len(self.raw)
-        stack: list[
-            str
-        ] = []  # "`" a template, "${" an expression inside one, "{" a brace inside that
+        stack: list[str] = (
+            []
+        )  # "`" a template, "${" an expression inside one, "{" a brace inside that
         last = ""
         while i < n:
             c = raw[i]
@@ -532,7 +547,9 @@ class _Script:
 
 # -- Go -------------------------------------------------------------------------------------------
 
-_GO_ESCAPE = re.compile(r"\\(?:x([0-9A-Fa-f]{2})|([0-7]{3})|u([0-9A-Fa-f]{4})|U([0-9A-Fa-f]{8}))")
+_GO_ESCAPE = re.compile(
+    r"\\(?:x([0-9A-Fa-f]{2})|([0-7]{3})|u([0-9A-Fa-f]{4})|U([0-9A-Fa-f]{8}))"
+)
 
 
 class _Go:
@@ -581,7 +598,8 @@ class _Go:
 
     def _run(self, j: int) -> tuple[bytearray | None, int]:
         """The bytes a run of escapes from `j` spells, and where the run ends; None for bytes
-        when one is no character (a surrogate, past U+10FFFF). Read in place: only the bytes held."""
+        when one is no character (a surrogate, past U+10FFFF). Read in place: only the bytes held.
+        """
         raw, data, k = self.raw, bytearray(), j
         ok = True
         while (m := _GO_ESCAPE.match(raw, k)) is not None:
