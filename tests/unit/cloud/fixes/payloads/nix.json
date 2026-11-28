@@ -1,0 +1,10 @@
+{
+  "from_version": "d36eeed142f88b5a636f2e3856a53c61654cf29b",
+  "name": "nix-systems/default",
+  "payload": {
+    "last_modified": 1791244623,
+    "nar_hash": "sha256-uuanbkFk8a313Zfrxdcz8Us/yQtaxNnKJtX8v0ZPpd8=",
+    "rev": "d36eeed142f88b5a636f2e3856a53c61654cf29b"
+  },
+  "to_version": "d36eeed142f88b5a636f2e3856a53c61654cf29b"
+}

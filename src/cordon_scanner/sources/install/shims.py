@@ -38,7 +38,7 @@ class Shims:
         "cargo": "cargo", "go": "gomod", "gem": "rubygems", "bundle": "rubygems",
         "dotnet": "nuget", "dart": "pub", "flutter": "pub", "conda": "conda", "mamba": "conda",
         "composer": "composer", "mvn": "maven", "terraform": "terraform", "tofu": "terraform",
-        "helm": "helm", "ansible-galaxy": "ansible", "mix": "hex",
+        "helm": "helm", "ansible-galaxy": "ansible", "mix": "hex", "gradle": "gradle", "conan": "conan", "opam": "opam",
         "docker": "image", "podman": "image",
         "code": "vscode", "codium": "vscode", "cursor": "vscode", "brew": "homebrew",
         "bazel": "bazel", "bazelisk": "bazel", "julia": "julia", "nix": "nix", "swift": "swift", "Rscript": "cran", "R": "cran", "pod": "cocoapods", "cabal": "hackage", "vcpkg": "vcpkg",

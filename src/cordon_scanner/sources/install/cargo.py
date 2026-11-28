@@ -189,11 +189,9 @@ class CrateArchive:
                 total += member.size
                 if total > cls.MAX_BYTES:
                     raise InstallRefused(f"{crate.name} unpacks to more than Cordon writes")
-                handle = archive.extractfile(member)
-                if handle is None:
-                    continue
                 target.parent.mkdir(parents=True, exist_ok=True)
-                target.write_bytes(handle.read())
+                # A regular file always opens; only links and devices give nothing, and they are skipped above.
+                target.write_bytes(archive.extractfile(member).read())  # type: ignore[union-attr]
         roots = [p for p in into.iterdir() if p.is_dir()]
         if len(roots) != 1 or not (roots[0] / "Cargo.toml").is_file():
             raise InstallRefused(

@@ -34,6 +34,7 @@ class InstallGuardCommand:
         "npm", "pnpm", "yarn", "pip", "pip3", "uv", "poetry", "cargo", "go", "gem", "bundler",
         "dotnet", "dart", "flutter", "conda", "mamba", "composer", "mvn",
         "terraform", "tofu", "helm", "ansible-galaxy", "mix", "docker", "podman", "code", "codium", "cursor", "brew", "bazel", "bazelisk", "julia", "nix", "swift", "Rscript", "R", "pod", "cabal", "vcpkg",
+        "gradle", "conan", "opam",
     )  # fmt: skip
     #: The executable each tool runs, where its name here differs (`bundle` is Cordon's own command).
     EXECUTABLES: ClassVar[dict[str, str]] = {"bundler": "bundle"}
@@ -110,10 +111,13 @@ class InstallGuardCommand:
         from cordon_scanner.cli.commands.install.image import ImageTools
         from cordon_scanner.cli.commands.install.locked.bazel import BazelTools
         from cordon_scanner.cli.commands.install.locked.cocoapods import CocoaPodsTools
+        from cordon_scanner.cli.commands.install.locked.conan import ConanTools
         from cordon_scanner.cli.commands.install.locked.cran import CranTools
+        from cordon_scanner.cli.commands.install.locked.gradle import GradleTools
         from cordon_scanner.cli.commands.install.locked.hackage import HackageTools
         from cordon_scanner.cli.commands.install.locked.julia import JuliaTools
         from cordon_scanner.cli.commands.install.locked.nix import NixTools
+        from cordon_scanner.cli.commands.install.locked.opam import OpamTools
         from cordon_scanner.cli.commands.install.locked.swift import SwiftTools
         from cordon_scanner.cli.commands.install.locked.vcpkg import VcpkgTools
         from cordon_scanner.cli.commands.install.maven import MavenTools
@@ -161,6 +165,9 @@ class InstallGuardCommand:
             "R": (CranTools.installs, CranTools.rscript),
             "pod": (CocoaPodsTools.installs, CocoaPodsTools.pod),
             "cabal": (HackageTools.installs, HackageTools.cabal),
+            "gradle": (GradleTools.installs, GradleTools.gradle),
+            "conan": (ConanTools.installs, ConanTools.conan),
+            "opam": (OpamTools.installs, OpamTools.opam),
             "vcpkg": (VcpkgTools.installs, VcpkgTools.vcpkg),
         }
 

@@ -31,10 +31,9 @@ class Dsa:
         p, q, g, y = key
         if not (0 < r < q and 0 < s < q):
             return False
-        z = int.from_bytes(digest[: (q.bit_length() + 7) // 8], "big")
-        excess = min(len(digest) * 8, ((q.bit_length() + 7) // 8) * 8) - q.bit_length()
-        if excess > 0:
-            z >>= excess
+        # `checked` admits only orders of 160, 224 or 256 bits, whole bytes, so cutting the digest
+        # to the order's byte length is all of FIPS 186-4's leftmost-bits rule.
+        z = int.from_bytes(digest[: q.bit_length() // 8], "big")
         w = pow(s, -1, q)
         u1, u2 = z * w % q, r * w % q
         v = pow(g, u1, p) * pow(y, u2, p) % p % q

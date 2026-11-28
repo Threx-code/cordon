@@ -1,0 +1,24 @@
+{
+  "from_version": "2026c",
+  "name": "tzdata",
+  "payload": {
+    "channel": "conda-forge",
+    "current_builds": [
+      "h151e31d_0"
+    ],
+    "files": [
+      {
+        "basename": "tzdata-2026e-h5d301ff_0.conda",
+        "build": "h5d301ff_0",
+        "build_number": 0,
+        "depends": [],
+        "md5": "abccc3810d2b97e570dee487f2b46e38",
+        "sha256": "2b7ca858879f183ce2dcc65b300f48a0133d5430550f35b23d80d405a0788dbf",
+        "size": 119208,
+        "subdir": "noarch",
+        "url": "https://conda.anaconda.org/conda-forge/noarch/tzdata-2026e-h5d301ff_0.conda"
+      }
+    ]
+  },
+  "to_version": "2026e"
+}

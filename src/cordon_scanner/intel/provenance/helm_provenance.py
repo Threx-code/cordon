@@ -105,9 +105,7 @@ class HelmProvenance:
         return {str(name): str(value) for name, value in files.items()}
 
     @staticmethod
-    def _https(
-        name: str, version: str, source: str
-    ) -> tuple[bytes | None, str, str | None] | ChartCheck:
+    def _https(name: str, version: str, source: str) -> tuple[bytes | None, str, str] | ChartCheck:
         """`(provenance file, archive name, archive URL)` from an HTTPS repository: the archive is
         downloaded only once the signature has passed, and only where nothing pinned its hash."""
         from cordon_scanner.foundation.formats.datayaml import DataYaml
@@ -140,9 +138,7 @@ class HelmProvenance:
         return HelmProvenance._get(archive_url + ".prov", MAX_PROV_BYTES), archive_name, archive_url
 
     @staticmethod
-    def _oci(
-        name: str, version: str, source: str
-    ) -> tuple[bytes | None, str, str | None] | ChartCheck:
+    def _oci(name: str, version: str, source: str) -> tuple[bytes | None, str, str] | ChartCheck:
         """`(provenance layer, archive name, chart layer sha256)` from an OCI registry: the layer is
         content-addressed, so its digest is the archive's SHA-256."""
         from cordon_scanner.intel.registries.image_registries import ImageRegistries
@@ -244,7 +240,7 @@ class HelmProvenance:
                 "invalid", f"the signed provenance has no SHA-256 for a file named {archive_name}"
             )
         expected = pinned or (located if source.startswith("oci://") else None)
-        if expected is None and located:
+        if expected is None:
             try:
                 archive = HelmProvenance._get(located, MAX_CHART_BYTES)
             except (urllib.error.URLError, http.client.HTTPException, OSError, ValueError) as exc:
@@ -255,8 +251,6 @@ class HelmProvenance:
             if archive is None:
                 return ChartCheck("unverifiable", f"{located} could not be downloaded")
             expected = hashlib.sha256(archive).hexdigest()
-        if expected is None:
-            return ChartCheck("unverifiable", f"no SHA-256 of {archive_name} to compare")
         if signed_sum != f"sha256:{expected}":
             return ChartCheck(
                 "invalid",

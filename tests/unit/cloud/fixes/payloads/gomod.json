@@ -1,0 +1,9 @@
+{
+  "from_version": "v0.9.0",
+  "name": "github.com/pkg/errors",
+  "payload": {
+    "go_mod_h1": "h1:bwawxfHBFNV+L2hUp1rHADufV3IMtnDRdf1r5NINEl0=",
+    "h1": "h1:FEBLx1zS214owpjy7qsBeixbURkuhQAwrK5UwLGTwt4="
+  },
+  "to_version": "v0.9.1"
+}

@@ -1,0 +1,9 @@
+{
+  "from_version": "1.27.3",
+  "name": "nginx",
+  "payload": {
+    "digest": "sha256:09369da6b10306312cd908661320086bf87fbae1b6b0c49a1f50ba531fef2eab",
+    "tag": "1.27.4"
+  },
+  "to_version": "1.27.4"
+}

@@ -47,6 +47,17 @@ class NoRedirects(urllib.request.HTTPRedirectHandler, ClosedErrors):
         return urllib.request.build_opener(NoRedirects, *handlers)
 
 
+class NoRedirectsOpenErrors(urllib.request.HTTPRedirectHandler):
+    """Answers every redirect with no follow-up request, and leaves each 4xx and 5xx open.
+
+    For a caller that reads an error's body before closing it (`NetworkFailure.release`): the
+    cloud answers a sign-in that is still pending, or a refused grant, as a 400 whose JSON says
+    which. `NoRedirects` closes the error where it is raised, and that body is gone."""
+
+    def redirect_request(self, *args: Any, **kwargs: Any) -> None:
+        return None
+
+
 class HttpsRedirects(urllib.request.HTTPRedirectHandler):
     """Follows a redirect only to an HTTPS address, a few hops at most (a release asset may move to storage)."""
 
@@ -60,4 +71,4 @@ class HttpsRedirects(urllib.request.HTTPRedirectHandler):
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
-__all__ = ["ClosedErrors", "HttpsRedirects", "NoRedirects"]
+__all__ = ["ClosedErrors", "HttpsRedirects", "NoRedirects", "NoRedirectsOpenErrors"]

@@ -30,7 +30,7 @@ from pathlib import Path
 from typing import Any, ClassVar, Final
 from urllib.parse import urlsplit
 
-from cordon_scanner.cloud import JobRefused
+from cordon_scanner.cloud.fix_writers import FixRefused, FixWriters, RepoFiles
 
 _NPM_NAME: Final = re.compile(r"^(@[a-z0-9][a-z0-9._~-]*/)?[a-z0-9][a-z0-9._~-]*$")
 _PYPI_NAME: Final = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
@@ -46,10 +46,6 @@ SKIP_DIRS: Final = frozenset(
 MAX_FILES: Final = 200
 
 
-class FixRefused(JobRefused):
-    """This change cannot be made safely here; the message says what to do instead."""
-
-
 @dataclass(frozen=True)
 class FixSpec:
     #: The ecosystems this runner makes fixes for: each one's package-name pattern and the method
@@ -59,6 +55,9 @@ class FixSpec:
         "pypi": (_PYPI_NAME, "_pypi_payload"),
     }
 
+    #: The longest package name any ecosystem allows (an image repository name); a longer one is refused before a pattern reads it.
+    MAX_NAME: ClassVar[int] = 255
+
     ecosystem: str
     name: str
     from_version: str
@@ -67,10 +66,18 @@ class FixSpec:
     commit_message: str
     payload: dict[str, Any] = field(default_factory=dict)
 
+    @property
+    def lock_pending(self) -> bool:
+        """The payload moves a reference without its lock entry: the lock is for CI to regenerate."""
+        return "fallback" in self.payload
+
     @classmethod
-    def from_options(cls, options: dict[str, Any]) -> FixSpec:
+    def from_options(
+        cls, options: dict[str, Any], private_hosts: frozenset[str] = frozenset()
+    ) -> FixSpec:
         """The job's options, every field checked. A value that is not exactly what it should be is
-        a refusal, before anything is cloned."""
+        a refusal, before anything is cloned. `private_hosts` are the registries this runner is configured for: a
+        package that came from one may have its address there."""
         ecosystem = str(options.get("ecosystem", ""))
         name = str(options.get("name", ""))
         old, new = str(options.get("from_version", "")), str(options.get("to_version", ""))
@@ -78,9 +85,14 @@ class FixSpec:
         message = str(options.get("commit_message", ""))[:200].replace("\n", " ").strip()
         raw_payload = options.get("payload")
         payload: dict[str, Any] = raw_payload if isinstance(raw_payload, dict) else {}
-        if ecosystem not in FixSpec.FIXABLE:
-            raise FixRefused(f"this runner makes fixes for npm and PyPI, not {ecosystem!r}")
-        if not FixSpec.FIXABLE[ecosystem][0].match(name):
+        writer = FixWriters.TABLE.get(ecosystem)
+        if writer is None and ecosystem not in FixSpec.FIXABLE:
+            known = sorted({*FixSpec.FIXABLE, *FixWriters.TABLE})
+            raise FixRefused(f"this runner makes fixes for {', '.join(known)}, not {ecosystem!r}")
+        if len(name) > FixSpec.MAX_NAME:
+            raise FixRefused("the fix names a package longer than any registry allows")
+        pattern = writer.NAME if writer is not None else FixSpec.FIXABLE[ecosystem][0]
+        if not pattern.match(name):
             raise FixRefused("the fix names a package this runner will not write into a lockfile")
         if not _VERSION.match(old) or not _VERSION.match(new) or old == new:
             raise FixRefused("the fix's versions are not two different versions")
@@ -88,11 +100,16 @@ class FixSpec:
             raise FixRefused("the fix's branch is not a cordon/fix-* branch")
         if not message:
             raise FixRefused("the fix has no commit message")
-        getattr(cls, FixSpec.FIXABLE[ecosystem][1])(name, new, payload)
+        if writer is not None:
+            writer(private_hosts).check(name, new, payload)
+        else:
+            getattr(cls, FixSpec.FIXABLE[ecosystem][1])(name, new, payload, private_hosts)
         return cls(ecosystem, name, old, new, branch, message, dict(payload))
 
     @staticmethod
-    def _npm_payload(name: str, new: str, payload: dict[str, Any]) -> None:
+    def _npm_payload(
+        name: str, new: str, payload: dict[str, Any], private_hosts: frozenset[str] = frozenset()
+    ) -> None:
         """npm's fix carries the registry's tarball URL and its sha512, and the two dependency lists."""
         resolved, integrity = (
             str(payload.get("resolved", "")),
@@ -100,13 +117,16 @@ class FixSpec:
         )
         bare = name.split("/")[-1]
         parts = urlsplit(resolved)
-        if (
-            parts.scheme != "https"
-            or parts.hostname != "registry.npmjs.org"
-            or parts.query
-            or parts.fragment
-            or parts.path != f"/{name}/-/{bare}-{new}.tgz"
-        ):
+        tarball = f"/{name}/-/{bare}-{new}.tgz"
+        public = parts.hostname == "registry.npmjs.org" and parts.path == tarball
+        # A package from one of this runner's own registries: its tarball is on that registry, under its base.
+        own = (
+            parts.netloc.lower() in private_hosts
+            and not parts.username
+            and parts.path.endswith(tarball)
+            and ".." not in parts.path.split("/")
+        )
+        if parts.scheme != "https" or parts.query or parts.fragment or not (public or own):
             raise FixRefused(
                 "the fix's resolved URL is not the registry's tarball for this version"
             )
@@ -121,7 +141,9 @@ class FixSpec:
                 raise FixRefused("the fix's dependency lists are malformed")
 
     @staticmethod
-    def _pypi_payload(name: str, new: str, payload: dict[str, Any]) -> None:
+    def _pypi_payload(
+        name: str, new: str, payload: dict[str, Any], private_hosts: frozenset[str] = frozenset()
+    ) -> None:
         """PyPI's fix carries the new version's file hashes."""
         hashes = payload.get("hashes")
         if (
@@ -148,23 +170,7 @@ class DependencyFixer:
     def _files(
         repo: Path, names: tuple[str, ...], pattern: re.Pattern[str] | None = None
     ) -> list[Path]:
-        found: list[Path] = []
-        stack = [(repo, 0)]
-        while stack and len(found) < MAX_FILES:
-            directory, depth = stack.pop()
-            try:
-                entries = sorted(directory.iterdir())
-            except OSError:
-                continue
-            for entry in entries:
-                if entry.is_symlink():
-                    continue  # never follow a link out of the clone
-                if entry.is_dir():
-                    if depth < MAX_DEPTH and entry.name not in SKIP_DIRS:
-                        stack.append((entry, depth + 1))
-                elif entry.name in names or (pattern is not None and pattern.match(entry.name)):
-                    found.append(entry)
-        return sorted(found)
+        return RepoFiles.find(repo, names, pattern)
 
     @staticmethod
     def _dump(original: str, document: Any) -> str:
@@ -338,8 +344,12 @@ class DependencyFixer:
         return changed
 
     @staticmethod
-    def apply(repo: Path, spec: FixSpec) -> list[str]:
-        changed = getattr(DependencyFixer, DependencyFixer.WRITERS[spec.ecosystem])(repo, spec)
+    def apply(repo: Path, spec: FixSpec, private_hosts: frozenset[str] = frozenset()) -> list[str]:
+        writer = FixWriters.TABLE.get(spec.ecosystem)
+        if writer is not None:
+            changed = writer(private_hosts).write(repo, spec)
+        else:
+            changed = getattr(DependencyFixer, DependencyFixer.WRITERS[spec.ecosystem])(repo, spec)
         return sorted({p.relative_to(repo).as_posix() for p in changed})
 
 
