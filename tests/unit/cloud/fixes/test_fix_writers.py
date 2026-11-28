@@ -218,3 +218,64 @@ class TestGo:
             FixSpec.from_options(
                 Kit.options("gomod", "../../x", "v1.0.0", "v1.0.1", {"h1": H1, "go_mod_h1": H1_MOD})
             )
+
+
+class TestCargoBlockEdgesAndWhatIsReported:
+    SOURCE = "registry+https://github.com/rust-lang/crates.io-index"
+    CRATE = f'[[package]]\nname = "serde"\nversion = "1.0.200"\nsource = "{SOURCE}"\nchecksum = "{CHECKSUM_OLD}"\n'
+
+    @staticmethod
+    def options() -> dict[str, Any]:
+        payload = {"checksum": CHECKSUM_NEW, "dependencies_from": ["a"], "dependencies_to": ["a"]}
+        return Kit.options("cargo", "serde", "1.0.200", "1.0.201", payload)
+
+    def test_a_table_after_the_last_package_is_not_part_of_its_block(self, tmp_path: Path) -> None:
+        lock = f'version = 3\n\n{self.CRATE}\n[[patch.unused]]\nname = "serde"\nversion = "1.0.200"\nchecksum = "{CHECKSUM_OLD}"\n'
+        Kit.put(tmp_path, {"Cargo.lock": lock})
+        DependencyFixer.apply(tmp_path, FixSpec.from_options(self.options()))
+        text = Kit.get(tmp_path, "Cargo.lock")
+        assert text.count(f'checksum = "{CHECKSUM_OLD}"') == 1, "the patch table's own checksum stays"
+        assert text.index('version = "1.0.201"') < text.index("[[patch.unused]]")
+        assert text.endswith(f'version = "1.0.200"\nchecksum = "{CHECKSUM_OLD}"\n')
+
+    def test_a_metadata_table_after_a_package_is_not_part_of_its_block(self, tmp_path: Path) -> None:
+        lock = f'{self.CRATE}\n[metadata]\nchecksum = "{CHECKSUM_OLD}"\nversion = "1.0.200"\n'
+        Kit.put(tmp_path, {"Cargo.lock": lock})
+        DependencyFixer.apply(tmp_path, FixSpec.from_options(self.options()))
+        assert Kit.get(tmp_path, "Cargo.lock").endswith(f'[metadata]\nchecksum = "{CHECKSUM_OLD}"\nversion = "1.0.200"\n')
+
+    def test_the_package_after_the_target_keeps_its_own_checksum_and_version(self, tmp_path: Path) -> None:
+        other = f'[[package]]\nname = "serde"\nversion = "1.0.200"\nsource = "{self.SOURCE}"\nchecksum = "{"c" * 64}"\n'
+        other = other.replace('name = "serde"', 'name = "serde_json"')
+        Kit.put(tmp_path, {"Cargo.lock": f"{self.CRATE}\n{other}"})
+        DependencyFixer.apply(tmp_path, FixSpec.from_options(self.options()))
+        text = Kit.get(tmp_path, "Cargo.lock")
+        assert text.endswith(f'name = "serde_json"\nversion = "1.0.200"\nsource = "{self.SOURCE}"\nchecksum = "{"c" * 64}"\n')
+
+    def test_a_lock_that_pins_nothing_at_the_old_version_is_not_reported_or_rewritten(self, tmp_path: Path) -> None:
+        lock = self.CRATE.replace("1.0.200", "0.9.0")
+        Kit.put(tmp_path, {"Cargo.lock": lock, "Cargo.toml": '[dependencies]\nserde = "1.0.200"\n'})
+        assert DependencyFixer.apply(tmp_path, FixSpec.from_options(self.options())) == ["Cargo.toml"]
+        assert Kit.get(tmp_path, "Cargo.lock") == lock
+
+    @pytest.mark.parametrize(
+        ("toml", "moved"),
+        [
+            ('[dependencies]\nserde = "1.0.200"\n', 'serde = "1.0.201"'),
+            ('[dependencies]\nserde = { version = "=1.0.200" }\n', 'version = "=1.0.201"'),
+            ('[dependencies.serde]\nversion = "~1.0.200"\n', 'version = "~1.0.201"'),
+            ('[workspace.dependencies]\nserde = "^1.0.200"\n', 'serde = "^1.0.201"'),
+        ],
+    )
+    def test_each_way_a_manifest_names_the_crate_is_moved_and_reported(
+        self, tmp_path: Path, toml: str, moved: str
+    ) -> None:
+        Kit.put(tmp_path, {"Cargo.toml": toml})
+        assert DependencyFixer.apply(tmp_path, FixSpec.from_options(self.options())) == ["Cargo.toml"]
+        assert moved in Kit.get(tmp_path, "Cargo.toml")
+
+    @pytest.mark.parametrize("value", ["a", ["a", 1], {"a": 1}])
+    def test_dependency_lists_that_are_not_lists_of_names_are_refused_as_malformed(self, value: Any) -> None:
+        payload = {"checksum": CHECKSUM_NEW, "dependencies_from": ["a"], "dependencies_to": value}
+        with pytest.raises(FixRefused, match="dependency lists are malformed"):
+            FixSpec.from_options(Kit.options("cargo", "serde", "1.0.200", "1.0.201", payload))
