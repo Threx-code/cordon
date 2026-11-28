@@ -30,7 +30,18 @@ if TYPE_CHECKING:
 class ConanPlanner:
     #: Commands that load a recipe, which runs it.
     LOADS: ClassVar[frozenset[str]] = frozenset(
-        {"install", "create", "build", "test", "graph", "lock", "export", "source", "export-pkg"}
+        {
+            "install",
+            "create",
+            "build",
+            "test",
+            "graph",
+            "lock",
+            "export",
+            "source",
+            "export-pkg",
+            "inspect",
+        }
     )
     SECTIONS: ClassVar[tuple[str, ...]] = (
         "requires",
@@ -49,6 +60,21 @@ class ConanPlanner:
     def installs(cls, args: Sequence[str]) -> bool:
         words = [a for a in args if not a.startswith("-")]
         return bool(words) and words[0] in cls.LOADS and "--help" not in args
+
+    @classmethod
+    def enforce(cls, args: Sequence[str]) -> None:
+        """Refuse what would take Conan off the lock Cordon read or off the remote it checked: `--no-lockfile`,
+        `--lockfile-partial`, and a remote named on the command line."""
+        for arg in args:
+            if (
+                arg in ("--no-lockfile", "--lockfile-partial")
+                or arg in ("-r", "--remote")
+                or arg.startswith("--remote=")
+            ):
+                raise InstallRefused(
+                    f"{arg} takes Conan off the lock Cordon checks or onto a remote it did not: run with the project's "
+                    "lock and the default remote"
+                )
 
     @staticmethod
     def option(args: Sequence[str], long: str, short: str | None = None) -> str | None:
@@ -119,6 +145,12 @@ class ConanPlanner:
             raise InstallRefused(f"Conan could not say where the recipe {reference} is stored")
         return folder
 
+    @staticmethod
+    def revision_of(listed: dict[str, str]) -> str:
+        """The recipe revision Conan gives files and their md5s: the md5 of the sorted `name: md5` lines, one per line."""
+        lines = [f"{name}: {md5}" for name, md5 in sorted(listed.items())]
+        return hashlib.md5("\n".join([*lines, ""]).encode()).hexdigest()  # noqa: S324 - Conan's own revision hash
+
     @classmethod
     def verified(cls, folder: Path, reference: str) -> dict[str, bytes]:
         """The recipe's files, each held to the md5 its `conanmanifest.txt` lists, and nothing in the folder the manifest
@@ -132,12 +164,22 @@ class ConanPlanner:
             if match is None:
                 raise InstallRefused(f"the manifest of {reference} holds a line Cordon cannot read")
             listed[match["file"]] = match["md5"]
+        if cls.revision_of(listed) != reference.rpartition("#")[2]:
+            raise InstallRefused(
+                f"the recipe {reference} downloaded is not the revision the lock names: its manifest hashes to another"
+            )
         files: dict[str, bytes] = {}
         for name, md5 in listed.items():
             if name.startswith("export_source/"):
                 continue  # held in the cache's source folder, checked by Conan's integrity check above
             path = folder / name
-            if ".." in Path(name).parts or not path.is_file() or path.is_symlink():
+            if (
+                Path(name).is_absolute()
+                or name.startswith("/")
+                or ".." in Path(name).parts
+                or not path.is_file()
+                or path.is_symlink()
+            ):
                 raise InstallRefused(
                     f"the recipe {reference} lists {name!r}, which is not a file in its folder"
                 )
@@ -170,6 +212,7 @@ class ConanPlanner:
         run: Run,
         env: dict[str, str],
     ) -> InstallPlan:
+        cls.enforce(args)
         remote = cls.remote(args)
         local: list[Path] = []
         for reference in cls.references(project, args):
