@@ -167,3 +167,119 @@ class TestTheCacheLayoutIsOpamsOwn:
         seeded = tmp_path / "cache" / "sha256" / file.digest.hex()[:2] / file.digest.hex()
         assert seeded.read_bytes() == archive
         assert f"download-cache/sha256/{file.digest.hex()[:2]}/{file.digest.hex()}" in listed
+
+
+class TestTheGuardIsNotSkippedByWhereTheCommandWordSits:
+    @pytest.mark.parametrize(
+        "args",
+        [
+            ["--root", "x", "install", "a"],
+            ["--switch", "s", "reinstall", "a"],
+            ["--yes", "--root=/r", "upgrade"],
+            ["-y", "install", "a"],
+        ],
+    )
+    def test_an_option_and_its_value_before_the_command_do_not_hide_it(
+        self, args: list[str]
+    ) -> None:
+        assert OpamPlanner.installs(args)
+
+
+class TestADependsListIsReadWhateverItsLayout:
+    @staticmethod
+    def write(tmp_path: Path, body: str) -> Path:
+        project = tmp_path / "project"
+        project.mkdir(exist_ok=True)
+        (project / "app.opam.locked").write_text(f'opam-version: "2.0"\n{body}', encoding="utf-8")
+        return project
+
+    @pytest.mark.parametrize(
+        "body",
+        [
+            'depends: ["dune" {= "3.25.0"}]\n',
+            'depends: [ "dune" {= "3.25.0"} ]\n',
+            'depends: [\n  "dune" {= "3.25.0"}\n  ]\n',
+            '  depends: [\n    "dune" {= "3.25.0"}\n  ]\n',
+            'depends: [ # the pins\n  "dune" {= "3.25.0"} # exact\n]\n',
+        ],
+    )
+    def test_each_layout_gives_the_package(self, tmp_path: Path, body: str) -> None:
+        plan = OpamPlanner.plan(self.write(tmp_path, body), Kit.repository(tmp_path))
+        assert [f.name for f in plan.files] == ["dune"]
+
+    def test_a_lock_that_lists_no_packages_is_refused_rather_than_passed(
+        self, tmp_path: Path
+    ) -> None:
+        with pytest.raises(InstallRefused, match="no packages"):
+            OpamPlanner.plan(self.write(tmp_path, "depends: [ ]\n"), Kit.repository(tmp_path))
+        with pytest.raises(InstallRefused, match="no packages"):
+            OpamPlanner.plan(
+                self.write(tmp_path, 'synopsis: "x"\n'), Kit.repository(tmp_path / "second")
+            )
+
+
+class TestOnlyAnExactVersionIsAPin:
+    def test_a_lower_bound_is_not_read_as_a_pin_and_is_refused(self, tmp_path: Path) -> None:
+        project = Kit.project(tmp_path, depends='"dune" {= "3.25.0"}\n  "ocaml" {>= "4.08"}')
+        with pytest.raises(InstallRefused, match="not pinned to an exact version"):
+            OpamPlanner.plan(project, Kit.repository(tmp_path))
+
+    def test_a_package_with_no_version_at_all_is_refused(self, tmp_path: Path) -> None:
+        project = Kit.project(tmp_path, depends='"dune" {= "3.25.0"}\n  "findlib"')
+        with pytest.raises(InstallRefused, match="not pinned to an exact version"):
+            OpamPlanner.plan(project, Kit.repository(tmp_path))
+
+    def test_an_exact_pin_among_other_conditions_is_read(self, tmp_path: Path) -> None:
+        project = Kit.project(tmp_path, depends='"dune" {= "3.25.0" & with-test}')
+        assert [f.name for f in OpamPlanner.plan(project, Kit.repository(tmp_path)).files] == [
+            "dune"
+        ]
+
+
+class TestEverythingTheLockNamesIsChecked:
+    def test_a_pin_depends_entry_outside_depends_is_refused(self, tmp_path: Path) -> None:
+        extra = f'  [\n    "other.1.0"\n    "{SRC}"\n  ]'
+        with pytest.raises(InstallRefused, match="not in depends"):
+            OpamPlanner.plan(Kit.project(tmp_path, pins=extra), Kit.repository(tmp_path))
+
+    def test_a_package_with_no_url_section_is_refused(self, tmp_path: Path) -> None:
+        repository = Kit.repository(
+            tmp_path,
+            mangle=lambda t: t.replace("url {", "x-url {").replace("\nx-url {", "\nx-url {"),
+        )
+        with pytest.raises(InstallRefused, match="no url section"):
+            OpamPlanner.plan(Kit.project(tmp_path), repository)
+
+    def test_an_extra_source_is_fetched_and_held_to_its_sha256_too(self, tmp_path: Path) -> None:
+        sha = "ab" * 32
+        extra = (
+            'extra-source "extra.tar.gz" {\n  src: "https://example.test/extra.tar.gz"\n'
+            f'  checksum: ["sha256={sha}"]\n}}\n'
+        )
+        repository = Kit.repository(tmp_path, mangle=lambda t: t + extra)
+        plan = OpamPlanner.plan(Kit.project(tmp_path), repository)
+        assert sorted(f.digest.hex() for f in plan.files) == sorted([SHA256, sha])
+
+    def test_an_extra_source_with_no_sha256_is_refused(self, tmp_path: Path) -> None:
+        extra = (
+            'extra-source "extra.tar.gz" {\n  src: "https://example.test/extra.tar.gz"\n'
+            '  checksum: ["md5=00000000000000000000000000000000"]\n}\n'
+        )
+        repository = Kit.repository(tmp_path, mangle=lambda t: t + extra)
+        with pytest.raises(InstallRefused, match="extra-source"):
+            OpamPlanner.plan(Kit.project(tmp_path), repository)
+
+    def test_the_files_a_package_ships_in_the_repository_are_scanned_with_it(
+        self, tmp_path: Path
+    ) -> None:
+        repository = Kit.repository(tmp_path, mangle=lambda t: t + 'patches: ["fix.patch"]\n')
+        folder = repository / "packages" / "dune" / "dune.3.25.0" / "files"
+        folder.mkdir()
+        (folder / "fix.patch").write_text("--- a\n+++ b\n", encoding="utf-8")
+        plan = OpamPlanner.plan(Kit.project(tmp_path), repository)
+        assert plan.local == [folder]
+
+    def test_a_patch_the_repository_does_not_hold_is_refused(self, tmp_path: Path) -> None:
+        repository = Kit.repository(tmp_path, mangle=lambda t: t + 'patches: ["fix.patch"]\n')
+        with pytest.raises(InstallRefused, match="patches"):
+            OpamPlanner.plan(Kit.project(tmp_path), repository)
