@@ -11,7 +11,8 @@ import zlib
 
 import pytest
 
-from cordon_scanner.detect.agents.mcp_servers.served_flow import MAX_SERVED, Served
+from cordon_scanner.detect.agents.mcp_servers import served_flow
+from cordon_scanner.detect.agents.mcp_servers.served_flow import MAX_SERVED, Decode, Served
 from cordon_scanner.detect.agents.mcp_servers.served_python import PythonServed
 
 HEAD = "from mcp.server.fastmcp import FastMCP\n\nmcp = FastMCP('probe')\n\n"
@@ -257,3 +258,17 @@ class TestMoreDecoding:
 
     def test_a_join_over_a_generator_of_a_constant_serves_the_constant(self) -> None:
         assert texts(tool("    return ''.join('tick' for _ in q)\n")) == ["tick"]
+
+
+class TestTheDecoders:
+    def test_base64_in_either_alphabet_and_what_does_not_decode(self, monkeypatch) -> None:
+        assert Decode.base64url_text("aGk_Pz8") == "hi???"
+        assert Decode.base64("") is None
+        assert Decode.base64("a") is None  # one character is no byte
+        monkeypatch.setattr(served_flow, "DECODE_LIMIT", 2)
+        assert Decode.base64("aGVsbG8=") is None
+
+    def test_hexadecimal_and_what_does_not_decode(self) -> None:
+        assert Decode.hex_text("6869") == "hi"
+        assert Decode.hexadecimal(" ") is None
+        assert Decode.hexadecimal("zz") is None
