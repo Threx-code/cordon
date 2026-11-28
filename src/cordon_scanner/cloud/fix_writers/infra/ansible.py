@@ -1,6 +1,7 @@
 """Ansible Galaxy: the `version:` of the collection or role in a `requirements.yml` (an item named by `name:` or `src:`) and the
 version a `galaxy.yml` lists under `dependencies:`, where it is exactly the old version. A range (`>=`, `<`, `*`) admits the
-new version and is left as it is. Galaxy records no checksum in these files, so the fix carries no values."""
+new version and is left as it is; an exact pin written `==old` keeps its `==`. Galaxy records no checksum in these files, so the fix carries no values.
+"""
 
 from __future__ import annotations
 
@@ -18,11 +19,15 @@ FILES = re.compile(r"^(?:requirements(?:[-_.][A-Za-z0-9_.-]*)?\.ya?ml|galaxy\.ya
 
 class AnsibleWriter(FixWriter):
     ecosystem = "ansible"
-    NAME: ClassVar[re.Pattern[str]] = re.compile(r"^[a-z0-9_]{1,100}\.[a-z0-9_]{1,100}$")
+    NAME: ClassVar[re.Pattern[str]] = re.compile(
+        r"^[a-z0-9_]{1,100}\.[a-z0-9_]{1,100}$"
+    )
 
     def check(self, name: str, new: str, payload: dict[str, Any]) -> None:
         if payload:
-            raise FixRefused("a requirements file has no place for the values this fix carries")
+            raise FixRefused(
+                "a requirements file has no place for the values this fix carries"
+            )
 
     def write(self, repo: Path, spec: FixSpec) -> list[Path]:
         changed: list[Path] = []
@@ -42,7 +47,7 @@ class AnsibleWriter(FixWriter):
             rf"^(?P<indent>\s*)-\s+(?:name|src):\s*[\"']?(?:[^\"'\s#]*/)?{name}[\"']?\s*(?:#.*)?$"
         )
         version = re.compile(
-            rf"^(?P<head>\s+(?:-\s+)?version:\s*)(?P<q>[\"']?){old}(?P=q)(?P<tail>\s*(?:#.*)?)$"
+            rf"^(?P<head>\s+(?:-\s+)?version:\s*)(?P<q>[\"']?)(?P<eq>==)?{old}(?P=q)(?P<tail>\s*(?:#.*)?)$"
         )
         dependency = re.compile(
             rf"^(?P<head>\s+{name}:\s*)(?P<q>[\"']?){old}(?P=q)(?P<tail>\s*(?:#.*)?)$"
@@ -64,7 +69,7 @@ class AnsibleWriter(FixWriter):
                 replaced = version.match(text)
                 if replaced:
                     lines[index] = (
-                        f"{replaced.group('head')}{replaced.group('q')}{spec.to_version}{replaced.group('q')}{replaced.group('tail')}{ending}"
+                        f"{replaced.group('head')}{replaced.group('q')}{replaced.group('eq') or ''}{spec.to_version}{replaced.group('q')}{replaced.group('tail')}{ending}"
                     )
                     touched = True
                     continue

@@ -1,5 +1,6 @@
 """Ansible Galaxy's fix writer: an exact `version:` of the named collection or role in requirements files and an exact
-dependency in galaxy.yml move; a range, another collection and an item with no version do not."""
+dependency in galaxy.yml move; a range, another collection and an item with no version do not.
+"""
 
 from __future__ import annotations
 
@@ -68,7 +69,8 @@ class TestAnsible:
 
     def test_a_range_is_left_as_it_is(self, tmp_path: Path) -> None:
         (tmp_path / "requirements.yml").write_text(
-            'collections:\n  - name: community.general\n    version: ">=14.0.0"\n', encoding="utf-8"
+            'collections:\n  - name: community.general\n    version: ">=14.0.0"\n',
+            encoding="utf-8",
         )
         with pytest.raises(FixRefused, match=r"pins community\.general 14\.0\.0"):
             DependencyFixer.apply(tmp_path, FixSpec.from_options(Kit.options()))
@@ -99,9 +101,9 @@ class TestAnsible:
         )
         with pytest.raises(FixRefused):
             DependencyFixer.apply(tmp_path, FixSpec.from_options(Kit.options()))
-        assert "ansible.posix\n    version: 14.0.0" in (tmp_path / "requirements.yml").read_text(
-            encoding="utf-8"
-        )
+        assert "ansible.posix\n    version: 14.0.0" in (
+            tmp_path / "requirements.yml"
+        ).read_text(encoding="utf-8")
 
     def test_a_payload_with_values_and_a_name_that_is_not_namespace_dot_name_are_refused(
         self,
@@ -113,8 +115,33 @@ class TestAnsible:
 
     def test_the_platforms_empty_payload_is_applied(self, tmp_path: Path) -> None:
         shared = json.loads(
-            (ROOT / "tests/unit/cloud/fixes/payloads/ansible.json").read_text(encoding="utf-8")
+            (ROOT / "tests/unit/cloud/fixes/payloads/ansible.json").read_text(
+                encoding="utf-8"
+            )
         )
         (tmp_path / "requirements.yml").write_text(REQUIREMENTS, encoding="utf-8")
-        DependencyFixer.apply(tmp_path, FixSpec.from_options(Kit.options(shared["payload"])))
-        assert 'version: "14.0.1"' in (tmp_path / "requirements.yml").read_text(encoding="utf-8")
+        DependencyFixer.apply(
+            tmp_path, FixSpec.from_options(Kit.options(shared["payload"]))
+        )
+        assert 'version: "14.0.1"' in (tmp_path / "requirements.yml").read_text(
+            encoding="utf-8"
+        )
+
+
+class TestRealFile:
+    """trailofbits/algo's requirements.yml (`fix_captures/`), whose collections are pinned with `==`."""
+
+    ORIGINAL = (
+        ROOT / "tests/unit/cloud/fixes/fix_captures/trailofbits-algo-requirements.yml"
+    ).read_bytes()
+
+    def test_an_exactly_pinned_collection_moves_and_every_other_byte_stays(
+        self, tmp_path: Path
+    ) -> None:
+        (tmp_path / "requirements.yml").write_bytes(self.ORIGINAL)
+        applied = DependencyFixer.apply(tmp_path, FixSpec.from_options(Kit.options()))
+        assert applied == ["requirements.yml"]
+        assert self.ORIGINAL.count(b'"==14.0.0"') == 1
+        assert (tmp_path / "requirements.yml").read_bytes() == self.ORIGINAL.replace(
+            b'"==14.0.0"', b'"==14.0.1"'
+        )

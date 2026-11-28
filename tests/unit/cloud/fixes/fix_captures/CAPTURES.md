@@ -66,6 +66,14 @@ Real registry documents and tool outputs; `tests/unit/cloud/fixes` serve them th
 | mix.lock.phoenix-v1.7.7 | https://raw.githubusercontent.com/phoenixframework/phoenix/7b5cd358aadb507cd90aa3a52e013f9e9e947ac4/mix.lock | MIT (phoenix) | plain GET with a generic User-Agent and no token, kept as served at the commit of tag v1.7.7 | 160580d98241472b331fe4716f116b0b5367d01cdda20f87a38829268847af23 |
 | pubspec.lock.flutter-gallery | https://raw.githubusercontent.com/flutter/gallery/d12640d4b08ee6e706fd8c64a83fba0620c9aa8d/pubspec.lock | BSD-3-Clause (flutter/gallery) | plain GET with a generic User-Agent and no token, kept as served at the commit `git ls-remote` gave for HEAD | ac0a435bb723efdc4edd99361bbea924203d52703ab68506753575f3440c825d |
 | cabal.config.stackage-lts-18.28 | https://www.stackage.org/lts-18.28/cabal.config | none stated (snapshot listing; the snapshot is immutable) | plain GET with a generic User-Agent and no token, kept as served | 3476abb203c209a28e4f2d19f4e9de85ed665bdf6e7a2bfe914952a2ab7568b2 |
+| maven-commons-lang-pom.xml | https://raw.githubusercontent.com/apache/commons-lang/657ebb3d9c17e02940a6c394eed48f45fa3ed547/pom.xml | Apache-2.0 (Apache Commons Lang) | plain GET with a generic User-Agent and no token, kept as served at the commit `git ls-remote` gave for HEAD | 8ff27a0ce24edeb4de2d34dbfe1066c76f7f248dc0a6533eecf959c1bcfb702c |
+| gradle-RxAndroid-rxandroid-build.gradle | https://raw.githubusercontent.com/ReactiveX/RxAndroid/311e44531ae7e795fcba14af64f6ad2280cf2205/rxandroid/build.gradle | Apache-2.0 (RxAndroid) | plain GET with a generic User-Agent and no token, kept as served at the commit `git ls-remote` gave for HEAD | df0e1dd5f6d190667f7fbdca976639a2f4c1f29bf67144ab18441f66d8cecc08 |
+| gradle-okhttp-libs.versions.toml | https://raw.githubusercontent.com/square/okhttp/b7d98b0c8e0889b437141c0e951114fa555379cb/gradle/libs.versions.toml | Apache-2.0 (OkHttp) | plain GET with a generic User-Agent and no token, kept as served at the commit `git ls-remote` gave for HEAD | 9625b7c60ef48d20139a820dc33c9abde954f11addb865e31b145e83c43f498a |
+| awesome-compose-spring-postgres-backend.Dockerfile | https://raw.githubusercontent.com/docker/awesome-compose/503c0dcef31b07fb77b2d4c5556bfafdf86f4f1a/spring-postgres/backend/Dockerfile | CC0-1.0 (docker/awesome-compose) | plain GET with a generic User-Agent and no token, kept as served at the commit `git ls-remote` gave for HEAD | bc6216396334f678216b2a72a0e7954335fe5e4142ad71347e92abce2d91d60c |
+| awesome-compose-wordpress-mysql-compose.yaml | https://raw.githubusercontent.com/docker/awesome-compose/503c0dcef31b07fb77b2d4c5556bfafdf86f4f1a/wordpress-mysql/compose.yaml | CC0-1.0 (docker/awesome-compose) | plain GET with a generic User-Agent and no token, kept as served at the commit `git ls-remote` gave for HEAD | 1a7d44cefdb903ae9dbaa785342fbe99a7f08e5b31be99cb9145695defe3938d |
+| dockerhub-index-mariadb-10.6.5-focal.json | https://registry-1.docker.io/v2/library/mariadb/manifests/10.6.5-focal | none stated (registry metadata) | anonymous pull token, then GET with Accept for an OCI index or Docker manifest list; the file is the body as served, whose sha256 is the digest the registry named | ca31f38b6e325ece985d857db7eba1fe59928b4fd83ff8a55cb912c9684b9e43 |
+| dockerhub-index-maven-3.8.6-eclipse-temurin-17.json | https://registry-1.docker.io/v2/library/maven/manifests/3.8.6-eclipse-temurin-17 | none stated (registry metadata) | anonymous pull token, then GET with Accept for an OCI index or Docker manifest list; the file is the body as served, whose sha256 is the digest the registry named | 5092873778f0495464c1151df8f5c2e01a09ba37d931be719cbc1fc0f4559a07 |
+| trailofbits-algo-requirements.yml | https://raw.githubusercontent.com/trailofbits/algo/216fab3c4fe7a8e8180e3f495b25caa9ceb3e27f/requirements.yml | AGPL-3.0 (trailofbits/algo) | plain GET with a generic User-Agent and no token, kept as served at the commit `git ls-remote` gave for HEAD | 60f4b4b5d7eece975b3a78922816a1afaa03550ceed465f9010ea1ef706325d3 |
 
 ## What is still hand-written
 
@@ -76,13 +84,14 @@ The hackage test uses a Stackage `cabal.config` (a freeze file Cabal reads), bec
 older release of a package with a newer one was found; the hand-written tests of these ecosystems stay beside the real-file ones.
 
 - conda: environment.yml, conda-lock (hand-written)
-- cran: renv.lock (hand-written; the DESCRIPTION used for Requirements is real)
-- vcpkg: vcpkg.json (hand-written)
-- vscode: devcontainer.json (hand-written)
-- maven: pom.xml (hand-written)
-- gradle: build scripts, version catalog, gradle.lockfile (hand-written)
-- ansible: requirements.yml (hand-written)
-- image: Dockerfile, Compose file, manifest (hand-written; the registry answers it reads are real)
+- conda, note: the real conda-forge repodata entries a move needs (md5, sha256, size, depends) are in the multi-hundred-megabyte channel files, and no public environment.yml pinning a package with a kept repodata slice was found
+- cran: renv.lock (hand-written; the DESCRIPTION used for Requirements is real). A real lock exists (epiverse-trace/epiverse-trace.github.io, 233 KB) but the R6 in it is already CRAN's newest, and another package needs a real DESCRIPTION hash computed for a newer version first
+- vcpkg: vcpkg.json (hand-written; no public manifest with an `overrides` entry for a port that has a newer version in the database was found)
+- vscode: devcontainer.json (hand-written; no public dev container pinning an extension as `publisher.name@version` was found)
+- maven: real pom.xml used (commons-lang, easymock); the property cases stay hand-written
+- gradle: real build script (RxAndroid) and real version catalog (OkHttp) used; gradle.lockfile stays hand-written (no public repository committing one was found among 40 tried)
+- ansible: real requirements.yml used (trailofbits/algo, `==` pins); the other cases stay hand-written
+- image: real Dockerfile and Compose file used (docker/awesome-compose) with the index digests Docker Hub served; Kubernetes manifest stays hand-written
 
 One test is an expected failure on purpose: `test_the_locks_content_hash_is_the_catalogs_package_hash` (nuget). In a real lock written by
 `dotnet restore` the contentHash of Markdig 1.3.2 is not the SHA-512 of the nupkg nuget.org serves (that is the catalog's packageHash),
