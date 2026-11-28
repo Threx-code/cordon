@@ -1863,6 +1863,7 @@
   "test_network_failures.py": "foundation/network",
   "test_references_followed.py": "detect/supply",
   "test_scoped_taint_edges.py": "analysis/python/flows",
+  "test_inert_literals_edges.py": "analysis/python/flows",
   "test_python_statements_edges.py": "analysis/python/flows",
   "test_load_reach_edges.py": "analysis/python/flows",
   "test_literal_program_edges.py": "analysis/python/flows",
