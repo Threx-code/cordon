@@ -283,6 +283,18 @@ class Fetch:
         return sum(p.stat().st_size for p in out.rglob("*") if p.is_file())
 
     @staticmethod
+    def patient(ecosystem: str, name: str) -> tuple[str, bytes]:
+        """`Archives.of`, waiting out a registry's rate limit (a minute, then two, then four) before giving the name up."""
+        for wait in (60, 120, 240):
+            try:
+                return Archives.of(ecosystem, name)
+            except Exception as exc:
+                if type(exc).__name__ != "RateLimited":
+                    raise
+                time.sleep(wait)
+        return Archives.of(ecosystem, name)
+
+    @staticmethod
     def one(ecosystem: str, out: Path, limit: int | None) -> Counter[str]:
         names, size, step = Sample.names(ecosystem)
         directory = out / ecosystem
@@ -294,7 +306,7 @@ class Fetch:
                 counts["already"] += 1
                 continue
             try:
-                filename, data = Archives.of(ecosystem, name)
+                filename, data = Fetch.patient(ecosystem, name)
             except Exception as exc:  # noqa: BLE001 - a registry's refusal is a count, whatever its kind
                 counts[f"failed:{type(exc).__name__}"] += 1
                 time.sleep(SLOWER.get(ecosystem, PACE))
