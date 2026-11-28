@@ -126,3 +126,46 @@ class TestCsaf:
     def test_an_unknown_document_is_refused(self) -> None:
         with pytest.raises(VexError, match="CSAF"):
             VexDocuments.parse({"document": {"csaf_version": "1.0"}}, "s")
+
+
+class TestVexDocumentsAtTheirEdges:
+    def test_a_statement_with_no_products_covers_every_product(self) -> None:
+        from cordon_scanner.decide.vex import Statement
+
+        statement = Statement(frozenset({"CVE-2024-1"}), (), "not_affected", "", "", "x")
+        assert statement.covers({"CVE-2024-1"}, "pkg:npm/a@1.0.0")
+
+    def test_documents_are_read_from_disk_and_refused_when_too_large_or_broken(
+        self, tmp_path, monkeypatch
+    ) -> None:
+        import json
+
+        from cordon_scanner.decide import vex
+
+        good = tmp_path / "vex.json"
+        good.write_text(
+            json.dumps({"statements": [{"vulnerability": "CVE-2024-1", "status": "fixed"}]})
+        )
+        [statement] = VexDocuments.load([str(good)])
+        assert statement.vulnerabilities == frozenset({"CVE-2024-1"})
+        broken = tmp_path / "broken.json"
+        broken.write_text("{not json")
+        with pytest.raises(VexError, match="broken.json"):
+            VexDocuments.load([str(broken)])
+        monkeypatch.setattr(vex, "MAX_BYTES", 4)
+        with pytest.raises(VexError, match="larger than"):
+            VexDocuments.load([str(good)])
+
+    def test_a_document_that_is_not_an_object_is_refused(self) -> None:
+        with pytest.raises(VexError, match="not a VEX document"):
+            VexDocuments.parse(["statements"], "x.json")
+
+    def test_entries_that_are_not_objects_or_name_nothing_are_skipped(self) -> None:
+        assert VexDocuments.parse({"statements": ["x"]}, "o.json") == []
+        assert VexDocuments.parse({"vulnerabilities": ["x"]}, "c.json") == []
+        csaf = {
+            "document": {"csaf_version": "2.0"},
+            "product_tree": {"relationships": ["x"]},
+            "vulnerabilities": ["x", {"notes": []}],
+        }
+        assert VexDocuments.parse(csaf, "s.json") == []
