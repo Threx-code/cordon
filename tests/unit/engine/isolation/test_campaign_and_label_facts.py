@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import json
 from types import SimpleNamespace
+from typing import ClassVar
 
 import pytest
 
@@ -79,7 +80,7 @@ class TestCampaignFacets:
 
 
 class TestTheLabelsOfAFile:
-    FACTS = {
+    FACTS: ClassVar[dict] = {
         "a.js": {"cap.label": ["net", "fs"]},
         "b.js": {"cap.error": ["x"], "cap.label": ["net"]},
         "c.js": {"js.require": ["./a"]},
