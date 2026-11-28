@@ -587,7 +587,6 @@
  "src/cordon_scanner/rules/learned_view.py": 1,
  "src/cordon_scanner/rules/loader.py": 9,
  "src/cordon_scanner/rules/pack.py": 1,
- "src/cordon_scanner/rules/pack_time.py": 4,
  "src/cordon_scanner/rules/patterns.py": 5,
  "src/cordon_scanner/rules/tester.py": 4,
  "src/cordon_scanner/sources/ar_reader.py": 4,
