@@ -58,7 +58,28 @@ class ImportableName:
         return bool(parts) and all(p.isidentifier() for p in [*parts[:-1], parts[-1][:-3]])
 
 
-class PypiEcosystem(PypiLockfiles, BaseEcosystem):
+class PypiRelease:
+    """The release a Python archive is: its sdist's PKG-INFO or its wheel's METADATA."""
+
+    def identity_in_metadata(self) -> bool:
+        """The release names itself in the metadata every published archive's checks read."""
+        return True
+
+    def release_manifest(self) -> re.Pattern[str] | None:
+        """An sdist's `<name>-<version>/PKG-INFO`, or a wheel's `<name>.dist-info/METADATA`."""
+        return re.compile(
+            r"(?:^|[!/])(?:[^/!]{0,255}-\d[^/!]{0,255}/PKG-INFO|[^/!]{1,255}\.dist-info/METADATA)$"
+        )
+
+    def release_identity(
+        self, path: str, text: str, found: re.Match[str]
+    ) -> tuple[str, str] | None:
+        name = re.search(r"(?m)^Name:\s*(\S+)", text)
+        version = re.search(r"(?m)^Version:\s*(\S+)", text)
+        return (name.group(1), version.group(1)) if name and version else None
+
+
+class PypiEcosystem(PypiLockfiles, PypiRelease, BaseEcosystem):
     @staticmethod
     def _poetry_spec(value: object) -> str:
         """Render a table-valued dependency spec as a string."""
@@ -757,23 +778,6 @@ class PypiEcosystem(PypiLockfiles, BaseEcosystem):
                 ),
             ),
         )
-
-    # -- the release a published archive is (EcosystemReleaseIdentity) -------------
-
-    def identity_in_metadata(self) -> bool:
-        """The release names itself in the metadata every published archive's checks read."""
-        return True
-
-    def release_manifest(self) -> re.Pattern[str] | None:
-        """An sdist's `<name>-<version>/PKG-INFO`, or a wheel's `<name>.dist-info/METADATA`."""
-        return re.compile(r"(?:^|[!/])(?:[^/!]*-\d[^/!]*/PKG-INFO|[^/!]*\.dist-info/METADATA)$")
-
-    def release_identity(
-        self, path: str, text: str, found: re.Match[str]
-    ) -> tuple[str, str] | None:
-        name = re.search(r"(?m)^Name:\s*(\S+)", text)
-        version = re.search(r"(?m)^Version:\s*(\S+)", text)
-        return (name.group(1), version.group(1)) if name and version else None
 
     # -- what a published archive of it runs at install (EcosystemArchiveTraits) ---------
 
