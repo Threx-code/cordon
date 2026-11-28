@@ -110,11 +110,11 @@ Scan a directory, file or archive.
 │                           or binaries. With --online and a published npm   │
 │                           or PyPI artefact, the previous release is        │
 │                           fetched from the registry instead                │
-│ --dependency-store DIR    a directory of npm archives                      │
-│                           (npm/<name>@<version>.tgz, a scope's / written   │
-│                           _) to resolve the scanned package's declared     │
-│                           dependencies from; each is scanned, and one      │
-│                           whose own content is malicious blocks this       │
+│ --dependency-store DIR    a directory of package archives                  │
+│                           (<ecosystem>/<name>@<version>.<suffix>, a /      │
+│                           written _) to resolve the scanned package's      │
+│                           declared dependencies from; each is scanned, and │
+│                           one whose own content is malicious blocks this   │
 │                           package (MALWARE.DEPENDENCY.PAYLOAD.001). With   │
 │                           --online the registry is asked instead           │
 │ --allow-network           permit the one network operation there is:       │
@@ -1477,6 +1477,10 @@ Run scan jobs from Cordon Cloud inside your own network (outbound only).
 │                           the environment variable named (repeatable;      │
 │                           never the token itself). The platform is told    │
 │                           what was built, never the token                  │
+│ --git-host-type URL=KIND  the kind of git host (github, gitlab or gitea)   │
+│                           at a --registry-token URL, for a flake input on  │
+│                           it: its own archive of a commit is how the       │
+│                           input's tree is hashed (repeatable)              │
 │ --make-fixes              also take fix jobs: move one npm or PyPI         │
 │                           dependency to a safe version in its lockfile and │
 │                           push a branch (no package manager or package     │
