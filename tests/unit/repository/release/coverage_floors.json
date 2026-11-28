@@ -694,7 +694,6 @@
  "src/cordon_scanner/sources/install/managers/image.py": 5,
  "src/cordon_scanner/sources/install/managers/julia.py": 10,
  "src/cordon_scanner/sources/install/managers/nix.py": 5,
- "src/cordon_scanner/sources/install/managers/nuget.py": 21,
  "src/cordon_scanner/sources/install/managers/pub.py": 12,
  "src/cordon_scanner/sources/install/managers/swift.py": 5,
  "src/cordon_scanner/sources/install/managers/vscode.py": 10,
