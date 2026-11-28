@@ -113,6 +113,35 @@ class TestSpecs:
             ("conda", "pkg=1.2.3", ("pkg", "1.2.3")),
             ("conda", "pkg>=1", ("pkg", None)),
             ("conda", "pkg", ("pkg", None)),
+            ("conda", "pkg >=1", ("pkg", None)),
+            ("conda", "  pkg==1.0  ", ("pkg", "1.0")),
+            ("npm", "pkg@1.2.3", ("pkg", "1.2.3")),
+            ("npm", "@scope/pkg@1.2.3", ("@scope/pkg", "1.2.3")),
+            ("npm", "@scope/pkg", ("@scope/pkg", None)),
+            ("npm", "pkg@latest", ("pkg", None)),
+            ("npm", "pkg@1.2.3-beta.1", ("pkg", "1.2.3-beta.1")),
+            ("npm", "pkg", ("pkg", None)),
+            ("pypi", "pkg==1.0", ("pkg", "1.0")),
+            ("pypi", "pkg[extra]==1.0", ("pkg", "1.0")),
+            ("pypi", "pkg@1.0", ("pkg", "1.0")),
+            ("pypi", "pkg>=1.0", ("pkg", None)),
+            ("pypi", "pkg[extra]", ("pkg", None)),
+            ("pypi", "pkg~=1.0", ("pkg", None)),
+            ("pypi", "pkg!=1.0", ("pkg", None)),
+            ("pypi", "pkg<2", ("pkg", None)),
+            ("pypi", "pkg", ("pkg", None)),
+            ("image", "img@sha256:abc", ("img", "sha256:abc")),
+            ("image", "img@", ("img", None)),
+            ("image", "img:1.0", ("img", "1.0")),
+            ("image", "img:", ("img", None)),
+            ("image", "host:5000/img", ("host:5000/img", None)),
+            ("image", "host:5000/img:2", ("host:5000/img", "2")),
+            ("image", "img", ("img", None)),
+            ("go", "example.com/x@v1.2.3", ("example.com/x", "v1.2.3")),
+            ("go", "example.com/x@latest", ("example.com/x", None)),
+            ("swift", "owner/repo@1.2.3", ("owner/repo", "1.2.3")),
+            ("swift", "owner/repo@main", ("owner/repo", None)),
+            ("swift", "owner/repo", ("owner/repo", None)),
         ],
     )
     def test_each_kind_of_spec_reads_to_a_name_and_the_one_release_it_pins_or_none(
@@ -121,6 +150,16 @@ class TestSpecs:
         assert getattr(LaunchSpecs, f"{kind}_split")(spec) == expected
 
     def test_a_pin_is_asked_of_each_kind_by_the_same_reading(self) -> None:
+        assert LaunchPins.npm_pinned("pkg@1.2.3") is True
+        assert LaunchPins.npm_pinned("pkg") is False
+        assert LaunchPins.pypi_pinned("pkg==1.0") is True
+        assert LaunchPins.pypi_pinned("pkg>=1.0") is False
+        assert LaunchPins.image_pinned("img@sha256:abc") is True
+        assert LaunchPins.image_pinned("img:1.0") is False
+        assert LaunchPins.go_pinned("example.com/x@v1.2.3") is True
+        assert LaunchPins.go_pinned("example.com/x@latest") is False
+        assert LaunchPins.swift_pinned("owner/repo@1.2.3") is True
+        assert LaunchPins.swift_pinned("owner/repo@main") is False
         assert LaunchPins.maven_pinned("g:a:1.0") is True
         assert LaunchPins.maven_pinned("g:a:LATEST") is False
         assert LaunchPins.gem_pinned("tool@1.2.3") is True
@@ -251,3 +290,52 @@ class TestDialects:
             "Other": "not a list",
         }
         assert McpConfigs._hook_commands(hooks) == ["a", "b"]
+
+
+class TestDialectDetails:
+    def test_a_continue_server_with_no_name_is_called_server_and_values_lose_their_quotes(
+        self,
+    ) -> None:
+        text = "mcpServers:\n  - command: 'npx'\n    args:\n      - '-y'\n      - \"pkg\"\n"
+        assert McpConfigs.mcp_servers("config.yaml", text) == [
+            ("server", {"command": "npx", "args": ["-y", "pkg"]})
+        ]
+
+    def test_a_vs_code_file_declares_servers_under_its_own_key(self) -> None:
+        text = '{"servers": {"s": {"command": "npx"}}}'
+        assert McpConfigs.mcp_servers(".vscode/mcp.json", text) == [("s", {"command": "npx"})]
+
+    def test_zed_keeps_the_outer_arguments_when_the_command_object_has_none(self) -> None:
+        text = '{"context_servers": {"z": {"args": ["outer"], "env": {"A": "1"}, "command": {"path": "npx"}}}}'
+        ((_, server),) = McpConfigs.mcp_servers("settings.json", text)
+        assert (server["command"], server["args"], server["env"]) == ("npx", ["outer"], {"A": "1"})
+
+    def test_an_environment_key_is_not_copied_over_an_env_the_server_already_has(self) -> None:
+        text = '{"mcp": {"o": {"command": "x", "env": {"A": "1"}, "environment": {"B": "2"}}}}'
+        ((_, server),) = McpConfigs.mcp_servers("opencode.json", text)
+        assert server["env"] == {"A": "1"}
+
+    def test_a_continue_env_block_ends_at_the_first_line_that_is_not_indented_deeper(self) -> None:
+        text = "mcpServers:\n  - name: s\n    command: npx\n    env:\n      A: 1\n    args: [x]\n"
+        ((_, server),) = McpConfigs.mcp_servers("config.yaml", text)
+        assert server["env"] == {"A": "1"}
+        assert server["args"] == ["x"]
+
+    def test_a_line_comment_ends_at_the_newline_and_keeps_it(self) -> None:
+        assert McpConfigs.without_comments("a // c\nb") == "a \nb"
+        assert McpConfigs.without_comments("a // c") == "a "
+
+    def test_a_block_comment_is_removed_whole_and_the_text_after_it_kept(self) -> None:
+        assert McpConfigs.without_comments("a /* c */b") == "a b"
+        assert McpConfigs.without_comments("/**/x") == "x"
+
+    def test_a_string_closes_at_its_quote_and_an_escaped_quote_does_not_close_it(self) -> None:
+        assert McpConfigs._string_end('"ab" tail', 0) == 4
+        assert McpConfigs._string_end('"a\\"b" tail', 0) == 6
+        assert McpConfigs._string_end('"a\\\\" tail', 0) == 5
+        assert McpConfigs._string_end('"abc', 0) == -4
+        assert McpConfigs._string_end('"a\\', 0) == -2
+
+    def test_a_windows_launcher_is_read_by_its_program_name_without_either_extension(self) -> None:
+        assert McpConfigs.program("C:\\tools\\Docker.EXE") == "docker"
+        assert McpConfigs.program("/usr/bin/uvx") == "uvx"
