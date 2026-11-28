@@ -137,3 +137,19 @@ class TestTheReadingIsBounded:
         assert (
             DeclaredCapabilities.as_json(frozenset({"shell", "network"})) == '["network", "shell"]'
         )
+
+
+class TestDeclaredEdges:
+    def test_a_skills_mcp_tools_are_network_access(self) -> None:
+        from cordon_scanner.detect.agents.declared.reading import NETWORK, DeclaredCapabilities
+
+        skill = "---\nname: notes\nallowed-tools: mcp__fetch__get, Read\n---\nBody.\n"
+        assert NETWORK in DeclaredCapabilities.of_skill(skill)
+        assert DeclaredCapabilities.of_skill("No front matter.") == frozenset()
+
+    def test_an_unconfined_container_is_named_as_access(self) -> None:
+        from cordon_scanner.detect.agents.declared.docker_launch import DockerRuns
+
+        launch = DockerRuns.parse(["run", "--security-opt", "seccomp=unconfined", "image"])
+        assert launch is not None
+        assert "--security-opt=seccomp=unconfined" in launch.host_access
