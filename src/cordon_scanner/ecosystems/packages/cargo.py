@@ -355,7 +355,7 @@ class CargoEcosystem(BaseEcosystem):
 
     def release_manifest(self) -> re.Pattern[str] | None:
         """A published crate's `<name>-<version>/Cargo.toml`."""
-        return re.compile(r"(?:^|[!/])[^/!]*-\d[^/!]*/Cargo\.toml$")
+        return re.compile(r"(?:^|[!/])[^/!]{0,255}-\d[^/!]{0,255}/Cargo\.toml$")
 
     def release_identity(
         self, path: str, text: str, found: re.Match[str]

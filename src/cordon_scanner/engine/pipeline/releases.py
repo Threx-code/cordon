@@ -238,14 +238,15 @@ class ReleaseChecks:
             if own is not None:
                 identities.append((*own, unit.path))
                 continue
+            head = unit.content.text_head(20000)
             try:
-                named = RegistryFacts.named_release(unit.path, unit.content.text_head(20000))
+                named = RegistryFacts.named_release(unit.path, head)
             except (ValueError, TypeError, RecursionError):
                 continue
             if named is None:
                 continue
             identities.append((*named, unit.path))
-            if RegistryFacts.release_placeholder(named[0], named[2], unit.content.text):
+            if RegistryFacts.release_placeholder(named[0], named[2], head):
                 placeholders.add(unit.path)
         return identities, placeholders
 

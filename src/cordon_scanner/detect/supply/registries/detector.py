@@ -81,7 +81,7 @@ from cordon_scanner.foundation.models import (
     Finding,
     Scope,
 )
-from cordon_scanner.intel.registries.registry_client import RegistryClient
+from cordon_scanner.intel.registry import RegistryClient
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Iterator
