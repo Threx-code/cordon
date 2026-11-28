@@ -17,6 +17,7 @@ from cordon_scanner.intel.advisories.upstream.base import (
 )
 from cordon_scanner.intel.advisories.upstream.fetch import Fetch
 from cordon_scanner.intel.advisories.upstream.inference import Inference
+from cordon_scanner.intel.registries.registry_request import RegistryError
 
 
 class ConanCenter:
@@ -99,7 +100,9 @@ class ConanCenter:
             for folder in sorted(folders):
                 if name not in ConanCenter._homepages:
                     # The recipe's homepage, for NVD (`intel/nvd`) when no repository is named.
-                    with contextlib.suppress(OSError, ValueError, http.client.HTTPException):
+                    with contextlib.suppress(
+                        RegistryError, OSError, ValueError, http.client.HTTPException
+                    ):
                         recipe = Fetch.get(
                             f"{ConanCenter.INDEX}/{package}/{folder}/conanfile.py"
                         ).decode("utf-8", "replace")
@@ -114,7 +117,7 @@ class ConanCenter:
                 if isinstance(given, dict):
                     sources.update({str(k): v for k, v in given.items()})
             found = sources
-        except (OSError, ValueError, http.client.HTTPException):
+        except (RegistryError, OSError, ValueError, http.client.HTTPException):
             found = None
         ConanCenter._index[name] = found
         return found

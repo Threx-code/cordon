@@ -21,6 +21,7 @@ from cordon_scanner.intel.advisories.upstream.base import (
     Unnamed,
     Upstream,
 )
+from cordon_scanner.intel.registries.registry_request import RegistryError
 from cordon_scanner.version import USER_AGENT
 
 if TYPE_CHECKING:
@@ -137,7 +138,7 @@ class TagInference:
                     else:
                         found[name] = raw_id.decode()
                 found.update(peeled)
-        except (OSError, ValueError, http.client.HTTPException):
+        except (RegistryError, OSError, ValueError, http.client.HTTPException):
             found = None
         TagInference._refs[repository] = found
         return found
@@ -806,7 +807,7 @@ class ContentProof:
         for url in dict.fromkeys(candidates):
             try:
                 body = ContentProof._download(url)
-            except (OSError, ValueError, http.client.HTTPException):
+            except (RegistryError, OSError, ValueError, http.client.HTTPException):
                 continue
             if ContentProof._digest_matches(body, archive.digest):
                 release = body

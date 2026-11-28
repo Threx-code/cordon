@@ -72,7 +72,9 @@ class CondaPackage:
         try:
             from compression import zstd  # type: ignore[import-not-found]  # Python 3.14+
 
-            stream: Any = zstd.ZstdFile(io.BytesIO(blob))
+            stream: Any = zstd.ZstdFile(
+                io.BytesIO(blob)
+            )  # pragma: no cover - only Python 3.14 has it
         except ImportError:
             from cordon_scanner.intel.store.zstd import Zstd
 
