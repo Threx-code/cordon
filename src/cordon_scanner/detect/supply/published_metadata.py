@@ -302,13 +302,15 @@ class Readers:
 
     @staticmethod
     def hex(text: str, member: str, paths: frozenset[str]) -> Facts | None:
-        name = Text.first(r'\{<<"name">>,\s*<<"([^"]{1,200})">>\}', text)
+        name = Text.first(r'\{<<"name">>,\s*<<"([^"]{1,200})"(?:/utf8)?>>\}', text)
         if not name:
             return None
         return Facts(
             name=name,
-            version=Text.first(r'\{<<"version">>,\s*<<"([^"]{1,100})">>\}', text),
-            description=Text.first(r'\{<<"description">>,\s*<<"([^"]{0,2000})">>\}', text),
+            version=Text.first(r'\{<<"version">>,\s*<<"([^"]{1,100})"(?:/utf8)?>>\}', text),
+            description=Text.first(
+                r'\{<<"description">>,\s*<<"([^"]{0,2000})"(?:/utf8)?>>\}', text
+            ),
             source=bool(re.search(r'\{<<"links">>,\s*\[\s*\{', text)),
             dependencies=len(re.findall(r'<<"requirement">>', text)),
             runs=bool(re.search(r'<<"build_tools">>,\s*\[\s*<<"(?:rebar3?|make)"', text)),

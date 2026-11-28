@@ -356,3 +356,26 @@ class TestActionInASubfolder:
 
     def test_a_workflow_file_is_not_an_action(self) -> None:
         assert PublishedMetadata.kind("repo-1.0/.github/workflows/ci.yml") != "actions"
+
+
+class TestHexMetadataWithUtf8Strings:
+    """A release's `metadata.config` writes a string that holds non-ASCII text as `<<"..."/utf8>>`."""
+
+    TEXT = (
+        '{<<"name">>,<<"example_app">>}.\n'
+        '{<<"version">>,<<"1.2.0"/utf8>>}.\n'
+        '{<<"description">>,<<"A small caf\u00e9 app"/utf8>>}.\n'
+    )
+
+    def test_the_name_version_and_description_are_read(self) -> None:
+        facts = PublishedMetadata.read("hex", self.TEXT, "metadata.config", frozenset())
+        assert facts is not None
+        assert (facts.name, facts.version) == ("example_app", "1.2.0")
+        assert facts.description
+
+    def test_a_name_written_with_the_utf8_marker_is_read(self) -> None:
+        facts = PublishedMetadata.read(
+            "hex", '{<<"name">>,<<"example"/utf8>>}.\n', "metadata.config", frozenset()
+        )
+        assert facts is not None
+        assert facts.name == "example"
