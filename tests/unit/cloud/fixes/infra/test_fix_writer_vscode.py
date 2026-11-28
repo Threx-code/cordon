@@ -92,3 +92,29 @@ class TestVscode:
     def test_a_payload_with_values_is_refused(self) -> None:
         with pytest.raises(FixRefused, match="no values"):
             FixSpec.from_options(Kit.options({"sha256": "x"}))
+
+
+class TestWhichFilesAreDevContainers:
+    PIN = '{"extensions": ["dracula-theme.theme-dracula@2.24.2"]}\n'
+
+    @pytest.mark.parametrize("name", ["devcontainer.json", ".devcontainer.json"])
+    def test_the_two_names_dev_containers_are_known_by_are_read(
+        self, tmp_path: Path, name: str
+    ) -> None:
+        (tmp_path / name).write_text(self.PIN, encoding="utf-8")
+        assert DependencyFixer.apply(tmp_path, FixSpec.from_options(Kit.options())) == [name]
+
+    @pytest.mark.parametrize(
+        "name",
+        [
+            "xdevcontainer.json",
+            "devcontainer.jsonc.bak",
+            "my.devcontainer.json",
+            "devcontainerxjson",
+        ],
+    )
+    def test_a_file_that_only_looks_like_one_is_not_read(self, tmp_path: Path, name: str) -> None:
+        (tmp_path / name).write_text(self.PIN, encoding="utf-8")
+        with pytest.raises(FixRefused, match="no dev container"):
+            DependencyFixer.apply(tmp_path, FixSpec.from_options(Kit.options()))
+        assert (tmp_path / name).read_text(encoding="utf-8") == self.PIN

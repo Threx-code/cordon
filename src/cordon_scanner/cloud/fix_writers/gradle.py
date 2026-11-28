@@ -116,8 +116,7 @@ class GradleWriter(FixWriter):
             text = holder.sub(rf"\g<head>{spec.to_version}\g<tail>", text, count=1)
             touched = True
         if touched:
-            with path.open("w", encoding="utf-8", newline="") as handle:
-                handle.write(text)
+            RepoFiles.put(path, text)
         return touched
 
     @staticmethod

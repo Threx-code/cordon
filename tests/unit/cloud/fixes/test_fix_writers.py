@@ -251,6 +251,16 @@ class TestCargoBlockEdgesAndWhatIsReported:
             f'[metadata]\nchecksum = "{CHECKSUM_OLD}"\nversion = "1.0.200"\n'
         )
 
+    def test_a_second_table_after_the_first_one_is_not_part_of_the_block_either(
+        self, tmp_path: Path
+    ) -> None:
+        tail = (
+            f'[metadata]\nname = "m"\n\n[extra]\nchecksum = "{CHECKSUM_OLD}"\nversion = "1.0.200"\n'
+        )
+        Kit.put(tmp_path, {"Cargo.lock": f"{self.CRATE}\n{tail}"})
+        DependencyFixer.apply(tmp_path, FixSpec.from_options(self.options()))
+        assert Kit.get(tmp_path, "Cargo.lock").endswith(tail)
+
     def test_the_package_after_the_target_keeps_its_own_checksum_and_version(
         self, tmp_path: Path
     ) -> None:
