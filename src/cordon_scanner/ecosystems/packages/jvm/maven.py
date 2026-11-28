@@ -16,6 +16,7 @@ from cordon_scanner.ecosystems.base import (
     LockGraph,
     Manifest,
 )
+from cordon_scanner.ecosystems.install_marks import NoConsumerHooks, PrivateMark
 from cordon_scanner.ecosystems.launchers import Launcher
 from cordon_scanner.ecosystems.own_names import OwnName
 
@@ -545,6 +546,10 @@ class MavenWrapper:
 
 class MavenEcosystem(BaseEcosystem):
     id = "maven"
+    consumer_hooks = NoConsumerHooks(
+        "a dependency's pom plugins never run when it is resolved; only the project's own build runs them"
+    )
+    private_mark = PrivateMark(("pom.xml",), "maven")
     own_name = OwnName(("pom.xml", "META-INF/maven/*/*/pom.xml"))
 
     def namespace(self, name: str, alias: str | None = None) -> str | None:
@@ -560,7 +565,10 @@ class MavenEcosystem(BaseEcosystem):
     published_archive = (MavenArchive(),)
     mcp_launch = (
         Launcher(
-            (("jbang",),), "maven", "https://www.jbang.dev/documentation/jbang/latest/usage.html"
+            (("jbang",),),
+            "maven",
+            "https://www.jbang.dev/documentation/jbang/latest/usage.html",
+            registry_flags=(("--repos", "source"),),
         ),
     )
     manifest_globs: tuple[str, ...] = ("**/pom.xml", "**/.mvn/wrapper/maven-wrapper.properties")

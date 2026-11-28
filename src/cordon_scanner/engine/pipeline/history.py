@@ -20,7 +20,6 @@ from cordon_scanner.ecosystems.registry import RegistryFacts
 from cordon_scanner.engine.package_format import PackageFormat
 from cordon_scanner.engine.pipeline.constants import YOUNG_DEPENDENCY_RULE
 from cordon_scanner.engine.pipeline.releases import ReleaseChecks
-from cordon_scanner.foundation.formats.served_json import ServedJson
 from cordon_scanner.foundation.models import (
     Category,
     Confidence,
@@ -72,27 +71,6 @@ class History:
             for ecosystem, name, version, _ in identities:
                 if ecosystem == distribution:
                     return ecosystem, name, version
-            return None
-        if distribution == History.EXTENSION:
-            manifest = next((u for u in units if u.path.endswith("!extension/package.json")), None)
-            try:
-                document = (
-                    ServedJson.loads(manifest.content.text, manifest.path)
-                    if manifest is not None
-                    else None
-                )
-            except (ValueError, RecursionError):
-                return None
-            if not isinstance(document, dict):
-                return None
-            publisher, extension, release = (
-                document.get("publisher"),
-                document.get("name"),
-                document.get("version"),
-            )
-            if all(isinstance(v, str) and v for v in (publisher, extension, release)):
-                # As published: the API redirects any other spelling to this one.
-                return History.EXTENSION, f"{publisher}.{extension}", str(release)
             return None
         pattern = RegistryFacts.release_manifest(distribution)
         if pattern is None:

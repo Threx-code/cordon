@@ -30,6 +30,7 @@ from cordon_scanner.ecosystems.base import (
     LockGraph,
     Manifest,
 )
+from cordon_scanner.ecosystems.install_marks import NoConsumerHooks, NoPrivateMark
 from cordon_scanner.ecosystems.launchers import Launcher
 from cordon_scanner.ecosystems.own_names import OwnName
 from cordon_scanner.foundation.models import Hook, Scope
@@ -340,7 +341,17 @@ class SwiftResolved:
 
 class SwiftEcosystem(BaseEcosystem):
     id = "swift"
+    consumer_hooks = NoConsumerHooks(
+        "Package.swift is Swift code and plugins are targets, not command strings in a manifest field"
+    )
+    private_mark = NoPrivateMark(
+        "a Swift package is published by pushing a git tag; Package.swift has no field that marks it unpublishable"
+    )
     own_name = OwnName(("Package.swift",))
+
+    def release_unnamed(self) -> str:
+        """Why no member of this ecosystem's published archive names the release it is."""
+        return "A Swift package is a git repository at a tag: `Package.swift` names the package and states no version, and the tag the dependency pins is the only version there is."
 
     def namespace(self, name: str, alias: str | None = None) -> str | None:
         return name.rsplit("/", 1)[0] if "/" in name else None

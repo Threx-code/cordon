@@ -79,7 +79,23 @@ class SubjectParts:
         "image": "image",
     }
     SKILL_SOURCES: ClassVar[tuple[str, ...]] = ("gh", "registry", "local", "archive")
-    MCP_TRANSPORTS: ClassVar[tuple[str, ...]] = ("npm", "pypi", "oci", "remote", "local")
+    MCP_TRANSPORTS: ClassVar[tuple[str, ...]] = (
+        "npm",
+        "pypi",
+        "oci",
+        "remote",
+        "local",
+        "gomod",
+        "nuget",
+        "maven",
+        "rubygems",
+        "nix",
+        "conda",
+        "swift",
+    )
+    """How an MCP server is reached: a package an ecosystem's launcher runs by name (the ecosystem's id, `oci` for a container image),
+    a remote URL, or a local command. The first five are contract 1.6.0's, in its order; the rest are the ecosystems the adapters
+    declare a launcher for (`mcp_launch`), held equal to them by a test."""
     SOURCE_CONTROL: ClassVar[tuple[str, ...]] = ("github", "gitlab", "bitbucket", "git")
     MARKETPLACES: ClassVar[tuple[str, ...]] = ("vscode", "openvsx", "jetbrains")
     DEFAULT_REGISTRY: ClassVar[str] = "docker.io"
@@ -287,17 +303,19 @@ class CanonicalIds:
         transport = SubjectParts.choice(parts, "transport", SubjectParts.MCP_TRANSPORTS)
         locator = SubjectParts.need(parts, "locator")
         build = {
-            "npm": cls._mcp_package,
-            "pypi": cls._mcp_package,
             "oci": cls._mcp_image,
             "remote": cls._mcp_remote,
             "local": cls._mcp_local,
-        }[transport]
+        }.get(transport, cls._mcp_package)
         return f"mcp:{transport}/{build(transport, locator, parts)}"
 
     @classmethod
     def _mcp_package(cls, transport: str, locator: str, parts: Mapping[str, str]) -> str:
-        return cls._package({"ecosystem": transport, "name": locator}).split("/", 1)[1]
+        package = {"ecosystem": transport, "name": locator}
+        group, colon, artifact = locator.partition(":")
+        if colon and "/" not in locator:
+            package = {"ecosystem": transport, "namespace": group, "name": artifact}
+        return cls._package(package).split("/", 1)[1]
 
     @classmethod
     def _mcp_image(cls, transport: str, locator: str, parts: Mapping[str, str]) -> str:

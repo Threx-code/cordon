@@ -9,7 +9,6 @@ checked against the digest the registry publishes before anything reads it.
 from __future__ import annotations
 
 import contextlib
-import re
 import tarfile
 import tempfile
 import zipfile
@@ -17,10 +16,10 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, ClassVar
 
-from cordon_scanner.foundation.formats.scanned_json import ScannedJson
+from cordon_scanner.ecosystems.registry import RegistryFacts
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator
+    from collections.abc import Callable, Iterator
 
 MAX_METADATA_BYTES = 1 << 20
 
@@ -41,9 +40,9 @@ class Previous:
 
 
 class PreviousRelease:
-    #: Ecosystems whose package names itself inside its archive, so `identify` reads the identity
-    #: from the archive rather than from what the command line named.
-    FROM_ARCHIVE: ClassVar[frozenset[str]] = frozenset({"npm", "pypi"})
+    #: Ecosystems whose package names itself inside its archive, so `identify` reads the identity from the archive rather than from
+    #: what the command line named: the ones whose adapter declares where the archive keeps it (`RegistryFacts.names_its_release`).
+    FROM_ARCHIVE: ClassVar[frozenset[str]] = RegistryFacts.names_its_release()
     """The release published before this one, fetched for comparison."""
 
     @staticmethod
@@ -56,44 +55,49 @@ class PreviousRelease:
 
     @staticmethod
     def identify(target: Path) -> Identity | None:
-        """Which package and version this artefact is, from its own metadata."""
+        """Which package and version this artefact is, from the member of its archive in which its ecosystem keeps that
+        (`RegistryFacts.named_release`); the member nearest the archive's root when more than one names a release."""
         name = target.name.lower()
+        found: list[tuple[int, Identity]] = []
         try:
-            if name.endswith((".tgz", ".tar.gz")):
-                with tarfile.open(target) as archive:
-                    for entry in archive:
+            if name.endswith((".tgz", ".tar.gz", ".crate")):
+                with tarfile.open(target) as tar:
+                    for entry in tar:
                         if not entry.isfile() or entry.size > MAX_METADATA_BYTES:
                             continue
-                        parts = entry.name.split("/")
-                        if parts[-1] == "package.json" and len(parts) == 2:
-                            handle = archive.extractfile(entry)
-                            document = ScannedJson.loads(handle.read()) if handle else {}
-                            if document.get("name") and document.get("version"):
-                                return Identity("npm", document["name"], document["version"])
-                        if parts[-1] == "PKG-INFO" and len(parts) == 2:
-                            handle = archive.extractfile(entry)
-                            return PreviousRelease._from_metadata(
-                                "pypi", handle.read().decode("utf-8", "replace") if handle else ""
-                            )
-            elif name.endswith(".whl"):
+                        path = f"{target.name}!{entry.name}"
+
+                        def text(entry: tarfile.TarInfo = entry, tar: tarfile.TarFile = tar) -> str:
+                            handle = tar.extractfile(entry)
+                            return handle.read().decode("utf-8", "replace") if handle else ""
+
+                        PreviousRelease._note(found, path, text)
+            elif name.endswith((".whl", ".zip", ".nupkg", ".vsix")):
                 with zipfile.ZipFile(target) as archive:
                     for info in archive.infolist():
-                        if (
-                            info.filename.endswith(".dist-info/METADATA")
-                            and info.file_size <= MAX_METADATA_BYTES
-                        ):
-                            return PreviousRelease._from_metadata(
-                                "pypi", archive.read(info).decode("utf-8", "replace")
-                            )
+                        if info.file_size > MAX_METADATA_BYTES:
+                            continue
+                        path = f"{target.name}!{info.filename}"
+
+                        def member(
+                            info: zipfile.ZipInfo = info, archive: zipfile.ZipFile = archive
+                        ) -> str:
+                            return archive.read(info).decode("utf-8", "replace")
+
+                        PreviousRelease._note(found, path, member)
         except (tarfile.TarError, zipfile.BadZipFile, OSError, ValueError):
             return None
-        return None
+        return min(found, key=lambda item: item[0])[1] if found else None
 
     @staticmethod
-    def _from_metadata(ecosystem: str, text: str) -> Identity | None:
-        name = re.search(r"(?m)^Name:\s*(\S+)", text)
-        version = re.search(r"(?m)^Version:\s*(\S+)", text)
-        return Identity(ecosystem, name.group(1), version.group(1)) if name and version else None
+    def _note(found: list[tuple[int, Identity]], path: str, text: Callable[[], str]) -> None:
+        """Record the identity the member at `path` names, if it names one, with how deep it sits."""
+        try:
+            named = RegistryFacts.named_release(path, text)
+        except (ValueError, TypeError, RecursionError):
+            return
+        if named is not None:
+            found.append((path.count("/"), Identity(*named)))
 
     @staticmethod
     def fetch_previous(identity: Identity, into: Path) -> Previous | None:

@@ -17,6 +17,7 @@ from cordon_scanner.detect.base import (
     ScanContext,
 )
 from cordon_scanner.detect.registry import ServerSources
+from cordon_scanner.ecosystems.registry import RegistryFacts
 from cordon_scanner.engine.pipeline.constants import (
     KNOWN_MALICIOUS_RELEASE_RULE,
     KNOWN_VULNERABLE_RELEASE_RULE,
@@ -25,12 +26,10 @@ from cordon_scanner.engine.pipeline.constants import (
     NATIVE_LOAD,
     NATIVE_MAGIC,
     NATIVE_PROGRAM_IN_PURE_WHEEL_RULE,
-    NPM_PLACEHOLDER_VERSION,
     PURE_WHEEL,
     SWEPT_NOTE,
     UNEXAMINED_INSTALL_RULE,
 )
-from cordon_scanner.foundation.formats.served_json import ServedJson
 from cordon_scanner.foundation.models import (
     Category,
     Confidence,
@@ -235,84 +234,19 @@ class ReleaseChecks:
         identities: list[tuple[str, str, str, str]] = []
         placeholders: set[str] = set()
         for unit in units:
-            member = unit.path.rpartition("!")[2]
-            parts = member.split("/")
             own = ReleaseChecks.archive_release_identity(unit)
             if own is not None:
                 identities.append((*own, unit.path))
                 continue
-            # A root-level `.nuspec` is the one release manifest kept at the package's top; it
-            # counts only inside an archive (a repository's own .nuspec is not a release).
-            if len(parts) < 2 and not ("!" in unit.path and member.endswith(".nuspec")):
-                continue
-            parent, name = (parts[-2] if len(parts) >= 2 else ""), parts[-1]
             try:
-                if name == "package.json" and parent == "package":
-                    document = ServedJson.loads(unit.content.text, unit.path)
-                    if (
-                        isinstance(document, dict)
-                        and document.get("name")
-                        and document.get("version")
-                    ):
-                        identities.append(
-                            ("npm", str(document["name"]), str(document["version"]), unit.path)
-                        )
-                        if NPM_PLACEHOLDER_VERSION.fullmatch(str(document["version"])) and (
-                            str(document.get("description", "")).strip().lower()
-                            == "security holding package"
-                        ):
-                            placeholders.add(unit.path)
-                elif name == "package.json" and parent == "extension":
-                    # A VS Code / Open VSX extension package (.vsix): the Marketplace names it
-                    # `publisher.name`, and that is the key OSV's VSCode records use.
-                    document = ServedJson.loads(unit.content.text, unit.path)
-                    if (
-                        isinstance(document, dict)
-                        and document.get("publisher")
-                        and document.get("name")
-                        and document.get("version")
-                    ):
-                        identities.append(
-                            (
-                                "vscode",
-                                f"{document['publisher']}.{document['name']}",
-                                str(document["version"]),
-                                unit.path,
-                            )
-                        )
-                elif name == "Cargo.toml" and re.search(r"-\d", parent):
-                    # A published crate (.crate): `<name>-<version>/Cargo.toml`, normalised by
-                    # cargo at publish time, so `[package]` holds the release's own name.
-                    text = unit.content.text_head(20000)
-                    package = re.search(r"(?ms)^\[package\](.*?)(?:^\[|\Z)", text)
-                    if package:
-                        found_name = re.search(r'(?m)^name\s*=\s*"([^"]+)"', package.group(1))
-                        found_version = re.search(r'(?m)^version\s*=\s*"([^"]+)"', package.group(1))
-                        if found_name and found_version:
-                            identities.append(
-                                ("cargo", found_name.group(1), found_version.group(1), unit.path)
-                            )
-                elif name.endswith(".nuspec") and len(parts) == 1:
-                    # A NuGet package (.nupkg): its `<id>.nuspec` sits at the package root.
-                    text = unit.content.text_head(20000)
-                    found_name = re.search(r"<id>\s*([^<\s]+)\s*</id>", text)
-                    found_version = re.search(r"<version>\s*([^<\s]+)\s*</version>", text)
-                    if found_name and found_version:
-                        identities.append(
-                            ("nuget", found_name.group(1), found_version.group(1), unit.path)
-                        )
-                elif (name == "PKG-INFO" and re.search(r"-\d", parent)) or (
-                    name == "METADATA" and parent.endswith(".dist-info")
-                ):
-                    text = unit.content.text_head(20000)
-                    found_name = re.search(r"(?m)^Name:\s*(\S+)", text)
-                    found_version = re.search(r"(?m)^Version:\s*(\S+)", text)
-                    if found_name and found_version:
-                        identities.append(
-                            ("pypi", found_name.group(1), found_version.group(1), unit.path)
-                        )
+                named = RegistryFacts.named_release(unit.path, unit.content.text_head(20000))
             except (ValueError, TypeError, RecursionError):
                 continue
+            if named is None:
+                continue
+            identities.append((*named, unit.path))
+            if RegistryFacts.release_placeholder(named[0], named[2], unit.content.text):
+                placeholders.add(unit.path)
         return identities, placeholders
 
     _CRATE_MANIFEST: ClassVar[re.Pattern[str]] = re.compile(
