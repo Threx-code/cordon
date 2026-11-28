@@ -392,8 +392,8 @@ class FlakeRef:
     #: (Forgejo, Codeberg), `https://gitlab.com/<group>/<repo>/-/archive/<ref>/<file>` (GitLab), `https://<host>/api/v1/repos/<owner>/<repo>/archive/<rev>.tar.gz`
     #: (Gitea's API): named by its repository, as a git input from that host is.
     FORGE_ARCHIVE: ClassVar[re.Pattern[str]] = re.compile(
-        r"^https://[^/]+/(?:api/v1/repos/)?(?:[^/?#]+/)+?([^/?#]+)"
-        r"/(?:archive/[^/?#]+|-/archive/[^/?#]+/[^/?#]+)$"
+        r"^https://[^/]++/(?:api/v1/repos/)?(?:[^/?#]++/)(?:[^/?#]++/)*([^/?#]++)"
+        r"/(?:archive/[^/?#]++|-/archive/[^/?#]++/[^/?#]++)$"
     )
 
     @staticmethod
