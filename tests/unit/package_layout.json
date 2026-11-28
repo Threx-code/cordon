@@ -1760,6 +1760,7 @@
   "test_own_tool_sequencing.py": "detect/agents/mcp_servers",
   "test_description_basis.py": "detect/agents/mcp_servers",
   "test_protocol_reading_edges.py": "detect/agents/mcp_servers/protocol",
+  "test_protocol_reader_edges.py": "detect/agents/mcp_servers/protocol",
   "test_handler_findings.py": "detect/agents/mcp_servers/protocol",
   "test_registration_spans.py": "detect/agents/mcp_servers/protocol",
   "test_handler_readers_unparsed.py": "detect/agents/mcp_servers/protocol",
