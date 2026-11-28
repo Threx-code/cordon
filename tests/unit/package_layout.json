@@ -1346,6 +1346,7 @@
   "test_files_boundaries.py": "foundation/files",
   "test_network_boundaries.py": "foundation/network",
   "test_text_boundaries.py": "foundation/text",
+  "test_config_boundaries.py": "foundation/config",
   "test_ci_templates.py": "repository/release",
   "test_fixture_provenance.py": "repository/release",
   "test_stale_reasons.py": "repository/release",
