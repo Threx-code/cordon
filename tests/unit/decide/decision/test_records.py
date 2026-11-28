@@ -80,7 +80,7 @@ class TestRecordChecksAtTheirEdges:
 
     def test_a_time_without_a_zone_has_no_text(self) -> None:
         with pytest.raises(DecisionError, match="a time without a zone"):
-            Instants.text(datetime(2026, 11, 28, 12, 0))  # noqa: DTZ001 - naive on purpose
+            Instants.text(datetime(2026, 11, 28, 12, 0))
 
     def test_a_findings_severity_and_confidence_rank_in_their_order(self) -> None:
         fact = FindingFact(
