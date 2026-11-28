@@ -359,3 +359,12 @@ class TestAHostilePackageEndsTheReachNotTheScan:
             f.rule_id for f in (result.unfiltered or result.findings)
         }
         assert not gapped or (not result.complete and not result.content_complete)
+
+
+class TestPythonImportTargets:
+    def test_a_relative_import_two_levels_up_and_an_empty_absolute_one(self) -> None:
+        from cordon_scanner.decide.reach import _Read
+
+        members = {"pkg/util.py": ["pkg/util.py"], "pkg/sub/deep/x.py": ["pkg/sub/deep/x.py"]}
+        assert _Read._python_targets("util", 3, "pkg/sub/deep", members) == ["pkg/util.py"]
+        assert _Read._python_targets("", 0, "pkg", members) == []

@@ -59,3 +59,46 @@ class TestInstants:
         )
         with pytest.raises(DecisionError):
             Instants.bucket(moment, 0)
+
+
+class TestRecordChecksAtTheirEdges:
+    def test_a_reason_sorts_by_code_rule_path_line_and_text(self) -> None:
+        from cordon_scanner.decide.decision.outcome import Reason
+
+        first = Reason(code="R400", text="b", rule_id="X.A.001", path="a.py", line=None)
+        second = Reason(code="R400", text="a", rule_id="X.A.001", path="a.py", line=3)
+        assert sorted([second, first], key=Reason.sort_key) == [first, second]
+
+    def test_a_policy_digest_that_is_not_sha256_and_an_empty_text_are_refused(self) -> None:
+        from cordon_scanner.decide.decision.outcome import PolicyRef
+        from cordon_scanner.decide.decision.records import Checks
+
+        with pytest.raises(DecisionError, match="not a sha256 digest"):
+            PolicyRef(id="p", version=1, sha256="md5:abc")
+        with pytest.raises(DecisionError, match="expected a non-empty string"):
+            Checks.text("Reason", "text", "")
+
+    def test_a_time_without_a_zone_has_no_text(self) -> None:
+        with pytest.raises(DecisionError, match="a time without a zone"):
+            Instants.text(datetime(2026, 11, 28, 12, 0))
+
+    def test_a_findings_severity_and_confidence_rank_in_their_order(self) -> None:
+        fact = FindingFact(
+            rule_id="X.A.001", severity="high", confidence="low", category="suspicious"
+        )
+        assert (fact.severity_rank, fact.confidence_rank) == (3, 0)
+
+
+class TestTheDecidersKeyAndTheDefaults:
+    def test_a_key_for_a_time_without_a_zone_is_refused(self) -> None:
+        from cordon_scanner.decide.decision.decider import Decider
+
+        with pytest.raises(DecisionError, match="a time with a zone is required"):
+            Decider.key(None, None, None, None, datetime(2026, 11, 28, 12, 0))  # type: ignore[arg-type]
+
+    def test_defaults_without_a_star_entry_are_refused(self) -> None:
+        from cordon_scanner.decide.decision.records import PolicyError
+        from cordon_scanner.decide.decision.table import Defaults
+
+        with pytest.raises(PolicyError, match="needs a `\\*` entry"):
+            Defaults(on_incomplete={"ci": "block"})

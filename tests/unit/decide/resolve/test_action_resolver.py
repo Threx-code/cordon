@@ -176,3 +176,15 @@ class TestTheCommitDigestRule:
     def test_a_text_that_is_not_a_commit_id_is_refused(self, bad: str) -> None:
         with pytest.raises(ValueError):
             ArtifactDigests.of_git_commit(bad)
+
+
+class TestAnActionTheSubjectIdsRefuse:
+    def test_is_unparseable(self, monkeypatch) -> None:
+        from cordon_scanner.decide.resolve import action
+
+        def refuse(*args: object) -> str:
+            raise action.InvalidSubject("no")
+
+        monkeypatch.setattr(action.CanonicalIds, "canonical_id", staticmethod(refuse))
+        found = ActionResolver.resolve("actions/checkout@v4", FakeScm())
+        assert not found.resolved and found.reason == "unparseable"
