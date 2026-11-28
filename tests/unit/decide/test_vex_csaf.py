@@ -144,12 +144,13 @@ class TestVexDocumentsAtTheirEdges:
 
         good = tmp_path / "vex.json"
         good.write_text(
-            json.dumps({"statements": [{"vulnerability": "CVE-2024-1", "status": "fixed"}]})
+            json.dumps({"statements": [{"vulnerability": "CVE-2024-1", "status": "fixed"}]}),
+            encoding="utf-8",
         )
         [statement] = VexDocuments.load([str(good)])
         assert statement.vulnerabilities == frozenset({"CVE-2024-1"})
         broken = tmp_path / "broken.json"
-        broken.write_text("{not json")
+        broken.write_text("{not json", encoding="utf-8")
         with pytest.raises(VexError, match=r"broken\.json"):
             VexDocuments.load([str(broken)])
         monkeypatch.setattr(vex, "MAX_BYTES", 4)
