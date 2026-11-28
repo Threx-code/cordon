@@ -40,9 +40,16 @@ class TestOrderings:
 
     @pytest.mark.parametrize(
         ("a", "b", "expected"),
-        [("1.0-1", "1.0-2", -1), ("1:1.0-1", "2.0-1", 1), ("2.0-1", "2.0-1", 0), ("2.0", "2.0-1", -1)],
+        [
+            ("1.0-1", "1.0-2", -1),
+            ("1:1.0-1", "2.0-1", 1),
+            ("2.0-1", "2.0-1", 0),
+            ("2.0", "2.0-1", -1),
+        ],
     )
-    def test_rpm_orders_by_epoch_then_version_then_release(self, a: str, b: str, expected: int) -> None:
+    def test_rpm_orders_by_epoch_then_version_then_release(
+        self, a: str, b: str, expected: int
+    ) -> None:
         assert (DistroVersions.rpm(a, b) > 0) - (DistroVersions.rpm(a, b) < 0) == expected
 
     def test_each_family_is_compared_by_its_own_rule(self) -> None:
@@ -56,7 +63,9 @@ class TestRecordIntervals:
         record = Record("X", (("0", "1", None),), ("5.0",), None, "", (), "")
         assert record.affects("5.0", DistroVersions.dpkg)
 
-    def test_a_version_before_the_introduced_one_or_after_the_last_affected_one_is_not_affected(self) -> None:
+    def test_a_version_before_the_introduced_one_or_after_the_last_affected_one_is_not_affected(
+        self,
+    ) -> None:
         record = Record("X", (("2.0", None, "3.0"),), (), None, "", (), "")
         assert not record.affects("1.0", DistroVersions.dpkg)
         assert not record.affects("3.1", DistroVersions.dpkg)
@@ -77,7 +86,9 @@ class TestOsvRecords:
         specific = DistroDatabase._record(_Kit.record(database_specific={"severity": "Medium"}))
         assert specific[0][2][4] == "medium"
 
-    def test_affected_entries_that_cannot_be_read_are_skipped_and_open_ranges_are_kept(self) -> None:
+    def test_affected_entries_that_cannot_be_read_are_skipped_and_open_ranges_are_kept(
+        self,
+    ) -> None:
         affected = [
             "junk",
             {"package": {"ecosystem": "", "name": "x"}},
@@ -85,7 +96,10 @@ class TestOsvRecords:
                 "package": {"ecosystem": "Debian:12", "name": "a"},
                 "ranges": [
                     {"type": "GIT", "events": [{"introduced": "0"}]},
-                    {"type": "ECOSYSTEM", "events": [{"introduced": "1.0"}, {"last_affected": "1.5"}]},
+                    {
+                        "type": "ECOSYSTEM",
+                        "events": [{"introduced": "1.0"}, {"last_affected": "1.5"}],
+                    },
                     {"type": "ECOSYSTEM", "events": [{"introduced": "2.0"}]},
                 ],
             },
@@ -119,7 +133,9 @@ class TestSyncedFiles:
         assert not (tmp_path / "os-debian.zip").exists()
         assert DistroDatabase.covers("Debian:12")
         query = Query("Debian:12", "openssl", "1")
-        assert [v.id for v in DistroDatabase.match("Debian:12", [query]).by_query[query]] == ["DSA-1"]
+        assert [v.id for v in DistroDatabase.match("Debian:12", [query]).by_query[query]] == [
+            "DSA-1"
+        ]
 
     def test_a_manifest_that_is_not_sealed_by_this_install_is_refused(self, home: Path) -> None:
         DistroDatabase._write("debian", {})
@@ -127,7 +143,9 @@ class TestSyncedFiles:
         with pytest.raises(ValueError, match="not sealed by this install"):
             DistroDatabase.load("debian")
 
-    def test_a_family_never_written_loads_as_nothing_and_a_release_with_no_records_says_so(self, home: Path) -> None:
+    def test_a_family_never_written_loads_as_nothing_and_a_release_with_no_records_says_so(
+        self, home: Path
+    ) -> None:
         assert DistroDatabase.load("debian") is None
         DistroDatabase._write("debian", {"Debian:12": {}})
         query = Query("Debian:11", "x", "1")
@@ -161,10 +179,12 @@ class TestSyncedFiles:
     def test_a_digit_in_a_dpkg_run_orders_as_nothing(self) -> None:
         assert DistroVersions._dpkg_order("7") == 0
 
-    def test_writing_over_a_manifest_that_cannot_be_read_starts_a_fresh_one(self, home: Path) -> None:
+    def test_writing_over_a_manifest_that_cannot_be_read_starts_a_fresh_one(
+        self, home: Path
+    ) -> None:
         DistroDatabase._write("debian", {"Debian:12": {}})
         (home / "os-digests.json").write_text("{nope", encoding="utf-8")
         DistroDatabase._write("alpine", {"Alpine:v3.19": {}})
         assert DistroDatabase.load("alpine") == {"Alpine:v3.19": {}}
-        with pytest.raises(ValueError, match="does not match its recorded digest|digest"):
+        with pytest.raises(ValueError, match="digest"):
             DistroDatabase.load("debian")
