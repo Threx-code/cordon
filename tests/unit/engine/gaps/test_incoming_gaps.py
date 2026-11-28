@@ -128,6 +128,7 @@ class TestCloneEdges(World):
         target = tmp_path / "clone"
         check = Incoming.clone(str(upstream), target, Git.config(), branch="teammate")
         assert check is not None and check.ok and check.rev == pushed
+        assert check.inherited == 0
         assert (target / "docs.md").read_text(encoding="utf-8") == "from the branch\n"
 
     def test_a_branch_that_would_be_read_as_an_option_is_refused(
@@ -213,6 +214,17 @@ class TestRemovingAClone(World):
         with pytest.raises(PermissionError, match="held"):
             Incoming._remove(tmp_path, False)
         assert slept == [0.05, 0.1]
+
+    def test_a_held_file_is_tried_for_about_ten_seconds_before_it_is_given_up(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        slept: list[float] = []
+        monkeypatch.setattr(incoming_module.time, "sleep", slept.append)
+        self.rmtree_calling(monkeypatch, PermissionError("held"))
+        with pytest.raises(PermissionError):
+            Incoming._remove(Path(), False)
+        assert len(slept) == 19
+        assert 9 < sum(slept) < 10
 
     def test_the_directory_the_person_gave_is_kept_empty(self, tmp_path: Path) -> None:
         target = tmp_path / "given"
