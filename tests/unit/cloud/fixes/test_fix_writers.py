@@ -4,8 +4,9 @@ before anything is touched, and refuses (with what to do instead) when nothing p
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
-from typing import Any
+from typing import Any, ClassVar
 
 import pytest
 
@@ -234,28 +235,42 @@ class TestCargoBlockEdgesAndWhatIsReported:
         Kit.put(tmp_path, {"Cargo.lock": lock})
         DependencyFixer.apply(tmp_path, FixSpec.from_options(self.options()))
         text = Kit.get(tmp_path, "Cargo.lock")
-        assert text.count(f'checksum = "{CHECKSUM_OLD}"') == 1, "the patch table's own checksum stays"
+        assert text.count(f'checksum = "{CHECKSUM_OLD}"') == 1, (
+            "the patch table's own checksum stays"
+        )
         assert text.index('version = "1.0.201"') < text.index("[[patch.unused]]")
         assert text.endswith(f'version = "1.0.200"\nchecksum = "{CHECKSUM_OLD}"\n')
 
-    def test_a_metadata_table_after_a_package_is_not_part_of_its_block(self, tmp_path: Path) -> None:
+    def test_a_metadata_table_after_a_package_is_not_part_of_its_block(
+        self, tmp_path: Path
+    ) -> None:
         lock = f'{self.CRATE}\n[metadata]\nchecksum = "{CHECKSUM_OLD}"\nversion = "1.0.200"\n'
         Kit.put(tmp_path, {"Cargo.lock": lock})
         DependencyFixer.apply(tmp_path, FixSpec.from_options(self.options()))
-        assert Kit.get(tmp_path, "Cargo.lock").endswith(f'[metadata]\nchecksum = "{CHECKSUM_OLD}"\nversion = "1.0.200"\n')
+        assert Kit.get(tmp_path, "Cargo.lock").endswith(
+            f'[metadata]\nchecksum = "{CHECKSUM_OLD}"\nversion = "1.0.200"\n'
+        )
 
-    def test_the_package_after_the_target_keeps_its_own_checksum_and_version(self, tmp_path: Path) -> None:
+    def test_the_package_after_the_target_keeps_its_own_checksum_and_version(
+        self, tmp_path: Path
+    ) -> None:
         other = f'[[package]]\nname = "serde"\nversion = "1.0.200"\nsource = "{self.SOURCE}"\nchecksum = "{"c" * 64}"\n'
         other = other.replace('name = "serde"', 'name = "serde_json"')
         Kit.put(tmp_path, {"Cargo.lock": f"{self.CRATE}\n{other}"})
         DependencyFixer.apply(tmp_path, FixSpec.from_options(self.options()))
         text = Kit.get(tmp_path, "Cargo.lock")
-        assert text.endswith(f'name = "serde_json"\nversion = "1.0.200"\nsource = "{self.SOURCE}"\nchecksum = "{"c" * 64}"\n')
+        assert text.endswith(
+            f'name = "serde_json"\nversion = "1.0.200"\nsource = "{self.SOURCE}"\nchecksum = "{"c" * 64}"\n'
+        )
 
-    def test_a_lock_that_pins_nothing_at_the_old_version_is_not_reported_or_rewritten(self, tmp_path: Path) -> None:
+    def test_a_lock_that_pins_nothing_at_the_old_version_is_not_reported_or_rewritten(
+        self, tmp_path: Path
+    ) -> None:
         lock = self.CRATE.replace("1.0.200", "0.9.0")
         Kit.put(tmp_path, {"Cargo.lock": lock, "Cargo.toml": '[dependencies]\nserde = "1.0.200"\n'})
-        assert DependencyFixer.apply(tmp_path, FixSpec.from_options(self.options())) == ["Cargo.toml"]
+        assert DependencyFixer.apply(tmp_path, FixSpec.from_options(self.options())) == [
+            "Cargo.toml"
+        ]
         assert Kit.get(tmp_path, "Cargo.lock") == lock
 
     @pytest.mark.parametrize(
@@ -271,11 +286,65 @@ class TestCargoBlockEdgesAndWhatIsReported:
         self, tmp_path: Path, toml: str, moved: str
     ) -> None:
         Kit.put(tmp_path, {"Cargo.toml": toml})
-        assert DependencyFixer.apply(tmp_path, FixSpec.from_options(self.options())) == ["Cargo.toml"]
+        assert DependencyFixer.apply(tmp_path, FixSpec.from_options(self.options())) == [
+            "Cargo.toml"
+        ]
         assert moved in Kit.get(tmp_path, "Cargo.toml")
 
     @pytest.mark.parametrize("value", ["a", ["a", 1], {"a": 1}])
-    def test_dependency_lists_that_are_not_lists_of_names_are_refused_as_malformed(self, value: Any) -> None:
+    def test_dependency_lists_that_are_not_lists_of_names_are_refused_as_malformed(
+        self, value: Any
+    ) -> None:
         payload = {"checksum": CHECKSUM_NEW, "dependencies_from": ["a"], "dependencies_to": value}
         with pytest.raises(FixRefused, match="dependency lists are malformed"):
             FixSpec.from_options(Kit.options("cargo", "serde", "1.0.200", "1.0.201", payload))
+
+
+class TestRipgrepsRealLock:
+    """ripgrep's own Cargo.lock (one commit). anyhow 1.0.104 moves to 1.0.105 with the checksum and dependencies the
+    crates.io index records for it (`crates-index-anyhow.jsonl`, the index file as served)."""
+
+    FIXES = Path(__file__).resolve().parent
+    LOCK = (FIXES / "fix_captures" / "Cargo.lock.ripgrep").read_text(encoding="utf-8")
+    INDEX: ClassVar[list[dict[str, Any]]] = [
+        json.loads(line)
+        for line in (FIXES / "fix_captures" / "crates-index-anyhow.jsonl")
+        .read_text(encoding="utf-8")
+        .splitlines()
+    ]
+
+    def options(self) -> dict[str, Any]:
+        new = next(row for row in self.INDEX if row["vers"] == "1.0.105")
+        old = next(row for row in self.INDEX if row["vers"] == "1.0.104")
+        names = lambda row: sorted({d["name"] for d in row["deps"] if d["kind"] == "normal"})  # noqa: E731
+        payload = {
+            "checksum": new["cksum"],
+            "dependencies_from": names(old),
+            "dependencies_to": names(new),
+        }
+        return Kit.options("cargo", "anyhow", "1.0.104", "1.0.105", payload)
+
+    def test_the_package_block_takes_the_new_version_and_checksum_and_nothing_else_changes(
+        self, tmp_path: Path
+    ) -> None:
+        Kit.put(tmp_path, {"Cargo.lock": self.LOCK})
+        assert DependencyFixer.apply(tmp_path, FixSpec.from_options(self.options())) == [
+            "Cargo.lock"
+        ]
+        before, after = self.LOCK.splitlines(), Kit.get(tmp_path, "Cargo.lock").splitlines()
+        assert len(before) == len(after)
+        moved = [(b, a) for b, a in zip(before, after, strict=True) if b != a]
+        new = next(row for row in self.INDEX if row["vers"] == "1.0.105")
+        assert moved == [
+            ('version = "1.0.104"', 'version = "1.0.105"'),
+            (
+                'checksum = "330a5ed07fa54e4702c9d6c4174f74427fc0ef6e214bbd677ae50a5099946470"',
+                f'checksum = "{new["cksum"]}"',
+            ),
+        ]
+
+    def test_a_real_lock_kept_in_crlf_stays_in_crlf(self, tmp_path: Path) -> None:
+        (tmp_path / "Cargo.lock").write_bytes(self.LOCK.replace("\n", "\r\n").encode("utf-8"))
+        DependencyFixer.apply(tmp_path, FixSpec.from_options(self.options()))
+        raw = (tmp_path / "Cargo.lock").read_bytes()
+        assert raw.count(b"\n") == raw.count(b"\r\n") and b'version = "1.0.105"' in raw
