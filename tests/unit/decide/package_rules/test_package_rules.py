@@ -408,3 +408,45 @@ class TestThePreTestAndTheScannerReadTheSameFacts:
             "const helper = require('./lib/helper');\nmodule.exports = helper;\n",
         ):
             yield tempfile.mkdtemp(), index
+
+
+class TestWhatTheFactsRead:
+    @staticmethod
+    def facts(findings, **ctx_fields):
+        from cordon_scanner.decide.package_rules import PackageFacts
+        from cordon_scanner.detect.base import ScanContext
+        from cordon_scanner.rules.loader import RuleLoader, RuleSet
+
+        ctx = ScanContext(
+            config=Config.default(), rules=RuleSet(RuleLoader.load_builtin()), **ctx_fields
+        )
+        return PackageFacts(findings, ctx, {})
+
+    def test_an_image_scan_is_an_image_target(self) -> None:
+        from types import SimpleNamespace
+
+        facts = TestWhatTheFactsRead.facts([], image=SimpleNamespace())
+        assert ("target", "image") in facts.package
+
+    def test_a_suppressed_finding_adds_nothing_and_a_files_capabilities_are_its(self) -> None:
+        from cordon_scanner.foundation.capabilities import Capability
+        from cordon_scanner.foundation.models import Location, Suppression
+        from support import Support
+
+        quiet = Support.a_finding(
+            rule_id="SUSPECT.QUIET.001", location=Location(path=".")
+        ).with_suppression(
+            Suppression(
+                rule="SUSPECT.QUIET.001",
+                path=".",
+                justification="reviewed and accepted here",
+                expires="2099-01-01",
+            )
+        )
+        loud = replace(
+            Support.a_finding(rule_id="SUSPECT.LOUD.001", location=Location(path="lib/a.js")),
+            capabilities=frozenset({Capability.EXECUTE}),
+        )
+        facts = TestWhatTheFactsRead.facts([quiet, loud])
+        assert not any("SUSPECT.QUIET.001" in str(term) for term in facts.package)
+        assert facts._capabilities["lib/a.js"] == {str(Capability.EXECUTE)}
