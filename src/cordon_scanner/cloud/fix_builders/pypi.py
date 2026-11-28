@@ -33,7 +33,7 @@ class PypiBuilder(RunnerBuilder):
         return version if same and VERSION.match(version) else None
 
     def versions(self, name: str) -> dict[str, Any]:
-        if not NAME.match(name):
+        if len(name) > 255 or not NAME.match(name):
             raise BuildRefused("not a Python package name")
         normalised = re.sub(r"[-_.]+", "-", name).lower()
         document = self.read_json(
