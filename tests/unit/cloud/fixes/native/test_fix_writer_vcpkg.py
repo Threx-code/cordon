@@ -214,3 +214,61 @@ class TestTheFactsJob:
             self.job(), self.config(tmp_path), fetchers=self.clone({**MANIFEST, "overrides": []})
         )
         assert out["status"] == "refused" and "overrides zlib" in out["error"]
+
+
+class TestWhichOverridesMatch:
+    SHA = "c" * 40
+
+    def facts(self, tmp_path: Path, manifest: dict, configuration: dict | None = None) -> dict:
+        (tmp_path / "vcpkg.json").write_text(json.dumps(manifest), encoding="utf-8")
+        if configuration is not None:
+            (tmp_path / "vcpkg-configuration.json").write_text(
+                json.dumps(configuration), encoding="utf-8"
+            )
+        from cordon_scanner.cloud.fix_facts.vcpkg import VcpkgFacts
+
+        return VcpkgFacts().read(tmp_path, "zlib", "1.3.1")
+
+    @pytest.mark.parametrize("key", ["version", "version-semver", "version-date", "version-string"])
+    def test_each_spelling_of_the_version_key_counts(self, tmp_path: Path, key: str) -> None:
+        manifest = {"builtin-baseline": self.SHA, "overrides": [{"name": "zlib", key: "1.3.1"}]}
+        assert self.facts(tmp_path, manifest) == {"baseline": self.SHA}
+
+    def test_an_override_of_another_port_at_the_same_version_is_not_this_ports(
+        self, tmp_path: Path
+    ) -> None:
+        from cordon_scanner.cloud.fix_facts import FactsRefused
+
+        manifest = {
+            "builtin-baseline": self.SHA,
+            "overrides": [{"name": "fmt", "version": "1.3.1"}],
+        }
+        with pytest.raises(FactsRefused, match=r"no vcpkg\.json here overrides zlib"):
+            self.facts(tmp_path, manifest)
+
+    def test_this_port_at_another_version_is_not_this_override(self, tmp_path: Path) -> None:
+        from cordon_scanner.cloud.fix_facts import FactsRefused
+
+        manifest = {
+            "builtin-baseline": self.SHA,
+            "overrides": [{"name": "zlib", "version": "1.2.0"}],
+        }
+        with pytest.raises(FactsRefused, match=r"no vcpkg\.json here overrides zlib"):
+            self.facts(tmp_path, manifest)
+
+    def test_an_entry_that_is_not_an_object_is_skipped_not_a_crash(self, tmp_path: Path) -> None:
+        manifest = {
+            "builtin-baseline": self.SHA,
+            "overrides": ["zlib", 5, None, {"name": "zlib", "version": "1.3.1"}],
+        }
+        assert self.facts(tmp_path, manifest) == {"baseline": self.SHA}
+
+    def test_the_manifests_own_vcpkg_configuration_is_read_before_the_files(
+        self, tmp_path: Path
+    ) -> None:
+        manifest = {
+            "overrides": [{"name": "zlib", "version": "1.3.1"}],
+            "vcpkg-configuration": {"default-registry": {"kind": "git", "baseline": self.SHA}},
+        }
+        other = {"default-registry": {"baseline": "d" * 40}}
+        assert self.facts(tmp_path, manifest, other) == {"baseline": self.SHA}
