@@ -208,8 +208,6 @@ class _Unpack:
             if last and len(self.out) < goal:
                 raise _Fail("a last block before the declared size")
         self._apply(goal)
-        if len(self.out) != goal:
-            raise _Fail("a stream that decodes past its declared size")
         return bytes(self.out[start:goal])
 
     def _block(self, bits: _Bits, goal: int) -> bool:
@@ -231,7 +229,7 @@ class _Unpack:
             self.tables = self._tables(bits)
         if self.tables is None:
             raise _Fail("a block with no tables before it")
-        self._symbols(bits, end, goal)
+        self._symbols(bits, end, goal, self.tables)
         bits.pos = end
         return bool(flags & 0x40)
 
@@ -270,10 +268,14 @@ class _Unpack:
         lbits = slot // 4 - 1
         return 2 + ((4 | (slot & 3)) << lbits) + bits.bits(lbits)
 
-    def _symbols(self, bits: _Bits, end: int, goal: int) -> None:
-        if self.tables is None:
-            raise _Fail("a block with no tables before it")
-        ld, dd, ldd, rd = self.tables
+    def _symbols(
+        self,
+        bits: _Bits,
+        end: int,
+        goal: int,
+        tables: tuple[_Huffman, _Huffman, _Huffman, _Huffman],
+    ) -> None:
+        ld, dd, ldd, rd = tables
         out = self.out
         while bits.pos < end and len(out) < goal:
             self.symbols += 1  # across blocks: a stream of many tiny blocks still meets the check
@@ -323,8 +325,6 @@ class _Unpack:
                 length = _Unpack._length(bits, rd.decode(bits))
                 self.last_length = length
                 self._copy(length, distance, goal)
-            if len(out) > self.budget:
-                raise _Fail("output past the archive budget")
 
     def _copy(self, length: int, distance: int, goal: int) -> None:
         out = self.out

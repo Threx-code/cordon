@@ -593,8 +593,6 @@ class DependencyResolution:
                 return "partially_resolved", "a git branch or tag, which can be re-pointed"
             if ref:
                 return "unresolved", f"the branch or tag {ref!r}: a push can move either"
-            if dependency.resolution_note:
-                return "unresolved", dependency.resolution_note
             return "unresolved", "a git dependency with no recorded commit"
         if source == "vendored":
             return "resolved", "vendored into the repository at this version"

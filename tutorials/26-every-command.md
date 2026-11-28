@@ -697,6 +697,9 @@ Notification channels: send a test message to each.
 - `R`: renv::restore, scanned
 - `pod`: pod install from the lock
 - `cabal`: cabal build from the freeze
+- `gradle`: gradle with verified artifacts
+- `conan`: conan with scanned recipes
+- `opam`: opam with checksummed sources
 - `vcpkg`: vcpkg install, scanned
 
 ## npm
@@ -1155,6 +1158,42 @@ Run cabal, scanning every package before anything is installed.
 └────────────────────────────────────────────────────────────────────────────┘
 ```
 
+## gradle
+
+Run gradle, scanning every package before anything is installed.
+
+`cordon-scanner gradle ...`: resolve without running anything, fetch and verify every file against its registry hash, scan them, and install exactly those files only when nothing is malicious. Other subcommands run unchanged. Cordon's options go first: --cordon-fail-on SEVERITY, --cordon-config PATH, --cordon-registry-token URL=VAR, --cordon-no-cache.
+
+```
+┌────────────────────────────────────────────────────────────────────────────┐
+│ arguments                 gradle's own arguments                           │
+└────────────────────────────────────────────────────────────────────────────┘
+```
+
+## conan
+
+Run conan, scanning every package before anything is installed.
+
+`cordon-scanner conan ...`: resolve without running anything, fetch and verify every file against its registry hash, scan them, and install exactly those files only when nothing is malicious. Other subcommands run unchanged. Cordon's options go first: --cordon-fail-on SEVERITY, --cordon-config PATH, --cordon-registry-token URL=VAR, --cordon-no-cache.
+
+```
+┌────────────────────────────────────────────────────────────────────────────┐
+│ arguments                 conan's own arguments                            │
+└────────────────────────────────────────────────────────────────────────────┘
+```
+
+## opam
+
+Run opam, scanning every package before anything is installed.
+
+`cordon-scanner opam ...`: resolve without running anything, fetch and verify every file against its registry hash, scan them, and install exactly those files only when nothing is malicious. Other subcommands run unchanged. Cordon's options go first: --cordon-fail-on SEVERITY, --cordon-config PATH, --cordon-registry-token URL=VAR, --cordon-no-cache.
+
+```
+┌────────────────────────────────────────────────────────────────────────────┐
+│ arguments                 opam's own arguments                             │
+└────────────────────────────────────────────────────────────────────────────┘
+```
+
 ## vcpkg
 
 Run vcpkg, scanning every package before anything is installed.
@@ -1444,6 +1483,17 @@ Run scan jobs from Cordon Cloud inside your own network (outbound only).
 │ --once                    take at most one job, then exit                  │
 │ --allow-online            let jobs ask for registry lookups (off: the      │
 │                           cloud cannot turn on network use here)           │
+│ --registry-token URL=VARIABLE                                              │
+│                           with --make-fixes, build a fix's versions and    │
+│                           values from this private registry, for a package │
+│                           that came from it, presenting the token held in  │
+│                           the environment variable named (repeatable;      │
+│                           never the token itself). The platform is told    │
+│                           what was built, never the token                  │
+│ --git-host-type URL=KIND  the kind of git host (github, gitlab or gitea)   │
+│                           at a --registry-token URL, for a flake input on  │
+│                           it: its own archive of a commit is how the       │
+│                           input's tree is hashed (repeatable)              │
 │ --make-fixes              also take fix jobs: move one npm or PyPI         │
 │                           dependency to a safe version in its lockfile and │
 │                           push a branch (no package manager or package     │

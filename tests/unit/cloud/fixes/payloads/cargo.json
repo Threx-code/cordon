@@ -1,0 +1,14 @@
+{
+  "from_version": "1.0.199",
+  "name": "serde",
+  "payload": {
+    "checksum": "ddc6f9cc94d67c0e21aaf7eda3a010fd3af78ebf6e096aa6e2e13c79749cce4f",
+    "dependencies_from": [
+      "serde_derive"
+    ],
+    "dependencies_to": [
+      "serde_derive"
+    ]
+  },
+  "to_version": "1.0.200"
+}

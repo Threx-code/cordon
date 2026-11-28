@@ -16,7 +16,7 @@ class HackageTools:
 
     @staticmethod
     def installs(args: list[str]) -> bool:
-        from cordon_scanner.sources.install.managers.hackage import HackagePlanner
+        from cordon_scanner.sources.install.managers.hackage.planner import HackagePlanner
 
         return HackagePlanner.installs(args)
 
@@ -29,10 +29,10 @@ class HackageTools:
 
     @staticmethod
     def cabal(cabal: str, args: list[str], context: InstallContext) -> int:
-        from cordon_scanner.sources.install.managers.hackage import HackagePlanner
-        from cordon_scanner.sources.install.managers.hackage_index import HackageIndex
-        from cordon_scanner.sources.install.managers.hackage_repository import HackageRepository
-        from cordon_scanner.sources.install.managers.hackage_trust import HackageTrust
+        from cordon_scanner.sources.install.managers.hackage.index import HackageIndex
+        from cordon_scanner.sources.install.managers.hackage.planner import HackagePlanner
+        from cordon_scanner.sources.install.managers.hackage.repository import HackageRepository
+        from cordon_scanner.sources.install.managers.hackage.trust import HackageTrust
         from cordon_scanner.sources.install.plan import PrivateDirectory
 
         project = Path.cwd()

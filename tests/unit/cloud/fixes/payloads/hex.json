@@ -1,0 +1,15 @@
+{
+  "from_version": "1.4.0",
+  "name": "jason",
+  "payload": {
+    "dependencies_from": [
+      "decimal"
+    ],
+    "dependencies_to": [
+      "decimal"
+    ],
+    "inner_checksum": "af1504e35f629ddcdd6addb3513c3853991f694921b1b9368b0bd32beb9f1b63",
+    "outer_checksum": "fbb01ecdfd565b56261302f7e1fcc27c4fb8f32d56eab74db621fc154604a7a1"
+  },
+  "to_version": "1.4.1"
+}

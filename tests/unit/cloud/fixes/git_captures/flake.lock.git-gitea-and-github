@@ -1,0 +1,46 @@
+{
+  "nodes": {
+    "lexer": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1795776600,
+        "narHash": "sha256-6Jlmtad4BWimk6b+Mm7swwUSUn8SkTsZROA8WeJ3rI0=",
+        "ref": "3.0.x",
+        "rev": "49d08d54eba01710ab474c3d811153b9834cd569",
+        "revCount": 276,
+        "type": "git",
+        "url": "https://github.com/doctrine/lexer"
+      },
+      "original": {
+        "ref": "3.0.x",
+        "type": "git",
+        "url": "https://github.com/doctrine/lexer"
+      }
+    },
+    "root": {
+      "inputs": {
+        "lexer": "lexer",
+        "vet": "vet"
+      }
+    },
+    "vet": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1705977392,
+        "narHash": "sha256-r7gSLHt1Es7XBUpH3s3UZTqZV3TgLcpKGkpghyMsreU=",
+        "ref": "main",
+        "rev": "621ce6ac7bf1857774d7cc47d127655463864796",
+        "revCount": 20,
+        "type": "git",
+        "url": "https://gitea.com/gitea/gitea-vet"
+      },
+      "original": {
+        "ref": "main",
+        "type": "git",
+        "url": "https://gitea.com/gitea/gitea-vet"
+      }
+    }
+  },
+  "root": "root",
+  "version": 7
+}
