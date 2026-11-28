@@ -84,8 +84,6 @@ class FileSummaries:
                 # S2: a file that will not parse offers nothing to import; its own analyser
                 # reports the unparsed file, so nothing is dropped silently here.
                 continue
-            if not isinstance(tree, ast.Module):
-                continue
             summaries[path] = FileSummary(
                 bound=ImportedClients._bound_here(tree),
                 imports=FileSummaries._import_lines(tree),
