@@ -399,3 +399,18 @@ class TestDisplayWidth:
         for frame in stream.getvalue().split("\r"):
             visible = re.sub(r"\033\[[0-9;]*[A-Za-z]", "", frame).rstrip()
             assert TerminalText.display_width(visible) < columns, repr(visible)
+
+
+class TestTheLineAtItsEdges:
+    def test_a_phase_with_no_total_shows_the_count_alone(self) -> None:
+        progress = TerminalProgress(io.StringIO(), color=False, min_redraw=0.0)
+        progress.phase("reading")
+        progress.advance("a.js")
+        progress.advance("b.js")
+        assert " 2 " in progress._compose("b.js", 80) + " "
+
+    def test_an_escape_cut_short_ends_the_line_there(self) -> None:
+        progress = TerminalProgress(io.StringIO(), color=True, min_redraw=0.0)
+        assert (
+            progress._fit("ab\033[3", 80) == "ab\033[0m"
+        )  # the colour is reset, the cut code dropped
