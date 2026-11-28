@@ -1524,6 +1524,8 @@
   "test_conan_builder_boundaries.py": "cloud/fixes",
   "test_cran_builder_boundaries.py": "cloud/fixes",
   "test_renv_hash_boundaries.py": "cloud/fixes",
+  "test_infra_registry_facts.py": "intel/registries/transport",
+  "test_image_attestations.py": "intel/registries/transport",
   "test_registry_image_errors.py": "intel/registries/transport",
   "test_private_registry_requests.py": "intel/registries/transport",
   "test_record_acquire_and_store.py": "intel/registries/transport",
