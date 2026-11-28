@@ -203,7 +203,7 @@
  "src/cordon_scanner/detect/agents/mcp_servers/handlers_js.py": 6,
  "src/cordon_scanner/detect/agents/mcp_servers/live.py": 2,
  "src/cordon_scanner/detect/agents/mcp_servers/own_vocabulary.py": 4,
- "src/cordon_scanner/detect/agents/mcp_servers/packages.py": 5,
+ "src/cordon_scanner/detect/agents/mcp_servers/packages.py": 3,
  "src/cordon_scanner/detect/agents/mcp_servers/protocol/elicitation.py": 3,
  "src/cordon_scanner/detect/agents/mcp_servers/protocol/input_flows.py": 2,
  "src/cordon_scanner/detect/agents/mcp_servers/protocol/literal_sinks.py": 1,
