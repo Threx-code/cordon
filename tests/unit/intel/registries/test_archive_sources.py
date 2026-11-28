@@ -2275,3 +2275,86 @@ class TestMavenPomBesideTheJar:
         self.served(monkeypatch, {})
         jar = self.jar()
         assert ArchiveSources.of("gradle").completed("g.x:a", "1.0", jar) == jar
+
+
+class TestGoModBesideTheZip:
+    """A module zip published without a `go.mod` gets the one the proxy serves, held to the `/go.mod h1:` the checksum database records."""
+
+    MOD = b"module example.com/m\n"
+    PROXY = "https://proxy.golang.org/example.com/m/@v/v1.0.0.mod"
+    SUMDB = "https://sum.golang.org/lookup/example.com/m@v1.0.0"
+
+    @staticmethod
+    def h1(mod: bytes) -> str:
+        import base64
+        import hashlib
+
+        listing = f"{hashlib.sha256(mod).hexdigest()}  go.mod\n".encode()
+        return "h1:" + base64.b64encode(hashlib.sha256(listing).digest()).decode()
+
+    @staticmethod
+    def zipped(*members: str) -> bytes:
+        import io
+        import zipfile
+
+        out = io.BytesIO()
+        with zipfile.ZipFile(out, "w") as archive:
+            for member in members:
+                archive.writestr(member, b"x")
+        return out.getvalue()
+
+    @staticmethod
+    def names(data: bytes) -> list[str]:
+        import io
+        import zipfile
+
+        with zipfile.ZipFile(io.BytesIO(data)) as archive:
+            return archive.namelist()
+
+    def serve(self, monkeypatch: pytest.MonkeyPatch, files: dict[str, bytes]) -> None:
+        from cordon_scanner.intel.registries.registry_request import RegistryError, RegistryRequest
+
+        def fetch_bytes(url: str, allow: Any, *, redirects: int = 0, public: bool = False) -> bytes:
+            if url not in files:
+                raise RegistryError("HTTP 404")
+            return files[url]
+
+        monkeypatch.setattr(RegistryRequest, "fetch_bytes", staticmethod(fetch_bytes))
+
+    def test_the_go_mod_is_added_when_the_zip_has_none(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from cordon_scanner.intel.registries.archive_sources.native import GomodArchive
+
+        self.serve(
+            monkeypatch,
+            {
+                self.PROXY: self.MOD,
+                self.SUMDB: f"x\nexample.com/m v1.0.0/go.mod {self.h1(self.MOD)}\n".encode(),
+            },
+        )
+        data = GomodArchive().completed(
+            "example.com/m", "v1.0.0", self.zipped("example.com/m@v1.0.0/a.go")
+        )
+        assert "example.com/m@v1.0.0/go.mod" in self.names(data)
+
+    def test_a_go_mod_the_log_does_not_vouch_for_is_left_out(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from cordon_scanner.intel.registries.archive_sources.native import GomodArchive
+
+        self.serve(
+            monkeypatch,
+            {self.PROXY: self.MOD, self.SUMDB: b"example.com/m v1.0.0/go.mod h1:AAAA\n"},
+        )
+        zipped = self.zipped("example.com/m@v1.0.0/a.go")
+        assert GomodArchive().completed("example.com/m", "v1.0.0", zipped) == zipped
+
+    def test_a_zip_with_its_own_go_mod_is_not_touched(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from cordon_scanner.intel.registries.archive_sources.native import GomodArchive
+
+        self.serve(monkeypatch, {})
+        zipped = self.zipped("example.com/m@v1.0.0/go.mod")
+        assert GomodArchive().completed("example.com/m", "v1.0.0", zipped) == zipped

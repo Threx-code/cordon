@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import base64
 import binascii
+import hashlib
 import io
 import re
 import urllib.parse
@@ -199,6 +200,60 @@ class NugetArchive(ArchiveSource):
         return Located(content, Reading.file_name(content, f"{name}.{version}.nupkg"), (digest,))
 
 
+class GoModBeside:
+    """The `go.mod` the Go proxy serves beside a module's zip, added to the zip as `<module>@<version>/go.mod` when the zip has none (a
+    module published before it had a `go.mod`: the proxy answers one it makes). It is checked against the `/go.mod h1:` line the
+    checksum database records; one that does not match, or is not served, is left out and the zip is returned as it was."""
+
+    MAX_MOD: ClassVar[int] = 1 << 20
+
+    @classmethod
+    def complete(cls, source: GomodArchive, name: str, version: str, data: bytes) -> bytes:
+        version = source.canonical(version)
+        member = f"{name}@{version}/go.mod"
+        try:
+            with zipfile.ZipFile(io.BytesIO(data)) as archive:
+                if member in archive.namelist():
+                    return data
+        except zipfile.BadZipFile:
+            return data
+        mod = cls.checked(source, name, version)
+        if mod is None:
+            return data
+        out = io.BytesIO(data)
+        with zipfile.ZipFile(out, "a", zipfile.ZIP_DEFLATED) as archive:
+            archive.writestr(member, mod)
+        return out.getvalue()
+
+    @classmethod
+    def checked(cls, source: GomodArchive, name: str, version: str) -> bytes | None:
+        from cordon_scanner.intel.registries.registry_request import RegistryRequest
+
+        escaped = urllib.parse.quote(source.escaped(name), safe="/!")
+        try:
+            mod = RegistryRequest.fetch_bytes(
+                f"{source.PROXY}/{escaped}/@v/{urllib.parse.quote(source.escaped(version), safe='!')}.mod",
+                lambda host: host == "proxy.golang.org",
+            )
+            text = RegistryRequest.fetch_bytes(
+                f"{source.SUMDB}/{escaped}@{Docs.quote(version)}",
+                lambda host: host == "sum.golang.org",
+            ).decode("utf-8", "replace")
+        except RegistryError:
+            # S2: a go.mod that is not served or cannot be fetched leaves the zip as it is; the reader then reports it unreadable.
+            return None
+        prefix = f"{name} {version}/go.mod "
+        recorded = next(
+            (line[len(prefix) :].strip() for line in text.splitlines() if line.startswith(prefix)),
+            "",
+        )
+        listing = f"{hashlib.sha256(mod).hexdigest()}  go.mod\n".encode()
+        computed = "h1:" + base64.b64encode(hashlib.sha256(listing).digest()).decode("ascii")
+        if len(mod) > cls.MAX_MOD or not recorded or recorded != computed:
+            return None
+        return mod
+
+
 class GomodArchive(ArchiveSource):
     """The Go proxy: the module's zip, checked against the `h1:` the checksum database records for it (what go.sum holds), so the
     proxy's zip is held to the log and not to itself."""
@@ -217,6 +272,9 @@ class GomodArchive(ArchiveSource):
     def canonical(version: str) -> str:
         """A module version is `v1.2.3`; a dependency may be recorded without its `v`, which the checksum database answers 400 to."""
         return version if version.startswith("v") else f"v{version}"
+
+    def completed(self, name: str, version: str, data: bytes) -> bytes:
+        return GoModBeside.complete(self, name, version, data)
 
     def documents(self, name: str, version: str) -> tuple[Document, ...]:
         version = self.canonical(version)
