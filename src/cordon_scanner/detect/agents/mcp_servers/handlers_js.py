@@ -191,6 +191,15 @@ class McpJsCode:
                 if node["key"].type == "Identifier":
                     self.functions[node["key"]["name"]] = node["value"]
             elif (
+                node.type == "Property"
+                and node["key"] is not None
+                and node["key"].type == "Identifier"
+                and node["value"] is not None
+                and node["value"].type in _FUNCTIONS
+            ):
+                # An object's method, `{ weather: function (args) {...} }` or `{ weather(args) {...} }`.
+                self.functions.setdefault(node["key"]["name"], node["value"])
+            elif (
                 node.type == "VariableDeclarator"
                 and node["id"] is not None
                 and node["id"].type == "Identifier"
@@ -342,10 +351,14 @@ class McpJsCode:
             if node.type != "CallExpression":
                 continue
             args = list(node["arguments"] or [])
-            functions = [a for a in args if a.type in _FUNCTIONS]
+            name = self._callee(node)
+            if name not in _REGISTER and name != "setRequestHandler":
+                continue
+            # The handler written in the call, or one it names: a function, a const arrow or
+            # function expression, or an object's method (`server.tool(..., tools.weather)`).
+            functions = [f for f in (self._handler(a) for a in args) if f is not None]
             if not functions:
                 continue
-            name = self._callee(node)
             if name in _REGISTER:
                 said = [v for a in args if isinstance(v := self._literal(a), str)]
                 said += self._descriptions(args)
@@ -354,6 +367,18 @@ class McpJsCode:
                 # The dispatcher: each tool's description is in the list handler, not here.
                 out.append((functions[-1], ""))
         return out
+
+    def _handler(self, arg: Node) -> Node | None:
+        """The function an argument is, or names by a plain name or a non-computed member."""
+        if arg.type in _FUNCTIONS:
+            return arg
+        if arg.type == "Identifier":
+            return self.functions.get(str(arg["name"]))
+        if arg.type == "MemberExpression" and not arg["computed"]:
+            prop = arg["property"]
+            if prop is not None and prop.type == "Identifier":
+                return self.functions.get(str(prop["name"]))
+        return None
 
     def _descriptions(self, args: list[Node]) -> list[str]:
         """`registerTool(name, { description, title }, fn)`."""
