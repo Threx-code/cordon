@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-from typing import Any
+from typing import Any, ClassVar
 
 import pytest
 
@@ -64,7 +64,7 @@ class TestTheWriterSetsThem:
             "payload": {"hash": "a" * 32, "requirements": requirements},
         }
 
-    LOCK = {
+    LOCK: ClassVar[dict[str, Any]] = {
         "R": {"Version": "4.4.0"},
         "Packages": {
             "dplyr": {
