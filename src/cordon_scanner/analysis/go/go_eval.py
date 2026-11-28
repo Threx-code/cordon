@@ -241,6 +241,7 @@ class GoEval:
         if len(text) > MAX_TEXT:
             return strings, tables
         byte_tables: dict[str, bytes] = {}
+        written: dict[str, str] = {}
         for found in _ASSIGN.finditer(text):
             value = found["value"].strip().rstrip(";,").strip()
             table = _BYTES.match(value)
@@ -252,12 +253,14 @@ class GoEval:
                 literal = cls._literal(value[len("[]byte(") : -1].strip())
                 if literal:
                     byte_tables[found["name"]] = literal.encode("utf-8")
+            elif (written_as := cls._literal(value)) is not None:
+                written[found["name"]] = written_as
         helpers = cls.decoders(text)
         for name, key in list(helpers.items()):
             if isinstance(key, bytes):
                 material = byte_tables.get(key.decode())
                 if material is None:
-                    literal = strings.get(key.decode())
+                    literal = written.get(key.decode())
                     material = literal.encode("latin-1", "replace") if literal else None
                 if not material:
                     helpers.pop(name)
@@ -316,7 +319,9 @@ class GoEval:
             for argument in arguments:
                 value = cls._value(argument, strings, tables)
                 rewritten.append(quoted(value) if value is not None else argument)
-            return match.group(0).replace(match["args"], ", ".join(rewritten))
+            # Only the arguments are replaced, never a stretch of the call's own name that spells one of them.
+            whole, offset = match.group(0), match.start("args") - match.start()
+            return whole[:offset] + ", ".join(rewritten) + whole[offset + len(match["args"]) :]
 
         lines = _CALL_ARGS.sub(command, text).split("\n")
         # One-line helpers called with literals: `_env("GITHUB_", "ENV")` reads `GITHUB_ENV`.
@@ -339,9 +344,7 @@ class GoEval:
                 if inner is None:
                     continue
                 rendered = f"os.Getenv({quoted(inner)})" if getenv else quoted(inner)
-                line = text.count("\n", 0, call.start())
-                if line < len(lines):
-                    lines[line] += f" // {call['fn']}(...) = {rendered}"
+                lines[text.count("\n", 0, call.start())] += f" // {call['fn']}(...) = {rendered}"
         # Every decoder call, wherever it sits (`_readFile(_xd(_fAws))` in a map literal): the
         # value it returns, beside it.
         offsets = [0]
@@ -352,14 +355,17 @@ class GoEval:
             if value is None:
                 continue
             line = max(0, next(i for i, start in enumerate(offsets) if start > call.start()) - 1)
-            if line < len(lines):
-                lines[line] += f" // {call.group(0)} = {quoted(value)}"
+            lines[line] += f" // {call.group(0)} = {quoted(value)}"
         for found in _ASSIGN.finditer(text):
             name = found["name"]
-            if name in hidden and name in strings and not _TABLE.match(found["value"].strip()):
-                line = text.count("\n", 0, found.start())
-                if found["value"].strip() != quoted(strings[name]) and line < len(lines):
-                    lines[line] += f" // = {quoted(strings[name])}"
+            written = found["value"].strip()
+            if (
+                name in hidden
+                and name in strings
+                and not _TABLE.match(written)
+                and written != quoted(strings[name])
+            ):
+                lines[text.count("\n", 0, found.start())] += f" // = {quoted(strings[name])}"
         return "\n".join(lines)
 
 
