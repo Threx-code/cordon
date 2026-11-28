@@ -145,3 +145,20 @@ class TestAResolvedNameIsDecidedAsBefore:
         sources.up = True
         second = ActionResolver.resolve("actions/checkout@v4", sources)
         assert Kit.ask(second, Kit.policy()).state == "ALLOW"
+
+
+class TestAResolutionKeepsItsShape:
+    @pytest.mark.parametrize(
+        ("fields", "complaint"),
+        [
+            ({"status": "maybe"}, "not resolved or unresolved"),
+            ({"status": "resolved"}, "a resolved name has a digest"),
+            ({"status": "unresolved", "reason": "who knows"}, "an unresolved name has no digest"),
+            ({"status": "resolved", "digest": "sha256:short"}, "not a sha256 digest"),
+        ],
+    )
+    def test_a_record_that_breaks_a_rule_is_refused(self, fields: dict, complaint: str) -> None:
+        from cordon_scanner.decide.resolve.resolution import Resolution
+
+        with pytest.raises(ValueError, match=complaint):
+            Resolution(kind="mcp", subject_id="x", **fields)

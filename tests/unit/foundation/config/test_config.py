@@ -560,3 +560,15 @@ class TestExplainNamesOnlyWhatAFileSets:
             "scan.offline",
             "scan.severity_threshold",
         ]
+
+
+class TestAScannerForATarget:
+    def test_the_configuration_comes_from_the_targets_folder_with_overrides_on_top(
+        self, tmp_path
+    ) -> None:
+        from cordon_scanner import Scanner
+
+        (tmp_path / "index.js").write_text("module.exports = 1;\n", encoding="utf-8")
+        scanner = Scanner.for_target(tmp_path / "index.js", use_cache=False)
+        assert scanner.config.use_cache is False
+        assert scanner.scan(tmp_path).complete
