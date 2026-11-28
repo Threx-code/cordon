@@ -184,7 +184,6 @@
  "src/cordon_scanner/detect/agents/declared/docker_launch.py": 1,
  "src/cordon_scanner/detect/agents/declared/reading.py": 2,
  "src/cordon_scanner/detect/agents/defensive_doc.py": 10,
- "src/cordon_scanner/detect/agents/extension_files.py": 7,
  "src/cordon_scanner/detect/agents/extensions.py": 1,
  "src/cordon_scanner/detect/agents/findings.py": 1,
  "src/cordon_scanner/detect/agents/instruction_files.py": 5,

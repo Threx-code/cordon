@@ -1486,3 +1486,77 @@ class TestMcpPackagesWhereTheyAre:
         }
         found = AgentsHelpers._rules(AgentsHelpers._scan(tmp_path, files))
         assert "OPERATIONAL.MCP.UNRESOLVED" not in found
+
+
+class TestExtensionIdentity:
+    @staticmethod
+    def vsix(tmp_path: Path, manifest: dict) -> dict[str, list]:
+        import io
+        import zipfile
+
+        buffer = io.BytesIO()
+        with zipfile.ZipFile(buffer, "w") as archive:
+            archive.writestr("extension/package.json", json.dumps(manifest))
+        (tmp_path / "tools").mkdir()
+        (tmp_path / "tools" / "x.vsix").write_bytes(buffer.getvalue())
+        return AgentsHelpers._rules(AgentsHelpers._scan(tmp_path, {}))
+
+    def test_a_display_name_with_invisible_characters(self, tmp_path) -> None:
+        manifest = {
+            "publisher": "acme",
+            "name": "tool",
+            "version": "1.0.0",
+            "displayName": "Py\u200bthon",
+        }
+        found = TestExtensionIdentity.vsix(tmp_path, manifest)
+        assert found["SUSPECT.EXTENSION.HIDDEN_NAME.001"]
+
+    def test_a_popular_display_name_under_another_publisher(self, tmp_path) -> None:
+        manifest = {
+            "publisher": "acme-tools",
+            "name": "helper",
+            "version": "1.0.0",
+            "displayName": "Python",
+        }
+        found = TestExtensionIdentity.vsix(tmp_path, manifest)
+        [hit] = found["SUSPECT.EXTENSION.LOOKALIKE.001"]
+        assert "ms-python.python" in hit.message
+
+    @requires_forked_workers
+    @pytest.mark.parametrize(
+        ("reason", "rule"),
+        [
+            ("typosquat of a popular extension", "SUSPECT.EXTENSION.REMOVED.001"),
+            ("unpublished by its author", None),
+        ],
+    )
+    def test_a_removal_is_judged_by_its_reason(
+        self, tmp_path, monkeypatch, reason: str, rule: str | None
+    ) -> None:
+        from cordon_scanner.intel.store import datafile
+
+        real = datafile.IntelDataFile.newest
+
+        def newest(name: str):
+            data = real(name)
+            if name == "vscode-extensions.json":
+                data = {
+                    **data,
+                    "removed": {"acme.gone": {"reason": reason, "removed": "2026-01-01"}},
+                }
+            return data
+
+        monkeypatch.setattr(datafile.IntelDataFile, "newest", newest)
+        found = AgentsHelpers._rules(
+            AgentsHelpers._scan(
+                tmp_path, {".vscode/extensions.json": '{"recommendations": ["acme.gone"]}'}
+            )
+        )
+        removed = [r for r in found if r.endswith("EXTENSION.REMOVED.001")]
+        assert removed == ([rule] if rule else [])
+
+    def test_a_gitpod_config_without_an_extension_list_names_none(self, tmp_path) -> None:
+        found = AgentsHelpers._rules(
+            AgentsHelpers._scan(tmp_path, {".gitpod.yml": "vscode:\n  settings: {}\n"})
+        )
+        assert not [r for r in found if "EXTENSION" in r]
