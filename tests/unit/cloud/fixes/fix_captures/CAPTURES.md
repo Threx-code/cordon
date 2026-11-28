@@ -60,3 +60,28 @@ Real registry documents and tool outputs; `tests/unit/cloud/fixes` serve them th
 | terraform-provider-null_3.2.1_linux_amd64.zip | https://releases.hashicorp.com/terraform-provider-null/3.2.1/terraform-provider-null_3.2.1_linux_amd64.zip | MPL-2.0 (terraform-provider-null) | plain GET with a generic User-Agent and no token, kept as served | 74cb22c6700e48486b7cabefa10b33b801dfcab56f1a6ac9b6624531f3d36ea3 |
 | terraform-provider-random_3.1.3_SHA256SUMS | https://releases.hashicorp.com/terraform-provider-random/3.1.3/terraform-provider-random_3.1.3_SHA256SUMS | MPL-2.0 (terraform-provider-random) | plain GET with a generic User-Agent and no token, kept as served | 58f90ddfca0b3447e013eb9ba1d7e552162366d21ddbed2e93e4c5f41aaec82c |
 | terraform-vpc-module-versions.json | https://registry.terraform.io/v1/modules/terraform-aws-modules/vpc/aws/versions | none stated (registry metadata) | plain GET with a generic User-Agent and no token, kept as served | c0c3736f00753f006b644e902353a2363bf12dbbbb2d2900a14dce901738a534 |
+
+## What is still hand-written
+
+The writer tests of these ecosystems still build their repository files in the test (`Kit` strings), because no real file from a public
+project has been located and checked for them yet; each is to be replaced by a real committed file with a row above. Real files are used
+by the tests of bazel, cargo, cocoapods, conan, helm, julia, nix, opam, rubygems, swift, terraform, nuget and actions.
+
+- composer: composer.lock (hand-written; a real lock (composer/composer's own) is fetchable, and the move needs a release with the same requirements to be named)
+- conda: environment.yml, conda-lock (hand-written)
+- cran: renv.lock (hand-written; the DESCRIPTION used for Requirements is real)
+- gomod: go.mod, go.sum (hand-written)
+- hackage: cabal.project.freeze (hand-written)
+- hex: mix.lock (hand-written)
+- pub: pubspec.lock (hand-written)
+- vcpkg: vcpkg.json (hand-written)
+- vscode: devcontainer.json (hand-written)
+- maven: pom.xml (hand-written)
+- gradle: build scripts, version catalog, gradle.lockfile (hand-written)
+- ansible: requirements.yml (hand-written)
+- image: Dockerfile, Compose file, manifest (hand-written; the registry answers it reads are real)
+
+One test is an expected failure on purpose: `test_the_locks_content_hash_is_the_catalogs_package_hash` (nuget). In a real lock written by
+`dotnet restore` the contentHash of Markdig 1.3.2 is not the SHA-512 of the nupkg nuget.org serves (that is the catalog's packageHash),
+so a nuget payload built from the catalog may not be the hash a locked restore checks. It stays an expected failure until NuGet's own
+definition of the lock's contentHash is settled.
