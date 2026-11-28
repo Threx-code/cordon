@@ -250,3 +250,29 @@ class TestTheDigestCheckRefusesWhatItCannotPlace:
         assert not VerifiedDownload._digest_checked_first(
             "run(download());\n", "javascript", "p.js", frozenset()
         )
+
+
+class TestTheGuardsBeforeTheReading:
+    RELEASE = f"const url = {GITHUB};\nfetch(url);\n"
+
+    def test_the_positive_control_is_what_the_guards_are_measured_against(self) -> None:
+        assert VerifiedDownload.own_release(self.RELEASE, "javascript", [], "o/r") is True
+
+    def test_a_language_the_conditions_do_not_read_stops_a_file_that_is_otherwise_one(self) -> None:
+        assert VerifiedDownload.own_release(self.RELEASE, "go", [], "o/r") is False
+
+    def test_a_file_of_exactly_the_most_is_read_and_one_character_more_is_not(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(VerifiedDownload, "MAX_CHARS", len(self.RELEASE))
+        assert VerifiedDownload.own_release(self.RELEASE, "javascript", [], "o/r") is True
+        monkeypatch.setattr(VerifiedDownload, "MAX_CHARS", len(self.RELEASE) - 1)
+        assert VerifiedDownload.own_release(self.RELEASE, "javascript", [], "o/r") is False
+
+    @pytest.mark.parametrize(
+        "hit", Hits.blocking_sets(), ids=lambda h: f"{h[0].capability}-{h[0].rule_id}"
+    )
+    def test_one_blocking_hit_alone_stops_a_file_that_is_otherwise_one(
+        self, hit: list[Any]
+    ) -> None:
+        assert VerifiedDownload.own_release(self.RELEASE, "javascript", hit, "o/r") is False
