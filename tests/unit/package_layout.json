@@ -1219,6 +1219,7 @@
   "test_poetry_planning.py": "sources/install/managers",
   "test_gem_planning.py": "sources/install/managers",
   "test_cargo_planning.py": "sources/install/managers",
+  "test_maven_planning.py": "sources/install/managers",
   "test_helm_provenance_edges.py": "intel/provenance/charts",
   "test_action_installed.py": "detect/supply/advisories",
   "test_composer_dist_range.py": "detect/supply/advisories",
