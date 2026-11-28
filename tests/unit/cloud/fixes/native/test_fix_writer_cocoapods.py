@@ -1,7 +1,7 @@
 """CocoaPods' fix writer on a real project: artsy/eigen's Podfile and Podfile.lock (one commit). Its `PODFILE CHECKSUM` is
 proved first (the SHA-1 of the real Podfile is the real lock's value). Then SDWebImage, pinned exactly in the Podfile, moves
 in the lock and the Podfile, the checksums follow, and a range, another spec repository and a podspec with other
-dependencies are refused or left. The new podspec's checksum is a test value (a real podspec capture is requested)."""
+dependencies are refused or left. The new podspec's checksum is the SHA-1 of the real 5.19.2 podspec, and the real 5.19.1 podspec's is the lock's own."""
 
 from __future__ import annotations
 
@@ -50,10 +50,18 @@ class Fixtures:
 
 
 CAPTURED = ROOT / "tests" / "unit" / "cloud" / "fixes" / "fix_captures"
-NEW_SUM = "a" * 40
+NEW_SUM = hashlib.sha1((CAPTURED / "cocoapods-SDWebImage-5.19.2.podspec.json").read_bytes()).hexdigest()  # noqa: S324 - CocoaPods' own checksum
 
 
 class TestTheRealProject(Fixtures):
+    def test_a_real_podspecs_sha1_is_the_spec_checksum_the_real_lock_records(self, project: Path) -> None:
+        old = Kit.sha1_of((CAPTURED / "cocoapods-SDWebImage-5.19.1.podspec.json").read_bytes())
+        assert f"  SDWebImage: {old}\n" in (project / "Podfile.lock").read_text(encoding="utf-8")
+
+    def test_the_new_checksum_in_the_lock_is_the_real_new_podspecs(self, project: Path) -> None:
+        DependencyFixer.apply(project, FixSpec.from_options(Kit.options()))
+        assert f"  SDWebImage: {NEW_SUM}\n" in (project / "Podfile.lock").read_text(encoding="utf-8")
+
     def test_the_podfile_checksum_is_the_sha1_of_the_podfile(self, project: Path) -> None:
         lock = (project / "Podfile.lock").read_text(encoding="utf-8")
         assert f"PODFILE CHECKSUM: {Kit.sha1_of((project / 'Podfile').read_bytes())}\n" in lock
