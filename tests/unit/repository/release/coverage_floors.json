@@ -553,7 +553,7 @@
  "src/cordon_scanner/intel/malware/atr_prefilter.py": 1,
  "src/cordon_scanner/intel/malware/campaign.py": 7,
  "src/cordon_scanner/intel/malware/datadog_malware.py": 13,
- "src/cordon_scanner/intel/malware/feed.py": 62,
+ "src/cordon_scanner/intel/malware/feed.py": 34,
  "src/cordon_scanner/intel/malware/feed_lock.py": 2,
  "src/cordon_scanner/intel/malware/feed_models.py": 4,
  "src/cordon_scanner/intel/malware/feed_roles.py": 10,
