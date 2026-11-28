@@ -17,7 +17,7 @@ from cordon_scanner.cloud.fix_writers.julia_hash import CompatSpec, ProjectHash
 from cordon_scanner.cloud.fixer import DependencyFixer, FixRefused, FixSpec
 from support import ROOT
 
-CAPTURED = ROOT / "tests" / "unit" / "cloud" / "fixes" / "captured"
+CAPTURED = ROOT / "tests" / "unit" / "cloud" / "fixes" / "fix_captures"
 TREE = "c" * 40
 JSON_DEPS = ["Dates", "Mmap", "Parsers", "Unicode"]
 BENCH_DEPS = [

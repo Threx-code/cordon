@@ -15,7 +15,7 @@ import pytest
 from cordon_scanner.cloud.fixer import DependencyFixer, FixRefused, FixSpec
 from support import ROOT
 
-CAPTURED = ROOT / "tests" / "unit" / "cloud" / "fixes" / "captured"
+CAPTURED = ROOT / "tests" / "unit" / "cloud" / "fixes" / "fix_captures"
 MODULE_SUM, SOURCE_SUM = "a" * 64, "b" * 64
 BCR = "https://bcr.bazel.build/modules"
 

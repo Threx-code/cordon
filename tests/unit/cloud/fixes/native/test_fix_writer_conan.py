@@ -21,7 +21,7 @@ from cordon_scanner.cloud.fixer import DependencyFixer, FixRefused, FixSpec
 from support import ROOT
 
 FIXES = ROOT / "tests" / "unit" / "cloud" / "fixes"
-CAPTURED = FIXES / "captured"
+CAPTURED = FIXES / "fix_captures"
 SHARED = json.loads((FIXES / "payloads" / "conan.json").read_text(encoding="utf-8"))
 SEARCH = json.loads((CAPTURED / "conancenter-search-zlib.json").read_text(encoding="utf-8"))
 LISTED = json.loads(

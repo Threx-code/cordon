@@ -19,7 +19,7 @@ from cordon_scanner.cloud import runner
 from support import ROOT
 
 FIXES = ROOT / "tests" / "unit" / "cloud" / "fixes"
-CAPTURED = FIXES / "captured"
+CAPTURED = FIXES / "fix_captures"
 
 
 class Kit:
