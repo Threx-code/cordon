@@ -290,3 +290,14 @@ class TestTheSameDigestOnEveryOperatingSystem:
         repo.run(["add", "-A"])
         repo.run(["update-index", "--chmod=+x", ".claude/skills/deploy/scripts/run.sh"])
         assert SkillResolver.resolve(folder, root=tmp_path).digest == GOLDEN
+
+
+class TestASkillWithAnUnreadableFile:
+    @pytest.mark.skipif(not hasattr(os, "mkfifo"), reason="needs a named pipe")
+    def test_a_named_pipe_in_the_folder_is_unreadable(self, tmp_path: Path) -> None:
+        from cordon_scanner.decide.resolve.skill import SkillResolver
+
+        (tmp_path / "SKILL.md").write_text("---\nname: s\n---\n", encoding="utf-8")
+        os.mkfifo(tmp_path / "pipe")
+        found = SkillResolver.resolve(tmp_path)
+        assert not found.resolved and found.reason == "unreadable"
