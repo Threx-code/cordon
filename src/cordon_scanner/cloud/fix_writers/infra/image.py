@@ -56,6 +56,18 @@ class ImageWriter(FixWriter):
                 carries = re.match(r"^\s*FROM\s", line, re.IGNORECASE) or re.match(
                     r"^\s*(?:-\s+)?image:\s", line
                 )
+                if re.match(r"^\s*COPY\s", line, re.IGNORECASE):
+                    # only the image a COPY takes files `--from`: its paths and other arguments are not references
+                    swapped = re.sub(
+                        r"(--from=)(\S+)",
+                        lambda m: m.group(1) + self.REFERENCE.sub(lambda r: self._swap(r, wanted, spec), m.group(2)),
+                        line,
+                        flags=re.IGNORECASE,
+                    )
+                    if swapped != line:
+                        lines[index] = swapped
+                        touched = True
+                    continue
                 if not carries:
                     continue
                 swapped = self.REFERENCE.sub(lambda m: self._swap(m, wanted, spec), line)
