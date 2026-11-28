@@ -737,6 +737,11 @@ class ConanEcosystem(BaseEcosystem):
         "a recipe is uploaded only by `conan upload`; conanfile.py has no flag that marks it unpublishable"
     )
     own_name = OwnName(("conanfile.py",))
+
+    def release_unnamed(self) -> str:
+        """Why no member of this ecosystem's published archive names the release it is."""
+        return "A Conan recipe's `conanfile.py` sets name and version only optionally and as program text, and the release is named by the recipe revision in conan-center-index, not by a member of an archive."
+
     purl_type = "conan"
     published_archive = (ConanArchive(),)
     mcp_launch = NoLauncher(

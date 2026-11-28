@@ -596,6 +596,22 @@ class HackageEcosystem(BaseEcosystem):
         "a package is published only by `cabal upload`; a .cabal file has no field that marks it unpublishable"
     )
     own_name = OwnName(("*.cabal",))
+
+    def identity_in_metadata(self) -> bool:
+        """The release names itself in the metadata every published archive's checks read."""
+        return True
+
+    def release_manifest(self) -> re.Pattern[str] | None:
+        """A package's own `<name>.cabal`."""
+        return re.compile(r"!(?:[^/!]+/)?[^/!]+\.cabal$")
+
+    def release_identity(
+        self, path: str, text: str, found: re.Match[str]
+    ) -> tuple[str, str] | None:
+        name = re.search(r"(?mi)^name:[ \t]*(\S+)", text)
+        version = re.search(r"(?mi)^version:[ \t]*(\S+)", text)
+        return (name.group(1), version.group(1)) if name and version else None
+
     purl_type = "hackage"
     published_archive = (HackageArchive(),)
     mcp_launch = NoLauncher(

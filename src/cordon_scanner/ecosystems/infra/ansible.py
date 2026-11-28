@@ -43,6 +43,7 @@ from cordon_scanner.ecosystems.install_marks import NoConsumerHooks, NoPrivateMa
 from cordon_scanner.ecosystems.launchers import NoLauncher
 from cordon_scanner.ecosystems.own_names import OwnName
 from cordon_scanner.foundation.formats.datayaml import DataYaml
+from cordon_scanner.foundation.formats.scanned_json import ScannedJson
 from cordon_scanner.foundation.models import Scope
 
 if TYPE_CHECKING:
@@ -476,6 +477,26 @@ class AnsibleGalaxyEcosystem(BaseEcosystem):
         readers=(("MANIFEST.json", "collection_manifest"),),
         parsers=(("MANIFEST.json", "collection_manifest_full"),),
     )
+
+    def identity_in_metadata(self) -> bool:
+        """The release names itself in the metadata every published archive's checks read."""
+        return True
+
+    def release_manifest(self) -> re.Pattern[str] | None:
+        """A collection's `MANIFEST.json`."""
+        return re.compile(r"!MANIFEST\.json$")
+
+    def release_identity(
+        self, path: str, text: str, found: re.Match[str]
+    ) -> tuple[str, str] | None:
+        document = ScannedJson.loads(text)
+        info = document.get("collection_info") if isinstance(document, dict) else None
+        if not isinstance(info, dict):
+            return None
+        namespace, name, version = info.get("namespace"), info.get("name"), info.get("version")
+        if all(isinstance(v, str) and v for v in (namespace, name, version)):
+            return f"{namespace}.{name}", str(version)
+        return None
 
     def namespace(self, name: str, alias: str | None = None) -> str | None:
         return name.split(".", 1)[0] if "." in name else None

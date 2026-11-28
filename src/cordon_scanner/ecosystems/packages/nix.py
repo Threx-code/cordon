@@ -845,6 +845,10 @@ class NixEcosystem(BaseEcosystem):
         parsers=(("package.nix", "nix_manifest"),),
     )
 
+    def release_unnamed(self) -> str:
+        """Why no member of this ecosystem's published archive names the release it is."""
+        return "A Nix package states `pname` and `version` in a derivation expression, a program that is evaluated and not read as a manifest, and a flake input names a revision, not a release."
+
     def namespace(self, name: str, alias: str | None = None) -> str | None:
         return name.rsplit("/", 1)[0] if "/" in name else None
 

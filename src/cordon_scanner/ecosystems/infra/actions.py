@@ -434,6 +434,10 @@ class GitHubActionsEcosystem(BaseEcosystem):
         "an action is named by the repository it is published from (`owner/repo`), which no file of the action states; the `name:` in action.yml is a display title (captured: actions/checkout action.yml)"
     )
 
+    def release_unnamed(self) -> str:
+        """Why no member of this ecosystem's published archive names the release it is."""
+        return "An action is a repository read at a ref: its archive holds `action.yml`, which names the action and no release, and the ref the workflow pins is the only version there is."
+
     def namespace(self, name: str, alias: str | None = None) -> str | None:
         return name.split("/", 1)[0] if "/" in name else None
 

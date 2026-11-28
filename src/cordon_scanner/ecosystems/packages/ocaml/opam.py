@@ -218,6 +218,11 @@ class OpamEcosystem(BaseEcosystem):
         "an opam package is published by a pull request to opam-repository; the opam file has no field that marks it unpublishable"
     )
     own_name = OwnName(("*.opam", "opam"), readers=(("*.opam", "opam_name"), ("opam", "opam_name")))
+
+    def release_unnamed(self) -> str:
+        """Why no member of this ecosystem's published archive names the release it is."""
+        return "The archive an opam package publishes is its upstream source: the `opam` file that names the package and its version lives in opam-repository, at `packages/<name>/<name>.<version>/opam`, not inside the archive."
+
     purl_type = "opam"
     published_archive = NoArchive(
         "an opam package's archive is the upstream project's own source tarball, named by the `url` in its opam file; no opam metadata is inside it (captured: opam cache-small)"

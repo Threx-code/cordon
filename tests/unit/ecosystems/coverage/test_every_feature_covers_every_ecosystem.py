@@ -74,10 +74,13 @@ class Coverage:
         data = ROOT / "src/cordon_scanner/intel/data"
         # A ranked list is `<ecosystem>.txt` (also an allowlist of real names); a registry with no ranking ships a
         # strided sample of its whole index as `<ecosystem>.index.txt`, which nothing loads as an allowlist.
+        # An ecosystem that shares another's index (`gradle` reads Maven's file) has the list its index has.
+        shared = refresh.INDEX_SHARED
         return frozenset(
             e
-            for e in refresh.SOURCES
-            if (data / f"{e}.txt").is_file() or (data / f"{e}.index.txt").is_file()
+            for e in (*refresh.SOURCES, *refresh.INDEXES, *shared)
+            if (data / f"{shared.get(e, e)}.txt").is_file()
+            or (data / f"{shared.get(e, e)}.index.txt").is_file()
         )
 
     @staticmethod

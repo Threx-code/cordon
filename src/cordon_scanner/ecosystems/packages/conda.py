@@ -33,6 +33,7 @@ from cordon_scanner.ecosystems.install_marks import NoConsumerHooks, NoPrivateMa
 from cordon_scanner.ecosystems.launchers import Launcher
 from cordon_scanner.ecosystems.own_names import OwnName
 from cordon_scanner.foundation.formats.datayaml import DataYaml
+from cordon_scanner.foundation.formats.scanned_json import ScannedJson
 from cordon_scanner.foundation.models import Scope
 
 if TYPE_CHECKING:
@@ -523,6 +524,27 @@ class CondaEcosystem(BaseEcosystem):
         readers=(("info/index.json", "conda_index"),),
         parsers=(("info/index.json", "conda_manifest"),),
     )
+
+    def identity_in_metadata(self) -> bool:
+        """The release names itself in the metadata every published archive's checks read."""
+        return True
+
+    def release_manifest(self) -> re.Pattern[str] | None:
+        """A conda package's `info/index.json`."""
+        return re.compile(r"!info/index\.json$")
+
+    def release_identity(
+        self, path: str, text: str, found: re.Match[str]
+    ) -> tuple[str, str] | None:
+        document = ScannedJson.loads(text)
+        if not isinstance(document, dict):
+            return None
+        name, version = document.get("name"), document.get("version")
+        return (
+            (name, version)
+            if isinstance(name, str) and isinstance(version, str) and name and version
+            else None
+        )
 
     def namespace(self, name: str, alias: str | None = None) -> str | None:
         return name.split("::", 1)[0] if "::" in name else None

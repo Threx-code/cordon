@@ -909,6 +909,10 @@ class HomebrewEcosystem(BaseEcosystem):
         parsers=(("*.rb", "formula_manifest"),),
     )
 
+    def release_unnamed(self) -> str:
+        """Why no member of this ecosystem's published archive names the release it is."""
+        return "A Homebrew formula is a Ruby file named for its formula with the version derived from its source URL, so a member of an archive does not state both."
+
     def namespace(self, name: str, alias: str | None = None) -> str | None:
         # A formula from a named tap is recorded by its own name; its tap is the namespace its
         # full name (`user/repo/name`, kept as the alias) carries.

@@ -509,6 +509,10 @@ class RegistryPublishing:
         return RegistryFacts._of(ecosystem).release_identity(path, text, found)
 
     @staticmethod
+    def release_placeholder(ecosystem: str, version: str, text: str) -> bool:
+        return RegistryFacts._of(ecosystem).release_placeholder(version, text)
+
+    @staticmethod
     def names_its_release() -> frozenset[str]:
         """The ecosystems whose published archive names its own release in a member (`identity_in_metadata`, `release_manifest`)."""
         return frozenset(

@@ -37,6 +37,7 @@ from cordon_scanner.ecosystems.base import (
 from cordon_scanner.ecosystems.install_marks import NoConsumerHooks, NoPrivateMark
 from cordon_scanner.ecosystems.launchers import NoLauncher
 from cordon_scanner.ecosystems.own_names import OwnName
+from cordon_scanner.foundation.formats.scanned_json import ScannedJson
 from cordon_scanner.foundation.models import Hook, Scope
 
 if TYPE_CHECKING:
@@ -363,6 +364,32 @@ class VcpkgEcosystem(BaseEcosystem):
         "a port is published by a pull request to a registry; vcpkg.json has no field that marks it unpublishable"
     )
     own_name = OwnName(("vcpkg.json",))
+
+    def identity_in_metadata(self) -> bool:
+        """The release names itself in the metadata every published archive's checks read."""
+        return True
+
+    def release_manifest(self) -> re.Pattern[str] | None:
+        """A port's own `vcpkg.json`."""
+        return re.compile(r"!(?:[^/!]+/)?vcpkg\.json$")
+
+    def release_identity(
+        self, path: str, text: str, found: re.Match[str]
+    ) -> tuple[str, str] | None:
+        document = ScannedJson.loads(text)
+        if not isinstance(document, dict):
+            return None
+        name = document.get("name")
+        version = next(
+            (
+                document[k]
+                for k in ("version", "version-semver", "version-date", "version-string")
+                if isinstance(document.get(k), str)
+            ),
+            None,
+        )
+        return (name, version) if isinstance(name, str) and name and version else None
+
     purl_type = "vcpkg"
     published_archive = NoArchive(
         "the vcpkg registry is a git repository of ports (a portfile.cmake and a vcpkg.json each) whose sources are the upstream project's own archive, named by the REF and SHA512 in the portfile (captured: vcpkg/portfile.cmake)"

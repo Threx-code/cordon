@@ -185,6 +185,23 @@ class NpmProjects:
         """A tarball's own `package/package.json`."""
         return re.compile(r"(?:^|[!/])package/package\.json$")
 
+    #: The version the registry gives a package it took back into its own hands.
+    PLACEHOLDER_VERSION: ClassVar[re.Pattern[str]] = re.compile(
+        r"0\.0\.\d{1,4}-security(?:\.\d{1,4})?"
+    )
+
+    def release_placeholder(self, version: str, text: str) -> bool:
+        """The security-holding package npm publishes in place of a removed malicious one: a placeholder version and that description."""
+        try:
+            document = ScannedJson.loads(text)
+        except ValueError:
+            return False
+        return (
+            isinstance(document, dict)
+            and self.PLACEHOLDER_VERSION.fullmatch(version) is not None
+            and str(document.get("description", "")).strip().lower() == "security holding package"
+        )
+
     def release_identity(
         self, path: str, text: str, found: re.Match[str]
     ) -> tuple[str, str] | None:

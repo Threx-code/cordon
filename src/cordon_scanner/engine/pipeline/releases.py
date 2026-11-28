@@ -26,12 +26,10 @@ from cordon_scanner.engine.pipeline.constants import (
     NATIVE_LOAD,
     NATIVE_MAGIC,
     NATIVE_PROGRAM_IN_PURE_WHEEL_RULE,
-    NPM_PLACEHOLDER_VERSION,
     PURE_WHEEL,
     SWEPT_NOTE,
     UNEXAMINED_INSTALL_RULE,
 )
-from cordon_scanner.foundation.formats.served_json import ServedJson
 from cordon_scanner.foundation.models import (
     Category,
     Confidence,
@@ -227,19 +225,6 @@ class ReleaseChecks:
         return out
 
     @staticmethod
-    def _holds_a_name(unit: FileUnit, version: str) -> bool:
-        """An npm security-holding placeholder: its release manifest says so in its description, at a placeholder version."""
-        try:
-            document = ServedJson.loads(unit.content.text, unit.path)
-        except (ValueError, TypeError, RecursionError):
-            return False
-        return (
-            isinstance(document, dict)
-            and NPM_PLACEHOLDER_VERSION.fullmatch(version) is not None
-            and str(document.get("description", "")).strip().lower() == "security holding package"
-        )
-
-    @staticmethod
     def release_identities(
         units: Sequence[FileUnit],
     ) -> tuple[list[tuple[str, str, str, str]], set[str]]:
@@ -260,7 +245,7 @@ class ReleaseChecks:
             if named is None:
                 continue
             identities.append((*named, unit.path))
-            if named[0] == "npm" and ReleaseChecks._holds_a_name(unit, named[2]):
+            if RegistryFacts.release_placeholder(named[0], named[2], unit.content.text):
                 placeholders.add(unit.path)
         return identities, placeholders
 

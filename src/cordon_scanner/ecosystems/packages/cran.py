@@ -514,6 +514,22 @@ class CranEcosystem(BaseEcosystem):
         "a CRAN package is submitted through a web form; DESCRIPTION has no field that marks it unpublishable"
     )
     own_name = OwnName(("DESCRIPTION",))
+
+    def identity_in_metadata(self) -> bool:
+        """The release names itself in the metadata every published archive's checks read."""
+        return True
+
+    def release_manifest(self) -> re.Pattern[str] | None:
+        """A source package's `<package>/DESCRIPTION`."""
+        return re.compile(r"!(?:[^/!]+/)?DESCRIPTION$")
+
+    def release_identity(
+        self, path: str, text: str, found: re.Match[str]
+    ) -> tuple[str, str] | None:
+        name = re.search(r"(?m)^Package:[ \t]*(\S+)", text)
+        version = re.search(r"(?m)^Version:[ \t]*(\S+)", text)
+        return (name.group(1), version.group(1)) if name and version else None
+
     purl_type = "cran"
     published_archive = (CranArchive(),)
     mcp_launch = NoLauncher(

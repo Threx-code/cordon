@@ -30,6 +30,7 @@ from cordon_scanner.ecosystems.install_marks import ConsumerHooks, NoPrivateMark
 from cordon_scanner.ecosystems.launchers import NoLauncher
 from cordon_scanner.ecosystems.own_names import OwnName
 from cordon_scanner.ecosystems.packages.rubygems import RubySource
+from cordon_scanner.foundation.formats.scanned_json import ScannedJson
 from cordon_scanner.foundation.models import Hook, Scope
 
 if TYPE_CHECKING:
@@ -517,6 +518,28 @@ class CocoaPodsEcosystem(BaseEcosystem):
         readers=(("*.podspec.json", "podspec_json"),),
         parsers=(("*.podspec.json", "podspec_json_manifest"),),
     )
+
+    def identity_in_metadata(self) -> bool:
+        """The release names itself in the metadata every published archive's checks read."""
+        return True
+
+    def release_manifest(self) -> re.Pattern[str] | None:
+        """A pod's own `<name>.podspec.json`."""
+        return re.compile(r"!(?:[^/!]+/)?[^/!]+\.podspec\.json$")
+
+    def release_identity(
+        self, path: str, text: str, found: re.Match[str]
+    ) -> tuple[str, str] | None:
+        document = ScannedJson.loads(text)
+        if not isinstance(document, dict):
+            return None
+        name, version = document.get("name"), document.get("version")
+        return (
+            (name, version)
+            if isinstance(name, str) and isinstance(version, str) and name and version
+            else None
+        )
+
     purl_type = "cocoapods"
     published_archive = NoArchive(
         "a pod is a podspec whose `source` names a git repository or an upstream archive; the spec repository publishes no archive of the pod (captured: cocoapods/podspec)"

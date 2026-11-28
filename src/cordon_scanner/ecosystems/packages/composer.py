@@ -334,6 +334,10 @@ class ComposerEcosystem(BaseEcosystem):
     )
     own_name = OwnName(("composer.json",))
 
+    def release_unnamed(self) -> str:
+        """Why no member of this ecosystem's published archive names the release it is."""
+        return "A Composer package's `composer.json` states a name and, for a tagged release, no version: Packagist takes the version from the git tag, so the archive does not say which release it is."
+
     def namespace(self, name: str, alias: str | None = None) -> str | None:
         return name.split("/", 1)[0] if "/" in name else None
 

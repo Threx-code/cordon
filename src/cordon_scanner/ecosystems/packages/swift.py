@@ -349,6 +349,10 @@ class SwiftEcosystem(BaseEcosystem):
     )
     own_name = OwnName(("Package.swift",))
 
+    def release_unnamed(self) -> str:
+        """Why no member of this ecosystem's published archive names the release it is."""
+        return "A Swift package is a git repository at a tag: `Package.swift` names the package and states no version, and the tag the dependency pins is the only version there is."
+
     def namespace(self, name: str, alias: str | None = None) -> str | None:
         return name.rsplit("/", 1)[0] if "/" in name else None
 

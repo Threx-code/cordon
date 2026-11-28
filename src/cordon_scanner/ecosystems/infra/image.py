@@ -588,6 +588,10 @@ class ImageEcosystem(BaseEcosystem):
         parsers=(("blobs/sha256/*", "image_manifest"), ("?" * 64 + ".json", "image_manifest")),
     )
 
+    def release_unnamed(self) -> str:
+        """Why no member of this ecosystem's published archive names the release it is."""
+        return "An image names itself by repository and tag or digest at the registry, and its config blob carries labels, not a name and version it can be trusted to state."
+
     def namespace(self, name: str, alias: str | None = None) -> str | None:
         return name.rsplit("/", 1)[0] if "/" in name else None
 

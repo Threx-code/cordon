@@ -738,6 +738,10 @@ class TerraformEcosystem(BaseEcosystem):
         readers=(("terraform-provider-*", "provider_binary"),),
     )
 
+    def release_unnamed(self) -> str:
+        """Why no member of this ecosystem's published archive names the release it is."""
+        return "A Terraform module or provider release is a zip of its source or one binary that names no module or version: the registry address and the file name carry both."
+
     def namespace(self, name: str, alias: str | None = None) -> str | None:
         parts = name.split("/")
         return parts[-2] if len(parts) >= 2 else None

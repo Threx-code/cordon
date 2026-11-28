@@ -725,6 +725,11 @@ class BazelEcosystem(BaseEcosystem):
         "a module enters the Bazel Central Registry only by a pull request to it; MODULE.bazel has no field that marks it unpublishable"
     )
     own_name = OwnName(("MODULE.bazel",))
+
+    def release_unnamed(self) -> str:
+        """Why no member of this ecosystem's published archive names the release it is."""
+        return 'A module\'s `MODULE.bazel` carries the version only as the publishing tool fills it in (an empty `version = ""` in the source archive), and the Central Registry names the release by its path, not by a member of the archive.'
+
     purl_type = "bazel"
     published_archive = NoArchive(
         "the Bazel Central Registry holds only MODULE.bazel and a source.json naming the upstream project's own archive; the archive is whatever that project publishes (captured: bazel/source)"
