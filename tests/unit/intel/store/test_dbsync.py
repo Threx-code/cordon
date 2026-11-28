@@ -287,3 +287,56 @@ class TestABundleCarriedAcrossTheGap(DbsyncFixtures):
             dbsync.AdvisoryBundle.sync_from(
                 "https://evil.invalid/x", tmp_path, public_key=b"\x00" * 32
             )
+
+
+class TestTheBundleAtItsEdges:
+    @pytest.mark.parametrize(
+        ("pinned", "reason"), [("zz", "not valid hex"), ("ab" * 16, "not a 32-byte")]
+    )
+    def test_a_pinned_key_that_is_not_a_key_is_refused(
+        self, monkeypatch, pinned: str, reason: str
+    ) -> None:
+        from cordon_scanner.intel.store.dbsync import AdvisoryBundle, BundleError
+
+        monkeypatch.setattr(AdvisoryBundle, "pinned_key_hex", staticmethod(lambda: pinned))
+        with pytest.raises(BundleError, match=reason):
+            AdvisoryBundle._pinned_key()
+
+    def test_a_link_inside_the_bundle_is_refused(self, tmp_path) -> None:
+        from cordon_scanner.intel.store.dbsync import AdvisoryBundle, BundleError
+
+        buffer = io.BytesIO()
+        with tarfile.open(fileobj=buffer, mode="w") as tar:
+            link = tarfile.TarInfo("data/link")
+            link.type = tarfile.SYMTYPE
+            link.linkname = "/etc/passwd"
+            tar.addfile(link)
+        buffer.seek(0)
+        with (
+            tarfile.open(fileobj=buffer) as tar,
+            pytest.raises(BundleError, match="non-regular member"),
+        ):
+            AdvisoryBundle._safe_extract(tar, tmp_path)
+
+    def test_a_fetch_reads_the_body_and_refuses_an_unreachable_or_oversized_one(
+        self, monkeypatch
+    ) -> None:
+        import urllib.error
+
+        from cordon_scanner.intel.store.dbsync import AdvisoryBundle, BundleError
+
+        url = "https://github.com/x/y/releases/download/v1/bundle.tar.gz"
+        monkeypatch.setattr(
+            dbsync.urllib.request, "urlopen", lambda request, timeout=0: io.BytesIO(b"body")
+        )
+        assert AdvisoryBundle._fetch(url) == b"body"
+        monkeypatch.setattr(dbsync, "MAX_BUNDLE_BYTES", 2)
+        with pytest.raises(BundleError, match="exceeded"):
+            AdvisoryBundle._fetch(url)
+
+        def down(request, timeout=0):
+            raise urllib.error.URLError("refused")
+
+        monkeypatch.setattr(dbsync.urllib.request, "urlopen", down)
+        with pytest.raises(BundleError, match="could not fetch"):
+            AdvisoryBundle._fetch(url)

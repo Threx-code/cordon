@@ -159,6 +159,16 @@ class TestXXH64:
     def test_reference_vectors(self, data: bytes, digest: int) -> None:
         assert XXH64.digest(data) == digest
 
+    @pytest.mark.parametrize("size", [0, 3, 7, 12, 31, 33, 100])
+    def test_the_stream_gives_the_one_shot_digest_at_every_length(self, size: int) -> None:
+        from cordon_scanner.intel.store.zstd import XXH64Stream
+
+        data = Inputs.all()["noise"][:size]
+        stream = XXH64Stream()
+        stream.update(data[: size // 2])
+        stream.update(data[size // 2 :])
+        assert stream.digest() == XXH64.digest(data)
+
     def test_past_the_32_byte_stripes(self) -> None:
         # Recorded from the reference `xxhash` library.
         inputs = Inputs.all()
@@ -168,7 +178,17 @@ class TestXXH64:
 
 class TestDamage:
     @pytest.mark.parametrize(
-        ("name", "positions"), [("conda-info.tar", 400), ("mixed-3-nosize", 160), ("frames", 160)]
+        ("name", "positions"),
+        [
+            ("conda-info.tar", 400),
+            ("mixed-3-nosize", 160),
+            ("frames", 160),
+            ("byte-3", 64),
+            ("noise-3", 160),
+            ("same-19-checksum", 160),
+            ("mixed-19-checksum", 160),
+            ("empty-3", 64),
+        ],
     )
     def test_a_damaged_byte_is_a_zstd_error_or_a_checked_result(
         self, name: str, positions: int
