@@ -66,19 +66,22 @@ class Network:
         return Network.Response(data)
 
 
-@pytest.fixture
-def network(monkeypatch: pytest.MonkeyPatch):
-    def install(answers: dict[str, Any]) -> Network:
-        fake = Network(answers)
-        monkeypatch.setattr("urllib.request.build_opener", fake.opener)
-        for registry in (OCI, NPM, PYPI):
-            monkeypatch.setenv(registry.variable, TOKEN)
-        return fake
+class Fixtures:
+    """The fixtures the tests below use."""
 
-    return install
+    @pytest.fixture
+    def network(self, monkeypatch: pytest.MonkeyPatch):
+        def install(answers: dict[str, Any]) -> Network:
+            fake = Network(answers)
+            monkeypatch.setattr("urllib.request.build_opener", fake.opener)
+            for registry in (OCI, NPM, PYPI):
+                monkeypatch.setenv(registry.variable, TOKEN)
+            return fake
+
+        return install
 
 
-class TestTheRequestGoesOnlyWhereTheCredentialWasNamed:
+class TestTheRequestGoesOnlyWhereTheCredentialWasNamed(Fixtures):
     @pytest.mark.parametrize(
         "url",
         [
@@ -167,7 +170,7 @@ class TestTheRequestGoesOnlyWhereTheCredentialWasNamed:
         assert PrivateRegistries.get(OCI, APP, TOKEN) == b"12345"
 
 
-class TestNamesThatCouldNotBeAPackage:
+class TestNamesThatCouldNotBeAPackage(Fixtures):
     @pytest.mark.parametrize(
         "name", ["", "-lead", "has space", "@scope/", "a/b/c", "UP?"]
     )
@@ -247,7 +250,7 @@ class TestNamesThatCouldNotBeAPackage:
         assert fake.requests == []
 
 
-class TestAnImageOnAPrivateRegistry:
+class TestAnImageOnAPrivateRegistry(Fixtures):
     NAME = "registry.acme.example/team/app"
 
     def answers(self, **extra: Any) -> dict[str, Any]:
@@ -305,7 +308,7 @@ class TestAnImageOnAPrivateRegistry:
         assert len(PrivateRegistries._image(OCI, TOKEN, self.NAME, "1.0").digests) == 1
 
 
-class TestTheAuthorizationAnImageRegistryAccepts:
+class TestTheAuthorizationAnImageRegistryAccepts(Fixtures):
     def test_a_registry_that_takes_the_credential_directly_is_sent_it_directly(
         self, network
     ) -> None:

@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import pwd
 import sys
 from pathlib import Path
 
@@ -151,6 +150,8 @@ class TestPaths:
     def test_a_uid_with_no_account_entry_falls_back_to_the_home_directory(
         self, monkeypatch: pytest.MonkeyPatch, failure: Exception
     ) -> None:
+        pwd = pytest.importorskip("pwd")
+
         def missing(uid: int) -> object:
             raise failure
 

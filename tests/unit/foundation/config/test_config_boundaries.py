@@ -230,7 +230,7 @@ class TestUntrustedFile:
         self, tmp_path: Path
     ) -> None:
         path = tmp_path / ".cordon.yml"
-        path.write_text("scan:\n  limits:\n    max_workers: 3\n    total_timeout: 99999\n")
+        path.write_text("scan:\n  limits:\n    max_workers: 3\n    total_timeout: 99999\n", encoding="utf-8")
         config = Config.from_untrusted_file(path)
         assert config.limits.max_workers == 3
         assert config.limits.total_timeout != 99999
@@ -248,7 +248,7 @@ class TestReadingAFile:
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         path = tmp_path / "big.yml"
-        path.write_text("# " + "x" * 100)
+        path.write_text("# " + "x" * 100, encoding="utf-8")
         monkeypatch.setattr(Config, "MAX_CONFIG_BYTES", 50)
         with pytest.raises(ConfigError, match="over the 50 byte limit"):
             Config.read_bounded(path)
@@ -271,13 +271,13 @@ class TestOrganisationPolicyFile:
 
     def test_enforce_must_be_a_mapping(self, tmp_path: Path) -> None:
         path = tmp_path / "org.yml"
-        path.write_text("enforce:\n  - allow_network\n")
+        path.write_text("enforce:\n  - allow_network\n", encoding="utf-8")
         with pytest.raises(ConfigError, match="`enforce` must be a mapping"):
             ConfigResolver.load_org_policy(path)
 
     def test_forbidden_categories_must_be_real_categories(self, tmp_path: Path) -> None:
         path = tmp_path / "org.yml"
-        path.write_text("suppressions:\n  forbid_categories: [nonsense]\n")
+        path.write_text("suppressions:\n  forbid_categories: [nonsense]\n", encoding="utf-8")
         with pytest.raises(ConfigError, match=r"suppressions\.forbid_categories"):
             ConfigResolver.load_org_policy(path)
 

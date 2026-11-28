@@ -44,8 +44,12 @@ class Undeclared:
     other: set
 
 
-def hook(name: str = "postinstall") -> Hook:
-    return Hook(kind="postinstall", path="package.json", name=name, command="node x.js")
+class Kit:
+    """Helpers the tests below share."""
+
+    @staticmethod
+    def hook(name: str = "postinstall") -> Hook:
+        return Hook(kind="postinstall", path="package.json", name=name, command="node x.js")
 
 
 class TestEncoding:
@@ -63,14 +67,14 @@ class TestEncoding:
         assert Codec.decode(Plain, data) == record
 
     def test_nested_records_cross_as_their_own_fields(self) -> None:
-        record = Holder((hook("a"), hook("b")), None, hook("c"))
+        record = Holder((Kit.hook("a"), Kit.hook("b")), None, Kit.hook("c"))
         data = Codec.encode(record)
         assert data["first"] is None
         assert [h["name"] for h in data["hooks"]] == ["a", "b"]
         assert Codec.decode(Holder, data) == record
 
     def test_an_optional_record_that_is_set_is_encoded(self) -> None:
-        record = Holder((), hook("opt"), hook("c"))
+        record = Holder((), Kit.hook("opt"), Kit.hook("c"))
         assert Codec.encode(record)["first"]["name"] == "opt"
 
     def test_a_field_of_an_undeclared_type_cannot_cross(self) -> None:
@@ -129,18 +133,18 @@ class TestWhatIsRefused:
         assert Codec.decode(Strict, {"number": 1}) == Strict(1)
 
     def test_a_nested_list_that_is_not_a_list_is_refused(self) -> None:
-        good = Codec.encode(Holder((hook(),), None, hook()))
+        good = Codec.encode(Holder((Kit.hook(),), None, Kit.hook()))
         assert Codec.decode(Holder, {**good, "hooks": "none"}) is None
         assert Codec.decode(Holder, {**good, "hooks": {"a": 1}}) is None
 
     def test_a_nested_record_of_the_wrong_shape_is_refused(self) -> None:
-        good = Codec.encode(Holder((hook(),), None, hook()))
+        good = Codec.encode(Holder((Kit.hook(),), None, Kit.hook()))
         assert Codec.decode(Holder, {**good, "hooks": [{"kind": 3}]}) is None
         assert Codec.decode(Holder, {**good, "first": {"kind": "x"}}) is None
         assert Codec.decode(Holder, {**good, "only": None}) is None
 
     def test_a_list_past_the_bound_is_refused(self) -> None:
-        good = Codec.encode(Holder((), None, hook()))
+        good = Codec.encode(Holder((), None, Kit.hook()))
         assert (
             Codec.decode(Holder, {**good, "hooks": [None] * (LIST_ENTRIES + 1)}) is None
         )

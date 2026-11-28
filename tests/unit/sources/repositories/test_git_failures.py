@@ -82,11 +82,15 @@ class FailingSubprocess:
         return module
 
 
-def raising(error: BaseException):
-    def fail(*_args, **_kwargs):
-        raise error
+class Kit:
+    """Helpers the tests below share."""
 
-    return fail
+    @staticmethod
+    def raising(error: BaseException):
+        def fail(*_args, **_kwargs):
+            raise error
+
+        return fail
 
 
 class TestRunningGit:
@@ -106,7 +110,7 @@ class TestRunningGit:
         monkeypatch.setattr(
             git_module,
             "subprocess",
-            FailingSubprocess.of(run=raising(FileNotFoundError("git"))),
+            FailingSubprocess.of(run=Kit.raising(FileNotFoundError("git"))),
         )
         with pytest.raises(SourceError, match="git could not be executed"):
             GitRepository(tmp_path).run(["status"])
@@ -115,7 +119,7 @@ class TestRunningGit:
         self, monkeypatch, tmp_path
     ) -> None:
         late = subprocess.TimeoutExpired(["git"], 1)
-        monkeypatch.setattr(git_module, "subprocess", FailingSubprocess.of(run=raising(late)))
+        monkeypatch.setattr(git_module, "subprocess", FailingSubprocess.of(run=Kit.raising(late)))
         with pytest.raises(SourceError, match=r"git status timed out after [0-9.]+s"):
             GitRepository(tmp_path).run(["status"])
 
@@ -173,7 +177,7 @@ class TestReadsWhenTheBatchCannotAnswer:
     ) -> None:
         git = GitRepository(self.staged(tmp_path))
         for error in (subprocess.TimeoutExpired(["git"], 1), FileNotFoundError("git")):
-            monkeypatch.setattr(git_module, "subprocess", FailingSubprocess.of(run=raising(error)))
+            monkeypatch.setattr(git_module, "subprocess", FailingSubprocess.of(run=Kit.raising(error)))
             assert git.staged_content(self.NAME) is None
             assert git.blob_at("HEAD", self.NAME) is None
 
@@ -186,7 +190,7 @@ class TestReadsWhenTheBatchCannotAnswer:
         monkeypatch.setattr(
             git_module,
             "subprocess",
-            FailingSubprocess.of(popen=raising(OSError("no process"))),
+            FailingSubprocess.of(popen=Kit.raising(OSError("no process"))),
         )
         assert git.staged_content("a.js") == b"const staged = 1;\n"
         assert git._batch_failed is True

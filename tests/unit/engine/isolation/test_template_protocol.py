@@ -16,28 +16,42 @@ import pytest
 from cordon_scanner.engine.isolation import template as template_module
 from cordon_scanner.engine.isolation.template import Lifeline, Lines, Template, TemplateMain
 
-pytestmark = pytest.mark.skipif(not Template.available(), reason="no fork on this platform")
+pytestmark = pytest.mark.skipif(
+    os.name != "posix" or not Template.available(), reason="no fork on this platform"
+)
 
 
-def idle(_sock: socket.socket) -> None:
-    time.sleep(120)
+class Kit:
+    """Helpers the tests below share."""
+
+    @staticmethod
+    def idle(_sock: socket.socket) -> None:
+        time.sleep(120)
 
 
-def gone(pid: int) -> bool:
-    """Whether the process has ended (a zombie not yet reaped counts as ended)."""
-    deadline = time.monotonic() + 10
-    while time.monotonic() < deadline:
-        try:
-            os.kill(pid, 0)
-        except ProcessLookupError:
-            return True
-        try:
-            if os.waitpid(pid, os.WNOHANG)[0] == pid:
+    @staticmethod
+    def gone(pid: int) -> bool:
+        """Whether the process has ended (a zombie not yet reaped counts as ended)."""
+        deadline = time.monotonic() + 10
+        while time.monotonic() < deadline:
+            try:
+                os.kill(pid, 0)
+            except ProcessLookupError:
                 return True
-        except ChildProcessError:
-            pass
-        time.sleep(0.05)
-    return False
+            try:
+                if os.waitpid(pid, os.WNOHANG)[0] == pid:
+                    return True
+            except ChildProcessError:
+                pass
+            time.sleep(0.05)
+        return False
+
+
+    @staticmethod
+    def _is_socket(fd: int) -> bool:
+        import stat
+
+        return stat.S_ISSOCK(os.fstat(fd).st_mode)
 
 
 class TestTheControlStream:
@@ -109,7 +123,7 @@ class TestAnswers:
 
     def test_a_platform_that_cannot_fork_has_no_template(self, monkeypatch) -> None:
         monkeypatch.setattr(Template, "available", staticmethod(lambda: False))
-        assert Template.start(idle) is None
+        assert Template.start(Kit.idle) is None
 
 
 class TestAnAnswerThatIsWrong:
@@ -164,7 +178,7 @@ class TestAnAnswerThatIsWrong:
 
 class TestWorkersAndTheirTemplate:
     def test_a_worker_is_alive_then_ended_and_its_code_is_read(self) -> None:
-        template = Template.start(idle)
+        template = Template.start(Kit.idle)
         assert template is not None
         try:
             sock, pid = template.fork_worker()
@@ -178,21 +192,21 @@ class TestWorkersAndTheirTemplate:
             template.close()
 
     def test_ending_the_template_ends_the_workers_it_forked(self) -> None:
-        template = Template.start(idle)
+        template = Template.start(Kit.idle)
         assert template is not None
         sock, pid = template.fork_worker()
         other, second = template.fork_worker()
         template.close()
-        assert gone(pid) and gone(second)
+        assert Kit.gone(pid) and Kit.gone(second)
         sock.close()
         other.close()
 
     def test_a_template_whose_control_stream_closes_ends_its_workers(self) -> None:
-        template = Template.start(idle)
+        template = Template.start(Kit.idle)
         assert template is not None
         sock, pid = template.fork_worker()
         template.control.close()
-        assert gone(pid)
+        assert Kit.gone(pid)
         sock.close()
         assert os.waitpid(template.pid, 0)[0] == template.pid
 
@@ -236,7 +250,7 @@ class TestWhatAForkedChildKeeps:
             for sock in (held_near, control_near):
                 try:
                     os.fstat(sock.fileno())
-                    report.append(b"S" if _is_socket(sock.fileno()) else b"N")
+                    report.append(b"S" if Kit._is_socket(sock.fileno()) else b"N")
                 except OSError:
                     report.append(b"X")
             os.write(writer, b"".join(report))
@@ -250,7 +264,3 @@ class TestWhatAForkedChildKeeps:
         assert seen == b"NS"
 
 
-def _is_socket(fd: int) -> bool:
-    import stat
-
-    return stat.S_ISSOCK(os.fstat(fd).st_mode)

@@ -301,5 +301,6 @@ class TestCatchingUp:
         assert caught.value.name == BundleRefused.EXPIRED
 
 
-def test_the_utc_clock_the_kit_uses_is_timezone_aware() -> None:
-    assert T0.tzinfo is UTC
+class TestTheClock:
+    def test_the_utc_clock_the_kit_uses_is_timezone_aware(self) -> None:
+        assert T0.tzinfo is UTC

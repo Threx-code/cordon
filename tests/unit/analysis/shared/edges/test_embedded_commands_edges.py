@@ -14,8 +14,12 @@ from cordon_scanner.analysis.shared.embedded import (
 )
 
 
-def encoded(text: str) -> str:
-    return base64.b64encode(text.encode("utf-16-le")).decode()
+class Kit:
+    """Helpers the tests below share."""
+
+    @staticmethod
+    def encoded(text: str) -> str:
+        return base64.b64encode(text.encode("utf-16-le")).decode()
 
 
 class TestWhereAStatementEnds:
@@ -71,14 +75,14 @@ class TestHowManyCommandsAreKept:
     def test_a_command_list_already_at_twice_the_bound_adds_no_decoded_command(
         self,
     ) -> None:
-        line = f"powershell -enc {encoded('Write-Host hello')}"
+        line = f"powershell -enc {Kit.encoded('Write-Host hello')}"
         commands = [Command(text=line, line=n) for n in range(MAX_COMMANDS * 2)]
         assert EmbeddedCommands.decode_encoded_commands(commands) == commands
 
     def test_an_encoded_command_in_a_script_is_found_per_occurrence_up_to_the_bound(
         self,
     ) -> None:
-        line = f"powershell -enc {encoded('Write-Host hello')}\n"
+        line = f"powershell -enc {Kit.encoded('Write-Host hello')}\n"
         found = EmbeddedCommands.encoded_commands_in(line * (MAX_COMMANDS + 8))
         assert len(found) == MAX_COMMANDS
         assert found[0] == Command(text="Write-Host hello", line=1)
@@ -88,7 +92,7 @@ class TestHowManyCommandsAreKept:
 class TestWhichBlobsReadAsText:
     def test_utf16_text_is_read(self) -> None:
         assert (
-            EmbeddedCommands._decode_blob(encoded("Write-Host hello"))
+            EmbeddedCommands._decode_blob(Kit.encoded("Write-Host hello"))
             == "Write-Host hello"
         )
 

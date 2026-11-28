@@ -24,14 +24,18 @@ from cordon_scanner.foundation.errors import ConfigError
 from cordon_scanner.foundation.results import Dependency
 
 
-def dependency(**kw: Any) -> Dependency:
-    fields: dict[str, Any] = {
-        "purl": "pkg:npm/a@1",
-        "ecosystem": "npm",
-        "name": "a",
-    }
-    fields.update(kw)
-    return Dependency(**fields)
+class Kit:
+    """Helpers the tests below share."""
+
+    @staticmethod
+    def dependency(**kw: Any) -> Dependency:
+        fields: dict[str, Any] = {
+            "purl": "pkg:npm/a@1",
+            "ecosystem": "npm",
+            "name": "a",
+        }
+        fields.update(kw)
+        return Dependency(**fields)
 
 
 class TestSanitisedUrl:
@@ -62,13 +66,13 @@ class TestSourceKind:
 class TestResolutionStatus:
     def test_a_git_dependency_with_no_commit_ref_or_version_says_so(self) -> None:
         got = DependencyResolution.status(
-            dependency(resolved_from="git+https://github.com/o/r.git")
+            Kit.dependency(resolved_from="git+https://github.com/o/r.git")
         )
         assert got == ("unresolved", "a git dependency with no recorded commit")
 
     def test_a_git_branch_is_named_as_movable(self) -> None:
         got = DependencyResolution.status(
-            dependency(resolved_from="git+https://github.com/o/r.git#main")
+            Kit.dependency(resolved_from="git+https://github.com/o/r.git#main")
         )
         assert got[0] == "unresolved"
         assert "'main'" in got[1]
@@ -82,7 +86,7 @@ class TestResolutionStatus:
         ],
     )
     def test_an_image_with_no_tag_or_digest_is_unresolved(self, ecosystem: str) -> None:
-        got = DependencyResolution.status(dependency(ecosystem=ecosystem, version=None))
+        got = DependencyResolution.status(Kit.dependency(ecosystem=ecosystem, version=None))
         assert got == ("unresolved", "no tag or digest")
 
     def test_at_least_one_ecosystem_is_pinned_by_digest(self) -> None:
@@ -153,7 +157,7 @@ class TestPolicyFiles:
         self, tmp_path: Path
     ) -> None:
         path = tmp_path / "p.yml"
-        path.write_text("enforce: {}\n")
+        path.write_text("enforce: {}\n", encoding="utf-8")
         wrong = "0" * 64
         with pytest.raises(ConfigError) as caught:
             PolicyDistribution.verify_local(f"{path}#sha256={wrong}")
@@ -163,7 +167,7 @@ class TestPolicyFiles:
 
     def test_a_local_policy_that_matches_its_pin_is_accepted(self, tmp_path: Path) -> None:
         path = tmp_path / "p.yml"
-        path.write_text("enforce: {}\n")
+        path.write_text("enforce: {}\n", encoding="utf-8")
         right = hashlib.sha256(path.read_bytes()).hexdigest()
         assert PolicyDistribution.verify_local(f"{path}#sha256={right}") == str(path)
 

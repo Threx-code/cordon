@@ -53,48 +53,54 @@ class Opener:
         return outcome
 
 
-def http_error(code: int, challenge: str = "") -> urllib.error.HTTPError:
-    headers = {"WWW-Authenticate": challenge} if challenge else {}
-    return urllib.error.HTTPError("https://registry.example/v2/x", code, "status", headers, io.BytesIO(b""))  # type: ignore[arg-type]
+class Kit:
+    """Helpers the tests below share."""
+
+    @staticmethod
+    def http_error(code: int, challenge: str = "") -> urllib.error.HTTPError:
+        headers = {"WWW-Authenticate": challenge} if challenge else {}
+        return urllib.error.HTTPError("https://registry.example/v2/x", code, "status", headers, io.BytesIO(b""))  # type: ignore[arg-type]
 
 
-def image(*outcomes: Any) -> tuple[RegistryImage, Opener]:
-    registry = RegistryImage("registry.example", "library/app")
-    fake = Opener(list(outcomes))
-    registry.opener = fake  # type: ignore[assignment]
-    return registry, fake
+    @staticmethod
+    def image(*outcomes: Any) -> tuple[RegistryImage, Opener]:
+        registry = RegistryImage("registry.example", "library/app")
+        fake = Opener(list(outcomes))
+        registry.opener = fake  # type: ignore[assignment]
+        return registry, fake
 
 
-def token_endpoint(monkeypatch: pytest.MonkeyPatch, answer: Any) -> list[str]:
-    asked: list[str] = []
+    @staticmethod
+    def token_endpoint(monkeypatch: pytest.MonkeyPatch, answer: Any) -> list[str]:
+        asked: list[str] = []
 
-    def urlopen(request: urllib.request.Request, timeout: float) -> Any:
-        asked.append(request.full_url)
-        if isinstance(answer, Exception):
-            raise answer
-        return Response(json.dumps(answer).encode())
+        def urlopen(request: urllib.request.Request, timeout: float) -> Any:
+            asked.append(request.full_url)
+            if isinstance(answer, Exception):
+                raise answer
+            return Response(json.dumps(answer).encode())
 
-    monkeypatch.setattr(urllib.request, "urlopen", urlopen)
-    return asked
+        monkeypatch.setattr(urllib.request, "urlopen", urlopen)
+        return asked
 
 
 class TestOpen:
     def test_a_missing_image_names_the_registry_and_the_path_it_lacks(self) -> None:
-        registry, _ = image(http_error(404))
+        registry, _ = Kit.image(Kit.http_error(404))
         with pytest.raises(
             RegistryImageError, match=r"registry.example has no .*manifests.*latest"
         ):
             registry._open(registry._url("manifests", "latest"))
 
     def test_a_server_error_names_its_status(self) -> None:
-        registry, _ = image(http_error(502))
+        registry, _ = Kit.image(Kit.http_error(502))
         with pytest.raises(
             RegistryImageError, match=r"registry\.example answered HTTP 502"
         ):
             registry._open(registry._url("manifests", "latest"))
 
     def test_a_registry_that_cannot_be_reached_says_why(self) -> None:
-        registry, _ = image(
+        registry, _ = Kit.image(
             urllib.error.URLError(ConnectionRefusedError("Connection refused"))
         )
         with pytest.raises(
@@ -115,7 +121,7 @@ class TestOpen:
     def test_a_registry_that_wants_credentials_it_cannot_get_anonymously_says_how_to_scan_instead(
         self, challenge: str
     ) -> None:
-        registry, fake = image(http_error(401, challenge))
+        registry, fake = Kit.image(Kit.http_error(401, challenge))
         with pytest.raises(
             RegistryImageError, match=r"requires signing in to pull library/app"
         ):
@@ -123,15 +129,15 @@ class TestOpen:
         assert len(fake.requests) == 1
 
     def test_a_forbidden_pull_says_the_same(self) -> None:
-        registry, _ = image(http_error(403))
+        registry, _ = Kit.image(Kit.http_error(403))
         with pytest.raises(RegistryImageError, match=r"requires signing in"):
             registry._open(registry._url("manifests", "latest"))
 
     def test_the_anonymous_token_is_asked_for_with_a_pull_scope_and_sent_on_the_retry(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        asked = token_endpoint(monkeypatch, {"token": "tok"})
-        registry, fake = image(http_error(401, BEARER), Response(b"{}"))
+        asked = Kit.token_endpoint(monkeypatch, {"token": "tok"})
+        registry, fake = Kit.image(Kit.http_error(401, BEARER), Response(b"{}"))
         assert (
             registry._open(registry._url("manifests", "latest"), "application/json")
             is not None
@@ -146,9 +152,9 @@ class TestOpen:
     def test_a_scope_the_registry_names_is_kept(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        asked = token_endpoint(monkeypatch, {"access_token": "tok"})
-        registry, _ = image(
-            http_error(401, BEARER + ',scope="repository:library/app:pull,push"'),
+        asked = Kit.token_endpoint(monkeypatch, {"access_token": "tok"})
+        registry, _ = Kit.image(
+            Kit.http_error(401, BEARER + ',scope="repository:library/app:pull,push"'),
             Response(b""),
         )
         registry._open(registry._url("blobs", "sha256:x"))
@@ -162,8 +168,8 @@ class TestOpen:
     def test_a_token_endpoint_that_gives_no_token_leaves_the_pull_refused(
         self, monkeypatch: pytest.MonkeyPatch, answer: Any
     ) -> None:
-        token_endpoint(monkeypatch, answer)
-        registry, fake = image(http_error(401, BEARER))
+        Kit.token_endpoint(monkeypatch, answer)
+        registry, fake = Kit.image(Kit.http_error(401, BEARER))
         with pytest.raises(RegistryImageError, match=r"requires signing in"):
             registry._open(registry._url("manifests", "latest"))
         assert registry.token is None and len(fake.requests) == 1
@@ -171,8 +177,8 @@ class TestOpen:
     def test_a_token_that_does_not_open_the_door_is_not_asked_for_again(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        asked = token_endpoint(monkeypatch, {"token": "tok"})
-        registry, fake = image(http_error(401, BEARER), http_error(401, BEARER))
+        asked = Kit.token_endpoint(monkeypatch, {"token": "tok"})
+        registry, fake = Kit.image(Kit.http_error(401, BEARER), Kit.http_error(401, BEARER))
         with pytest.raises(RegistryImageError, match=r"requires signing in"):
             registry._open(registry._url("manifests", "latest"))
         assert len(asked) == 1 and len(fake.requests) == 2
@@ -218,7 +224,7 @@ class TestManifestAndBlob:
     def test_the_manifest_is_returned_with_its_media_type_from_the_document_or_the_header(
         self,
     ) -> None:
-        registry, _ = image(
+        registry, _ = Kit.image(
             Response(b'{"mediaType": "application/a"}', "application/b; charset=utf-8"),
             Response(
                 b'{"schemaVersion": 2}',
@@ -235,31 +241,31 @@ class TestManifestAndBlob:
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         monkeypatch.setattr(module, "MAX_MANIFEST", 8)
-        registry, _ = image(Response(b'{"mediaType": "x"}'))
+        registry, _ = Kit.image(Response(b'{"mediaType": "x"}'))
         with pytest.raises(
             RegistryImageError, match=r"a manifest larger than any real one"
         ):
             registry.manifest("latest")
 
     def test_a_manifest_that_is_not_the_digest_asked_for_is_refused(self) -> None:
-        registry, _ = image(Response(b'{"schemaVersion": 2}'))
+        registry, _ = Kit.image(Response(b'{"schemaVersion": 2}'))
         with pytest.raises(RegistryImageError, match=r"is not that manifest"):
             registry.manifest("sha256:" + "ab" * 32)
 
     def test_a_manifest_that_is_the_digest_asked_for_is_accepted(self) -> None:
         body = b'{"schemaVersion": 2}'
-        registry, _ = image(Response(body))
+        registry, _ = Kit.image(Response(body))
         assert (
             registry.manifest("sha256:" + hashlib.sha256(body).hexdigest())[0] == body
         )
 
     def test_a_manifest_that_is_not_json_is_refused_in_words(self) -> None:
-        registry, _ = image(Response(b"<html>"))
+        registry, _ = Kit.image(Response(b"<html>"))
         with pytest.raises(RegistryImageError, match=r"manifest that is not JSON"):
             registry.manifest("latest")
 
     def test_a_blob_already_pulled_is_not_asked_for_again(self) -> None:
-        registry, fake = image()
+        registry, fake = Kit.image()
         pull = Pull(blobs={"sha256:" + "aa" * 32: b"held"})
         assert registry.blob("sha256:" + "aa" * 32, pull) == b"held"
         assert fake.requests == []
@@ -271,7 +277,7 @@ class TestManifestAndBlob:
     def test_a_digest_that_is_not_a_lowercase_sha256_is_refused_before_asking(
         self, digest: str
     ) -> None:
-        registry, fake = image()
+        registry, fake = Kit.image()
         with pytest.raises(RegistryImageError, match=r"unsupported digest"):
             registry.blob(digest, Pull())
         assert fake.requests == []
@@ -279,14 +285,14 @@ class TestManifestAndBlob:
     def test_a_blob_is_kept_when_it_is_its_digest_and_counted(self) -> None:
         data = b"layer bytes"
         digest = "sha256:" + hashlib.sha256(data).hexdigest()
-        registry, _ = image(Response(data))
+        registry, _ = Kit.image(Response(data))
         pull = Pull()
         assert registry.blob(digest, pull) == data
         assert pull.downloaded == len(data) and pull.blobs[digest] == data
 
     def test_a_blob_that_is_not_its_digest_is_refused_and_not_kept(self) -> None:
         digest = "sha256:" + "cd" * 32
-        registry, _ = image(Response(b"other bytes"))
+        registry, _ = Kit.image(Response(b"other bytes"))
         pull = Pull()
         with pytest.raises(RegistryImageError, match=r"do not match its digest"):
             registry.blob(digest, pull)
@@ -297,7 +303,7 @@ class TestManifestAndBlob:
     ) -> None:
         monkeypatch.setattr(module, "MAX_BYTES", 4 << 30)
         data = b"x" * 10
-        registry, _ = image(Response(data))
+        registry, _ = Kit.image(Response(data))
         pull = Pull(downloaded=(4 << 30) - 5)
         with pytest.raises(
             RegistryImageError, match=r"larger than the 4 GiB a pull may download"
@@ -423,7 +429,7 @@ class TestPullOfAnIndex:
                 ],
             }
         ).encode()
-        registry, fake = image(Response(config), Response(layer))
+        registry, fake = Kit.image(Response(config), Response(layer))
         pull = Pull()
         registry.image(manifest, pull)
         assert (

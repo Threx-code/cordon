@@ -11,8 +11,12 @@ from cordon_scanner.analysis.shared.decoder_helpers import DecoderHelpers
 HEX_HELPER = "function g (h) { return h.replace(/../g, m => String.fromCharCode(parseInt(m, 16))) }\n"
 
 
-def hexed(text: str) -> str:
-    return text.encode().hex()
+class Kit:
+    """Helpers the tests below share."""
+
+    @staticmethod
+    def hexed(text: str) -> str:
+        return text.encode().hex()
 
 
 class TestDecodingForms:
@@ -41,7 +45,7 @@ class TestDecodingForms:
         assert DecoderHelpers.decode("reverse", "abc") == "cba"
 
     def test_hex_pairs_need_whole_pairs_of_hex_digits(self) -> None:
-        assert DecoderHelpers.decode("hex_pairs", hexed("ab")) == "ab"
+        assert DecoderHelpers.decode("hex_pairs", Kit.hexed("ab")) == "ab"
         assert DecoderHelpers.decode("hex_pairs", "616") is None
         assert DecoderHelpers.decode("hex_pairs", "zz") is None
 
@@ -68,7 +72,7 @@ class TestDecodingForms:
 
 class TestBufferHelpers:
     def test_each_encoding_is_read_as_utf8(self) -> None:
-        assert DecoderHelpers._buffer("hex", hexed("axios")) == "axios"
+        assert DecoderHelpers._buffer("hex", Kit.hexed("axios")) == "axios"
         assert (
             DecoderHelpers._buffer("base64", base64.b64encode(b"axios").decode())
             == "axios"
@@ -100,7 +104,7 @@ class TestBounds:
     ) -> None:
         from cordon_scanner.analysis.shared import decoder_helpers
 
-        source = HEX_HELPER + f"use(g('{hexed('abc')}'));"
+        source = HEX_HELPER + f"use(g('{Kit.hexed('abc')}'));"
         assert DecoderHelpers.recover(source) is not None
         monkeypatch.setattr(decoder_helpers, "MAX_TEXT", len(source) - 1)
         assert DecoderHelpers.recover(source) is None
@@ -108,7 +112,7 @@ class TestBounds:
     def test_more_folds_than_the_bound_lift_nothing(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        source = HEX_HELPER + f"use(g('{hexed('a')}'), g('{hexed('b')}'));"
+        source = HEX_HELPER + f"use(g('{Kit.hexed('a')}'), g('{Kit.hexed('b')}'));"
         assert DecoderHelpers.recover(source) is not None
         monkeypatch.setattr(DecoderHelpers, "MAX_FOLDS", 1)
         assert DecoderHelpers.recover(source) is None
@@ -117,17 +121,17 @@ class TestBounds:
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         monkeypatch.setattr(DecoderHelpers, "MAX_DECODED", 2)
-        assert DecoderHelpers.recover(HEX_HELPER + f"use(g('{hexed('abc')}'));") is None
+        assert DecoderHelpers.recover(HEX_HELPER + f"use(g('{Kit.hexed('abc')}'));") is None
 
     def test_a_helper_body_past_the_bound_is_not_one(self) -> None:
         assert DecoderHelpers._form("x" * (DecoderHelpers.MAX_BODY + 1), "h") is None
 
     def test_a_call_that_never_closes_is_left_as_written(self) -> None:
-        source = HEX_HELPER + f"use(g('{hexed('a')}'), g('{hexed('b')}'\n"
+        source = HEX_HELPER + f"use(g('{Kit.hexed('a')}'), g('{Kit.hexed('b')}'\n"
         recovery = DecoderHelpers.recover(source)
         assert recovery is not None
         assert "'a'" in recovery.text
-        assert f"g('{hexed('b')}'" in recovery.text
+        assert f"g('{Kit.hexed('b')}'" in recovery.text
         assert recovery.remaining == 1
 
     def test_a_call_written_inside_a_folded_argument_is_not_folded_again(self) -> None:

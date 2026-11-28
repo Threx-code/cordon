@@ -16,34 +16,38 @@ from cordon_scanner.analysis.shared.segmented_parse import (
 from cordon_scanner.foundation.files.windows import BytesWindows, WindowSource
 
 
-def reader(data: bytes) -> Callable[[int, int], bytes]:
-    return lambda offset, length: data[offset : offset + length]
+class Kit:
+    """Helpers the tests below share."""
+
+    @staticmethod
+    def reader(data: bytes) -> Callable[[int, int], bytes]:
+        return lambda offset, length: data[offset : offset + length]
 
 
 class TestAViewOfASegment:
     SEGMENT = Segment(2, 10, 0, 0, ())
 
     def test_a_slice_reads_from_the_segment_start(self) -> None:
-        view = SegmentView(reader(b"0123456789abcdef"), self.SEGMENT)
+        view = SegmentView(Kit.reader(b"0123456789abcdef"), self.SEGMENT)
         assert view[1:4] == b"345"
 
     def test_a_slice_with_no_stop_reads_nothing(self) -> None:
-        assert SegmentView(reader(b"0123456789abcdef"), self.SEGMENT)[1:] == b""
+        assert SegmentView(Kit.reader(b"0123456789abcdef"), self.SEGMENT)[1:] == b""
 
     def test_a_slice_past_the_node_bound_is_cut_there(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         monkeypatch.setattr(SegmentView, "NODE_TEXT", 3)
-        assert SegmentView(reader(b"0123456789abcdef"), self.SEGMENT)[0:8] == b"234"
+        assert SegmentView(Kit.reader(b"0123456789abcdef"), self.SEGMENT)[0:8] == b"234"
 
     def test_the_inside_of_a_masked_literal_reads_as_filler(self) -> None:
         segment = Segment(0, 12, 0, 0, ((4, 8),))
-        assert SegmentView(reader(b"ab'secret'cdef"), segment)[0:12] == b"ab'sxxxxt'cd"
+        assert SegmentView(Kit.reader(b"ab'secret'cdef"), segment)[0:12] == b"ab'sxxxxt'cd"
 
     def test_the_parser_reads_a_chunk_from_an_offset_and_nothing_past_the_end(
         self,
     ) -> None:
-        view = SegmentView(reader(b"0123456789abcdef"), self.SEGMENT)
+        view = SegmentView(Kit.reader(b"0123456789abcdef"), self.SEGMENT)
         assert view.read(0) == b"23456789"
         assert view.read(3) == b"56789"
         assert view.read(8) == b""
@@ -85,34 +89,34 @@ class TestWhereAStatementEndsInTheTail:
 class TestFindingTheEndOfALiteral:
     def test_an_escaped_quote_does_not_close_a_string(self) -> None:
         data = b'ab\\"cd"ef'
-        assert Segments._closing(reader(data), 0, len(data), '"') == 6
+        assert Segments._closing(Kit.reader(data), 0, len(data), '"') == 6
 
     def test_a_quote_after_an_escaped_backslash_closes_it(self) -> None:
         data = b'a\\\\"b'
-        assert Segments._closing(reader(data), 0, len(data), '"') == 3
+        assert Segments._closing(Kit.reader(data), 0, len(data), '"') == 3
 
     def test_a_literal_that_never_closes_runs_to_the_end(self) -> None:
         data = b"abc"
-        assert Segments._closing(reader(data), 0, len(data), '"') == 3
+        assert Segments._closing(Kit.reader(data), 0, len(data), '"') == 3
 
     def test_a_read_that_returns_nothing_ends_the_search_at_the_size(self) -> None:
-        assert Segments._closing(reader(b""), 0, 10, "*/") == 10
+        assert Segments._closing(Kit.reader(b""), 0, 10, "*/") == 10
 
     def test_a_comment_end_is_found_in_a_later_chunk(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         monkeypatch.setattr(Segments, "SIZE", 4)
         data = b"aaaaaaaaaa*/b"
-        assert Segments._closing(reader(data), 0, len(data), "*/") == 10
+        assert Segments._closing(Kit.reader(data), 0, len(data), "*/") == 10
 
 
 class TestCountingLinesAcrossASegment:
     def test_the_line_and_column_follow_the_newlines_read(self) -> None:
         data = b"ab\ncd\nef"
-        assert Segments._advance(reader(data), 0, len(data), 0, 0) == (2, 2)
+        assert Segments._advance(Kit.reader(data), 0, len(data), 0, 0) == (2, 2)
 
     def test_a_read_that_returns_nothing_leaves_them_as_they_were(self) -> None:
-        assert Segments._advance(reader(b""), 0, 10, 3, 4) == (3, 4)
+        assert Segments._advance(Kit.reader(b""), 0, 10, 3, 4) == (3, 4)
 
     def test_a_cut_that_does_not_move_forward_ends_the_walk(
         self, monkeypatch: pytest.MonkeyPatch
@@ -120,7 +124,7 @@ class TestCountingLinesAcrossASegment:
         monkeypatch.setattr(
             Segments, "_next_cut", staticmethod(lambda read, start, size: (start, ()))
         )
-        assert list(Segments.of(reader(b"abc"), 3 + 1)) == []
+        assert list(Segments.of(Kit.reader(b"abc"), 3 + 1)) == []
 
 
 class TestAPieceThatIsNotTheFilesOwnBytes:

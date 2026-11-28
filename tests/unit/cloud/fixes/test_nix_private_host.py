@@ -128,12 +128,15 @@ class Setup:
         )
 
 
-@pytest.fixture(autouse=True)
-def operator_token(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("ACME_TOKEN", SECRET)
+class Fixtures:
+    """The fixtures the tests below use."""
+
+    @pytest.fixture(autouse=True)
+    def operator_token(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setenv("ACME_TOKEN", SECRET)
 
 
-class TestGiteaMatch:
+class TestGiteaMatch(Fixtures):
     URLS: ClassVar[dict[str, str]] = {
         f"{Setup.BASE}/api/v1/repos/gitea/gitea-vet/archive/{OLD_VET}.tar.gz": "gitea-gitea-vet-54da2444.tar.gz",
         f"{Setup.BASE}/api/v1/repos/gitea/gitea-vet/archive/{NEW_VET}.tar.gz": "gitea-gitea-vet-621ce6ac.tar.gz",
@@ -198,7 +201,7 @@ class TestGiteaMatch:
         }
 
 
-class TestGitLabAndGitHub:
+class TestGitLabAndGitHub(Fixtures):
     def test_gitlab_self_managed_hashes_to_the_lock_of_the_same_tree(self) -> None:
         locked = Locks.node("flake.lock.gitlab-plain-html", "site")
         url = f"{Setup.BASE}/api/v4/projects/pages%2Fplain-html/repository/archive.tar.gz?sha={PLAIN_HTML}"
@@ -250,7 +253,7 @@ class TestGitLabAndGitHub:
         assert [u for u, _ in host.requests] == [first]
 
 
-class TestSelfCheckFails:
+class TestSelfCheckFails(Fixtures):
     def test_an_archive_that_lacks_what_export_ignore_leaves_out_does_not_match_nixs_hash_so_the_fix_falls_back(
         self,
     ) -> None:
@@ -323,7 +326,7 @@ class TestSelfCheckFails:
         )
 
 
-class TestBudget:
+class TestBudget(Fixtures):
     URLS = TestGiteaMatch.URLS
 
     def build(
@@ -367,7 +370,7 @@ class TestBudget:
         assert out["fallback"] == "budget" and host.requests == []
 
 
-class TestUnknownHost:
+class TestUnknownHost(Fixtures):
     def test_a_host_of_a_kind_the_operator_has_not_named_falls_back_without_a_request(
         self,
     ) -> None:
@@ -439,7 +442,7 @@ class TestUnknownHost:
             archive.hash("gitea/gitea-vet", NEW_VET, Budget())
 
 
-class TestTheFallbackWrites:
+class TestTheFallbackWrites(Fixtures):
     #: The real lock of the older commit, with the `rev` Nix records on `original` when a commit is asked for taken off it: the input
     #: as a flake follows a branch, locked at that commit.
     LOCK = (
@@ -537,7 +540,7 @@ class TestTheFallbackWrites:
                 NixWriter().check("gitea/gitea-vet", NEW_VET, bad)
 
 
-class TestTheFacts:
+class TestTheFacts(Fixtures):
     def test_the_locked_hash_the_type_and_the_ref_are_read_from_the_lock(
         self, tmp_path: Path
     ) -> None:
@@ -553,7 +556,7 @@ class TestTheFacts:
         }
 
 
-class TestTheRunnerHandsTheOperatorsKindToTheBuilder:
+class TestTheRunnerHandsTheOperatorsKindToTheBuilder(Fixtures):
     def test_the_kind_named_for_the_registrys_host_reaches_the_builder_and_no_other(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
@@ -605,7 +608,7 @@ class TestTheRunnerHandsTheOperatorsKindToTheBuilder:
             assert seen[-1] == expected
 
 
-class TestTheFallbackPullRequestEndToEnd:
+class TestTheFallbackPullRequestEndToEnd(Fixtures):
     """The branch the Runner pushes for a fallback, in a real git repository: the files it changes, what it leaves in them, and
     the report it makes (the lock is still to be made)."""
 
@@ -756,7 +759,7 @@ class TestTheFallbackPullRequestEndToEnd:
         assert "lock" not in outcome["fix"]
 
 
-class TestAStaleHashIsRefused:
+class TestAStaleHashIsRefused(Fixtures):
     def test_a_commit_moved_with_the_hash_the_lock_already_holds_is_refused_and_nothing_is_written(
         self, tmp_path: Path
     ) -> None:
