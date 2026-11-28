@@ -577,7 +577,6 @@
  "src/cordon_scanner/model/features.py": 14,
  "src/cordon_scanner/notify/events.py": 2,
  "src/cordon_scanner/notify/notifier.py": 3,
- "src/cordon_scanner/notify/transport.py": 15,
  "src/cordon_scanner/report/aibom.py": 12,
  "src/cordon_scanner/report/base.py": 7,
  "src/cordon_scanner/report/codeclimate.py": 1,
