@@ -230,9 +230,16 @@ class More:
 
     @classmethod
     def fixer(cls) -> frozenset[str]:
+        from cordon_scanner.cloud.fix_writers import FixWriters
         from cordon_scanner.cloud.fixer import FixSpec
 
-        return cls.ids(FixSpec.FIXABLE)
+        return cls.ids(FixSpec.FIXABLE) | cls.ids(FixWriters.TABLE)
+
+    @staticmethod
+    def fixer_reasons() -> dict[str, str]:
+        from cordon_scanner.cloud.fix_writers import FixWriters
+
+        return dict(FixWriters.NOT_APPLICABLE)
 
     @classmethod
     def device_attestation(cls) -> frozenset[str]:
@@ -430,7 +437,7 @@ class Features:
         "private registries": (Coverage.private_registries, dict),
         "agent hook install recognition": (More.agent_hook, More.agent_hook_reasons),
         "install shims and planners": (More.install_guard, More.install_guard_reasons),
-        "fixer (lockfile fix)": (More.fixer, dict),
+        "fixer (lockfile fix)": (More.fixer, More.fixer_reasons),
         "device attestation splitters": (More.device_attestation, More.device_attestation_reasons),
         "subject canonicalisation": (More.subjects, dict),
         "manifest findings (own name)": (More.own_name_findings, More.own_name_reasons),
@@ -446,7 +453,6 @@ class Features:
     BUILDING: ClassVar[frozenset[str]] = frozenset(
         {
             # Not yet built for every ecosystem:
-            "fixer (lockfile fix)",
         }
     )
 
