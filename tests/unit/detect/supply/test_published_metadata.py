@@ -331,3 +331,18 @@ class TestPodspecInARepository:
             PublishedMetadata.read("cocoapods", "Pod::Spec.new do |s|\nend\n", member, frozenset())
             is None
         )
+
+
+class TestActionInASubfolder:
+    """An action named `owner/repo/sub` is the repository's `sub` folder: its `action.yml` is one to four folders down."""
+
+    def test_the_action_file_in_a_subfolder_is_where_it_is_read(self) -> None:
+        for member in (
+            "repo-1.0/action.yml",
+            "repo-1.0/sub/action.yml",
+            "repo-1.0/a/b/c/action.yaml",
+        ):
+            assert PublishedMetadata.kind(member) == "actions"
+
+    def test_a_workflow_file_is_not_an_action(self) -> None:
+        assert PublishedMetadata.kind("repo-1.0/.github/workflows/ci.yml") != "actions"

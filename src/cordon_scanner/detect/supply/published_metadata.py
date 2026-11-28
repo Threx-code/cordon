@@ -708,7 +708,7 @@ class PublishedMetadata:
             re.compile(r"^(?:[^/]+/)?(?:default|package)\.nix$"), "nix", True, False, (".nix",)
         ),
         "swift": Row(re.compile(r"^(?:[^/]+/)?Package\.swift$"), "swift", False, True, (".swift",)),
-        "actions": Row(re.compile(r"^(?:[^/]+/)?action\.ya?ml$"), "actions", True, True),
+        "actions": Row(re.compile(r"^(?:[^/]+/){0,4}action\.ya?ml$"), "actions", True, True),
         "vscode": Row(re.compile(r"^extension/package\.json$"), "vscode", True, False),
         "image": Row(
             re.compile(r"^(?:blobs/sha256/[0-9a-f]{64}|[0-9a-f]{64}\.json)$"), "image", True, False
