@@ -83,7 +83,6 @@
  "src/cordon_scanner/cli/commands/account/login.py": 3,
  "src/cordon_scanner/cli/commands/advisories.py": 43,
  "src/cordon_scanner/cli/commands/agent.py": 43,
- "src/cordon_scanner/cli/commands/baseline.py": 4,
  "src/cordon_scanner/cli/commands/bundle.py": 28,
  "src/cordon_scanner/cli/commands/config.py": 9,
  "src/cordon_scanner/cli/commands/decision/agent_hook.py": 1,
