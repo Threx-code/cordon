@@ -100,7 +100,9 @@ class ConanCenter:
             for folder in sorted(folders):
                 if name not in ConanCenter._homepages:
                     # The recipe's homepage, for NVD (`intel/nvd`) when no repository is named.
-                    with contextlib.suppress(OSError, ValueError, http.client.HTTPException):
+                    with contextlib.suppress(
+                        RegistryError, OSError, ValueError, http.client.HTTPException
+                    ):
                         recipe = Fetch.get(
                             f"{ConanCenter.INDEX}/{package}/{folder}/conanfile.py"
                         ).decode("utf-8", "replace")
