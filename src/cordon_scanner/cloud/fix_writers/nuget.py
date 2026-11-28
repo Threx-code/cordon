@@ -41,13 +41,32 @@ class NugetWriter(FixWriter):
             )
 
     def write(self, repo: Path, spec: FixSpec) -> list[Path]:
-        changed: list[Path] = []
+        """Everything is read and judged before anything is written: a lock that asks for exactly the old version in its
+        `requested` field is only moved together with a project file that asks for the new one, or the two would disagree
+        and a locked restore would fail."""
+        locks: dict[Path, tuple[str, bool]] = {}
         for lock in RepoFiles.find(repo, ("packages.lock.json",)):
-            if self._lock(lock, spec):
-                changed.append(lock)
+            moved = self._lock(lock, spec)
+            if moved is not None:
+                locks[lock] = moved
+        projects: dict[Path, list[str]] = {}
         for project in RepoFiles.find(repo, (), PROJECTS):
-            if self._project(project, spec):
-                changed.append(project)
+            moved_lines = self._project(project, spec)
+            if moved_lines is not None:
+                projects[project] = moved_lines
+        if any(exact for _, exact in locks.values()) and not projects:
+            raise FixRefused(
+                f"the lock asks for exactly {spec.name} {spec.from_version}, but no project file here references it in a "
+                "form this writer moves (a property, an Update or a VersionOverride): change the project, then run "
+                "`dotnet restore --force-evaluate` and commit the lock"
+            )
+        changed: list[Path] = []
+        for lock, (text, _) in locks.items():
+            RepoFiles.put(lock, text)
+            changed.append(lock)
+        for project, lines in projects.items():
+            RepoFiles.write(project, lines)
+            changed.append(project)
         if not changed:
             raise FixRefused(
                 f"no packages.lock.json or project file here references {spec.name} {spec.from_version}"
@@ -55,10 +74,12 @@ class NugetWriter(FixWriter):
         return changed
 
     @staticmethod
-    def _lock(path: Path, spec: FixSpec) -> bool:
+    def _lock(path: Path, spec: FixSpec) -> tuple[str, bool] | None:
+        """The lock's new text and whether an entry in it asked for exactly the old version, or None when no entry is
+        this package at the old version."""
         original = path.read_text(encoding="utf-8")
         document = json.loads(original)
-        touched = False
+        touched = exact = False
         frameworks = (
             document.get("dependencies") if isinstance(document.get("dependencies"), dict) else {}
         )
@@ -76,13 +97,12 @@ class NugetWriter(FixWriter):
                 entry["contentHash"] = spec.payload["content_hash"]
                 if entry.get("requested") == f"[{spec.from_version}, )":
                     entry["requested"] = f"[{spec.to_version}, )"
+                    exact = True
                 touched = True
-        if touched:
-            RepoFiles.put(path, RepoFiles.dump_json(original, document))
-        return touched
+        return (RepoFiles.dump_json(original, document), exact) if touched else None
 
     @staticmethod
-    def _project(path: Path, spec: FixSpec) -> bool:
+    def _project(path: Path, spec: FixSpec) -> list[str] | None:
         name, old = re.escape(spec.name), re.escape(spec.from_version)
         reference = re.compile(
             rf'(?P<head><(?:PackageReference|PackageVersion)\b[^>]*\bInclude="{name}"[^>]*\bVersion=")(?:{old})(?P<tail>")',
@@ -102,6 +122,4 @@ class NugetWriter(FixWriter):
             if swapped != line:
                 lines[index] = swapped
                 touched = True
-        if touched:
-            RepoFiles.write(path, lines)
-        return touched
+        return lines if touched else None

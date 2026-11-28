@@ -49,6 +49,22 @@ class RubygemsWriter(FixWriter):
         return changed
 
     @staticmethod
+    def _refuse_what_cannot_move_whole(lines: list[str], spec: FixSpec) -> None:
+        """A platform build of the gem (`name (old-x86_64-linux)`, in specs or CHECKSUMS) needs its own checksum, and a gem
+        that requires exactly the old version (`name (= old)` under another gem) would be left unsatisfiable: bundler
+        resolves those, so the fix is refused with its command rather than half moved."""
+        name, old = re.escape(spec.name), re.escape(spec.from_version)
+        platform = re.compile(rf"^ {{2,4}}{name} \({old}-[^)]+\)")
+        needs_exactly = re.compile(rf"^ {{6}}{name} \((?:[^)]*, )?={{1,2}} ?{old}(?:, [^)]*)?\)")
+        for line in lines:
+            text = line.rstrip("\r\n")
+            if platform.match(text) or needs_exactly.match(text):
+                raise FixRefused(
+                    f"the lock holds a platform build of {spec.name} {spec.from_version}, or a gem that requires exactly "
+                    f"that version: run `bundle update --conservative {spec.name}` and commit the lock"
+                )
+
+    @staticmethod
     def _lock(path: Path, spec: FixSpec) -> bool:
         name, old, new = re.escape(spec.name), re.escape(spec.from_version), spec.to_version
         spec_line = re.compile(rf"^(?P<head>    {name} \()(?:{old})(?P<tail>\)\s*)$")
@@ -56,6 +72,7 @@ class RubygemsWriter(FixWriter):
             rf"^(?P<head>  {name} \()(?:{old})\) sha256=[0-9a-f]{{64}}(?P<tail>\s*)$"
         )
         lines = RepoFiles.read(path)
+        RubygemsWriter._refuse_what_cannot_move_whole(lines, spec)
         section = ""
         in_specs = False
         touched = False

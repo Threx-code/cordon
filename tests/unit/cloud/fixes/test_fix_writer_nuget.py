@@ -78,8 +78,9 @@ class TestNuget:
         self, tmp_path: Path
     ) -> None:
         (tmp_path / "packages.lock.json").write_text(Kit.lock(), encoding="utf-8")
+        (tmp_path / "App.csproj").write_text(PROJECT, encoding="utf-8")
         changed = DependencyFixer.apply(tmp_path, FixSpec.from_options(Kit.options()))
-        assert changed == ["packages.lock.json"]
+        assert changed == ["App.csproj", "packages.lock.json"]
         document = json.loads((tmp_path / "packages.lock.json").read_text(encoding="utf-8"))
         for framework in ("net6.0", "net48"):
             entry = document["dependencies"][framework]["Newtonsoft.Json"]
@@ -102,6 +103,18 @@ class TestNuget:
         text = (tmp_path / "App.csproj").read_text(encoding="utf-8")
         assert text.count('Version="13.0.2"') == 3 and 'Include="Other" Version="13.0.1"' in text
 
+    def test_a_lock_that_requests_exactly_the_old_version_is_not_moved_while_the_project_still_asks_for_it(
+        self, tmp_path: Path
+    ) -> None:
+        lock = Kit.lock()
+        (tmp_path / "packages.lock.json").write_text(lock, encoding="utf-8")
+        project = PROJECT.replace('Version="13.0.1"', 'Version="$(JsonVersion)"')
+        (tmp_path / "App.csproj").write_text(project, encoding="utf-8")
+        with pytest.raises(FixRefused, match=r"dotnet restore"):
+            DependencyFixer.apply(tmp_path, FixSpec.from_options(Kit.options()))
+        assert (tmp_path / "packages.lock.json").read_text(encoding="utf-8") == lock
+        assert (tmp_path / "App.csproj").read_text(encoding="utf-8") == project
+
     def test_a_project_alone_is_enough(self, tmp_path: Path) -> None:
         (tmp_path / "Directory.Packages.props").write_text(PROJECT, encoding="utf-8")
         assert DependencyFixer.apply(tmp_path, FixSpec.from_options(Kit.options())) == [
@@ -110,7 +123,8 @@ class TestNuget:
 
     def test_a_bounded_requested_range_is_left_as_it_was(self, tmp_path: Path) -> None:
         document = json.loads(Kit.lock())
-        document["dependencies"]["net6.0"]["Newtonsoft.Json"]["requested"] = "[13.0.1, 14.0.0)"
+        for framework in ("net6.0", "net48"):
+            document["dependencies"][framework]["Newtonsoft.Json"]["requested"] = "[13.0.1, 14.0.0)"
         (tmp_path / "packages.lock.json").write_text(
             json.dumps(document, indent=2), encoding="utf-8"
         )
@@ -142,6 +156,7 @@ class TestNuget:
         shared = json.loads(
             (ROOT / "tests/unit/cloud/fixes/payloads/nuget.json").read_text(encoding="utf-8")
         )
+        (tmp_path / "App.csproj").write_text(PROJECT, encoding="utf-8")
         (tmp_path / "packages.lock.json").write_text(Kit.lock(), encoding="utf-8")
         document = Kit.options()
         document["payload"] = shared["payload"]
