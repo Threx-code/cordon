@@ -57,7 +57,7 @@ class RunnerBuilders:
 
 
 class ClientBuilders:
-    """The ecosystems read with their own client on this machine, which holds the remote and its credential."""
+    """The ecosystems whose public registry is read with no credential, and a private one with the runner's own."""
 
     TABLE: ClassVar[dict[str, type[ConanBuilder]]] = {
         builder.ecosystem: builder for builder in (ConanBuilder,)

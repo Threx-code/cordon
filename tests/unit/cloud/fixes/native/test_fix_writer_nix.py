@@ -17,7 +17,9 @@ from support import ROOT
 
 FIXES = ROOT / "tests" / "unit" / "cloud" / "fixes"
 SHARED = json.loads((FIXES / "payloads" / "nix.json").read_text(encoding="utf-8"))
-REAL = json.loads((FIXES / "fix_captures" / "nix-flake-utils-flake.lock").read_text(encoding="utf-8"))
+REAL = json.loads(
+    (FIXES / "fix_captures" / "nix-flake-utils-flake.lock").read_text(encoding="utf-8")
+)
 OLD = "a" * 40
 OLD_HASH = "sha256-" + "A" * 43 + "="
 
