@@ -76,6 +76,7 @@ from cordon_scanner.intel.registries.known.rubygems import NAMES as _RUBYGEMS
 _NIX: Final = frozenset(
     {
         "numtide/flake-utils-plus",
+        "cachix/devenv",
         "cachix/git-hooks.nix",
         "cachix/pre-commit-hooks.nix",
         "edolstra/flake-compat",

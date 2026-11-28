@@ -417,12 +417,12 @@ class TestTheEntryPoints:
             Release("2.0.0", datetime(2023, 1, 1), withdrawn="yanked"),
         ]
         monkeypatch.setattr(ArchiveFetch, "releases", staticmethod(lambda e, n, v: rows))
-        assert ArchiveFetch.latest("cargo", "x") == "1.10.0"
+        assert ArchiveFetch.latest("npm", "x") == "1.10.0"
         asked: list[str] = []
         monkeypatch.setattr(
             ArchiveFetch, "archive", staticmethod(lambda source, n, v: asked.append(v) or "archive")
         )
-        assert ArchiveSources.package_archive("cargo", "x", None) == "archive" and asked == [
+        assert ArchiveSources.package_archive("npm", "x", None) == "archive" and asked == [
             "1.10.0"
         ]
 
@@ -1182,6 +1182,45 @@ class TestTerraformArchive:
         }
         assert self.locate("hashicorp/random", "3.6.0", document) is None
 
+    def test_a_provider_published_from_github_releases_is_that_asset_with_the_registrys_sha256(
+        self,
+    ) -> None:
+        # Captured 2026-11-28: the download answer for CiscoDevNet/aci 2.22.0.
+        found = self.locate(
+            "CiscoDevNet/aci", "2.22.0", Fixtures.load("terraform_provider_download_github.json")
+        )
+        assert found is not None
+        assert found.url == (
+            "https://github.com/CiscoDevNet/terraform-provider-aci/releases/download/v2.22.0/"
+            "terraform-provider-aci_2.22.0_linux_amd64.zip"
+        )
+        assert found.digests == (
+            ("sha256", "79182594251545c62360f883fd754818c7eaa291795152bac09493c830f4121c"),
+        )
+        source = ArchiveSources.of("terraform")
+        assert source is not None
+        assert source.allows("github.com") and source.allows("objects.githubusercontent.com")
+        assert not source.allows("evil.example.invalid")
+
+    @pytest.mark.parametrize(
+        "url",
+        [
+            "https://github.com/CiscoDevNet/terraform-provider-aci/archive/refs/tags/v2.22.0.zip",
+            "https://github.com/CiscoDevNet/terraform-provider-aci/releases/download/v2.22.0/other.zip",
+            "https://github.com/CiscoDevNet/terraform-provider-aci/releases/download/v2.22.0/"
+            "terraform-provider-aci_2.22.0_linux_amd64.zip?x=1",
+            "http://github.com/CiscoDevNet/terraform-provider-aci/releases/download/v2.22.0/"
+            "terraform-provider-aci_2.22.0_linux_amd64.zip",
+            "https://github.com.evil.example.invalid/a/b/releases/download/v1/"
+            "terraform-provider-aci_2.22.0_linux_amd64.zip",
+        ],
+    )
+    def test_a_github_address_that_is_not_the_named_release_asset_is_refused(
+        self, url: str
+    ) -> None:
+        document = Fixtures.load("terraform_provider_download_github.json") | {"download_url": url}
+        assert self.locate("CiscoDevNet/aci", "2.22.0", document) is None
+
     def test_a_module_is_the_tag_of_the_repository_the_registry_names(self) -> None:
         found = self.locate(
             "terraform-aws-modules/vpc/aws", "5.8.1", Fixtures.load("terraform_module.json")
@@ -1242,6 +1281,16 @@ class TestJuliaArchive:
         assert source.allows("pkg.julialang.org") and source.allows("eu-central.pkg.julialang.org")
         assert not source.allows("evilpkg.julialang.org.example.com") and not source.allows(
             "julialang.org"
+        )
+
+    def test_the_storage_hosts_the_package_server_sends_the_tarball_from_are_allowed(self) -> None:
+        source = ArchiveSources.of("julia")
+        assert source is not None
+        assert source.allows("storage.julialang.net") and source.allows(
+            "us-east.storage.julialang.net"
+        )
+        assert not source.allows("evilstorage.julialang.net") and not source.allows(
+            "storage.julialang.net.example.com"
         )
 
     def test_a_tree_that_is_not_a_hash_is_no_archive(self) -> None:
@@ -1425,6 +1474,20 @@ class TestHomebrewArchive:
         ).encode()
         registry.install(monkeypatch)
         assert ArchiveSources.of("homebrew").fetch("jq", "1.0") is None  # type: ignore[union-attr]
+
+    def test_a_bottle_for_every_platform_is_the_one_a_script_formula_has(self) -> None:
+        def entry(label: str) -> dict[str, Any]:
+            return {
+                "digest": "sha256:" + "1" * 64,
+                "annotations": {"org.opencontainers.image.ref.name": label},
+            }
+
+        source = ArchiveSources.of("homebrew")
+        assert source is not None
+        only_all = {"manifests": [entry("3.1.7.all")]}
+        assert source.choose(only_all) == entry("3.1.7.all")  # type: ignore[attr-defined]
+        both = {"manifests": [entry("3.1.7.all"), entry("3.1.7.arm64_sonoma")]}
+        assert source.choose(both) == entry("3.1.7.arm64_sonoma")  # type: ignore[attr-defined]
 
     def test_bytes_that_are_not_the_layers_digest_are_refused(
         self, monkeypatch: pytest.MonkeyPatch

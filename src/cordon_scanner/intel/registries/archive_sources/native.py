@@ -10,11 +10,13 @@ from typing import TYPE_CHECKING, Any, ClassVar
 
 from cordon_scanner.intel.base import PackageArchive
 from cordon_scanner.intel.registries.archive_sources.base import ArchiveSource, Located
+from cordon_scanner.intel.registries.archive_sources.current import Current
 from cordon_scanner.intel.registries.archive_sources.git import GO_H1
 from cordon_scanner.intel.registries.archive_sources.readers import Digest
 from cordon_scanner.intel.registries.archive_sources.upstream import Reading
 from cordon_scanner.intel.registries.record_sources.base import Document
 from cordon_scanner.intel.registries.registry_record import RegistryRecord
+from cordon_scanner.intel.registries.registry_request import RegistryError
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -101,6 +103,12 @@ class CargoArchive(ArchiveSource):
     ecosystem: ClassVar[str] = "cargo"
     HOSTS: ClassVar[frozenset[str]] = frozenset({"static.crates.io"})
     API: ClassVar[str] = "https://crates.io/api/v1/crates"
+
+    def current(self, name: str) -> str:
+        """The newest release that is not yanked, from the sparse index (a static file): the crates API, which limits requests, is not asked."""
+        if not name or set(name) - NAME_CHARS:
+            raise RegistryError(f"{name} is not a crate name")
+        return Current.cargo(name)
 
     def documents(self, name: str, version: str) -> tuple[Document, ...]:
         if not name or set(name) - NAME_CHARS or not Reading.plain_version(version):
