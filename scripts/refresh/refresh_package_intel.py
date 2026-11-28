@@ -1341,6 +1341,7 @@ class PackageIntelRefresh:
             "# This is an allowlist of names that must NOT be reported as typosquats.",
             "# It is not a list of every published package: registries contain the squats,",
             "# and allowlisting those would switch the detection off. See the script.",
+            *[f"# {line}" for line in LIST_NOTES.get(ecosystem, ())],
         ]
         PackageIntelRefresh._write_atomic(path, "\n".join([*header, *names, ""]))
         print(f"  wrote {path.relative_to(ROOT)} ({len(names):,} names)")
@@ -1577,6 +1578,16 @@ CRAN_BATCH = 100
 #: `hex` returns after an earlier version of this script wrote a file that nothing read: the ecosystem is
 #: registered now, and `RealPackages` reads `hex.txt`.
 
+
+#: Facts about one ecosystem's list that its header must carry, one comment line each.
+LIST_NOTES: dict[str, tuple[str, ...]] = {
+    "julia": (
+        "Look-alike filter: 0 refused (julia.refused.txt is header-only on purpose). 5 names have a",
+        "slip-shaped, more popular neighbour; the largest traffic ratio is 489x, under the 1000x bar.",
+        "General's AutoMerge also rejects new names too close to existing ones, so squats are screened",
+        "at registration.",
+    ),
+}
 
 #: A name is refused only if its look-alike is this many times more downloaded.
 #:

@@ -1575,6 +1575,7 @@
   "test_package_commands.py": "sources",
   "test_package_formats.py": "intel/advisories",
   "test_package_intel.py": "intel/registries",
+  "test_package_lists_cover_every_ecosystem.py": "intel/registries/package_lists",
   "test_typosquat_targets.py": "ecosystems/coverage",
   "test_package_layout.py": "repository",
   "test_package_list_sources.py": "intel/registries/package_lists",
