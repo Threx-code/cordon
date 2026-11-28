@@ -631,3 +631,95 @@ class TestTheShippedPackVersion:
         from cordon_scanner.version import RULEPACK_VERSION
 
         assert RuleSet(RuleLoader.load_builtin()).version == RULEPACK_VERSION
+
+
+class TestEveryPackMistakeIsNamed:
+    MATCH = "    match:\n      kind: regex\n      pattern: 'dangerous_call\\s*\\('\n"
+
+    @staticmethod
+    def with_match(block: str) -> str:
+        return MINIMAL_PACK.replace(TestEveryPackMistakeIsNamed.MATCH, block)
+
+    @staticmethod
+    def with_key(line: str) -> str:
+        return MINIMAL_PACK.replace(
+            "    remediation: Fix it.\n", "    remediation: Fix it.\n" + line
+        )
+
+    @pytest.mark.parametrize(
+        ("text", "complaint"),
+        [
+            ("with_key", ("    evidence_policy: shouted\n", "evidence_policy must be one of")),
+            ("with_key", ("    capability: teleport\n", "unknown capability")),
+            ("with_key", ("    paths: [src]\n", "`paths` must be a mapping")),
+            ("with_key", ("    provenance: somewhere\n", "`provenance` must be a mapping")),
+            ("with_match", ("    match: dangerous\n", "`match` must be a mapping")),
+            ("with_match", ("    match:\n      kind: literal\n", "literal match requires")),
+            (
+                "with_match",
+                ("    match:\n      kind: structural\n", "declared but not implemented"),
+            ),
+            ("with_match", ("    match:\n      kind: regex\n", "regex match requires")),
+            (
+                "with_match",
+                ("    match:\n      kind: ast\n      calls: []\n", "non-empty `calls` list"),
+            ),
+            (
+                "with_match",
+                ("    match:\n      kind: ast\n      calls: [1]\n", "must be a dotted name"),
+            ),
+            (
+                "with_match",
+                (
+                    "    match:\n      kind: ast\n      calls: ['os.system()']\n",
+                    "not call expressions",
+                ),
+            ),
+            (
+                "with_match",
+                (
+                    "    match:\n      kind: ast\n      calls: [eval]\n      argument_matches: ''\n",
+                    "`argument_matches` must be a non-empty",
+                ),
+            ),
+            (
+                "with_match",
+                (
+                    "    match:\n      kind: ast\n      calls: [eval]\n      argument_index: -1\n",
+                    "non-negative integer",
+                ),
+            ),
+            (
+                "with_match",
+                (
+                    "    match:\n      kind: ast\n      calls: [eval]\n      argument_index: 0\n",
+                    "and neither is present",
+                ),
+            ),
+            (
+                "with_match",
+                (
+                    "    match:\n      kind: ast\n      calls: [eval]\n      argument_constructed: maybe\n",
+                    "must be true or false",
+                ),
+            ),
+        ],
+    )
+    def test_the_loader_refuses_it(self, text: str, complaint: tuple[str, str]) -> None:
+        block, reason = complaint
+        pack = getattr(TestEveryPackMistakeIsNamed, text)(block)
+        with pytest.raises(RulePackError, match=re.escape(reason)):
+            RulesHelpers.load(pack)
+
+    def test_tests_that_are_not_a_mapping_or_have_unknown_keys_are_refused(self) -> None:
+        start, end = MINIMAL_PACK.index("    tests:"), len(MINIMAL_PACK)
+        with pytest.raises(RulePackError, match="`tests` must be a mapping"):
+            RulesHelpers.load(MINIMAL_PACK[:start] + "    tests: none\n" + MINIMAL_PACK[end:])
+        with pytest.raises(RulePackError, match="unknown tests key"):
+            RulesHelpers.load(
+                MINIMAL_PACK[:start] + "    tests:\n      maybe: []\n" + MINIMAL_PACK[end:]
+            )
+
+    def test_a_pack_file_that_is_missing_is_refused(self, tmp_path) -> None:
+        with pytest.raises(RulePackError, match="rule pack not found"):
+            RuleLoader().load_file(tmp_path / "absent.yaml")
