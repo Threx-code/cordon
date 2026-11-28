@@ -232,3 +232,31 @@ class TestTheLineCountOfWhatItReads:
         reading = PythonTwoReader.read(source)
         assert reading.text is not None
         assert self.breaks(reading.text) == self.breaks(source)
+
+
+class TestWhenTheReaderCannotFinish:
+    PY2 = "print 'a'\nx = 1\n"
+
+    def test_a_parser_that_gives_up_leaves_the_file_unread(self, monkeypatch) -> None:
+        from cordon_scanner.analysis.python.pysyntax import PythonSyntax
+
+        def gives_up(text: str) -> None:
+            raise RecursionError
+
+        monkeypatch.setattr(PythonSyntax, "parse", staticmethod(gives_up))
+        reading = PythonTwoReader.read(self.PY2)
+        assert reading.text is None and reading.stuck_line is None
+        assert PythonTwoReader.wholly(self.PY2) is False
+
+    def test_a_rewrite_that_changes_nothing_ends_the_reading(self, monkeypatch) -> None:
+        monkeypatch.setattr(PythonTwoReader, "neutralise", staticmethod(lambda lines, at: None))
+        monkeypatch.setattr(PythonTwoReader, "statements", staticmethod(lambda lines: lines))
+        reading = PythonTwoReader.read("exec 'x'\n")
+        assert reading.text is None and reading.stuck_line is None
+        assert PythonTwoReader.wholly("exec 'x'\n") is False
+
+    def test_a_file_that_keeps_failing_past_its_lines_is_not_python_two(self, monkeypatch) -> None:
+        monkeypatch.setattr(
+            PythonTwoReader, "neutralise", staticmethod(lambda lines, at: lines.append("\n"))
+        )
+        assert PythonTwoReader.wholly("exec 'x'\n") is False
