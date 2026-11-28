@@ -277,6 +277,23 @@ class TestImagesAndProviders:
         assert facts is not None
         assert (facts.name, facts.version) == ("null", "3.2.2")
 
+    @pytest.mark.parametrize(
+        "member",
+        [
+            "terraform-provider-null_v3.2.2",
+            "terraform-provider-null_v3.2.2_x5",
+            "terraform-provider-null_3.2.2",
+            "terraform-provider-null_v3.2.2.exe",
+        ],
+    )
+    def test_a_provider_binary_is_read_with_or_without_the_protocol_suffix(
+        self, member: str
+    ) -> None:
+        assert PublishedMetadata.kind(member) == "terraform"
+        facts = PublishedMetadata.read("terraform", "", member, frozenset())
+        assert facts is not None
+        assert (facts.name, facts.version) == ("null", "3.2.2")
+
     def test_a_terraform_module_has_no_name_to_read_and_the_table_says_why(self) -> None:
         reason = PublishedMetadata.MODULE_REASON
         assert "module" in reason.lower()
