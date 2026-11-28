@@ -88,12 +88,8 @@ class TestTheRegistrationResource:
         with pytest.raises(BuildRefused, match="publishes no registration resource"):
             Feed.builder().registration()
 
-    def test_the_index_address_may_be_given_whole(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        registry = FakeRegistry(
-            monkeypatch, {"/v3/index.json": Feed.index("RegistrationsBaseUrl")}
-        )
+    def test_the_index_address_may_be_given_whole(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        registry = FakeRegistry(monkeypatch, {"/v3/index.json": Feed.index("RegistrationsBaseUrl")})
         builder = NugetBuilder(PrivateRegistry(f"{BASE}/v3/index.json", "ACME_TOKEN"))
         assert builder.registration() == f"{REG}0"
         assert registry.asked == [(f"{BASE}/v3/index.json", "application/json")]
@@ -107,11 +103,7 @@ class TestTheRegistrationResource:
     ) -> None:
         FakeRegistry(
             monkeypatch,
-            {
-                "/index.json": {
-                    "resources": [{"@id": address, "@type": "RegistrationsBaseUrl"}]
-                }
-            },
+            {"/index.json": {"resources": [{"@id": address, "@type": "RegistrationsBaseUrl"}]}},
         )
         with pytest.raises(BuildRefused, match="points outside"):
             Feed.builder().registration()
@@ -121,11 +113,7 @@ class TestWhatTheFeedAnswersWith:
     def test_a_gzipped_document_is_read(self, monkeypatch: pytest.MonkeyPatch) -> None:
         FakeRegistry(
             monkeypatch,
-            {
-                "/index.json": gzip.compress(
-                    json.dumps(Feed.index("RegistrationsBaseUrl")).encode()
-                )
-            },
+            {"/index.json": gzip.compress(json.dumps(Feed.index("RegistrationsBaseUrl")).encode())},
         )
         assert Feed.builder().registration() == f"{REG}0"
 
@@ -197,9 +185,7 @@ class TestVersions:
         assert [url for url, _ in registry.asked].count(f"{BASE}/page/1.json") == 0
         assert [url for url, _ in registry.asked].count(f"{BASE}/page/2.json") == 1
 
-    def test_only_the_first_fifty_pages_are_read(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
+    def test_only_the_first_fifty_pages_are_read(self, monkeypatch: pytest.MonkeyPatch) -> None:
         pages = {"items": [{"items": [Feed.leaf(f"{n}.0.0")]} for n in range(1, 52)]}
         assert len(self.versions(monkeypatch, pages)) == 50
 
@@ -229,9 +215,7 @@ class TestVersions:
             "packageContent": f"{BASE}/a.nupkg",
             "catalogEntry": {"version": "1.0.0", "packageContent": f"{BASE}/b.nupkg"},
         }
-        only = {
-            "catalogEntry": {"version": "2.0.0", "packageContent": f"{BASE}/c.nupkg"}
-        }
+        only = {"catalogEntry": {"version": "2.0.0", "packageContent": f"{BASE}/c.nupkg"}}
         found = self.versions(monkeypatch, {"items": [{"items": [own, only]}]})
         assert (found["1.0.0"]["content"], found["2.0.0"]["content"]) == (
             f"{BASE}/a.nupkg",
@@ -292,9 +276,7 @@ class TestThePackage:
         registry = FakeRegistry(monkeypatch, {"/pkg/2.0.nupkg": self.PACKAGE})
         out = Feed.builder().payload(self.found(), "1.0", "2.0")
         assert out == {
-            "content_hash": base64.b64encode(
-                hashlib.sha512(self.PACKAGE).digest()
-            ).decode(),
+            "content_hash": base64.b64encode(hashlib.sha512(self.PACKAGE).digest()).decode(),
             "dependencies_from": ["y"],
             "dependencies_to": ["x"],
         }
@@ -311,8 +293,6 @@ class TestThePackage:
             Feed.builder().payload(self.found(), "1.0", "2.0")
 
     def test_an_address_off_the_feed_is_refused(self) -> None:
-        found = {
-            "2.0": {"content": "https://elsewhere.example/p.nupkg", "dependencies": []}
-        }
+        found = {"2.0": {"content": "https://elsewhere.example/p.nupkg", "dependencies": []}}
         with pytest.raises(BuildRefused, match="points outside"):
             Feed.builder().payload(found, "1.0", "2.0")

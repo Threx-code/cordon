@@ -30,7 +30,7 @@ class ConanBuilder(RunnerBuilder):
     ecosystem = "conan"
 
     def __init__(self, registry: PrivateRegistry | None = None) -> None:
-        self.registry = registry  # type: ignore[assignment]
+        self.registry: PrivateRegistry | None = registry  # type: ignore[assignment]
         self.package = ""
 
     @property
@@ -43,7 +43,7 @@ class ConanBuilder(RunnerBuilder):
         if self.registry is not None:
             return self.read_json(url)
         try:
-            found = RegistryClient._fetch(url)
+            found: object = RegistryClient._fetch(url)
         except PackageNotFound:
             raise BuildRefused(f"{PUBLIC_HOST} does not hold this package") from None
         except RegistryError as exc:

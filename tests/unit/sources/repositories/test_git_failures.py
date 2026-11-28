@@ -177,7 +177,9 @@ class TestReadsWhenTheBatchCannotAnswer:
     ) -> None:
         git = GitRepository(self.staged(tmp_path))
         for error in (subprocess.TimeoutExpired(["git"], 1), FileNotFoundError("git")):
-            monkeypatch.setattr(git_module, "subprocess", FailingSubprocess.of(run=Kit.raising(error)))
+            monkeypatch.setattr(
+                git_module, "subprocess", FailingSubprocess.of(run=Kit.raising(error))
+            )
             assert git.staged_content(self.NAME) is None
             assert git.blob_at("HEAD", self.NAME) is None
 

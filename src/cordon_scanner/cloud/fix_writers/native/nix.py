@@ -55,10 +55,7 @@ class FlakeInputs:
             locked = node.get("locked") if isinstance(node, dict) else None
             if (
                 not isinstance(locked, dict)
-                or (
-                    locked.get("type") not in FlakeRef.FORGES
-                    and locked.get("type") != "git"
-                )
+                or (locked.get("type") not in FlakeRef.FORGES and locked.get("type") != "git")
                 or locked.get("rev") != rev
             ):
                 continue
@@ -82,19 +79,14 @@ class NixWriter(FixWriter):
         if payload.get("rev") != new or not COMMIT.match(new):
             raise FixRefused("the fix's commit is not the version it moves to")
         if "fallback" in payload:
-            if (
-                set(payload) != {"rev", "ref", "fallback"}
-                or payload["fallback"] not in FALLBACKS
-            ):
+            if set(payload) != {"rev", "ref", "fallback"} or payload["fallback"] not in FALLBACKS:
                 raise FixRefused(
                     "a fix that falls back carries its commit, the ref and one of the reasons it fell back"
                 )
             if not (isinstance(payload["ref"], str) and self.REF.match(payload["ref"])):
                 raise FixRefused("the fix's ref is not a branch or tag name")
             return
-        if not (
-            isinstance(payload.get("nar_hash"), str) and SRI.match(payload["nar_hash"])
-        ):
+        if not (isinstance(payload.get("nar_hash"), str) and SRI.match(payload["nar_hash"])):
             raise FixRefused("the fix's tree hash is not a sha256 SRI hash")
         modified = payload.get("last_modified")
         if type(modified) is not int or not 0 < modified < 10**11:
@@ -118,10 +110,7 @@ class NixWriter(FixWriter):
             if "fallback" in spec.payload:
                 changed += self.fall_back(path, document, original, nodes, spec)
                 continue
-            if any(
-                node["locked"].get("narHash") == spec.payload["nar_hash"]
-                for node in nodes
-            ):
+            if any(node["locked"].get("narHash") == spec.payload["nar_hash"] for node in nodes):
                 raise FixRefused(
                     f"the tree hash for {spec.name} at {spec.to_version} is the one the lock already holds: a lock is not moved to a commit with its old hash"
                 )
@@ -137,9 +126,7 @@ class NixWriter(FixWriter):
             RepoFiles.put(path, RepoFiles.dump_json(original, document))
             changed.append(path)
         if not changed:
-            raise FixRefused(
-                f"no flake.lock here locks {spec.name} at {spec.from_version}"
-            )
+            raise FixRefused(f"no flake.lock here locks {spec.name} at {spec.from_version}")
         return changed
 
     def fall_back(
@@ -167,18 +154,16 @@ class NixWriter(FixWriter):
                 raise FixRefused(
                     f"flake.nix does not name {spec.name} with the ref {next(iter(before))}: change it by hand"
                 )
-        keys = {
-            key
-            for key, node in document["nodes"].items()
-            if any(node is n for n in nodes)
-        }
+        keys = {key for key, node in document["nodes"].items() if any(node is n for n in nodes)}
         for key in keys:
             del document["nodes"][key]
         for node in document["nodes"].values():
             inputs = node.get("inputs") if isinstance(node, dict) else None
+            if not isinstance(inputs, dict):
+                continue
             for name in [
                 n
-                for n, target in (inputs or {}).items()
+                for n, target in inputs.items()
                 if target in keys or (isinstance(target, list) and set(target) & keys)
             ]:
                 del inputs[name]
@@ -205,9 +190,7 @@ class NixWriter(FixWriter):
                 value,
                 flags=re.IGNORECASE,
             )
-            moved = re.sub(
-                rf"([?&]ref=){re.escape(old)}(?=[&\"\s]|$)", rf"\g<1>{new}", moved
-            )
+            moved = re.sub(rf"([?&]ref=){re.escape(old)}(?=[&\"\s]|$)", rf"\g<1>{new}", moved)
             if moved != value:
                 done = True
             return f'"{moved}"'

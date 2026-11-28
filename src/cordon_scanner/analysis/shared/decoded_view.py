@@ -90,9 +90,7 @@ class DecodedView:
 
     def to_raw(self, start: int, end: int) -> tuple[int, int]:
         """The raw span of a view span: an end inside a re-spelt piece takes the whole piece."""
-        return self._raw_point(start, low=True), self._raw_point(
-            max(start, end), low=False
-        )
+        return self._raw_point(start, low=True), self._raw_point(max(start, end), low=False)
 
     def _raw_point(self, offset: int, *, low: bool) -> int:
         i = bisect.bisect_right(_Starts(self.flat), offset) - 1
@@ -151,9 +149,7 @@ class _Builder:
 
     def view(self, *, partial: bool = False) -> DecodedView:
         self.copy_to(len(self.raw))
-        return DecodedView(
-            text=self.out.getvalue(), raw=self.raw, flat=self.flat, partial=partial
-        )
+        return DecodedView(text=self.out.getvalue(), raw=self.raw, flat=self.flat, partial=partial)
 
 
 # -- Python ---------------------------------------------------------------------------------------
@@ -243,10 +239,7 @@ class _FString:
             return None
         prefix, quote, parts = split
         plain = re.sub("(?i)f", "", prefix)
-        if (
-            "\\" not in "".join(t for k, t in parts if k == "lit")
-            or "r" in prefix.lower()
-        ):
+        if "\\" not in "".join(t for k, t in parts if k == "lit") or "r" in prefix.lower():
             return None
         out = []
         for kind, part in parts:
@@ -329,9 +322,7 @@ class _Python:
                     tok = next(stream, None)
                 if tok is not None and self._opens_literal(tok):
                     if len(run) >= DecodedView.MAX_RUN:
-                        raise ViewOverBudget(
-                            f"a run of more than {DecodedView.MAX_RUN} literals"
-                        )
+                        raise ViewOverBudget(f"a run of more than {DecodedView.MAX_RUN} literals")
                     continue
                 self._literals(b, run)
                 run = []
@@ -414,16 +405,12 @@ class _Python:
             if isinstance(v, bytes):
                 v = v.decode("latin-1")
             quote = m.group(2)
-            b.replace(
-                s, e, self._lines_kept(f"{quote}{self.body(v, quote)}{quote}", src)
-            )
+            b.replace(s, e, self._lines_kept(f"{quote}{self.body(v, quote)}{quote}", src))
 
 
 # -- JavaScript / TypeScript ----------------------------------------------------------------------
 
-_JS_ESCAPE = re.compile(
-    r"\\u\{([0-9A-Fa-f]{1,6})\}|\\u([0-9A-Fa-f]{4})|\\x([0-9A-Fa-f]{2})"
-)
+_JS_ESCAPE = re.compile(r"\\u\{([0-9A-Fa-f]{1,6})\}|\\u([0-9A-Fa-f]{4})|\\x([0-9A-Fa-f]{2})")
 _REGEX_BEFORE = frozenset("(,=:[!&|?{};+-*%<>~^")
 
 
@@ -436,9 +423,9 @@ class _Script:
         if "\\" not in self.raw:
             return b.view()
         raw, i, n = self.raw, 0, len(self.raw)
-        stack: list[str] = (
-            []
-        )  # "`" a template, "${" an expression inside one, "{" a brace inside that
+        stack: list[
+            str
+        ] = []  # "`" a template, "${" an expression inside one, "{" a brace inside that
         last = ""
         while i < n:
             c = raw[i]
@@ -547,9 +534,7 @@ class _Script:
 
 # -- Go -------------------------------------------------------------------------------------------
 
-_GO_ESCAPE = re.compile(
-    r"\\(?:x([0-9A-Fa-f]{2})|([0-7]{3})|u([0-9A-Fa-f]{4})|U([0-9A-Fa-f]{8}))"
-)
+_GO_ESCAPE = re.compile(r"\\(?:x([0-9A-Fa-f]{2})|([0-7]{3})|u([0-9A-Fa-f]{4})|U([0-9A-Fa-f]{8}))")
 
 
 class _Go:

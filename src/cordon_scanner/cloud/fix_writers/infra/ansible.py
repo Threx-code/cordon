@@ -19,15 +19,11 @@ FILES = re.compile(r"^(?:requirements(?:[-_.][A-Za-z0-9_.-]*)?\.ya?ml|galaxy\.ya
 
 class AnsibleWriter(FixWriter):
     ecosystem = "ansible"
-    NAME: ClassVar[re.Pattern[str]] = re.compile(
-        r"^[a-z0-9_]{1,100}\.[a-z0-9_]{1,100}$"
-    )
+    NAME: ClassVar[re.Pattern[str]] = re.compile(r"^[a-z0-9_]{1,100}\.[a-z0-9_]{1,100}$")
 
     def check(self, name: str, new: str, payload: dict[str, Any]) -> None:
         if payload:
-            raise FixRefused(
-                "a requirements file has no place for the values this fix carries"
-            )
+            raise FixRefused("a requirements file has no place for the values this fix carries")
 
     def write(self, repo: Path, spec: FixSpec) -> list[Path]:
         changed: list[Path] = []

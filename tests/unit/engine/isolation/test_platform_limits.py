@@ -52,9 +52,7 @@ class OnWindows:
     """Makes the module see Windows and a kernel32 of the test's choosing."""
 
     @staticmethod
-    def install(
-        monkeypatch: pytest.MonkeyPatch, kernel32: FakeLibrary, psapi=None
-    ) -> None:
+    def install(monkeypatch: pytest.MonkeyPatch, kernel32: FakeLibrary, psapi=None) -> None:
         monkeypatch.setattr(platform_limits, "os", types.SimpleNamespace(name="nt"))
         monkeypatch.setattr(
             JobLimits, "_dlls", {"kernel32": kernel32, "psapi": psapi or FakeLibrary()}
@@ -70,15 +68,11 @@ class OnWindows:
 class TestMacosFootprint:
     @staticmethod
     def darwin(monkeypatch: pytest.MonkeyPatch, library) -> None:
-        monkeypatch.setattr(
-            platform_limits, "sys", types.SimpleNamespace(platform="darwin")
-        )
+        monkeypatch.setattr(platform_limits, "sys", types.SimpleNamespace(platform="darwin"))
         monkeypatch.setattr(Footprint, "_libproc", library)
 
     def test_it_is_unavailable_off_macos(self, monkeypatch) -> None:
-        monkeypatch.setattr(
-            platform_limits, "sys", types.SimpleNamespace(platform="linux")
-        )
+        monkeypatch.setattr(platform_limits, "sys", types.SimpleNamespace(platform="linux"))
         monkeypatch.setattr(Footprint, "_libproc", None)
         assert Footprint.available() is False
         assert Footprint.of(1) is None
@@ -100,9 +94,7 @@ class TestMacosFootprint:
         assert first is Footprint._library()
         assert loaded == [("/usr/lib/libproc.dylib", {"use_errno": True})]
 
-    def test_a_library_that_will_not_load_leaves_it_unavailable(
-        self, monkeypatch
-    ) -> None:
+    def test_a_library_that_will_not_load_leaves_it_unavailable(self, monkeypatch) -> None:
         def refuse(*_args, **_kwargs):
             raise OSError("no such library")
 
@@ -111,9 +103,7 @@ class TestMacosFootprint:
         assert Footprint.available() is False
         assert Footprint.of(1) is None
 
-    def test_the_footprint_is_read_from_the_second_flavor_of_the_struct(
-        self, monkeypatch
-    ) -> None:
+    def test_the_footprint_is_read_from_the_second_flavor_of_the_struct(self, monkeypatch) -> None:
         asked = []
 
         def rusage(pid, flavor, reference):
@@ -127,9 +117,7 @@ class TestMacosFootprint:
         assert Footprint.of(4242) == 4096
         assert asked == [(4242, 2)]
 
-    def test_a_process_the_system_will_not_describe_has_no_footprint(
-        self, monkeypatch
-    ) -> None:
+    def test_a_process_the_system_will_not_describe_has_no_footprint(self, monkeypatch) -> None:
         self.darwin(monkeypatch, FakeLibrary(proc_pid_rusage=1))
         assert Footprint.of(4242) is None
 
@@ -142,13 +130,9 @@ class TestMacosFootprint:
 
 
 class TestWindowsLibraries:
-    def test_every_function_is_declared_with_a_handle_sized_result(
-        self, monkeypatch
-    ) -> None:
+    def test_every_function_is_declared_with_a_handle_sized_result(self, monkeypatch) -> None:
         fake = FakeLibrary()
-        monkeypatch.setattr(
-            ctypes, "WinDLL", lambda name, **kwargs: fake, raising=False
-        )
+        monkeypatch.setattr(ctypes, "WinDLL", lambda name, **kwargs: fake, raising=False)
         monkeypatch.setattr(JobLimits, "_dlls", {})
         dll = JobLimits._kernel32()
         assert dll is fake and JobLimits._kernel32() is fake
@@ -164,9 +148,7 @@ class TestWindowsLibraries:
 
     def test_the_memory_library_declares_what_it_takes(self, monkeypatch) -> None:
         fake = FakeLibrary()
-        monkeypatch.setattr(
-            ctypes, "WinDLL", lambda name, **kwargs: fake, raising=False
-        )
+        monkeypatch.setattr(ctypes, "WinDLL", lambda name, **kwargs: fake, raising=False)
         monkeypatch.setattr(JobLimits, "_dlls", {})
         assert JobLimits._psapi() is fake and JobLimits._psapi() is fake
         assert fake.GetProcessMemoryInfo.argtypes[2] is ctypes.c_uint32
@@ -186,9 +168,7 @@ class TestAJobForTheWorker:
     def test_off_windows_nothing_is_applied(self) -> None:
         assert JobLimits.apply(1 << 30) is False
 
-    def test_the_memory_limit_is_what_is_committed_now_plus_the_budget(
-        self, monkeypatch
-    ) -> None:
+    def test_the_memory_limit_is_what_is_committed_now_plus_the_budget(self, monkeypatch) -> None:
         seen = {}
 
         def set_information(job, kind, address, size):
@@ -213,9 +193,7 @@ class TestAJobForTheWorker:
         assert kernel.called("AssignProcessToJobObject") == [(7, 99)]
         assert JobLimits.held() is True
 
-    def test_a_job_with_no_memory_budget_is_held_but_reports_no_limit(
-        self, monkeypatch
-    ) -> None:
+    def test_a_job_with_no_memory_budget_is_held_but_reports_no_limit(self, monkeypatch) -> None:
         OnWindows.install(monkeypatch, self.kernel())
         assert JobLimits.apply(0) is False
         assert JobLimits.held() is True
@@ -235,9 +213,7 @@ class TestAJobForTheWorker:
         assert JobLimits.apply(1 << 20) is False
         assert JobLimits.held() is False
 
-    def test_a_library_that_cannot_load_leaves_the_worker_unlimited(
-        self, monkeypatch
-    ) -> None:
+    def test_a_library_that_cannot_load_leaves_the_worker_unlimited(self, monkeypatch) -> None:
         OnWindows.install(monkeypatch, self.kernel())
 
         def broken(*_args):
@@ -247,9 +223,7 @@ class TestAJobForTheWorker:
         assert JobLimits.apply(1 << 20) is False
         assert JobLimits.held() is False
 
-    def test_committed_memory_is_read_from_the_process_counters(
-        self, monkeypatch
-    ) -> None:
+    def test_committed_memory_is_read_from_the_process_counters(self, monkeypatch) -> None:
         class Counters(ctypes.Structure):
             _fields_ = [
                 ("cb", ctypes.c_uint32),
@@ -277,12 +251,8 @@ class TestAJobForTheWorker:
         )
         assert JobLimits._committed() == 123456
 
-    def test_committed_memory_is_zero_where_it_cannot_be_read(
-        self, monkeypatch
-    ) -> None:
-        OnWindows.install(
-            monkeypatch, self.kernel(), FakeLibrary(GetProcessMemoryInfo=0)
-        )
+    def test_committed_memory_is_zero_where_it_cannot_be_read(self, monkeypatch) -> None:
+        OnWindows.install(monkeypatch, self.kernel(), FakeLibrary(GetProcessMemoryInfo=0))
         assert JobLimits._committed() == 0
 
         def broken(*_args):
@@ -310,17 +280,13 @@ class TestTheWorkersCpuBudget:
         monkeypatch.setattr(JobLimits, "_info", info)
         return kernel, info
 
-    def test_without_a_job_there_is_no_cpu_limit_to_set_or_release(
-        self, monkeypatch
-    ) -> None:
+    def test_without_a_job_there_is_no_cpu_limit_to_set_or_release(self, monkeypatch) -> None:
         OnWindows.install(monkeypatch, FakeLibrary())
         assert JobLimits.cpu_for_next(5.0) is False
         JobLimits.cpu_release()
         assert JobLimits.held() is False
 
-    def test_the_limit_is_the_time_used_plus_the_budget_and_a_second(
-        self, monkeypatch
-    ) -> None:
+    def test_the_limit_is_the_time_used_plus_the_budget_and_a_second(self, monkeypatch) -> None:
         kernel, info = self.held(monkeypatch, user_ticks=20_000_000)
         assert JobLimits.cpu_for_next(2.5) is True
         limits = info.BasicLimitInformation
@@ -342,14 +308,10 @@ class TestTheWorkersCpuBudget:
     def test_release_clears_only_the_cpu_flag(self, monkeypatch) -> None:
         kernel, info = self.held(monkeypatch)
         info.BasicLimitInformation.LimitFlags = (
-            JobLimits.JOB_OBJECT_LIMIT_PROCESS_MEMORY
-            | JobLimits.JOB_OBJECT_LIMIT_PROCESS_TIME
+            JobLimits.JOB_OBJECT_LIMIT_PROCESS_MEMORY | JobLimits.JOB_OBJECT_LIMIT_PROCESS_TIME
         )
         JobLimits.cpu_release()
-        assert (
-            info.BasicLimitInformation.LimitFlags
-            == JobLimits.JOB_OBJECT_LIMIT_PROCESS_MEMORY
-        )
+        assert info.BasicLimitInformation.LimitFlags == JobLimits.JOB_OBJECT_LIMIT_PROCESS_MEMORY
         assert len(kernel.called("SetInformationJobObject")) == 1
 
     def test_a_release_the_system_fails_is_not_an_error(self, monkeypatch) -> None:
@@ -366,9 +328,7 @@ class TestTheWorkersCpuBudget:
         assert JobLimits.user_time_of(555) == 31_000_000
         assert kernel.called("GetProcessTimes")[0][0] == 555
 
-    def test_a_workers_user_time_is_unknown_when_the_system_will_not_say(
-        self, monkeypatch
-    ) -> None:
+    def test_a_workers_user_time_is_unknown_when_the_system_will_not_say(self, monkeypatch) -> None:
         kernel, _info = self.held(monkeypatch)
         kernel.behaviour["GetProcessTimes"] = 0
         monkeypatch.setattr(ctypes, "get_last_error", lambda: 6, raising=False)

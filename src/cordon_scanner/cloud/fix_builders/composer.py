@@ -34,13 +34,15 @@ class ComposerBuilder(RunnerBuilder):
                     current.pop(key, None)
                 else:
                     current[key] = value
-            dist = current.get("dist") if isinstance(current.get("dist"), dict) else {}
-            source = current.get("source") if isinstance(current.get("source"), dict) else {}
+            held_dist, held_source = current.get("dist"), current.get("source")
+            dist: dict[str, Any] = held_dist if isinstance(held_dist, dict) else {}
+            source: dict[str, Any] = held_source if isinstance(held_source, dict) else {}
             reference = str(dist.get("reference") or source.get("reference") or "")
             version = str(current.get("version", ""))
             if not COMMIT.match(reference) or not dist.get("url") or version.startswith("dev-"):
                 continue
-            requires = current.get("require") if isinstance(current.get("require"), dict) else {}
+            held_requires = current.get("require")
+            requires: dict[str, Any] = held_requires if isinstance(held_requires, dict) else {}
             out[version] = {
                 "reference": reference,
                 "dist_url": str(dist["url"]),

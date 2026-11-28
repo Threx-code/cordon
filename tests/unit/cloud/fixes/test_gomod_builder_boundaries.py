@@ -34,9 +34,7 @@ class Proxy:
 
     @staticmethod
     def h1(files: dict[str, bytes]) -> str:
-        text = "".join(
-            f"{hashlib.sha256(files[n]).hexdigest()}  {n}\n" for n in sorted(files)
-        )
+        text = "".join(f"{hashlib.sha256(files[n]).hexdigest()}  {n}\n" for n in sorted(files))
         return "h1:" + base64.b64encode(hashlib.sha256(text.encode()).digest()).decode()
 
 
@@ -64,15 +62,11 @@ class TestTheVersionList:
         }
         assert registry.asked == [(f"{BASE}/example.com/mod/@v/list", "text/plain")]
 
-    def test_text_that_is_not_utf8_is_read_around(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
+    def test_text_that_is_not_utf8_is_read_around(self, monkeypatch: pytest.MonkeyPatch) -> None:
         FakeRegistry(monkeypatch, {"/example.com/mod/@v/list": b"\xffv1.0.0\nv1.1.0\n"})
         assert set(Proxy.builder().versions("example.com/mod")) == {"v1.1.0"}
 
-    @pytest.mark.parametrize(
-        "name", ["", "a/../b", "..", "-x", "a b", "a;b", "x" * 201]
-    )
+    @pytest.mark.parametrize("name", ["", "a/../b", "..", "-x", "a b", "a;b", "x" * 201])
     def test_a_path_that_is_not_a_module_is_refused(self, name: str) -> None:
         with pytest.raises(BuildRefused, match="not a Go module path"):
             Proxy.builder().versions(name)
@@ -145,14 +139,10 @@ class TestThePayload:
             monkeypatch,
             Proxy.zip_of({**self.FILES, "example.com/mod@v1.1.0/b.go": b"x"}),
         )
-        with pytest.raises(
-            BuildRefused, match="the module archive holds too many files"
-        ):
+        with pytest.raises(BuildRefused, match="the module archive holds too many files"):
             self.build()
 
-    def test_an_archive_that_is_not_a_zip_is_refused(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
+    def test_an_archive_that_is_not_a_zip_is_refused(self, monkeypatch: pytest.MonkeyPatch) -> None:
         self.serve(monkeypatch, b"not a zip")
         with pytest.raises(BuildRefused, match="the module archive is not a zip file"):
             self.build()

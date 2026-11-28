@@ -38,12 +38,11 @@ class OpamBuilder(GitBuilder):
     def file(self, clone: Any, version: str) -> str:
         if not self.VERSION.match(version):
             raise BuildRefused("not an opam version")
-        return clone.read(f"packages/{self.package}/{self.package}.{version}/opam").decode(
-            "utf-8", "replace"
-        )
+        raw: bytes = clone.read(f"packages/{self.package}/{self.package}.{version}/opam")
+        return raw.decode("utf-8", "replace")
 
     @staticmethod
-    def source(text: str) -> tuple[str, list[str]]:
+    def source_of(text: str) -> tuple[str, list[str]]:
         block = re.search(r"(?ms)^url\s*\{(.*?)^\}", text)
         if not block:
             raise BuildRefused("the opam file has no url section")
@@ -71,7 +70,7 @@ class OpamBuilder(GitBuilder):
                 before: list[str] | None = self.dependencies(self.file(clone, current))
             except BuildRefused:
                 before = None
-        src, checksums = self.source(new)
+        src, checksums = self.source_of(new)
         return {
             "src": src,
             "checksums": checksums,

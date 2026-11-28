@@ -37,10 +37,7 @@ class TestRemoteFields:
         plain = Expected.md5(
             ["Package: pkg", "RemoteType: github", "Title: A Title", "Version: 1.0"]
         )
-        assert (
-            RenvHash.of(DESCRIPTION, {"RemoteType": "github", "RemoteRef": "HEAD"})
-            == plain
-        )
+        assert RenvHash.of(DESCRIPTION, {"RemoteType": "github", "RemoteRef": "HEAD"}) == plain
         kept = Expected.md5(
             [
                 "Package: pkg",
@@ -50,10 +47,7 @@ class TestRemoteFields:
                 "Version: 1.0",
             ]
         )
-        assert (
-            RenvHash.of(DESCRIPTION, {"RemoteType": "github", "RemoteRef": "main"})
-            == kept
-        )
+        assert RenvHash.of(DESCRIPTION, {"RemoteType": "github", "RemoteRef": "main"}) == kept
 
     def test_a_field_that_is_not_a_remote_one_is_not_added_from_the_given_fields(
         self,
@@ -81,9 +75,10 @@ class TestParsingADescription:
     def test_the_first_record_alone_is_read_and_blank_lines_before_it_are_skipped(
         self,
     ) -> None:
-        assert RenvHash.parse(
-            "\n \nPackage: a\nVersion: 1\n\nPackage: b\nVersion: 2\n"
-        ) == {"Package": "a", "Version": "1"}
+        assert RenvHash.parse("\n \nPackage: a\nVersion: 1\n\nPackage: b\nVersion: 2\n") == {
+            "Package": "a",
+            "Version": "1",
+        }
 
     def test_an_indented_line_continues_the_field_before_it_with_a_newline_and_one_before_any_field_is_dropped(
         self,
@@ -110,6 +105,4 @@ class TestParsingADescription:
         }
 
     def test_a_value_is_stripped_and_may_hold_a_colon(self) -> None:
-        assert RenvHash.parse("URL:   https://x.example/a  \n") == {
-            "URL": "https://x.example/a"
-        }
+        assert RenvHash.parse("URL:   https://x.example/a  \n") == {"URL": "https://x.example/a"}

@@ -27,9 +27,7 @@ class TestHostNames:
 
 
 class TestPatchingOnce:
-    def test_a_guard_that_is_installed_does_not_wrap_the_resolver_again(
-        self, monkeypatch
-    ) -> None:
+    def test_a_guard_that_is_installed_does_not_wrap_the_resolver_again(self, monkeypatch) -> None:
         before = socket.getaddrinfo
         monkeypatch.setattr(NetworkGuard, "_installed", True)
         NetworkGuard._patch()

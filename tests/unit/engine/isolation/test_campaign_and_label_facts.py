@@ -34,21 +34,15 @@ class Worker:
 
 class TestCampaignFacets:
     def test_nothing_is_read_when_reuse_keys_are_off(self, monkeypatch) -> None:
-        monkeypatch.setattr(
-            CampaignFingerprint, "root_manifest", staticmethod(lambda p: "npm")
-        )
+        monkeypatch.setattr(CampaignFingerprint, "root_manifest", staticmethod(lambda p: "npm"))
         assert Worker.collect(Worker.unit(), Worker.context(False)) == {}
 
     def test_nothing_is_read_from_a_truncated_file(self, monkeypatch) -> None:
-        monkeypatch.setattr(
-            CampaignFingerprint, "root_manifest", staticmethod(lambda p: "npm")
-        )
+        monkeypatch.setattr(CampaignFingerprint, "root_manifest", staticmethod(lambda p: "npm"))
         assert Worker.collect(Worker.unit(truncated=True), Worker.context()) == {}
 
     def test_a_file_that_is_no_root_manifest_gives_no_facets(self, monkeypatch) -> None:
-        monkeypatch.setattr(
-            CampaignFingerprint, "root_manifest", staticmethod(lambda p: None)
-        )
+        monkeypatch.setattr(CampaignFingerprint, "root_manifest", staticmethod(lambda p: None))
         assert Worker.collect(Worker.unit("src/app.py"), Worker.context()) == {}
 
     def test_a_parser_that_fails_costs_this_manifests_facets_and_not_the_scan(
@@ -57,22 +51,16 @@ class TestCampaignFacets:
         def broken(ecosystem, content):
             raise ValueError("cannot parse")
 
-        monkeypatch.setattr(
-            CampaignFingerprint, "root_manifest", staticmethod(lambda p: "npm")
-        )
+        monkeypatch.setattr(CampaignFingerprint, "root_manifest", staticmethod(lambda p: "npm"))
         monkeypatch.setattr(CampaignFingerprint, "content_facets", staticmethod(broken))
         assert Worker.collect(Worker.unit(), Worker.context()) == {}
 
     def test_each_facet_that_was_read_is_sent_under_its_name(self, monkeypatch) -> None:
-        monkeypatch.setattr(
-            CampaignFingerprint, "root_manifest", staticmethod(lambda p: "npm")
-        )
+        monkeypatch.setattr(CampaignFingerprint, "root_manifest", staticmethod(lambda p: "npm"))
         monkeypatch.setattr(
             CampaignFingerprint,
             "content_facets",
-            staticmethod(
-                lambda eco, content: {"manifest": "m" * 16, "deps": "", "other": "x"}
-            ),
+            staticmethod(lambda eco, content: {"manifest": "m" * 16, "deps": "", "other": "x"}),
         )
         assert Worker.collect(Worker.unit(), Worker.context()) == {
             "campaign.facet": [["manifest", "m" * 16]]
@@ -102,9 +90,7 @@ class TestTheLabelsOfAFile:
 class TestWithoutTheSetting:
     @pytest.mark.parametrize("reuse", [None, False])
     def test_a_context_without_the_setting_reads_nothing(self, monkeypatch, reuse) -> None:
-        monkeypatch.setattr(
-            CampaignFingerprint, "root_manifest", staticmethod(lambda p: "npm")
-        )
+        monkeypatch.setattr(CampaignFingerprint, "root_manifest", staticmethod(lambda p: "npm"))
         ctx = SimpleNamespace(
             config=SimpleNamespace() if reuse is None else SimpleNamespace(reuse_keys=reuse)
         )

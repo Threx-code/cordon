@@ -39,9 +39,7 @@ class GitHost:
     TIMEOUT: ClassVar[int] = 180
     MOST_BYTES: ClassVar[int] = 4 << 20
     MOST_ENTRIES: ClassVar[int] = 50_000
-    PATH: ClassVar[re.Pattern[str]] = re.compile(
-        r"^[A-Za-z0-9._@+~-]+(?:/[A-Za-z0-9._@+~-]+)*$"
-    )
+    PATH: ClassVar[re.Pattern[str]] = re.compile(r"^[A-Za-z0-9._@+~-]+(?:/[A-Za-z0-9._@+~-]+)*$")
     #: The sentences a failed git run is reported as, found by what its own message says; the message itself is never repeated.
     FAILURES: ClassVar[tuple[tuple[re.Pattern[str], str], ...]] = (
         (
@@ -126,9 +124,7 @@ class GitHost:
             credential, self.registry.scheme, self.registry.variable
         )
         environment["GIT_CONFIG_COUNT"] = "1"
-        environment["GIT_CONFIG_KEY_0"] = (
-            f"http.https://{self.registry.host}/.extraheader"
-        )
+        environment["GIT_CONFIG_KEY_0"] = f"http.https://{self.registry.host}/.extraheader"
         environment["GIT_CONFIG_VALUE_0"] = f"Authorization: {header}"
         return environment
 
@@ -163,9 +159,7 @@ class GitHost:
                 return BuildRefused(sentence)
         return BuildRefused("git could not read the repository")
 
-    def ask(
-        self, arguments: list[str], home: Path, *, cwd: Path | None = None
-    ) -> bytes:
+    def ask(self, arguments: list[str], home: Path, *, cwd: Path | None = None) -> bytes:
         try:
             done = self.run(
                 self.command(*arguments),
@@ -177,9 +171,7 @@ class GitHost:
                 stdin=subprocess.DEVNULL,
             )
         except (OSError, subprocess.TimeoutExpired):
-            raise BuildRefused(
-                "git could not be run, or the host did not answer in time"
-            ) from None
+            raise BuildRefused("git could not be run, or the host did not answer in time") from None
         if done.returncode != 0:
             raise self.failure(done.stderr or b"")
         return done.stdout[: self.MOST_BYTES + 1]
@@ -205,9 +197,7 @@ class GitHost:
         peeled: dict[str, str] = {}
         for line in out.decode("utf-8", "replace").splitlines():
             sha, _, ref = line.partition("\t")
-            if not re.fullmatch(r"[0-9a-f]{40}", sha) or not ref.startswith(
-                "refs/tags/"
-            ):
+            if not re.fullmatch(r"[0-9a-f]{40}", sha) or not ref.startswith("refs/tags/"):
                 continue
             tag = ref.removeprefix("refs/tags/")
             if tag.endswith("^{}"):

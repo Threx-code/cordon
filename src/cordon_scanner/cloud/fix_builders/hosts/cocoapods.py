@@ -27,7 +27,7 @@ class CocoapodsBuilder(GitBuilder):
     def folders(cls, pod: str) -> tuple[str, str]:
         """Where a spec repository keeps a pod: sharded by the first three hex digits of the MD5 of its name (`Specs/1/1/7/Pod`),
         or flat (`Pod`)."""
-        a, b, c = hashlib.md5(pod.encode()).hexdigest()[:3]  # noqa: S324 - CocoaPods' own sharding
+        a, b, c = tuple(hashlib.md5(pod.encode()).hexdigest()[:3])  # noqa: S324 - CocoaPods' own sharding
         return f"Specs/{a}/{b}/{c}/{pod}", pod
 
     def versions(self, name: str) -> dict[str, Any]:
@@ -44,7 +44,8 @@ class CocoapodsBuilder(GitBuilder):
         raise BuildRefused("the spec repository does not know this pod")
 
     def spec(self, clone: Any, version: str) -> bytes:
-        return clone.read(f"{self.folder}/{version}/{self.pod}.podspec.json")
+        raw: bytes = clone.read(f"{self.folder}/{version}/{self.pod}.podspec.json")
+        return raw
 
     @staticmethod
     def dependencies(raw: bytes) -> dict[str, list[str]]:

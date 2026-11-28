@@ -76,8 +76,12 @@ class CargoWriter(FixWriter):
                 (self._field(line, "version") for line in body if self._field(line, "version")),
                 None,
             )
-            source = next(
-                (self._field(line, "source") for line in body if self._field(line, "source")), ""
+            source = (
+                next(
+                    (self._field(line, "source") for line in body if self._field(line, "source")),
+                    None,
+                )
+                or ""
             )
             if (
                 name != spec.name

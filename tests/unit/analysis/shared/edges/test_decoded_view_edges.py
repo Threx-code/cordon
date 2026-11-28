@@ -84,9 +84,7 @@ class TestAPythonViewOfBrokenText:
 
 class TestAScriptView:
     def test_a_template_never_closed_is_decoded_to_the_end(self) -> None:
-        assert (
-            DecodedView.of("const s = `a\\x41b", "javascript").text == "const s = `aAb"
-        )
+        assert DecodedView.of("const s = `a\\x41b", "javascript").text == "const s = `aAb"
 
     def test_a_regex_never_closed_ends_at_its_line_and_the_next_literal_is_decoded(
         self,
@@ -140,9 +138,7 @@ class TestRawPositions:
 
 
 class TestALongRunOfLiterals:
-    def test_a_run_past_the_bound_is_refused(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
+    def test_a_run_past_the_bound_is_refused(self, monkeypatch: pytest.MonkeyPatch) -> None:
         from cordon_scanner.analysis.shared.decoded_view import ViewOverBudget
 
         monkeypatch.setattr(DecodedView, "MAX_RUN", 2)

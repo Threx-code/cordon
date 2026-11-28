@@ -86,9 +86,9 @@ class TestKeyValues:
         }
 
     def test_words_before_any_key_and_keys_not_asked_for_are_dropped(self) -> None:
-        assert Portfile.values(
-            ["lowercase", "REPO", "a/b", "OTHER", "x"], ("REPO",)
-        ) == {"REPO": ["a/b"]}
+        assert Portfile.values(["lowercase", "REPO", "a/b", "OTHER", "x"], ("REPO",)) == {
+            "REPO": ["a/b"]
+        }
 
     def test_a_word_with_lowercase_letters_or_other_characters_is_a_value_not_a_key(
         self,
@@ -101,18 +101,14 @@ class TestKeyValues:
 class Tree:
     """A port's tree and blobs as the git API serves them for one portfile and manifest."""
 
-    def __init__(
-        self, portfile: str, manifest: str | None = '{"version": "2.0.1"}'
-    ) -> None:
+    def __init__(self, portfile: str, manifest: str | None = '{"version": "2.0.1"}') -> None:
         self.documents: dict[str, Any] = {}
         entries = []
         for path, text in (("portfile.cmake", portfile), ("vcpkg.json", manifest)):
             if text is None:
                 continue
             raw = text.encode()
-            sha = hashlib.sha1(
-                b"blob %d\0" % len(raw) + raw, usedforsecurity=False
-            ).hexdigest()
+            sha = hashlib.sha1(b"blob %d\0" % len(raw) + raw, usedforsecurity=False).hexdigest()
             entries.append({"path": path, "type": "blob", "sha": sha})
             self.documents[f"{VcpkgArchive.API}/blobs/{sha}"] = {
                 "encoding": "base64",
@@ -164,22 +160,17 @@ class TestTheArchiveEachCallNames:
             assert found is not None and found.url.endswith("/archive/9.9.tar.gz")
 
     @pytest.mark.parametrize("repo", ["owner", "a/b/c", ""])
-    def test_a_github_repo_that_is_not_owner_slash_name_has_no_archive(
-        self, repo: str
-    ) -> None:
+    def test_a_github_repo_that_is_not_owner_slash_name_has_no_archive(self, repo: str) -> None:
         assert Kit.located(f"vcpkg_from_github(REPO {repo} REF v1 SHA512 {SHA512})") is None
 
     @pytest.mark.parametrize("ref", ["", "a..b", "x?y=1"])
-    def test_a_ref_that_is_empty_climbs_or_carries_a_query_has_no_archive(
-        self, ref: str
-    ) -> None:
+    def test_a_ref_that_is_empty_climbs_or_carries_a_query_has_no_archive(self, ref: str) -> None:
         assert Kit.located(f"vcpkg_from_github(REPO o/r REF {ref} SHA512 {SHA512})") is None
 
     def test_a_ref_with_a_slash_is_kept_as_one_path_segment(self) -> None:
         found = Kit.located(f"vcpkg_from_github(REPO o/r REF release/1.0 SHA512 {SHA512})")
         assert (
-            found is not None
-            and found.url == "https://github.com/o/r/archive/release%2F1.0.tar.gz"
+            found is not None and found.url == "https://github.com/o/r/archive/release%2F1.0.tar.gz"
         )
 
     def test_a_gitlab_port_names_the_archive_on_its_own_host_or_gitlab_com(
@@ -189,10 +180,7 @@ class TestTheArchiveEachCallNames:
             f"vcpkg_from_gitlab(GITLAB_URL https://gitlab.example.org/ REPO group/proj REF v1 SHA512 {SHA512})"
         )
         assert own is not None
-        assert (
-            own.url
-            == "https://gitlab.example.org/group/proj/-/archive/v1/proj-v1.tar.gz"
-        )
+        assert own.url == "https://gitlab.example.org/group/proj/-/archive/v1/proj-v1.tar.gz"
         public = Kit.located(f"vcpkg_from_gitlab(REPO group/proj REF v1 SHA512 {SHA512})")
         assert public is not None and public.url.startswith(
             "https://gitlab.com/group/proj/-/archive/v1/"
@@ -228,9 +216,7 @@ class TestTheArchiveEachCallNames:
         self,
     ) -> None:
         assert (
-            Kit.located(
-                f"vcpkg_download_distfile(A URLS http://example.org/a.tgz SHA512 {SHA512})"
-            )
+            Kit.located(f"vcpkg_download_distfile(A URLS http://example.org/a.tgz SHA512 {SHA512})")
             is None
         )
         assert (
@@ -247,9 +233,7 @@ class TestTheArchiveEachCallNames:
         assert found is not None and found.filename == "x y.tgz"
 
     @pytest.mark.parametrize("digest", ["", "ab" * 63, "zz" * 64, "${SHA}"])
-    def test_a_port_with_no_sha512_of_the_right_width_has_no_archive(
-        self, digest: str
-    ) -> None:
+    def test_a_port_with_no_sha512_of_the_right_width_has_no_archive(self, digest: str) -> None:
         assert Kit.located(f"vcpkg_from_github(REPO o/r REF v1 SHA512 {digest})") is None
 
     def test_a_portfile_with_no_download_call_or_no_portfile_has_no_archive(
@@ -266,12 +250,7 @@ class TestTheArchiveEachCallNames:
 
 class TestBlobsAreOnlyKeptWhenTheyAreTheirHash:
     def blob(self, raw: bytes, sha: str | None = None) -> dict[str, Any]:
-        sha = (
-            sha
-            or hashlib.sha1(
-                b"blob %d\0" % len(raw) + raw, usedforsecurity=False
-            ).hexdigest()
-        )
+        sha = sha or hashlib.sha1(b"blob %d\0" % len(raw) + raw, usedforsecurity=False).hexdigest()
         return {
             f"{VcpkgArchive.API}/blobs/{sha}": {
                 "encoding": "base64",
@@ -298,9 +277,7 @@ class TestBlobsAreOnlyKeptWhenTheyAreTheirHash:
 
     def test_a_document_that_is_not_under_the_blobs_path_is_ignored(self) -> None:
         assert (
-            VcpkgArchive.blobs(
-                {"https://example.org/x": {"encoding": "base64", "content": "eA=="}}
-            )
+            VcpkgArchive.blobs({"https://example.org/x": {"encoding": "base64", "content": "eA=="}})
             == {}
         )
 
@@ -367,8 +344,5 @@ class TestWhatIsAskedAndFollowed:
     def test_three_documents_or_a_tree_that_is_not_a_table_follow_nothing(self) -> None:
         assert SOURCE.followed("demo", "1.0", {"a": {}, "b": {}, "c": {}}) == ()
         assert (
-            SOURCE.followed(
-                "demo", "1.0", {"a": {}, f"{VcpkgArchive.API}/git/trees/x": []}
-            )
-            == ()
+            SOURCE.followed("demo", "1.0", {"a": {}, f"{VcpkgArchive.API}/git/trees/x": []}) == ()
         )

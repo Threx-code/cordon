@@ -57,12 +57,12 @@ class BazelWriter(FixWriter):
                 )
             plan.append((module, moved, lock if locked is not None else None, locked))
         changed: list[Path] = []
-        for module, moved, lock, locked in plan:
+        for module, moved, lock_path, locked in plan:
             RepoFiles.put(module, moved)
             changed.append(module)
-            if lock is not None and locked is not None:
-                RepoFiles.put(lock, locked)
-                changed.append(lock)
+            if lock_path is not None and locked is not None:
+                RepoFiles.put(lock_path, locked)
+                changed.append(lock_path)
         if not changed:
             raise FixRefused(f"no MODULE.bazel here depends on {spec.name} {spec.from_version}")
         return changed

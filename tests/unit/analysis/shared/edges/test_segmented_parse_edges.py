@@ -102,9 +102,7 @@ class TestFindingTheEndOfALiteral:
     def test_a_read_that_returns_nothing_ends_the_search_at_the_size(self) -> None:
         assert Segments._closing(Kit.reader(b""), 0, 10, "*/") == 10
 
-    def test_a_comment_end_is_found_in_a_later_chunk(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
+    def test_a_comment_end_is_found_in_a_later_chunk(self, monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.setattr(Segments, "SIZE", 4)
         data = b"aaaaaaaaaa*/b"
         assert Segments._closing(Kit.reader(data), 0, len(data), "*/") == 10
@@ -158,9 +156,7 @@ class TestAPieceThatIsNotTheFilesOwnBytes:
 
         assert WholeFileCalls.view(self.provider(), Changed(), 0, b"run(1);") is None
 
-    def test_only_the_last_few_files_calls_are_kept(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
+    def test_only_the_last_few_files_calls_are_kept(self, monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.setattr(WholeFileCalls, "KEPT", 2)
         provider = self.provider()
         sources = [BytesWindows(f"run({n});\n".encode()) for n in range(4)]

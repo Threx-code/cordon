@@ -80,9 +80,7 @@ class TestWhatIsOffered:
     ) -> None:
         registry = Reads.of(monkeypatch, Wire.signed(Wire.package(Wire.release())))
         assert set(Reads.versions()) == {"1.0.0"}
-        assert registry.asked == [
-            (f"{BASE}/packages/jason", "application/octet-stream")
-        ]
+        assert registry.asked == [(f"{BASE}/packages/jason", "application/octet-stream")]
 
     def test_a_retired_release_is_not_offered_and_the_others_are(
         self, monkeypatch: pytest.MonkeyPatch
@@ -130,9 +128,7 @@ class TestWhatIsOffered:
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         other = Wire.field(2, Wire.release(b"9.9.9")) + Wire.number(3, 7)
-        Reads.of(
-            monkeypatch, Wire.signed(Wire.package(Wire.release(b"1.0.0"), extra=other))
-        )
+        Reads.of(monkeypatch, Wire.signed(Wire.package(Wire.release(b"1.0.0"), extra=other)))
         assert set(Reads.versions()) == {"1.0.0"}
 
     def test_the_payload_is_the_first_field_even_when_another_length_delimited_field_comes_before_it(

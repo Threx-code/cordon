@@ -61,39 +61,29 @@ class TestWhatAWatchedFileMayReach:
         watch.place("open", str(tmp_path / "elsewhere" / "f.txt"), "rb")
         assert watch.reached == "open outside the package"
 
-    def test_reading_the_standard_library_is_not_a_reach(
-        self, tmp_path, monkeypatch
-    ) -> None:
+    def test_reading_the_standard_library_is_not_a_reach(self, tmp_path, monkeypatch) -> None:
         watch = self.watch(tmp_path, monkeypatch)
         watch.place("open", str(tmp_path / "stdlib" / "json" / "x.py"), "rb")
         assert watch.reached == ""
 
-    def test_writing_into_an_allowed_place_is_still_a_reach(
-        self, tmp_path, monkeypatch
-    ) -> None:
+    def test_writing_into_an_allowed_place_is_still_a_reach(self, tmp_path, monkeypatch) -> None:
         watch = self.watch(tmp_path, monkeypatch)
         watch.place("open", str(tmp_path / "stdlib" / "x.py"), "w")
         assert watch.reached == "open outside the package"
 
     @pytest.mark.parametrize("event", sorted(Watch.NETWORK | Watch.PROCESS))
-    def test_a_network_or_process_event_is_a_reach(
-        self, event, tmp_path, monkeypatch
-    ) -> None:
+    def test_a_network_or_process_event_is_a_reach(self, event, tmp_path, monkeypatch) -> None:
         watch = self.watch(tmp_path, monkeypatch)
         Watch._judge(watch, event, ())
         assert watch.reached == event
 
-    def test_an_open_of_a_file_descriptor_is_not_a_path(
-        self, tmp_path, monkeypatch
-    ) -> None:
+    def test_an_open_of_a_file_descriptor_is_not_a_path(self, tmp_path, monkeypatch) -> None:
         watch = self.watch(tmp_path, monkeypatch)
         Watch._judge(watch, "open", (3, "rb"))
         Watch._judge(watch, "open", ())
         assert watch.reached == ""
 
-    def test_a_judgement_that_fails_counts_as_reached(
-        self, tmp_path, monkeypatch
-    ) -> None:
+    def test_a_judgement_that_fails_counts_as_reached(self, tmp_path, monkeypatch) -> None:
         watch = self.watch(tmp_path, monkeypatch)
 
         def broken(*_args):
@@ -116,9 +106,7 @@ class TestThePackageIdentity:
         from cordon_scanner.version import __version__
 
         monkeypatch.setattr(PackagePaths, "root", staticmethod(lambda: tmp_path))
-        monkeypatch.setattr(
-            CacheSignature, "_wheel_record", staticmethod(lambda root: None)
-        )
+        monkeypatch.setattr(CacheSignature, "_wheel_record", staticmethod(lambda root: None))
         CacheSignature._package_hash.cache_clear()
         try:
             assert CacheSignature._package_hash() == f"nosource-{__version__}"
@@ -163,9 +151,7 @@ class TestThePackageIdentity:
         monkeypatch.setattr(metadata, "distribution", lambda _name: fake)
         assert CacheSignature._wheel_record(tmp_path) is None
 
-    def test_a_record_of_a_copy_elsewhere_is_not_borrowed(
-        self, tmp_path, monkeypatch
-    ) -> None:
+    def test_a_record_of_a_copy_elsewhere_is_not_borrowed(self, tmp_path, monkeypatch) -> None:
         from importlib import metadata
 
         record = "cordon_scanner/engine/cache.py,sha256=x,1\n"
@@ -173,9 +159,7 @@ class TestThePackageIdentity:
         monkeypatch.setattr(metadata, "distribution", lambda _name: fake)
         assert CacheSignature._wheel_record(tmp_path / "source") is None
 
-    def test_the_record_of_the_running_copy_is_used(
-        self, tmp_path, monkeypatch
-    ) -> None:
+    def test_the_record_of_the_running_copy_is_used(self, tmp_path, monkeypatch) -> None:
         from importlib import metadata
 
         record = "cordon_scanner/engine/cache.py,sha256=x,1\n"
@@ -196,23 +180,16 @@ class TestTheRuleFileDigest:
 
         assert CacheSignature._rule_file_digest(Config()) == ""
 
-    def test_a_rule_file_that_cannot_be_read_is_named_so(
-        self, tmp_path, monkeypatch
-    ) -> None:
+    def test_a_rule_file_that_cannot_be_read_is_named_so(self, tmp_path, monkeypatch) -> None:
         from cordon_scanner.detect.registry import RuleFiles
 
         def refuse(_name):
             raise OSError("gone")
 
         monkeypatch.setattr(RuleFiles, "files", staticmethod(refuse))
-        assert (
-            CacheSignature._rule_file_digest(self.config(tmp_path / "r.yml"))
-            == "unreadable"
-        )
+        assert CacheSignature._rule_file_digest(self.config(tmp_path / "r.yml")) == "unreadable"
 
-    def test_an_include_the_rules_refuse_is_named_so(
-        self, tmp_path, monkeypatch
-    ) -> None:
+    def test_an_include_the_rules_refuse_is_named_so(self, tmp_path, monkeypatch) -> None:
         from cordon_scanner.detect.registry import RuleFiles
 
         def refuse(_name):
@@ -220,8 +197,7 @@ class TestTheRuleFileDigest:
 
         monkeypatch.setattr(RuleFiles, "files", staticmethod(refuse))
         assert (
-            CacheSignature._rule_file_digest(self.config(tmp_path / "r.yml"))
-            == "does-not-compile"
+            CacheSignature._rule_file_digest(self.config(tmp_path / "r.yml")) == "does-not-compile"
         )
 
     def test_a_changed_rule_file_changes_the_digest(self, tmp_path) -> None:
@@ -254,9 +230,7 @@ class TestTheAuthenticationKey:
         assert path.read_bytes() == secret
         assert path.stat().st_mode & 0o777 == 0o600
 
-    def test_a_key_another_process_made_meanwhile_is_read(
-        self, tmp_path, monkeypatch
-    ) -> None:
+    def test_a_key_another_process_made_meanwhile_is_read(self, tmp_path, monkeypatch) -> None:
         cache = Keyed.cache(tmp_path, monkeypatch)
         keys = cache.key_dir()
         real_open = os.open
@@ -324,9 +298,7 @@ class TestWhatAnEntryMustLookLike:
     def verify(cache: ScanCache, payload) -> bool:
         return cache._verify(payload, CacheKey(**BASE_KEY))
 
-    def test_a_payload_that_is_not_an_object_is_refused(
-        self, tmp_path, monkeypatch
-    ) -> None:
+    def test_a_payload_that_is_not_an_object_is_refused(self, tmp_path, monkeypatch) -> None:
         cache = Keyed.cache(tmp_path, monkeypatch)
         assert self.verify(cache, ["findings"]) is False
 
@@ -339,33 +311,22 @@ class TestWhatAnEntryMustLookLike:
             {"mac": "x", "findings": [], "facts": 7},
         ],
     )
-    def test_an_entry_missing_a_part_is_refused(
-        self, tmp_path, monkeypatch, payload
-    ) -> None:
+    def test_an_entry_missing_a_part_is_refused(self, tmp_path, monkeypatch, payload) -> None:
         cache = Keyed.cache(tmp_path, monkeypatch)
         assert self.verify(cache, payload) is False
 
-    def test_an_entry_is_refused_when_there_is_no_key(
-        self, tmp_path, monkeypatch
-    ) -> None:
+    def test_an_entry_is_refused_when_there_is_no_key(self, tmp_path, monkeypatch) -> None:
         cache = Keyed.cache(tmp_path, monkeypatch)
         monkeypatch.setattr(ScanCache, "_secret", lambda self: None)
         assert self.verify(cache, {"mac": "x", "findings": [], "facts": ""}) is False
 
-    def test_a_wrong_mac_is_refused_and_the_right_one_accepted(
-        self, tmp_path, monkeypatch
-    ) -> None:
+    def test_a_wrong_mac_is_refused_and_the_right_one_accepted(self, tmp_path, monkeypatch) -> None:
         cache = Keyed.cache(tmp_path, monkeypatch)
         key = CacheKey(**BASE_KEY)
         good = cache._mac(ScanCache._authenticated([], ""), key)
         assert self.verify(cache, {"mac": good, "findings": [], "facts": ""}) is True
-        assert (
-            self.verify(cache, {"mac": "0" * 64, "findings": [], "facts": ""}) is False
-        )
-        assert (
-            self.verify(cache, {"mac": good, "findings": [], "facts": "swapped"})
-            is False
-        )
+        assert self.verify(cache, {"mac": "0" * 64, "findings": [], "facts": ""}) is False
+        assert self.verify(cache, {"mac": good, "findings": [], "facts": "swapped"}) is False
 
     def test_findings_that_carry_a_suppression_come_back_with_it(
         self, tmp_path, monkeypatch
@@ -385,17 +346,13 @@ class TestWhatAnEntryMustLookLike:
         got = cache.get(key)
         assert got is not None and got[0].suppressed == finding.suppressed
 
-    def test_a_result_larger_than_the_limit_is_not_stored(
-        self, tmp_path, monkeypatch
-    ) -> None:
+    def test_a_result_larger_than_the_limit_is_not_stored(self, tmp_path, monkeypatch) -> None:
         cache = Keyed.cache(tmp_path, monkeypatch)
         key = CacheKey(**BASE_KEY)
         cache.put(key, [CacheHelpers.make_finding()], limit=100)
         assert cache.size() == (0, 0)
 
-    def test_a_cache_that_cannot_write_stops_trying(
-        self, tmp_path, monkeypatch
-    ) -> None:
+    def test_a_cache_that_cannot_write_stops_trying(self, tmp_path, monkeypatch) -> None:
         cache = Keyed.cache(tmp_path, monkeypatch)
         key = CacheKey(**BASE_KEY)
 
@@ -407,9 +364,7 @@ class TestWhatAnEntryMustLookLike:
         assert cache._writable is False
         assert cache.get(key) is None
 
-    def test_a_failed_rename_leaves_no_temporary_file(
-        self, tmp_path, monkeypatch
-    ) -> None:
+    def test_a_failed_rename_leaves_no_temporary_file(self, tmp_path, monkeypatch) -> None:
         cache = Keyed.cache(tmp_path, monkeypatch)
         key = CacheKey(**BASE_KEY)
 
@@ -432,17 +387,13 @@ class TestKeepingTheEntries:
             paths.append(cache._path(key))
         return paths
 
-    def test_a_missing_directory_has_nothing_to_prune_clear_or_count(
-        self, tmp_path
-    ) -> None:
+    def test_a_missing_directory_has_nothing_to_prune_clear_or_count(self, tmp_path) -> None:
         cache = ScanCache(tmp_path / "none")
         assert cache.prune() == 0
         assert cache.clear() == 0
         assert cache.size() == (0, 0)
 
-    def test_prune_removes_only_entries_older_than_the_age(
-        self, tmp_path, monkeypatch
-    ) -> None:
+    def test_prune_removes_only_entries_older_than_the_age(self, tmp_path, monkeypatch) -> None:
         cache = Keyed.cache(tmp_path, monkeypatch)
         old, new = self.filled(cache, 2)
         long_ago = time.time() - 40 * 86400
@@ -450,9 +401,7 @@ class TestKeepingTheEntries:
         assert cache.prune(max_age_days=30) == 1
         assert not old.exists() and new.exists()
 
-    def test_prune_skips_an_entry_it_cannot_inspect(
-        self, tmp_path, monkeypatch
-    ) -> None:
+    def test_prune_skips_an_entry_it_cannot_inspect(self, tmp_path, monkeypatch) -> None:
         cache = Keyed.cache(tmp_path, monkeypatch)
         (entry,) = self.filled(cache, 1)
         monkeypatch.setattr(
@@ -513,9 +462,7 @@ class TestKeepingTheEntries:
 
 
 class TestTheDigestsStayStable:
-    def test_the_package_hash_of_a_tree_changes_with_a_file(
-        self, tmp_path, monkeypatch
-    ) -> None:
+    def test_the_package_hash_of_a_tree_changes_with_a_file(self, tmp_path, monkeypatch) -> None:
         from cordon_scanner.foundation.paths import PackagePaths
 
         (tmp_path / "sub").mkdir()
@@ -524,9 +471,7 @@ class TestTheDigestsStayStable:
         (tmp_path / "__pycache__").mkdir()
         (tmp_path / "__pycache__" / "m.pyc").write_bytes(b"x")
         monkeypatch.setattr(PackagePaths, "root", staticmethod(lambda: tmp_path))
-        monkeypatch.setattr(
-            CacheSignature, "_wheel_record", staticmethod(lambda root: None)
-        )
+        monkeypatch.setattr(CacheSignature, "_wheel_record", staticmethod(lambda root: None))
         CacheSignature._package_hash.cache_clear()
         try:
             before = CacheSignature._package_hash()
@@ -548,18 +493,14 @@ class TestWhenNothingIsStored:
         assert cache.get(key) is None
         assert not (tmp_path / "entries").exists()
 
-    def test_a_result_that_says_it_is_incomplete_is_not_stored(
-        self, tmp_path, monkeypatch
-    ) -> None:
+    def test_a_result_that_says_it_is_incomplete_is_not_stored(self, tmp_path, monkeypatch) -> None:
         cache = Keyed.cache(tmp_path, monkeypatch)
         key = CacheKey(**BASE_KEY)
         incomplete = sorted(cache_module.NOT_A_RESULT)[0]
         cache.put(key, [CacheHelpers.make_finding(incomplete)])
         assert cache.size() == (0, 0)
 
-    def test_a_directory_that_cannot_be_written_stores_nothing(
-        self, tmp_path, monkeypatch
-    ) -> None:
+    def test_a_directory_that_cannot_be_written_stores_nothing(self, tmp_path, monkeypatch) -> None:
         cache = Keyed.cache(tmp_path, monkeypatch)
         blocker = tmp_path / "entries"
         blocker.write_text("a file where the directory should be", encoding="utf-8")

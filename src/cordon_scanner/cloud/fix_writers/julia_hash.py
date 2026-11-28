@@ -10,7 +10,10 @@ import hashlib
 import re
 from dataclasses import dataclass
 from functools import cmp_to_key
-from typing import Any, ClassVar
+from typing import TYPE_CHECKING, Any, ClassVar
+
+if TYPE_CHECKING:
+    from collections.abc import Sequence
 
 
 @dataclass(frozen=True)
@@ -114,18 +117,21 @@ class Range:
                 return False
         return False
 
+    @staticmethod
+    def _dotted(parts: Sequence[int]) -> str:
+        return ".".join(str(p) for p in parts)
+
     def text(self) -> str:
         m, n = self.lower.n, self.upper.n
-        join = lambda parts: ".".join(str(p) for p in parts)  # noqa: E731
         if (m, n) == (0, 0):
             return "*"
         if m == 0:
-            return "0 -" + join(self.upper.t)
+            return "0 -" + self._dotted(self.upper.t)
         if n == 0:
-            return join(self.lower.t) + " - *"
-        out = join(self.lower.t[:m])
+            return self._dotted(self.lower.t) + " - *"
+        out = self._dotted(self.lower.t[:m])
         if self.lower != self.upper:
-            out += " - " + join(self.upper.t[:n])
+            out += " - " + self._dotted(self.upper.t[:n])
         return out
 
 

@@ -64,17 +64,10 @@ class TestExcludedArgument:
 
 class TestMatchedArgument:
     def test_a_query_with_no_pattern_keeps_every_named_call(self) -> None:
-        assert (
-            Calls.kept(
-                AstQuery(calls=frozenset({"eval"})), "eval(a); eval(b); other(c);"
-            )
-            == 2
-        )
+        assert Calls.kept(AstQuery(calls=frozenset({"eval"})), "eval(a); eval(b); other(c);") == 2
 
     def test_a_pattern_over_all_arguments_matches_the_folded_text(self) -> None:
-        query = AstQuery(
-            calls=frozenset({"eval"}), argument_matches=re.compile("needle")
-        )
+        query = AstQuery(calls=frozenset({"eval"}), argument_matches=re.compile("needle"))
         assert Calls.kept(query, "eval('a needle b'); eval('hay');") == 1
 
     def test_a_pattern_on_an_argument_the_call_did_not_pass_is_not_a_match(
@@ -90,9 +83,7 @@ class TestMatchedArgument:
 
 
 class TestCallBound:
-    def test_calls_past_the_bound_are_not_considered(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
+    def test_calls_past_the_bound_are_not_considered(self, monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.setattr(astquery, "MAX_CALLS", 2)
         query = AstQuery(calls=frozenset({"eval"}))
         assert Calls.kept(query, "eval(a); eval(b); eval(c); eval(d);") == 2

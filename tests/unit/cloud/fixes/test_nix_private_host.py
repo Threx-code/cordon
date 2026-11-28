@@ -61,23 +61,15 @@ class Locks:
         return (
             nodes[key]["locked"]
             if key in nodes
-            else next(
-                n["locked"]
-                for n in nodes.values()
-                if n.get("locked", {}).get("repo") == key
-            )
+            else next(n["locked"] for n in nodes.values() if n.get("locked", {}).get("repo") == key)
         )
 
 
 class Host:
     """The host's answers: the kept archive for each URL, the requests it was sent, and the answers it gives instead."""
 
-    def __init__(
-        self, archives: dict[str, str], redirects: dict[str, str] | None = None
-    ) -> None:
-        self.archives = {
-            url: (GIT / name).read_bytes() for url, name in archives.items()
-        }
+    def __init__(self, archives: dict[str, str], redirects: dict[str, str] | None = None) -> None:
+        self.archives = {url: (GIT / name).read_bytes() for url, name in archives.items()}
         self.redirects = redirects or {}
         self.requests: list[tuple[str, dict[str, str]]] = []
 
@@ -99,9 +91,7 @@ class ListedRefs:
     def __init__(self, text: str) -> None:
         self.text = text
 
-    def __call__(
-        self, command: list[str], **_: Any
-    ) -> subprocess.CompletedProcess[bytes]:
+    def __call__(self, command: list[str], **_: Any) -> subprocess.CompletedProcess[bytes]:
         return subprocess.CompletedProcess(command, 0, self.text.encode(), b"")
 
 
@@ -123,9 +113,7 @@ class Setup:
 
     @staticmethod
     def vet_refs() -> str:
-        return (
-            f"{NEW_VET}\tHEAD\n{NEW_VET}\trefs/heads/main\n{OLD_VET}\trefs/heads/old\n"
-        )
+        return f"{NEW_VET}\tHEAD\n{NEW_VET}\trefs/heads/main\n{OLD_VET}\trefs/heads/old\n"
 
 
 class Fixtures:
@@ -179,21 +167,17 @@ class TestGiteaMatch(Fixtures):
     ) -> None:
         payload, _ = self.run()
         NixWriter().check("gitea/gitea-vet", NEW_VET, payload)
-        (tmp_path / "flake.lock").write_text(
-            TestTheFallbackWrites.LOCK, encoding="utf-8"
-        )
+        (tmp_path / "flake.lock").write_text(TestTheFallbackWrites.LOCK, encoding="utf-8")
         spec = Spec.of(OLD_VET, NEW_VET, payload)
         DependencyFixer.apply(tmp_path, spec)
-        written = json.loads((tmp_path / "flake.lock").read_text(encoding="utf-8"))[
-            "nodes"
-        ]["vet"]
+        written = json.loads((tmp_path / "flake.lock").read_text(encoding="utf-8"))["nodes"]["vet"]
         newer = Locks.node("flake.lock.git-gitea-and-github", "vet")
-        assert {
-            k: written["locked"][k] for k in ("rev", "narHash", "lastModified")
-        } == {k: newer[k] for k in ("rev", "narHash", "lastModified")}
-        assert (
-            "revCount" not in written["locked"]
-        ), "a count the archive cannot give is not left stale"
+        assert {k: written["locked"][k] for k in ("rev", "narHash", "lastModified")} == {
+            k: newer[k] for k in ("rev", "narHash", "lastModified")
+        }
+        assert "revCount" not in written["locked"], (
+            "a count the archive cannot give is not left stale"
+        )
         assert written["original"] == {
             "ref": "main",
             "type": "git",
@@ -220,15 +204,11 @@ class TestGitLabAndGitHub(Fixtures):
         rev = locked["rev"]
         first = f"{Setup.BASE}/api/v3/repos/nix-systems/default/tarball/{rev}"
         final = f"{Setup.BASE}/codeload/nix-systems/default/legacy.tar.gz/{rev}"
-        host = Host(
-            {final: "github-nix-systems-default-d36eeed1.tar.gz"}, {first: final}
-        )
+        host = Host({final: "github-nix-systems-default-d36eeed1.tar.gz"}, {first: final})
         archive = HostArchive(
             PrivateRegistry(Setup.BASE, "ACME_TOKEN"), HostKinds.TABLE["github"], host
         )
-        assert (
-            archive.hash("nix-systems/default", rev, Budget())[0] == locked["narHash"]
-        )
+        assert archive.hash("nix-systems/default", rev, Budget())[0] == locked["narHash"]
         assert [u for u, _ in host.requests] == [first, final]
         assert all(h["authorization"] == f"Bearer {SECRET}" for _, h in host.requests)
 
@@ -272,9 +252,9 @@ class TestSelfCheckFails(Fixtures):
             "ref": "3.0.x",
             "fallback": "self-check",
         }
-        assert (
-            len(host.requests) == 1
-        ), "the new commit's archive is not fetched once the check has failed"
+        assert len(host.requests) == 1, (
+            "the new commit's archive is not fetched once the check has failed"
+        )
 
     def test_no_hash_is_carried_in_a_fallback(self) -> None:
         locked = Locks.node("flake.lock.git-gitea-and-github", "lexer")
@@ -303,10 +283,7 @@ class TestSelfCheckFails(Fixtures):
         host = Host({})
         builder = Setup.builder(host, facts, "gitea")
         builder.name = "gitea/gitea-vet"
-        assert (
-            builder.payload({NEW_VET: {"ref": ""}}, OLD_VET, NEW_VET)["fallback"]
-            == "self-check"
-        )
+        assert builder.payload({NEW_VET: {"ref": ""}}, OLD_VET, NEW_VET)["fallback"] == "self-check"
         assert host.requests == []
 
     def test_an_archive_that_is_not_a_tarball_or_is_missing_falls_back_rather_than_failing_the_fix(
@@ -320,18 +297,13 @@ class TestSelfCheckFails(Fixtures):
             "gitea",
         )
         builder.name = "gitea/gitea-vet"
-        assert (
-            builder.payload({NEW_VET: {"ref": ""}}, OLD_VET, NEW_VET)["fallback"]
-            == "self-check"
-        )
+        assert builder.payload({NEW_VET: {"ref": ""}}, OLD_VET, NEW_VET)["fallback"] == "self-check"
 
 
 class TestBudget(Fixtures):
     URLS = TestGiteaMatch.URLS
 
-    def build(
-        self, budget: Budget, host: Host | None = None
-    ) -> tuple[dict[str, Any], Host]:
+    def build(self, budget: Budget, host: Host | None = None) -> tuple[dict[str, Any], Host]:
         host = host or Host(self.URLS)
         locked = Locks.node("flake.lock.git-gitea-older", "vet")
         builder = Setup.builder(
@@ -380,8 +352,7 @@ class TestUnknownHost(Fixtures):
             host, {"type": "git", "ref": "main", "nar_hash": locked["narHash"]}, ""
         )
         assert (
-            builder.payload({NEW_VET: {"ref": "main"}}, OLD_VET, NEW_VET)["fallback"]
-            == "host-type"
+            builder.payload({NEW_VET: {"ref": "main"}}, OLD_VET, NEW_VET)["fallback"] == "host-type"
         )
         assert host.requests == []
 
@@ -393,17 +364,10 @@ class TestUnknownHost(Fixtures):
     def test_an_input_locked_as_github_or_gitlab_is_on_that_kind_of_host_unless_the_operator_says_otherwise(
         self,
     ) -> None:
+        assert Setup.builder(Host({}), {"type": "github"}).kind() is HostKinds.TABLE["github"]
+        assert Setup.builder(Host({}), {"type": "gitlab"}).kind() is HostKinds.TABLE["gitlab"]
         assert (
-            Setup.builder(Host({}), {"type": "github"}).kind()
-            is HostKinds.TABLE["github"]
-        )
-        assert (
-            Setup.builder(Host({}), {"type": "gitlab"}).kind()
-            is HostKinds.TABLE["gitlab"]
-        )
-        assert (
-            Setup.builder(Host({}), {"type": "github"}, "gitea").kind()
-            is HostKinds.TABLE["gitea"]
+            Setup.builder(Host({}), {"type": "github"}, "gitea").kind() is HostKinds.TABLE["gitea"]
         )
 
     @pytest.mark.parametrize("name", ["../x/y", "a/b/c", "a", "-x/y", "a/..", "a b/c"])
@@ -415,12 +379,8 @@ class TestUnknownHost(Fixtures):
             Setup.builder(host, {"type": "git", "ref": ""}, "gitea").versions(name)
         assert host.requests == []
 
-    @pytest.mark.parametrize(
-        "rev", ["main", "A" * 40, "a" * 39, "a" * 40 + "/../x", ""]
-    )
-    def test_a_commit_that_is_not_forty_hex_digits_is_not_put_in_an_address(
-        self, rev: str
-    ) -> None:
+    @pytest.mark.parametrize("rev", ["main", "A" * 40, "a" * 39, "a" * 40 + "/../x", ""])
+    def test_a_commit_that_is_not_forty_hex_digits_is_not_put_in_an_address(self, rev: str) -> None:
         archive = HostArchive(
             PrivateRegistry(Setup.BASE, "ACME_TOKEN"),
             HostKinds.TABLE["gitea"],
@@ -469,10 +429,7 @@ class TestTheFallbackWrites(Fixtures):
         changed = DependencyFixer.apply(repo, self.spec())
         assert changed == ["flake.lock"]
         document = json.loads((repo / "flake.lock").read_text(encoding="utf-8"))
-        assert (
-            "vet" not in document["nodes"]
-            and document["nodes"]["root"].get("inputs", {}) == {}
-        )
+        assert "vet" not in document["nodes"] and document["nodes"]["root"].get("inputs", {}) == {}
         assert (repo / "flake.nix").read_text(encoding="utf-8") == self.FLAKE
 
     def test_a_tag_input_has_its_ref_moved_in_flake_nix_and_its_lock_entry_dropped(
@@ -484,15 +441,8 @@ class TestTheFallbackWrites(Fixtures):
         (repo / "flake.lock").write_text(lock, encoding="utf-8")
         changed = DependencyFixer.apply(repo, self.spec("v1.1.0"))
         assert sorted(changed) == ["flake.lock", "flake.nix"]
-        assert (repo / "flake.nix").read_text(encoding="utf-8") == flake.replace(
-            "v1.0.0", "v1.1.0"
-        )
-        assert (
-            "vet"
-            not in json.loads((repo / "flake.lock").read_text(encoding="utf-8"))[
-                "nodes"
-            ]
-        )
+        assert (repo / "flake.nix").read_text(encoding="utf-8") == flake.replace("v1.0.0", "v1.1.0")
+        assert "vet" not in json.loads((repo / "flake.lock").read_text(encoding="utf-8"))["nodes"]
 
     def test_a_flake_nix_that_does_not_name_the_input_with_its_ref_is_left_to_the_author(
         self, tmp_path: Path
@@ -570,9 +520,7 @@ class TestTheRunnerHandsTheOperatorsKindToTheBuilder(Fixtures):
             seen.append(self.host_type)
             return {"rev": target, "ref": "", "fallback": "budget"}
 
-        monkeypatch.setattr(
-            NixBuilder, "versions", lambda self, name: {NEW_VET: {"ref": ""}}
-        )
+        monkeypatch.setattr(NixBuilder, "versions", lambda self, name: {NEW_VET: {"ref": ""}})
         monkeypatch.setattr(NixBuilder, "payload", payload)
         options = {
             "stage": "payload",
@@ -602,9 +550,7 @@ class TestTheRunnerHandsTheOperatorsKindToTheBuilder(Fixtures):
                 registries=(PrivateRegistry(Setup.BASE, "ACME_TOKEN"),),
                 git_host_types=kinds,
             )
-            assert (
-                runner.CloudRunner.execute_build(job, config)["status"] == "succeeded"
-            )
+            assert runner.CloudRunner.execute_build(job, config)["status"] == "succeeded"
             assert seen[-1] == expected
 
 
@@ -679,9 +625,7 @@ class TestTheFallbackPullRequestEndToEnd(Fixtures):
             )
             return destination
 
-        monkeypatch.setattr(
-            runner.CloudRunner, "heartbeat", staticmethod(lambda *a, **k: True)
-        )
+        monkeypatch.setattr(runner.CloudRunner, "heartbeat", staticmethod(lambda *a, **k: True))
         work = tmp_path / "work"
         work.mkdir()
         config = runner.RunnerConfig(
@@ -712,9 +656,7 @@ class TestTheFallbackPullRequestEndToEnd(Fixtures):
                 "payload": payload,
             },
         )
-        outcome = runner.CloudRunner.execute_fix(
-            job, config, fetchers={"git": fetch}, run=run
-        )
+        outcome = runner.CloudRunner.execute_fix(job, config, fetchers={"git": fetch}, run=run)
         return bare, outcome
 
     def test_a_fallback_changes_the_lock_and_the_ref_only_and_reports_the_lock_as_still_to_make(

@@ -122,9 +122,7 @@ class TestTheLatestRevision:
     def test_both_layouts_of_the_timestamp_are_read(
         self, monkeypatch: pytest.MonkeyPatch, stamp: str, seconds: str
     ) -> None:
-        assert self.build(
-            monkeypatch, "1.3.1", {"revision": REVISION, "time": stamp}
-        ) == {
+        assert self.build(monkeypatch, "1.3.1", {"revision": REVISION, "time": stamp}) == {
             "revision": REVISION,
             "timestamp": seconds,
         }

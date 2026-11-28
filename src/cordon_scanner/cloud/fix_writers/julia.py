@@ -38,18 +38,24 @@ class JuliaCompat:
             return False
         return any(cls._one(part.strip(), target) for part in compat.split(","))
 
+    @staticmethod
+    def _pad(numbers: tuple[int, ...]) -> tuple[int, ...]:
+        return numbers + (0,) * (3 - len(numbers))
+
     @classmethod
     def _one(cls, part: str, target: tuple[int, ...]) -> bool:
-        pad = lambda t: t + (0,) * (3 - len(t))  # noqa: E731
         hyphen = re.fullmatch(r"(\S+)\s+-\s+(\S+)", part)
         if hyphen:
-            low, high = cls.numbers(hyphen.group(1)), cls.numbers(hyphen.group(2))
-            return bool(low and high) and pad(low) <= target and target[: len(high)] <= high  # type: ignore[arg-type]
+            lowest = cls.numbers(hyphen.group(1))
+            high = cls.numbers(hyphen.group(2))
+            if not lowest or not high:
+                return False
+            return cls._pad(lowest) <= target and target[: len(high)] <= high
         found = re.fullmatch(r"([\^~=]?)\s*(v?\d+(?:\.\d+){0,2})", part)
         base = cls.numbers(found.group(2)) if found else None
         if not found or base is None:
             return False
-        low = pad(base)
+        low = cls._pad(base)
         operator = found.group(1)
         if operator == "=":
             return target == low
@@ -159,11 +165,9 @@ class JuliaWriter(FixWriter):
             return None
         text = project.read_text(encoding="utf-8")
         section = re.search(r"(?ms)^\[compat\]\s*\n(.*?)(?=^\[|\Z)", text)
-        held = (
-            re.search(rf'(?m)^{re.escape(spec.name)}\s*=\s*"([^"]*)"', section.group(1))
-            if section
-            else None
-        )
+        if section is None:
+            return None
+        held = re.search(rf'(?m)^{re.escape(spec.name)}\s*=\s*"([^"]*)"', section.group(1))
         if held is None:
             return None
         pin = re.fullmatch(r"(=\s*)" + re.escape(spec.from_version), held.group(1))

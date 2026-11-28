@@ -50,9 +50,7 @@ class Spec:
 
 
 class TestMavenReplacesOnlyWhatItMust:
-    def dependency(
-        self, group: str, artifact: str, version: str | None, extra: str = ""
-    ) -> str:
+    def dependency(self, group: str, artifact: str, version: str | None, extra: str = "") -> str:
         tag = f"<version>{version}</version>" if version else ""
         return f"<dependency><groupId>{group}</groupId><artifactId>{artifact}</artifactId>{tag}{extra}</dependency>"
 
@@ -61,9 +59,7 @@ class TestMavenReplacesOnlyWhatItMust:
         DependencyFixer.apply(tmp_path, Spec.maven())
         return (tmp_path / "pom.xml").read_text(encoding="utf-8")
 
-    def test_every_other_dependency_is_left_exactly_as_written(
-        self, tmp_path: Path
-    ) -> None:
+    def test_every_other_dependency_is_left_exactly_as_written(self, tmp_path: Path) -> None:
         mine = self.dependency("org.acme", "lib", "1.0")
         others = [
             self.dependency("org.acme", "other", "1.0"),
@@ -77,27 +73,19 @@ class TestMavenReplacesOnlyWhatItMust:
             + "".join([mine, *others])
             + "</dependencies></project>"
         )
-        assert self.apply(tmp_path, pom) == pom.replace(
-            mine, mine.replace("1.0", "2.0")
-        )
+        assert self.apply(tmp_path, pom) == pom.replace(mine, mine.replace("1.0", "2.0"))
 
-    def test_only_the_first_version_tag_of_the_dependency_is_changed(
-        self, tmp_path: Path
-    ) -> None:
+    def test_only_the_first_version_tag_of_the_dependency_is_changed(self, tmp_path: Path) -> None:
         pom = (
             "<project>"
-            + self.dependency(
-                "org.acme", "lib", "1.0", "<!-- <version>1.0</version> -->"
-            )
+            + self.dependency("org.acme", "lib", "1.0", "<!-- <version>1.0</version> -->")
             + "</project>"
         )
         assert self.apply(tmp_path, pom) == pom.replace(
             "<version>1.0</version>", "<version>2.0</version>", 1
         )
 
-    def test_only_the_first_place_that_holds_a_property_is_changed(
-        self, tmp_path: Path
-    ) -> None:
+    def test_only_the_first_place_that_holds_a_property_is_changed(self, tmp_path: Path) -> None:
         pom = (
             "<project><properties><held>1.0</held></properties>"
             "<profiles><profile><properties><held>1.0</held></properties></profile></profiles>"
@@ -105,9 +93,7 @@ class TestMavenReplacesOnlyWhatItMust:
             + self.dependency("org.acme", "lib", "${held}")
             + "</dependencies></project>"
         )
-        assert self.apply(tmp_path, pom) == pom.replace(
-            "<held>1.0</held>", "<held>2.0</held>", 1
-        )
+        assert self.apply(tmp_path, pom) == pom.replace("<held>1.0</held>", "<held>2.0</held>", 1)
 
     def test_a_property_that_holds_another_version_is_no_reason_to_refuse_a_literal_move_elsewhere(
         self, tmp_path: Path
@@ -120,9 +106,7 @@ class TestMavenReplacesOnlyWhatItMust:
             + "</dependencies></project>"
         )
         moved = self.apply(tmp_path, pom)
-        assert (
-            moved.count("<version>2.0</version>") == 1 and moved.count("${held}") == 2
-        )
+        assert moved.count("<version>2.0</version>") == 1 and moved.count("${held}") == 2
 
     def test_a_shared_property_that_holds_the_old_version_is_still_refused(
         self, tmp_path: Path
@@ -186,20 +170,16 @@ class TestCargoLocksAndManifests:
     def test_a_lock_and_a_manifest_in_crlf_stay_in_crlf_and_gain_no_stray_carriage_return(
         self, tmp_path: Path
     ) -> None:
-        manifest = '[package]\nname = "app"\n\n[dependencies]\nserde = "1.0.0" # pinned\nother = "1.0.0"\n'
+        manifest = (
+            '[package]\nname = "app"\n\n[dependencies]\nserde = "1.0.0" # pinned\nother = "1.0.0"\n'
+        )
         self.apply(tmp_path, self.lock(newline="\r\n"), manifest.replace("\n", "\r\n"))
         lock = (tmp_path / "Cargo.lock").read_bytes()
         toml = (tmp_path / "Cargo.toml").read_bytes()
         assert (
-            lock
-            == self.lock(newline="\r\n")
-            .replace(OLD, NEW)
-            .replace("1.0.0", "1.0.1")
-            .encode()
+            lock == self.lock(newline="\r\n").replace(OLD, NEW).replace("1.0.0", "1.0.1").encode()
         )
         assert (
             toml
-            == manifest.replace('serde = "1.0.0"', 'serde = "1.0.1"')
-            .replace("\n", "\r\n")
-            .encode()
+            == manifest.replace('serde = "1.0.0"', 'serde = "1.0.1"').replace("\n", "\r\n").encode()
         )

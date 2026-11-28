@@ -59,9 +59,7 @@ class Kit:
     """Helpers the tests below share."""
 
     @staticmethod
-    def http_error(
-        code: int, headers: dict[str, str] | None = None
-    ) -> urllib.error.HTTPError:
+    def http_error(code: int, headers: dict[str, str] | None = None) -> urllib.error.HTTPError:
         return urllib.error.HTTPError(URL, code, "status", headers or {}, io.BytesIO(b""))  # type: ignore[arg-type]
 
 
@@ -88,18 +86,12 @@ class TestOciBody(Fixtures):
         with pytest.raises(RegistryError, match="something other than JSON"):
             RegistryHttp.oci(URL, "application/json")
 
-    def test_the_body_is_returned_as_served_with_the_accept_header_asked_for(
-        self, opener
-    ) -> None:
+    def test_the_body_is_returned_as_served_with_the_accept_header_asked_for(self, opener) -> None:
         fake = opener(Answer(b"\x00raw\xff"))
         assert (
-            RegistryHttp.oci_bytes(URL, "application/vnd.oci.image.index.v1+json")
-            == b"\x00raw\xff"
+            RegistryHttp.oci_bytes(URL, "application/vnd.oci.image.index.v1+json") == b"\x00raw\xff"
         )
-        assert (
-            fake.requests[0].get_header("Accept")
-            == "application/vnd.oci.image.index.v1+json"
-        )
+        assert fake.requests[0].get_header("Accept") == "application/vnd.oci.image.index.v1+json"
 
     def test_a_missing_artefact_is_not_found(self, opener) -> None:
         opener(Kit.http_error(404))
@@ -111,9 +103,7 @@ class TestOciBody(Fixtures):
         with pytest.raises(RegistryError, match="HTTP 503 from an OCI registry"):
             RegistryHttp.oci_bytes(URL, "*/*")
 
-    def test_a_401_without_a_bearer_challenge_is_a_refusal_not_a_handshake(
-        self, opener
-    ) -> None:
+    def test_a_401_without_a_bearer_challenge_is_a_refusal_not_a_handshake(self, opener) -> None:
         fake = opener(Kit.http_error(401, {"WWW-Authenticate": 'Basic realm="x"'}))
         with pytest.raises(RegistryError, match="HTTP 401 from an OCI registry"):
             RegistryHttp.oci_bytes(URL, "*/*")
@@ -121,9 +111,7 @@ class TestOciBody(Fixtures):
 
     def test_a_connection_failure_says_what_failed(self, opener) -> None:
         opener(urllib.error.URLError(ConnectionRefusedError("Connection refused")))
-        with pytest.raises(
-            RegistryError, match="Connection refused asking an OCI registry"
-        ):
+        with pytest.raises(RegistryError, match="Connection refused asking an OCI registry"):
             RegistryHttp.oci_bytes(URL, "*/*")
 
 
@@ -148,9 +136,7 @@ class TestBearerHandshake(Fixtures):
 
     def test_a_realm_that_is_not_https_gets_no_request(self, opener) -> None:
         fake = opener(
-            Kit.http_error(
-                401, {"WWW-Authenticate": 'Bearer realm="http://auth.example/token"'}
-            )
+            Kit.http_error(401, {"WWW-Authenticate": 'Bearer realm="http://auth.example/token"'})
         )
         with pytest.raises(RegistryError, match="somewhere other than HTTPS"):
             RegistryHttp.oci_bytes(URL, "*/*")
@@ -162,16 +148,12 @@ class TestBearerHandshake(Fixtures):
             RegistryHttp.oci_bytes(URL, "*/*")
 
     def test_an_answer_with_no_token_is_refused(self, opener) -> None:
-        opener(
-            Kit.http_error(401, {"WWW-Authenticate": CHALLENGE}), Answer(b'{"access": "x"}')
-        )
+        opener(Kit.http_error(401, {"WWW-Authenticate": CHALLENGE}), Answer(b'{"access": "x"}'))
         with pytest.raises(RegistryError, match="gave no token"):
             RegistryHttp.oci_bytes(URL, "*/*")
 
     def test_a_token_that_is_not_a_string_is_refused(self, opener) -> None:
-        opener(
-            Kit.http_error(401, {"WWW-Authenticate": CHALLENGE}), Answer(b'{"token": 7}')
-        )
+        opener(Kit.http_error(401, {"WWW-Authenticate": CHALLENGE}), Answer(b'{"token": 7}'))
         with pytest.raises(RegistryError, match="gave no token"):
             RegistryHttp.oci_bytes(URL, "*/*")
 
@@ -193,9 +175,7 @@ class TestBearerHandshake(Fixtures):
         with pytest.raises(RegistryError, match="HTTP 403 from an OCI registry"):
             RegistryHttp.oci_bytes(URL, "*/*")
 
-    def test_a_connection_failure_after_the_handshake_says_what_failed(
-        self, opener
-    ) -> None:
+    def test_a_connection_failure_after_the_handshake_says_what_failed(self, opener) -> None:
         opener(
             Kit.http_error(401, {"WWW-Authenticate": CHALLENGE}),
             Answer(b'{"token": "t"}'),
@@ -211,9 +191,7 @@ class TestBlobRedirect(Fixtures):
     def test_a_blob_redirected_to_https_is_fetched_there_without_the_registry_token(
         self, opener
     ) -> None:
-        fake = opener(
-            Kit.http_error(307, {"Location": self.STORAGE}), Answer(b"blob-bytes")
-        )
+        fake = opener(Kit.http_error(307, {"Location": self.STORAGE}), Answer(b"blob-bytes"))
         assert RegistryHttp.oci_bytes(URL, "*/*", follow=True) == b"blob-bytes"
         assert fake.requests[1].full_url == self.STORAGE
         assert fake.requests[1].get_header("Authorization") is None
@@ -225,15 +203,11 @@ class TestBlobRedirect(Fixtures):
 
     def test_a_redirect_to_a_plain_http_address_is_refused(self, opener) -> None:
         fake = opener(Kit.http_error(302, {"Location": "http://storage.example/blob"}))
-        with pytest.raises(
-            RegistryError, match="redirected a blob somewhere other than HTTPS"
-        ):
+        with pytest.raises(RegistryError, match="redirected a blob somewhere other than HTTPS"):
             RegistryHttp.oci_bytes(URL, "*/*", follow=True)
         assert len(fake.requests) == 1
 
-    def test_a_redirect_after_the_handshake_is_followed_the_same_way(
-        self, opener
-    ) -> None:
+    def test_a_redirect_after_the_handshake_is_followed_the_same_way(self, opener) -> None:
         fake = opener(
             Kit.http_error(401, {"WWW-Authenticate": CHALLENGE}),
             Answer(b'{"token": "t"}'),
@@ -243,9 +217,7 @@ class TestBlobRedirect(Fixtures):
         assert RegistryHttp.oci_bytes(URL, "*/*", follow=True) == b"blob-bytes"
         assert fake.requests[3].get_header("Authorization") is None
 
-    def test_a_redirect_after_the_handshake_to_plain_http_is_refused(
-        self, opener
-    ) -> None:
+    def test_a_redirect_after_the_handshake_to_plain_http_is_refused(self, opener) -> None:
         opener(
             Kit.http_error(401, {"WWW-Authenticate": CHALLENGE}),
             Answer(b'{"token": "t"}'),

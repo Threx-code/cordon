@@ -23,9 +23,7 @@ class Real:
 
     @staticmethod
     def payload(ecosystem: str) -> dict[str, Any]:
-        return json.loads(
-            (FIXES / "payloads" / f"{ecosystem}.json").read_text(encoding="utf-8")
-        )
+        return json.loads((FIXES / "payloads" / f"{ecosystem}.json").read_text(encoding="utf-8"))
 
     @staticmethod
     def once(text: str, old: str, new: str) -> str:
@@ -72,14 +70,9 @@ class TestComposerOnSymfonyDemosLock:
     NEW_REF = "1f5f55bb4a9a230ff6d8a4ceccea31d10b0142ac"
 
     def payload(self) -> dict[str, Any]:
-        packagist = json.loads(Real.text("composer-monolog-p2.json"))["packages"][
-            "monolog/monolog"
-        ]
+        packagist = json.loads(Real.text("composer-monolog-p2.json"))["packages"]["monolog/monolog"]
         newest = packagist[0]
-        assert (
-            newest["version"] == "3.13.0"
-            and newest["dist"]["reference"] == self.NEW_REF
-        )
+        assert newest["version"] == "3.13.0" and newest["dist"]["reference"] == self.NEW_REF
         return {
             "reference": newest["dist"]["reference"],
             "dist_url": newest["dist"]["url"],
@@ -122,13 +115,13 @@ class TestGoModOnZerologsFiles:
     """rs/zerolog v1.18.0 requires github.com/pkg/errors v0.8.1 inside a require block; the checksum database's hashes for
     v0.9.1 (taken from the module's own zip) are the fix's values."""
 
-    def expected(
-        self, mod: str, total: str, payload: dict[str, Any]
-    ) -> tuple[str, str]:
+    def expected(self, mod: str, total: str, payload: dict[str, Any]) -> tuple[str, str]:
         new_mod = Real.once(
             mod, "\tgithub.com/pkg/errors v0.8.1\n", "\tgithub.com/pkg/errors v0.9.1\n"
         )
-        old_mod_line = "github.com/pkg/errors v0.8.1/go.mod h1:bwawxfHBFNV+L2hUp1rHADufV3IMtnDRdf1r5NINEl0=\n"
+        old_mod_line = (
+            "github.com/pkg/errors v0.8.1/go.mod h1:bwawxfHBFNV+L2hUp1rHADufV3IMtnDRdf1r5NINEl0=\n"
+        )
         new_total = Real.once(
             total,
             old_mod_line,
@@ -141,9 +134,7 @@ class TestGoModOnZerologsFiles:
     def test_the_require_moves_and_the_new_versions_two_lines_join_the_old_ones_in_the_real_go_sum(
         self, tmp_path: Path
     ) -> None:
-        mod, total = Real.text("go.mod.zerolog-v1.18.0"), Real.text(
-            "go.sum.zerolog-v1.18.0"
-        )
+        mod, total = Real.text("go.mod.zerolog-v1.18.0"), Real.text("go.sum.zerolog-v1.18.0")
         payload = Real.payload("gomod")["payload"]
         Real.write(tmp_path, {"go.mod": mod, "go.sum": total})
         changed = Real.apply(
@@ -175,9 +166,7 @@ class TestHexOnPhoenixsMixLock:
         Real.write(tmp_path, {"mix.lock": original})
         changed = Real.apply(tmp_path, "hex", "jason", "1.4.0", "1.4.1", payload)
         assert changed == ["mix.lock"]
-        assert Real.read(tmp_path, "mix.lock") == Real.once(
-            original, old_line, new_line
-        )
+        assert Real.read(tmp_path, "mix.lock") == Real.once(original, old_line, new_line)
 
 
 class TestPubOnFlutterGallerysLock:

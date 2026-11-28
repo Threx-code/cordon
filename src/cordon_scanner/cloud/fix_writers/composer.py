@@ -104,7 +104,7 @@ class ComposerWriter(FixWriter):
                 entry["version"] = spec.to_version
                 if isinstance(entry.get("source"), dict):
                     entry["source"]["reference"] = payload["reference"]
-                dist = entry.get("dist") if isinstance(entry.get("dist"), dict) else {}
+                dist: dict[str, Any] = entry["dist"] if isinstance(entry.get("dist"), dict) else {}
                 dist.update(
                     {
                         "url": payload["dist_url"],

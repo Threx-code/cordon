@@ -94,9 +94,7 @@ class TestTheRefReader:
     def read(self, tmp_path: Path) -> dict[str, Any]:
         return FactReaders.TABLE["nix"]().read(tmp_path, SHARED["name"], OLD)
 
-    def test_an_input_that_names_no_ref_reports_the_empty_ref(
-        self, tmp_path: Path
-    ) -> None:
+    def test_an_input_that_names_no_ref_reports_the_empty_ref(self, tmp_path: Path) -> None:
         Kit.lock(tmp_path)
         assert self.read(tmp_path) == {
             "type": "github",
@@ -122,9 +120,7 @@ class TestTheRefReader:
     ) -> None:
         path = Kit.lock(tmp_path, ref="main")
         document = json.loads(path.read_text(encoding="utf-8"))
-        document["nodes"]["systems_2"] = json.loads(
-            json.dumps(document["nodes"]["systems"])
-        )
+        document["nodes"]["systems_2"] = json.loads(json.dumps(document["nodes"]["systems"]))
         document["nodes"]["systems_2"]["original"]["ref"] = "other"
         path.write_text(json.dumps(document), encoding="utf-8")
         with pytest.raises(FactsRefused, match="different refs"):
@@ -134,9 +130,7 @@ class TestTheRefReader:
 class TestTheFactsJob:
     @pytest.fixture(autouse=True)
     def heartbeat(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.setattr(
-            runner.CloudRunner, "heartbeat", staticmethod(lambda *a, **k: True)
-        )
+        monkeypatch.setattr(runner.CloudRunner, "heartbeat", staticmethod(lambda *a, **k: True))
 
     def test_the_job_clones_reads_and_reports_the_ref(self, tmp_path: Path) -> None:
         job = runner.Job(
@@ -179,9 +173,7 @@ class TestGitLabAndSourcehutInputs:
     and time are the lock's own (the platform proves them from each host's archive)."""
 
     REAL = json.loads(
-        (FIXES / "fix_captures" / "nix-gitlab-sourcehut-flake.lock").read_text(
-            encoding="utf-8"
-        )
+        (FIXES / "fix_captures" / "nix-gitlab-sourcehut-flake.lock").read_text(encoding="utf-8")
     )
 
     @pytest.mark.parametrize("key", ["glab", "scdoc"])
@@ -191,9 +183,7 @@ class TestGitLabAndSourcehutInputs:
         locked = self.REAL["nodes"][key]["locked"]
         name = f"{locked['owner']}/{locked['repo']}".lower()
         document = json.loads(json.dumps(self.REAL))
-        document["nodes"][key]["locked"].update(
-            rev=OLD, narHash=OLD_HASH, lastModified=1
-        )
+        document["nodes"][key]["locked"].update(rev=OLD, narHash=OLD_HASH, lastModified=1)
         (tmp_path / "flake.lock").write_text(
             json.dumps(document, indent=2) + "\n", encoding="utf-8"
         )
@@ -215,15 +205,11 @@ class TestGitLabAndSourcehutInputs:
         )
         DependencyFixer.apply(tmp_path, FixSpec.from_options(wanted))
         assert (
-            json.loads((tmp_path / "flake.lock").read_text(encoding="utf-8"))["nodes"][
-                key
-            ]
+            json.loads((tmp_path / "flake.lock").read_text(encoding="utf-8"))["nodes"][key]
             == self.REAL["nodes"][key]
         )
 
-    @pytest.mark.parametrize(
-        ("key", "kind"), [("glab", "gitlab"), ("scdoc", "sourcehut")]
-    )
+    @pytest.mark.parametrize(("key", "kind"), [("glab", "gitlab"), ("scdoc", "sourcehut")])
     def test_the_refs_reader_reports_the_hosts_type(
         self, tmp_path: Path, key: str, kind: str
     ) -> None:

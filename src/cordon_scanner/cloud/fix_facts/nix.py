@@ -30,9 +30,7 @@ class NixFacts(FactReader):
                 kinds.add(node["locked"]["type"])
                 hashes.add(str(node["locked"].get("narHash", "")))
         if not refs:
-            raise FactsRefused(
-                f"no flake.lock here locks {name} at {version} as a code host input"
-            )
+            raise FactsRefused(f"no flake.lock here locks {name} at {version} as a code host input")
         if len(refs) > 1 or len(kinds) > 1 or len(hashes) > 1:
             raise FactsRefused(
                 f"{name} is locked under different refs in this repository: change it by hand"

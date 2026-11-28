@@ -34,10 +34,10 @@ class PubBuilder(RunnerBuilder):
                 or (archive.hostname or "").lower() != self.registry.host.split(":")[0]
             ):
                 continue
-            pubspec = entry.get("pubspec") if isinstance(entry.get("pubspec"), dict) else {}
-            dependencies = (
-                pubspec.get("dependencies") if isinstance(pubspec.get("dependencies"), dict) else {}
-            )
+            held = entry.get("pubspec")
+            pubspec: dict[str, Any] = held if isinstance(held, dict) else {}
+            listed = pubspec.get("dependencies")
+            dependencies: dict[str, Any] = listed if isinstance(listed, dict) else {}
             out[str(entry.get("version"))] = {
                 "sha256": digest,
                 "dependencies": sorted(str(k) for k in dependencies),

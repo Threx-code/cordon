@@ -22,9 +22,7 @@ SHA = "b" * 64
 
 class Rows:
     @staticmethod
-    def row(
-        version: str = "1.0", build: str = "py_0", **changes: Any
-    ) -> dict[str, Any]:
+    def row(version: str = "1.0", build: str = "py_0", **changes: Any) -> dict[str, Any]:
         return {
             "name": "pkg",
             "version": version,
@@ -68,15 +66,11 @@ class TestTheChannel:
             ("https://h.example/0", "0"),
         ],
     )
-    def test_the_last_path_segment_is_the_channel(
-        self, base: str, channel: str
-    ) -> None:
+    def test_the_last_path_segment_is_the_channel(self, base: str, channel: str) -> None:
         assert Rows.builder(base).channel() == channel
 
     @pytest.mark.parametrize("last", ["Repo", "-x", "c" * 65, "a b"])
-    def test_a_last_segment_that_is_not_a_channel_name_is_refused(
-        self, last: str
-    ) -> None:
+    def test_a_last_segment_that_is_not_a_channel_name_is_refused(self, last: str) -> None:
         with pytest.raises(BuildRefused, match="does not end in a conda channel name"):
             Rows.builder(f"https://registry.acme.example/x/{last}").channel()
 
@@ -145,7 +139,9 @@ class TestWhichRowsAreOffered:
             Rows.row(build=""),
             Rows.row(version="2.0"),
         ],
-        ids=lambda r: f"{r['name']}-{str(r['md5'])[:3]}-{str(r['sha256'])[:3]}-{r['size']}-{r['build_number']}-{r['version'][:3]}-{r['build'][:3]}",
+        ids=lambda r: (
+            f"{r['name']}-{str(r['md5'])[:3]}-{str(r['sha256'])[:3]}-{r['size']}-{r['build_number']}-{r['version'][:3]}-{r['build'][:3]}"
+        ),
     )
     def test_a_row_that_is_not_complete_or_not_the_packages_is_not_offered(
         self, monkeypatch: pytest.MonkeyPatch, bad: dict[str, Any]
@@ -174,9 +170,7 @@ class TestWhichRowsAreOffered:
     ) -> None:
         assert self.offered(monkeypatch, {basename: Rows.row(build="py_0")}) == {}
 
-    def test_a_row_that_is_not_an_object_is_skipped(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
+    def test_a_row_that_is_not_an_object_is_skipped(self, monkeypatch: pytest.MonkeyPatch) -> None:
         assert (
             self.offered(
                 monkeypatch,
@@ -223,14 +217,8 @@ class TestTheFilesOfOneVersion:
     ) -> None:
         monkeypatch.setattr(conda_module, "MOST_FILES", 3)
         out = Rows.builder().payload(self.found(3), "0.9", "1.0")
-        assert (
-            out["channel"] == "repo"
-            and len(out["files"]) == 3
-            and out["current_builds"] == []
-        )
-        with pytest.raises(
-            BuildRefused, match="more files for this version than a fix carries"
-        ):
+        assert out["channel"] == "repo" and len(out["files"]) == 3 and out["current_builds"] == []
+        with pytest.raises(BuildRefused, match="more files for this version than a fix carries"):
             Rows.builder().payload(self.found(4), "0.9", "1.0")
 
     def test_the_files_are_ordered_by_platform_then_newest_build_and_the_current_builds_are_listed_once(

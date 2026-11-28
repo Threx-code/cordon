@@ -37,9 +37,7 @@ class Zips:
             for n in sorted(members)
             if not n.endswith("/")
         )
-        return (
-            "h1:" + base64.b64encode(hashlib.sha256(lines.encode()).digest()).decode()
-        )
+        return "h1:" + base64.b64encode(hashlib.sha256(lines.encode()).digest()).decode()
 
 
 class Provider:
@@ -78,9 +76,7 @@ class Provider:
                     "download_url": f"{FILES}/null.zip",
                 },
                 "/files/SUMS": (
-                    sums
-                    if sums is not None
-                    else f"{digest}  {Provider.NAME}\n".encode()
+                    sums if sums is not None else f"{digest}  {Provider.NAME}\n".encode()
                 ),
                 "/files/null.zip": archive,
             },
@@ -95,9 +91,7 @@ class TestTheNamesAndVersionsRead:
     @pytest.mark.parametrize(
         "name", ["", "one", "a/b/c/d", "-a/b", "a/-b", "a/b c", "a//b", "a/" + "b" * 65]
     )
-    def test_a_name_that_is_neither_a_provider_nor_a_module_is_refused(
-        self, name: str
-    ) -> None:
+    def test_a_name_that_is_neither_a_provider_nor_a_module_is_refused(self, name: str) -> None:
         with pytest.raises(BuildRefused, match="not a Terraform provider"):
             Provider.builder().versions(name)
 
@@ -146,9 +140,7 @@ class TestTheNamesAndVersionsRead:
     def test_a_module_answer_without_a_usable_first_module_lists_nothing(
         self, monkeypatch: pytest.MonkeyPatch, modules: Any
     ) -> None:
-        FakeRegistry(
-            monkeypatch, {"/v1/modules/a/b/aws/versions": {"modules": modules}}
-        )
+        FakeRegistry(monkeypatch, {"/v1/modules/a/b/aws/versions": {"modules": modules}})
         assert Provider.builder().versions("a/b/aws") == {}
 
 
@@ -200,9 +192,7 @@ class TestTheDownload:
     ) -> None:
         registry = Provider.serve(monkeypatch)
         monkeypatch.setattr(TerraformBuilder, "PLATFORMS", (("linux", "amd64"),))
-        out = Provider.builder().payload(
-            Provider.found([("linux", "amd64")]), "3.2.0", "3.2.1"
-        )
+        out = Provider.builder().payload(Provider.found([("linux", "amd64")]), "3.2.0", "3.2.1")
         assert out == {
             "hashes": sorted(
                 [
@@ -238,20 +228,14 @@ class TestTheDownload:
         )
         Provider.serve(monkeypatch, sums=sums)
         monkeypatch.setattr(TerraformBuilder, "PLATFORMS", (("linux", "amd64"),))
-        out = Provider.builder().payload(
-            Provider.found([("linux", "amd64")]), "3.2.0", "3.2.1"
-        )
+        out = Provider.builder().payload(Provider.found([("linux", "amd64")]), "3.2.0", "3.2.1")
         assert f"zh:{digest}" in out["hashes"]
 
     def test_a_release_with_none_of_the_platforms_a_lock_is_hashed_for_is_refused(
         self,
     ) -> None:
-        with pytest.raises(
-            BuildRefused, match="none of the platforms a lock entry is hashed for"
-        ):
-            Provider.builder().payload(
-                Provider.found([("plan9", "amd64")]), "3.2.0", "3.2.1"
-            )
+        with pytest.raises(BuildRefused, match="none of the platforms a lock entry is hashed for"):
+            Provider.builder().payload(Provider.found([("plan9", "amd64")]), "3.2.0", "3.2.1")
 
     def test_a_module_needs_no_hashes(self) -> None:
         assert Provider.builder().payload({"3.2.1": None}, "3.2.0", "3.2.1") == {}
@@ -266,24 +250,16 @@ class TestTheDownload:
         }
         Provider.serve(monkeypatch, document=document)
         monkeypatch.setattr(TerraformBuilder, "PLATFORMS", (("linux", "amd64"),))
-        with pytest.raises(
-            BuildRefused, match="download does not match the release's checksums"
-        ):
-            Provider.builder().payload(
-                Provider.found([("linux", "amd64")]), "3.2.0", "3.2.1"
-            )
+        with pytest.raises(BuildRefused, match="download does not match the release's checksums"):
+            Provider.builder().payload(Provider.found([("linux", "amd64")]), "3.2.0", "3.2.1")
 
     def test_a_zip_that_is_not_the_one_the_checksum_names_is_refused(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         Provider.serve(monkeypatch, archive=Zips.of({"x": b"other"}))
         monkeypatch.setattr(TerraformBuilder, "PLATFORMS", (("linux", "amd64"),))
-        with pytest.raises(
-            BuildRefused, match="downloaded provider does not match its checksum"
-        ):
-            Provider.builder().payload(
-                Provider.found([("linux", "amd64")]), "3.2.0", "3.2.1"
-            )
+        with pytest.raises(BuildRefused, match="downloaded provider does not match its checksum"):
+            Provider.builder().payload(Provider.found([("linux", "amd64")]), "3.2.0", "3.2.1")
 
     def test_a_zip_of_exactly_the_limit_is_hashed_and_one_byte_more_is_refused_though_its_checksum_is_right(
         self, monkeypatch: pytest.MonkeyPatch
@@ -293,19 +269,15 @@ class TestTheDownload:
         monkeypatch.setattr(terraform_module, "MOST_ZIP", len(Provider.ZIP))
         assert (
             len(
-                Provider.builder().payload(
-                    Provider.found([("linux", "amd64")]), "3.2.0", "3.2.1"
-                )["hashes"]
+                Provider.builder().payload(Provider.found([("linux", "amd64")]), "3.2.0", "3.2.1")[
+                    "hashes"
+                ]
             )
             == 2
         )
         monkeypatch.setattr(terraform_module, "MOST_ZIP", len(Provider.ZIP) - 1)
-        with pytest.raises(
-            BuildRefused, match="downloaded provider does not match its checksum"
-        ):
-            Provider.builder().payload(
-                Provider.found([("linux", "amd64")]), "3.2.0", "3.2.1"
-            )
+        with pytest.raises(BuildRefused, match="downloaded provider does not match its checksum"):
+            Provider.builder().payload(Provider.found([("linux", "amd64")]), "3.2.0", "3.2.1")
 
 
 class TestTheHashOfAZip:
