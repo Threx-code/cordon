@@ -15,7 +15,9 @@ class TestReading:
         assert PythonTwoReader.read("x = 1\x00\n").text is None
         assert PythonTwoReader.wholly("x = 1\x00\n") is False
 
-    def test_a_file_with_no_python_two_construct_on_its_failing_line_is_not_wholly_python_two(self) -> None:
+    def test_a_file_with_no_python_two_construct_on_its_failing_line_is_not_wholly_python_two(
+        self,
+    ) -> None:
         assert PythonTwoReader.wholly("def f(:\n") is False
 
     def test_a_print_statement_file_is_read_as_python_two(self) -> None:
@@ -57,7 +59,9 @@ class TestScanners:
         assert "T: (int)" in kept or "T: int" in kept
         assert "U: (str, str)" in kept
 
-    def test_a_definition_with_no_type_parameter_list_or_one_that_never_closes_is_left_alone(self) -> None:
+    def test_a_definition_with_no_type_parameter_list_or_one_that_never_closes_is_left_alone(
+        self,
+    ) -> None:
         line = "def f(x): pass\n"
         assert PythonTwoReader.with_type_defaults_kept(line) == line
         open_ended = "def f[T = int(x): pass\n"
