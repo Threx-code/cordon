@@ -1215,6 +1215,7 @@
   "test_install_bazel.py": "sources/install",
   "test_install_cocoapods.py": "sources/install",
   "test_install_hackage.py": "sources/install/managers",
+  "test_hackage_edges.py": "sources/install/managers",
   "test_install_vcpkg.py": "sources/install/managers",
   "test_poetry_planning.py": "sources/install/managers",
   "test_gem_planning.py": "sources/install/managers",
