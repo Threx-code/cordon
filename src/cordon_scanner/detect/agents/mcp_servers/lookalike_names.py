@@ -142,10 +142,17 @@ class SourceNames:
     @staticmethod
     def recipe(text: str) -> str | None:
         """The `package: name:` of a conda recipe (`meta.yaml`, `recipe.yaml`)."""
-        found = re.search(
-            r"(?m)^package:\s*\n(?:[ \t]+[^\n]*\n)*?[ \t]+name:\s*([\w.\-]{1,200})[ \t]*$", text
-        )
-        return found.group(1) if found else None
+        in_package = False
+        for line in text.split("\n"):
+            if not in_package:
+                in_package = line.rstrip() == "package:"
+            elif line[:1] not in (" ", "\t"):
+                in_package = False
+            else:
+                found = re.fullmatch(r"[ \t]+name:[ \t]*([\w.\-]{1,200})[ \t]*", line)
+                if found:
+                    return found.group(1)
+        return None
 
 
 class OwnPackageName:

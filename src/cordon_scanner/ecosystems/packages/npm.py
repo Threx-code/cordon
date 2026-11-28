@@ -45,6 +45,47 @@ SCOPE_FIELDS = {
 }
 
 
+class NpmRelease:
+    """The release an npm tarball is: where it names itself and what a removed package leaves behind."""
+
+    def identity_in_metadata(self) -> bool:
+        """The release names itself in the metadata every published archive's checks read."""
+        return True
+
+    def release_manifest(self) -> re.Pattern[str] | None:
+        """A tarball's own `package/package.json`."""
+        return re.compile(r"(?:^|[!/])package/package\.json$")
+
+    #: The version the registry gives a package it took back into its own hands.
+    PLACEHOLDER_VERSION: ClassVar[re.Pattern[str]] = re.compile(
+        r"0\.0\.\d{1,4}-security(?:\.\d{1,4})?"
+    )
+
+    def release_placeholder(self, version: str, text: str) -> bool:
+        """The security-holding package npm publishes in place of a removed malicious one: a placeholder version and that description."""
+        try:
+            document = ScannedJson.loads(text)
+        except ValueError:
+            return False
+        return (
+            isinstance(document, dict)
+            and self.PLACEHOLDER_VERSION.fullmatch(version) is not None
+            and str(document.get("description", "")).strip().lower() == "security holding package"
+        )
+
+    def release_identity(
+        self, path: str, text: str, found: re.Match[str]
+    ) -> tuple[str, str] | None:
+        document = ScannedJson.loads(text)
+        if (
+            not isinstance(document, dict)
+            or not document.get("name")
+            or not document.get("version")
+        ):
+            return None
+        return str(document["name"]), str(document["version"])
+
+
 class NpmProjects:
     """npm's project files, install tools, release identity and archive traits."""
 
@@ -177,43 +218,6 @@ class NpmProjects:
             InstallTool(frozenset({"pnpx"}), "npx", valued=pnpm, registry_flags=registry),
         )
 
-    def identity_in_metadata(self) -> bool:
-        """The release names itself in the metadata every published archive's checks read."""
-        return True
-
-    def release_manifest(self) -> re.Pattern[str] | None:
-        """A tarball's own `package/package.json`."""
-        return re.compile(r"(?:^|[!/])package/package\.json$")
-
-    #: The version the registry gives a package it took back into its own hands.
-    PLACEHOLDER_VERSION: ClassVar[re.Pattern[str]] = re.compile(
-        r"0\.0\.\d{1,4}-security(?:\.\d{1,4})?"
-    )
-
-    def release_placeholder(self, version: str, text: str) -> bool:
-        """The security-holding package npm publishes in place of a removed malicious one: a placeholder version and that description."""
-        try:
-            document = ScannedJson.loads(text)
-        except ValueError:
-            return False
-        return (
-            isinstance(document, dict)
-            and self.PLACEHOLDER_VERSION.fullmatch(version) is not None
-            and str(document.get("description", "")).strip().lower() == "security holding package"
-        )
-
-    def release_identity(
-        self, path: str, text: str, found: re.Match[str]
-    ) -> tuple[str, str] | None:
-        document = ScannedJson.loads(text)
-        if (
-            not isinstance(document, dict)
-            or not document.get("name")
-            or not document.get("version")
-        ):
-            return None
-        return str(document["name"]), str(document["version"])
-
     def compiled_is_inert(self) -> bool:
         """A compiled file in its archive does not run at install."""
         return True
@@ -266,7 +270,7 @@ class NpmPackageCode:
         return True
 
 
-class NpmEcosystem(NpmProjects, NpmPackageCode, BaseEcosystem):
+class NpmEcosystem(NpmProjects, NpmRelease, NpmPackageCode, BaseEcosystem):
     @staticmethod
     def _name_from_location(location: str) -> str:
         """Recover a package name from a node_modules path."""

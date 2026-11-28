@@ -723,3 +723,64 @@ class TestEveryPackMistakeIsNamed:
     def test_a_pack_file_that_is_missing_is_refused(self, tmp_path) -> None:
         with pytest.raises(RulePackError, match="rule pack not found"):
             RuleLoader().load_file(tmp_path / "absent.yaml")
+
+
+class TestAPackSignatureStatement:
+    PACK = b"pack: {id: t, version: 1.0.0}\n"
+
+    @staticmethod
+    def entry(**statement_changes: object) -> dict:
+        from cordon_scanner.rules.pack_signatures import PackSignatures
+
+        decision = {"candidate_digest": PackSignatures.digest(TestAPackSignatureStatement.PACK)}
+        statement = {
+            "decision_sha256": PackSignatures.digest(PackSignatures.canonical(decision)),
+            "yaml_sha256": PackSignatures.digest(TestAPackSignatureStatement.PACK),
+            "enforcement": "block",
+            "approval": {
+                "id": "A-1",
+                "yaml_sha256": PackSignatures.digest(TestAPackSignatureStatement.PACK),
+            },
+            **statement_changes,
+        }
+        return {
+            "decision": decision,
+            "statement": statement,
+            "signatures": {"gate": "g", "pack": "p"},
+            "enforcement": "block",
+        }
+
+    @pytest.fixture(autouse=True)
+    def signatures_hold(self, monkeypatch):
+        from cordon_scanner.rules.pack_signatures import PackSignatures
+
+        monkeypatch.setattr(
+            PackSignatures, "verifies", classmethod(lambda cls, s, keys, message: True)
+        )
+
+    @pytest.mark.parametrize(
+        ("changes", "reason"),
+        [
+            ({"decision_sha256": "0" * 64}, "about another decision"),
+            ({"yaml_sha256": "0" * 64}, "about other pack text"),
+            ({"approval": None}, "carries no approval"),
+            ({"approval": {"id": "", "yaml_sha256": "x"}}, "carries no approval"),
+        ],
+    )
+    def test_a_statement_that_does_not_hold_is_refused(self, changes: dict, reason: str) -> None:
+        from cordon_scanner.rules.pack_signatures import PackSignatures
+
+        assert reason in (PackSignatures.problem(self.entry(**changes), self.PACK) or "")
+
+    def test_a_statement_that_holds_is_accepted(self) -> None:
+        from cordon_scanner.rules.pack_signatures import PackSignatures
+
+        assert PackSignatures.problem(self.entry(), self.PACK) is None
+
+    def test_a_warning_list_signed_but_not_of_the_form_is_refused(self) -> None:
+        from cordon_scanner.rules.pack_signatures import PackSignatures
+
+        assert (
+            PackSignatures.warn_problem({"warn": "bogus"}, {"warn": "bogus"})
+            == "the warning list is not of the form"
+        )
