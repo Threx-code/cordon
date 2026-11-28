@@ -112,3 +112,72 @@ class TestTheManifest(Fixtures):
         document["payload"]["tag"] = "v9.9.9"
         with pytest.raises(FixRefused, match="not the version"):
             FixSpec.from_options(document)
+
+
+V1 = """{
+  "object": {
+    "pins": [
+      {
+        "package": "CollectionConcurrencyKit",
+        "repositoryURL": "https://github.com/JohnSundell/CollectionConcurrencyKit.git",
+        "state": {
+          "branch": null,
+          "revision": "b4f23e24b5a1bff301efc5e70871083ca029ff95",
+          "version": "0.2.0"
+        }
+      },
+      {
+        "package": "swift-log",
+        "repositoryURL": "https://github.com/apple/swift-log.git",
+        "state": {
+          "branch": null,
+          "revision": "%s",
+          "version": "0.2.0"
+        }
+      }
+    ]
+  },
+  "version": 1
+}
+""" % ("c" * 40)
+
+
+class TestAVersionOneFile:
+    def test_its_pin_moves_in_its_own_layout_and_the_other_pin_does_not(self, tmp_path: Path) -> None:
+        (tmp_path / "Package.resolved").write_text(V1, encoding="utf-8")
+        assert DependencyFixer.apply(tmp_path, FixSpec.from_options(Kit.options())) == ["Package.resolved"]
+        text = (tmp_path / "Package.resolved").read_text(encoding="utf-8")
+        assert text == V1.replace('"version": "0.2.0"', '"version": "0.3.0"', 1).replace(OLD_REVISION, REVISION)
+        assert '"revision": "' + "c" * 40 in text and text.count('"version": "0.2.0"') == 1
+
+
+class TestAVersionThreeFile:
+    @staticmethod
+    def resolved(tmp_path: Path) -> str:
+        text = (CAPTURED / "swiftlint-Package.resolved.txt").read_text(encoding="utf-8")
+        assert '"version" : 3' not in text
+        text = text.replace('"version" : 2', '"version" : 3').replace(
+            '"pins" : [', '"originHash" : "' + "e" * 64 + '",\n  "pins" : [', 1
+        )
+        (tmp_path / "Package.resolved").write_text(text, encoding="utf-8")
+        return text
+
+    def test_a_range_requirement_leaves_its_origin_hash_as_it_is(self, tmp_path: Path) -> None:
+        self.resolved(tmp_path)
+        (tmp_path / "Package.swift").write_text(
+            '.package(url: "https://github.com/JohnSundell/CollectionConcurrencyKit.git", from: "0.2.0"),\n',
+            encoding="utf-8",
+        )
+        assert DependencyFixer.apply(tmp_path, FixSpec.from_options(Kit.options())) == ["Package.resolved"]
+        assert '"originHash" : "' + "e" * 64 + '"' in (tmp_path / "Package.resolved").read_text(encoding="utf-8")
+
+    def test_an_exact_requirement_that_moves_makes_the_origin_hash_stale_and_is_refused_whole(
+        self, tmp_path: Path
+    ) -> None:
+        before = self.resolved(tmp_path)
+        manifest = '.package(url: "https://github.com/JohnSundell/CollectionConcurrencyKit.git", exact: "0.2.0"),\n'
+        (tmp_path / "Package.swift").write_text(manifest, encoding="utf-8")
+        with pytest.raises(FixRefused, match="swift package resolve"):
+            DependencyFixer.apply(tmp_path, FixSpec.from_options(Kit.options()))
+        assert (tmp_path / "Package.resolved").read_text(encoding="utf-8") == before
+        assert (tmp_path / "Package.swift").read_text(encoding="utf-8") == manifest

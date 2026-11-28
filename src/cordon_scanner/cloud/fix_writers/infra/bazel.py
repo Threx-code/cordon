@@ -41,18 +41,26 @@ class BazelWriter(FixWriter):
             )
 
     def write(self, repo: Path, spec: FixSpec) -> list[Path]:
-        changed: list[Path] = []
+        """Every module file and its lock are judged before any is written: the files move together or not at all, and a
+        lock that holds no record of the old version is a refusal, not a module moved alone."""
+        plan: list[tuple[Path, str, Path | None, str | None]] = []
         for module in RepoFiles.find(repo, ("MODULE.bazel",)):
             moved = self._module(module, spec)
             if moved is None:
                 continue
             lock = module.parent / "MODULE.bazel.lock"
-            locked = (
-                self._lock(lock, spec) if lock.is_file() else None
-            )  # may refuse: nothing is written then
+            locked = self._lock(lock, spec) if lock.is_file() else None
+            if lock.is_file() and locked is None:
+                raise FixRefused(
+                    f"the lock beside {module.name} holds no record of {spec.name} {spec.from_version}: run "
+                    "`bazel mod deps --lockfile_mode=update`"
+                )
+            plan.append((module, moved, lock if locked is not None else None, locked))
+        changed: list[Path] = []
+        for module, moved, lock, locked in plan:
             RepoFiles.put(module, moved)
             changed.append(module)
-            if locked is not None:
+            if lock is not None and locked is not None:
                 RepoFiles.put(lock, locked)
                 changed.append(lock)
         if not changed:
@@ -80,7 +88,46 @@ class BazelWriter(FixWriter):
             return f"bazel_dep({fixed})"
 
         updated = call.sub(swap, text)
-        return updated if moved else None
+        if not moved:
+            return None
+        return BazelWriter._overrides(updated, spec)
+
+    @staticmethod
+    def _overrides(text: str, spec: FixSpec) -> str:
+        """The module file with a `single_version_override` of the module that names the old version moved too. An override
+        that patches the module, names another version, or takes it from somewhere else (git, an archive, a path) decides
+        what the module is: the move is refused."""
+        name = re.escape(spec.name)
+        for kind in ("git_override", "archive_override", "local_path_override", "multiple_version_override"):
+            if re.search(rf"\b{kind}\((?:[^()]|\([^()]*\))*?module_name\s*=\s*\"{name}\"", text):
+                raise FixRefused(
+                    f"{spec.name} has a {kind}: it takes the module from elsewhere, so the registry version is not "
+                    "what Bazel builds: run `bazel mod deps --lockfile_mode=update` after changing it by hand"
+                )
+        single = re.compile(r"single_version_override\((?P<body>(?:[^()]|\([^()]*\))*)\)")
+
+        def swap(found: re.Match[str]) -> str:
+            body = found["body"]
+            if not re.search(rf"module_name\s*=\s*\"{name}\"", body):
+                return found.group(0)
+            if re.search(r"\bpatches\s*=", body):
+                raise FixRefused(
+                    f"{spec.name} has a single_version_override that patches it: the patches were written for "
+                    f"{spec.from_version} and may not apply to {spec.to_version}: move it by hand with "
+                    "`bazel mod deps --lockfile_mode=update`"
+                )
+            held = re.search(r"(\bversion\s*=\s*\")([^\"]*)(\")", body)
+            if held is None:
+                return found.group(0)
+            if held.group(2) != spec.from_version:
+                raise FixRefused(
+                    f"{spec.name} has a single_version_override that pins {held.group(2)}, not {spec.from_version}: "
+                    "the registry version is not what Bazel builds"
+                )
+            moved_body = body.replace(held.group(0), f"{held.group(1)}{spec.to_version}{held.group(3)}", 1)
+            return "single_version_override(" + moved_body + ")"
+
+        return single.sub(swap, text)
 
     @classmethod
     def _lock(cls, path: Path, spec: FixSpec) -> str | None:

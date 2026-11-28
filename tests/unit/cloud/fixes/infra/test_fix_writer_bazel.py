@@ -128,3 +128,73 @@ class TestTheRealProject(Fixtures):
     def test_a_hash_that_is_not_a_sha256_is_refused(self, key: str, bad: Any) -> None:
         with pytest.raises(FixRefused, match="SHA-256"):
             FixSpec.from_options(Kit.options(**{key: bad}))
+
+
+class TestTogetherOrNeither(Fixtures):
+    def test_a_second_module_file_whose_lock_refuses_leaves_the_first_untouched(self, project: Path) -> None:
+        second = project / "tools"
+        second.mkdir()
+        shutil.copy(CAPTURED / "MODULE.bazel", second / "MODULE.bazel")
+        shutil.copy(CAPTURED / "MODULE.bazel.lock", second / "MODULE.bazel.lock")
+        lock = json.loads((second / "MODULE.bazel.lock").read_text(encoding="utf-8"))
+        lock["moduleExtensions"]["@@bazel_skylib+//ext:x.bzl%ext"] = {}
+        (second / "MODULE.bazel.lock").write_text(json.dumps(lock, indent=2), encoding="utf-8")
+        before = (project / "MODULE.bazel").read_bytes(), (project / "MODULE.bazel.lock").read_bytes()
+        with pytest.raises(FixRefused, match="extension"):
+            DependencyFixer.apply(project, FixSpec.from_options(Kit.options()))
+        assert ((project / "MODULE.bazel").read_bytes(), (project / "MODULE.bazel.lock").read_bytes()) == before
+
+    def test_a_lock_that_holds_no_record_of_the_old_version_is_a_refusal_not_a_module_moved_alone(
+        self, tmp_path: Path
+    ) -> None:
+        (tmp_path / "MODULE.bazel").write_text('bazel_dep(name = "rules_x", version = "1.0.0")\n', encoding="utf-8")
+        (tmp_path / "MODULE.bazel.lock").write_text(
+            json.dumps({"lockFileVersion": 28, "registryFileHashes": {}}, indent=2), encoding="utf-8"
+        )
+        with pytest.raises(FixRefused, match="bazel mod deps"):
+            DependencyFixer.apply(tmp_path, FixSpec.from_options(Kit.options("rules_x", "1.0.0", "1.0.1")))
+        assert 'version = "1.0.0"' in (tmp_path / "MODULE.bazel").read_text(encoding="utf-8")
+
+
+class TestOverrides(Fixtures):
+    @staticmethod
+    def module(text: str) -> str:
+        return 'bazel_dep(name = "rules_x", version = "1.0.0")\n' + text
+
+    def apply(self, tmp_path: Path, text: str) -> str:
+        (tmp_path / "MODULE.bazel").write_text(self.module(text), encoding="utf-8")
+        DependencyFixer.apply(tmp_path, FixSpec.from_options(Kit.options("rules_x", "1.0.0", "1.0.1")))
+        return (tmp_path / "MODULE.bazel").read_text(encoding="utf-8")
+
+    def test_a_single_version_override_that_names_the_old_version_moves_with_it(self, tmp_path: Path) -> None:
+        text = self.apply(tmp_path, 'single_version_override(\n    module_name = "rules_x",\n    version = "1.0.0",\n)\n')
+        assert text.count('"1.0.1"') == 2 and '"1.0.0"' not in text
+
+    def test_an_override_for_another_module_is_left_alone(self, tmp_path: Path) -> None:
+        text = self.apply(tmp_path, 'single_version_override(module_name = "other", version = "1.0.0")\n')
+        assert 'module_name = "other", version = "1.0.0"' in text
+
+    @pytest.mark.parametrize(
+        "override",
+        [
+            'single_version_override(module_name = "rules_x", version = "0.9.0")\n',
+            'single_version_override(module_name = "rules_x", patches = ["//p:x.patch"], patch_strip = 1)\n',
+            'git_override(module_name = "rules_x", remote = "https://example.test/x.git", commit = "abc")\n',
+            'archive_override(module_name = "rules_x", urls = ["https://example.test/x.tgz"])\n',
+            'local_path_override(module_name = "rules_x", path = "../x")\n',
+        ],
+    )
+    def test_an_override_that_decides_what_the_module_is_refuses_the_move(
+        self, tmp_path: Path, override: str
+    ) -> None:
+        (tmp_path / "MODULE.bazel").write_text(self.module(override), encoding="utf-8")
+        before = (tmp_path / "MODULE.bazel").read_text(encoding="utf-8")
+        with pytest.raises(FixRefused, match="override"):
+            DependencyFixer.apply(tmp_path, FixSpec.from_options(Kit.options("rules_x", "1.0.0", "1.0.1")))
+        assert (tmp_path / "MODULE.bazel").read_text(encoding="utf-8") == before
+
+    def test_the_real_project_patches_abseil_cpp_so_that_module_is_refused(self, project: Path) -> None:
+        with pytest.raises(FixRefused, match="override"):
+            DependencyFixer.apply(
+                project, FixSpec.from_options(Kit.options("abseil-cpp", "20250814.1", "20250814.2"))
+            )
