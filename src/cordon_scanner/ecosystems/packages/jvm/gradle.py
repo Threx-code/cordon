@@ -36,6 +36,7 @@ from cordon_scanner.ecosystems.base import (
     LockGraph,
     Manifest,
 )
+from cordon_scanner.ecosystems.install_marks import NoConsumerHooks, NoPrivateMark
 from cordon_scanner.ecosystems.launchers import NoLauncher
 from cordon_scanner.ecosystems.own_names import OwnName
 from cordon_scanner.ecosystems.packages.jvm.maven import MavenEcosystem
@@ -245,6 +246,12 @@ class GradleWrapper:
 
 class GradleEcosystem(BaseEcosystem):
     id = "gradle"
+    consumer_hooks = NoConsumerHooks(
+        "a build is Groovy or Kotlin code in its own scripts, not command strings, and a dependency's scripts never run when it is resolved"
+    )
+    private_mark = NoPrivateMark(
+        "a Gradle project is published only when a publishing plugin is applied; the build scripts have no flag that marks a project unpublishable"
+    )
     own_name = OwnName(
         ("settings.gradle", "settings.gradle.kts"),
         readers=(("settings.gradle", "gradle_root"), ("settings.gradle.kts", "gradle_root")),
@@ -437,13 +444,10 @@ class GradleEcosystem(BaseEcosystem):
         if name == "gradle-wrapper.properties":
             return GradleWrapper.parse(content, self.id)
         if name == "libs.versions.toml":
-            catalog = GradleCatalog.load(content.text)
-            if catalog is None:
-                try:
-                    tomllib.loads(content.text)
-                except (tomllib.TOMLDecodeError, ValueError) as exc:
-                    return BaseEcosystem._err(content, self.id, f"invalid TOML: {exc}")
-                return BaseEcosystem._err(content, self.id, "not a version catalog")
+            try:
+                catalog = GradleCatalog(tomllib.loads(content.text))
+            except (tomllib.TOMLDecodeError, ValueError) as exc:
+                return BaseEcosystem._err(content, self.id, f"invalid TOML: {exc}")
             # A catalog says what is available, not what is used: an alias no build references is
             # not a dependency. Its entries are what `libs.<alias>` in the scripts resolve to.
             return Manifest(

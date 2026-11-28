@@ -35,6 +35,7 @@ from cordon_scanner.ecosystems.base import (
     LockGraph,
     Manifest,
 )
+from cordon_scanner.ecosystems.install_marks import NoConsumerHooks, NoPrivateMark
 from cordon_scanner.ecosystems.launchers import NoLauncher
 from cordon_scanner.ecosystems.own_names import OwnName
 from cordon_scanner.foundation.models import Scope
@@ -479,7 +480,33 @@ class JuliaEcosystem(BaseEcosystem):
     """Julia packages through Pkg."""
 
     id = "julia"
+    consumer_hooks = NoConsumerHooks(
+        "deps/build.jl is a file of the package, not a command string in Project.toml"
+    )
+    private_mark = NoPrivateMark(
+        "a Julia package is registered only by a pull request to a registry; Project.toml has no field that marks it unpublishable"
+    )
     own_name = OwnName(("Project.toml",))
+
+    def identity_in_metadata(self) -> bool:
+        """The release names itself in the metadata every published archive's checks read."""
+        return True
+
+    def release_manifest(self) -> re.Pattern[str] | None:
+        """A package's own `Project.toml`."""
+        return re.compile(r"!(?:[^/!]+/)?Project\.toml$")
+
+    def release_identity(
+        self, path: str, text: str, found: re.Match[str]
+    ) -> tuple[str, str] | None:
+        document = tomllib.loads(text)
+        name, version = document.get("name"), document.get("version")
+        return (
+            (name, version)
+            if isinstance(name, str) and isinstance(version, str) and name and version
+            else None
+        )
+
     purl_type = "julia"
     published_archive = (JuliaArchive(),)
     mcp_launch = NoLauncher(

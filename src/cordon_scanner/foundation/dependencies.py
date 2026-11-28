@@ -271,8 +271,6 @@ class InstallTool:
     """The first words that install; empty where the reader knows the tool's own."""
     runners: frozenset[str] = frozenset()
     """Subcommands that fetch and run one package once (`pnpm dlx`)."""
-    flags_as: str = ""
-    """Whose flag table its flags follow, where not its own name's."""
     version_flags: frozenset[str] = frozenset()
     """Flags whose value is the version (`--vers 1.0`)."""
     at_version: bool = False
@@ -285,6 +283,10 @@ class InstallTool:
     """The subcommand is matched in any case."""
     note: str = ""
     """What an `unchecked` tool's install is told."""
+    valued: frozenset[str] = frozenset()
+    """Flags that take their value as the next word: the value is not a package."""
+    registry_flags: tuple[tuple[str, str], ...] = ()
+    """Flags that change where the code comes from, each with the kind of change it makes (`registry`, `index`, `extra`, `trusted`, `links`, `source`)."""
 
 
 class EcosystemProjects(Protocol):

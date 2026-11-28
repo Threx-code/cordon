@@ -28,6 +28,12 @@ class Launcher:
     """The `LaunchPackages` reader of the words after the command, where it is not `<spec>_package`."""
     skip: tuple[str, ...] = ()
     """Words that may follow a two-word command before the package (`uv tool run pkg`)."""
+    installs: bool = True
+    """Whether a package check reads a command of this launcher as an install of the package it names. False where the thing it names is
+    scanned another way (a container image is pulled and scanned as an image, by its own path)."""
+    registry_flags: tuple[tuple[str, str], ...] = ()
+    """Flags of the command that name where the package comes from, each with the kind of change it makes (`source`, `extra`, `registry`,
+    `index`): they take a value, which is not the package, and a package check warns of each."""
 
 
 @dataclass(frozen=True, slots=True)

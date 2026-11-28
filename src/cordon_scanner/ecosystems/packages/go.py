@@ -15,6 +15,7 @@ from cordon_scanner.ecosystems.base import (
     LockGraph,
     Manifest,
 )
+from cordon_scanner.ecosystems.install_marks import NoConsumerHooks, NoPrivateMark
 from cordon_scanner.ecosystems.launchers import Launcher
 from cordon_scanner.ecosystems.own_names import OwnName
 
@@ -183,6 +184,12 @@ class GoModFile:
 
 class GoEcosystem(BaseEcosystem):
     id = "gomod"
+    consumer_hooks = NoConsumerHooks(
+        "go get and go build run no code of a dependency, and go.mod holds no command string"
+    )
+    private_mark = NoPrivateMark(
+        "a Go module is published by pushing a git tag; go.mod has no field that marks it unpublishable (`retract` withdraws a version after it is published)"
+    )
     bundle_keyword = "go"
     own_name = OwnName(("go.mod",))
 
@@ -403,6 +410,7 @@ class GoEcosystem(BaseEcosystem):
                 subcommands=frozenset({"get", "install"}),
                 at_version=True,
                 version_queries=frozenset({"latest", "upgrade", "patch", "none"}),
+                valued=frozenset({"-modfile", "-C", "-tags"}),
             ),
         )
 

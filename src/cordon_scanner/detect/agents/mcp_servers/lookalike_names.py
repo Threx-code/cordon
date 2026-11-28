@@ -8,13 +8,17 @@ ecosystem rather than anything the package's own code does.
 
 from __future__ import annotations
 
+import fnmatch
 import json
 import re
 import tomllib
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass
 from types import MappingProxyType
 from typing import Final
 
 from cordon_scanner.detect.agents.configuration import PackageLookalike
+from cordon_scanner.foundation.formats.safexml import SafeXml, SafeXmlError
 
 #: The tools of the reference MCP servers and the most launched vendor servers, by the name an agent calls.
 WELL_KNOWN_TOOLS: Final = frozenset(
@@ -79,32 +83,154 @@ class ToolNameLookalike:
         return None
 
 
+@dataclass(frozen=True, slots=True)
+class SourceManifest:
+    """The manifest of an MCP server's own source in one ecosystem: its files, the dependency that makes it a server, how it names its package."""
+
+    files: tuple[str, ...]
+    """File names, as globs of the last path part (`*.csproj`)."""
+    sdk: re.Pattern[str]
+    """What a dependency on an MCP SDK looks like in these files."""
+    name: Callable[[str], str | None]
+    """The package's own name, read from the text, or None."""
+
+
+class SourceNames:
+    """How each ecosystem's source manifest states the name of the package it publishes."""
+
+    @staticmethod
+    def json_name(text: str) -> str | None:
+        document = json.loads(text)
+        return document.get("name") if isinstance(document, dict) else None
+
+    @staticmethod
+    def toml_name(text: str) -> str | None:
+        data = tomllib.loads(text)
+        section = data.get("project") or data.get("package") or {}
+        return section.get("name")
+
+    @staticmethod
+    def go_module(text: str) -> str | None:
+        found = re.search(r"(?m)^module\s+(\S{1,300})", text)
+        return found.group(1) if found else None
+
+    @staticmethod
+    def msbuild(text: str) -> str | None:
+        """The `PackageId` of a project, else its `AssemblyName` (what the package is called when it names none)."""
+        for tag in ("PackageId", "AssemblyName"):
+            found = re.search(rf"<{tag}>\s*([^<\s]{{1,200}})\s*</{tag}>", text)
+            if found:
+                return found.group(1)
+        return None
+
+    @staticmethod
+    def pom(text: str) -> str | None:
+        """The `artifactId` of the project itself, not of its parent or a dependency."""
+        value = SafeXml.parse(text, source="pom.xml").value("artifactId")
+        return value or None
+
+    @staticmethod
+    def gemspec(text: str) -> str | None:
+        found = re.search(r"""(?m)^\s*\w+\.name\s*=\s*["']([^"'\s]{1,200})["']""", text)
+        return found.group(1) if found else None
+
+    @staticmethod
+    def swift_package(text: str) -> str | None:
+        found = re.search(r"""Package\s*\(\s*name\s*:\s*"([^"\s]{1,200})\"""", text)
+        return found.group(1) if found else None
+
+    @staticmethod
+    def recipe(text: str) -> str | None:
+        """The `package: name:` of a conda recipe (`meta.yaml`, `recipe.yaml`)."""
+        found = re.search(
+            r"(?m)^package:\s*\n(?:[ \t]+[^\n]*\n)*?[ \t]+name:\s*([\w.\-]{1,200})[ \t]*$", text
+        )
+        return found.group(1) if found else None
+
+
 class OwnPackageName:
     """A project manifest's own package name, when the project is an MCP server."""
 
-    #: A dependency on an MCP SDK: what makes the manifest's package an MCP server.
-    SDK: Final = re.compile(
-        r"""@modelcontextprotocol/sdk|["'](?:mcp|fastmcp)(?:\[[^\]]*\])?\s*(?:[<>=~!]|["',])"""
-        r"""|^\s*(?:rmcp|rmcp-macros)\s*=|mark3labs/mcp-go|modelcontextprotocol/go-sdk""",
-        re.MULTILINE,
+    _JS_SDK: Final = re.compile(r"@modelcontextprotocol/sdk")
+    #: Each ecosystem a server is launched from by name (`Launcher`), and cargo, whose servers are crates: its source manifest.
+    SOURCES: Final[Mapping[str, SourceManifest]] = MappingProxyType(
+        {
+            "npm": SourceManifest(
+                ("package.json", "deno.json", "jsr.json"), _JS_SDK, SourceNames.json_name
+            ),
+            "pypi": SourceManifest(
+                ("pyproject.toml",),
+                re.compile(r"""["'](?:mcp|fastmcp)(?:\[[^\]]*\])?\s*(?:[<>=~!]|["',])"""),
+                SourceNames.toml_name,
+            ),
+            "cargo": SourceManifest(
+                ("Cargo.toml",),
+                re.compile(r"(?m)^\s*(?:rmcp|rmcp-macros)\s*="),
+                SourceNames.toml_name,
+            ),
+            "gomod": SourceManifest(
+                ("go.mod",),
+                re.compile(r"mark3labs/mcp-go|modelcontextprotocol/go-sdk"),
+                SourceNames.go_module,
+            ),
+            "nuget": SourceManifest(
+                ("*.csproj", "*.fsproj", "*.vbproj"),
+                re.compile(r"""Include\s*=\s*["']ModelContextProtocol"""),
+                SourceNames.msbuild,
+            ),
+            "maven": SourceManifest(
+                ("pom.xml",),
+                re.compile(r"io\.modelcontextprotocol\.sdk|spring-ai-starter-mcp"),
+                SourceNames.pom,
+            ),
+            "rubygems": SourceManifest(
+                ("*.gemspec",),
+                re.compile(r"""add(?:_runtime)?_dependency\s*\(?\s*["']mcp["']"""),
+                SourceNames.gemspec,
+            ),
+            "swift": SourceManifest(
+                ("Package.swift",),
+                re.compile(r"modelcontextprotocol/swift-sdk"),
+                SourceNames.swift_package,
+            ),
+            "conda": SourceManifest(
+                ("meta.yaml", "recipe.yaml"), re.compile(r"(?m)^\s*-\s*mcp\b"), SourceNames.recipe
+            ),
+        }
     )
-    MANIFESTS: Final = ("package.json", "pyproject.toml", "Cargo.toml", "go.mod")
+
+    #: A launcher ecosystem whose source has no manifest naming a package to imitate, and why.
+    NO_SOURCE_NAME: Final[Mapping[str, str]] = MappingProxyType(
+        {
+            "image": "An image is named where it is pushed (a registry host, a repository and a tag), never by a file of its source: a Dockerfile names no image.",
+            "nix": "A server is launched by the flake reference of its repository (`github:owner/repo`), which is that repository's own address and no registry name to imitate.",
+        }
+    )
+
+    @classmethod
+    def is_manifest(cls, filename: str) -> bool:
+        """Whether a file of this name is the source manifest of some ecosystem."""
+        return cls._entry(filename) is not None
+
+    @classmethod
+    def _entry(cls, filename: str) -> SourceManifest | None:
+        return next(
+            (
+                m
+                for m in cls.SOURCES.values()
+                if any(fnmatch.fnmatchcase(filename, g) for g in m.files)
+            ),
+            None,
+        )
 
     @classmethod
     def of(cls, filename: str, text: str) -> str | None:
         """The package's own name, or None when the manifest is not an MCP server's or names nothing."""
-        if filename not in cls.MANIFESTS or cls.SDK.search(text) is None:
+        manifest = cls._entry(filename)
+        if manifest is None or manifest.sdk.search(text) is None:
             return None
         try:
-            if filename == "package.json":
-                name = json.loads(text).get("name")
-            elif filename == "go.mod":
-                found = re.search(r"(?m)^module\s+(\S{1,300})", text)
-                name = found.group(1) if found else None
-            else:
-                data = tomllib.loads(text)
-                section = data.get("project") or data.get("package") or {}
-                name = section.get("name")
-        except (ValueError, AttributeError):
+            name = manifest.name(text)
+        except (ValueError, AttributeError, SafeXmlError):
             return None
         return name if isinstance(name, str) and name else None

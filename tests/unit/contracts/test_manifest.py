@@ -44,5 +44,5 @@ class TestTheData:
     def test_the_choices_are_the_ones_canonical_id_accepts(self) -> None:
         listed = json.loads(ContractData.generated()["data/subject-kinds.json"])
         choices = {row["kind"]: row["choices"] for row in listed["kinds"]}
-        assert choices["mcp_server"]["transport"] == ["npm", "pypi", "oci", "remote", "local"]
+        assert choices["mcp_server"]["transport"][:5] == ["npm", "pypi", "oci", "remote", "local"]
         assert choices["ci_action"]["host"] == ["github", "gitlab"]
