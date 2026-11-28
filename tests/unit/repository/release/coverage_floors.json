@@ -693,7 +693,6 @@
  "src/cordon_scanner/sources/install/managers/homebrew.py": 11,
  "src/cordon_scanner/sources/install/managers/image.py": 5,
  "src/cordon_scanner/sources/install/managers/julia.py": 10,
- "src/cordon_scanner/sources/install/managers/maven.py": 30,
  "src/cordon_scanner/sources/install/managers/nix.py": 5,
  "src/cordon_scanner/sources/install/managers/nuget.py": 21,
  "src/cordon_scanner/sources/install/managers/pub.py": 12,
