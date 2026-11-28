@@ -165,3 +165,93 @@ class TestNuget:
             "dependencies"
         ]["net6.0"]["Newtonsoft.Json"]
         assert entry["contentHash"] == shared["payload"]["content_hash"]
+
+
+FIXES = ROOT / "tests" / "unit" / "cloud" / "fixes" / "fix_captures"
+REAL_LOCK = (FIXES / "packages.lock.json.servicedesklite-web").read_text(encoding="utf-8")
+CATALOG_OLD = json.loads((FIXES / "nuget-catalog-markdig.1.3.2.json").read_text(encoding="utf-8"))
+CATALOG_NEW = json.loads((FIXES / "nuget-catalog-markdig.1.6.0.json").read_text(encoding="utf-8"))
+
+
+class TestServiceDeskLitesRealLock:
+    """ServiceDeskLite's own `src/ServiceDeskLite.Web/packages.lock.json` (one commit), written by `dotnet restore` with
+    RestorePackagesWithLockFile. Markdig 1.3.2, requested exactly as `[1.3.2, )`, moves to 1.6.0 with the packageHash and
+    dependencies nuget.org's catalog records for it (`nuget-catalog-markdig.*.json`, as served)."""
+
+    PROJECT = (
+        '<Project Sdk="Microsoft.NET.Sdk.Web">\n  <ItemGroup>\n    <PackageReference Include="Markdig" Version="1.3.2" />\n'
+        '    <PackageReference Include="MudBlazor" Version="8.15.0" />\n  </ItemGroup>\n</Project>\n'
+    )
+
+    @staticmethod
+    def dependencies(catalog: dict[str, Any]) -> list[str]:
+        return sorted(
+            f"{group.get('targetFramework', '')}|{dependency['id']}:{dependency.get('range', '')}"
+            for group in catalog.get("dependencyGroups") or []
+            for dependency in group.get("dependencies") or []
+        )
+
+    def options(self) -> dict[str, Any]:
+        options = Kit.options()
+        options.update(
+            {
+                "name": "Markdig",
+                "from_version": "1.3.2",
+                "to_version": "1.6.0",
+                "branch": "cordon/fix-Markdig-1.6.0",
+            }
+        )
+        options["payload"] = {
+            "content_hash": CATALOG_NEW["packageHash"],
+            "dependencies_from": self.dependencies(CATALOG_OLD),
+            "dependencies_to": self.dependencies(CATALOG_NEW),
+        }
+        return options
+
+    def test_the_two_catalog_entries_name_the_same_dependencies(self) -> None:
+        assert self.dependencies(CATALOG_OLD) == self.dependencies(CATALOG_NEW)
+
+    def test_the_lock_entry_and_the_project_line_move_and_every_other_line_is_as_it_was(
+        self, tmp_path: Path
+    ) -> None:
+        (tmp_path / "packages.lock.json").write_text(REAL_LOCK, encoding="utf-8")
+        (tmp_path / "App.csproj").write_text(self.PROJECT, encoding="utf-8")
+        changed = DependencyFixer.apply(tmp_path, FixSpec.from_options(self.options()))
+        assert changed == ["App.csproj", "packages.lock.json"]
+        before = REAL_LOCK.splitlines()
+        after = (tmp_path / "packages.lock.json").read_text(encoding="utf-8").splitlines()
+        assert len(before) == len(after)
+        moved = [(b.strip(), a.strip()) for b, a in zip(before, after, strict=True) if b != a]
+        assert moved == [
+            ('"requested": "[1.3.2, )",', '"requested": "[1.6.0, )",'),
+            ('"resolved": "1.3.2",', '"resolved": "1.6.0",'),
+            (
+                f'"contentHash": "{self.lock_hash("Markdig")}"',
+                f'"contentHash": "{CATALOG_NEW["packageHash"]}"',
+            ),
+        ]
+        assert 'Version="1.6.0"' in (tmp_path / "App.csproj").read_text(encoding="utf-8")
+
+    @staticmethod
+    def lock_hash(name: str) -> str:
+        document = json.loads(REAL_LOCK)
+        return next(iter(document["dependencies"].values()))[name]["contentHash"]
+
+    def test_a_lock_that_asks_for_exactly_the_old_version_is_refused_without_a_project_that_moves(
+        self, tmp_path: Path
+    ) -> None:
+        (tmp_path / "packages.lock.json").write_text(REAL_LOCK, encoding="utf-8")
+        with pytest.raises(FixRefused, match=r"dotnet restore"):
+            DependencyFixer.apply(tmp_path, FixSpec.from_options(self.options()))
+        assert (tmp_path / "packages.lock.json").read_text(encoding="utf-8") == REAL_LOCK
+
+    @pytest.mark.xfail(
+        strict=True,
+        reason=(
+            "in a real lock written by `dotnet restore` (SDK 10) the contentHash of Markdig 1.3.2 is not the SHA-512 of the "
+            "nupkg nuget.org serves, which is the packageHash its catalog records: a payload built from the catalog may not "
+            "be the hash a locked restore checks. To be settled against NuGet's own definition of the lock's contentHash."
+        ),
+    )
+    def test_the_locks_content_hash_is_the_catalogs_package_hash(self) -> None:
+        assert self.lock_hash("Markdig") == CATALOG_OLD["packageHash"]

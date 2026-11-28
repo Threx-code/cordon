@@ -240,3 +240,78 @@ class TestConstraints:
         self, constraints: str, version: str, admitted: bool
     ) -> None:
         assert Constraints.admits(constraints, version) is admitted
+
+
+LEARN = Path(__file__).resolve().parents[1] / "fix_captures"
+PROJECT = "learn-terraform-provider-versioning"
+RANDOM_ZH = "zh:bcf7806b99b4c248439ae02c8e21f77aff9fadbc019ce619b929eef09d1221bb"
+RANDOM_H1 = "h1:" + "R" * 43 + "="
+
+
+class TestHashiCorpsTutorialProject:
+    """HashiCorp's provider-versioning tutorial repository (one commit): `terraform.tf` pins hashicorp/random to exactly 3.1.0,
+    hashicorp/aws to `>= 4.5.0`, and `.terraform.lock.hcl` records both. The new hashes' zh value is the one in
+    releases.hashicorp.com's SHA256SUMS for random 3.1.3's linux_amd64 zip; the h1 value is a test value."""
+
+    @staticmethod
+    def project(tmp_path: Path) -> Path:
+        for source, target in (
+            (f"{PROJECT}-main.tf", "main.tf"),
+            (f"{PROJECT}-terraform.tf", "terraform.tf"),
+            (f"{PROJECT}-terraform.lock.hcl", ".terraform.lock.hcl"),
+        ):
+            (tmp_path / target).write_bytes((LEARN / source).read_bytes())
+        return tmp_path
+
+    @staticmethod
+    def options(name: str, old: str, new: str, hashes: list[str]) -> dict[str, Any]:
+        return Kit.options(name, {"hashes": hashes}, from_version=old, to_version=new)
+
+    def test_an_exact_pin_and_the_locks_constraint_move_together_and_only_those_lines_change(
+        self, tmp_path: Path
+    ) -> None:
+        project = self.project(tmp_path)
+        options = self.options("hashicorp/random", "3.1.0", "3.1.3", [RANDOM_H1, RANDOM_ZH])
+        changed = DependencyFixer.apply(project, FixSpec.from_options(options))
+        assert sorted(changed) == [".terraform.lock.hcl", "terraform.tf"]
+        before = (LEARN / f"{PROJECT}-terraform.tf").read_text(encoding="utf-8").splitlines()
+        after = (project / "terraform.tf").read_text(encoding="utf-8").splitlines()
+        assert [(b.strip(), a.strip()) for b, a in zip(before, after, strict=True) if b != a] == [
+            ('version = "3.1.0"', 'version = "3.1.3"')
+        ]
+        lock = (project / ".terraform.lock.hcl").read_text(encoding="utf-8")
+        random = lock.split('provider "registry.terraform.io/hashicorp/random"')[1].split("\n}\n")[
+            0
+        ]
+        assert 'version     = "3.1.3"' in random and 'constraints = "3.1.3"' in random
+        assert f'    "{RANDOM_H1}",\n    "{RANDOM_ZH}",\n' in random
+        assert "9cCiLO/Cqr6IUvMDSApCkQItooiYNatZpEXmcu0nnng=" not in random
+        aws = lock.split('provider "registry.terraform.io/hashicorp/aws"')[1].split("\n}\n")[0]
+        assert 'version     = "4.5.0"' in aws and 'constraints = ">= 4.5.0"' in aws
+
+    def test_a_provider_whose_range_admits_the_new_version_moves_in_the_lock_alone(
+        self, tmp_path: Path
+    ) -> None:
+        project = self.project(tmp_path)
+        options = self.options("hashicorp/aws", "4.5.0", "4.5.1", [RANDOM_H1, RANDOM_ZH])
+        assert DependencyFixer.apply(project, FixSpec.from_options(options)) == [
+            ".terraform.lock.hcl"
+        ]
+        assert (project / "terraform.tf").read_bytes() == (
+            LEARN / f"{PROJECT}-terraform.tf"
+        ).read_bytes()
+        assert 'constraints = ">= 4.5.0"' in (project / ".terraform.lock.hcl").read_text(
+            encoding="utf-8"
+        )
+
+    def test_a_project_kept_in_crlf_stays_in_crlf(self, tmp_path: Path) -> None:
+        project = self.project(tmp_path)
+        for name in ("terraform.tf", ".terraform.lock.hcl"):
+            (project / name).write_bytes((project / name).read_bytes().replace(b"\n", b"\r\n"))
+        DependencyFixer.apply(
+            project,
+            FixSpec.from_options(self.options("hashicorp/random", "3.1.0", "3.1.3", [RANDOM_H1])),
+        )
+        for name in ("terraform.tf", ".terraform.lock.hcl"):
+            raw = (project / name).read_bytes()
+            assert raw.count(b"\n") == raw.count(b"\r\n") and b"3.1.3" in raw
