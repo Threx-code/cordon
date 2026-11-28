@@ -10,9 +10,11 @@ import base64
 import copy
 import datetime as dt
 import hashlib
+import http.client
 import io
 import json
 import tarfile
+import urllib.error
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any, ClassVar
@@ -537,3 +539,352 @@ class TestTheThreshold:
     def test_something_that_is_not_metadata_is_refused(self, raw: bytes) -> None:
         with pytest.raises(TufError):
             Tuf.parse(raw)
+
+
+class WorldWithFaults(World):
+    """A repository whose snapshot says what a test needs it to say."""
+
+    def __init__(
+        self,
+        entries: dict[str, bytes],
+        *,
+        snapshot_expires: str | None = None,
+        root_hash: str | None = None,
+        index_meta: object = "ok",
+    ) -> None:
+        super().__init__(entries)
+        self.snapshot_expires = snapshot_expires
+        self.root_hash = root_hash
+        self.index_entry = index_meta
+
+    def snapshot(self, index: bytes | None = None) -> bytes:
+        data = self.index if index is None else index
+        meta: dict[str, Any] = {
+            "<repo>/root.json": {
+                "hashes": {"sha256": self.root_hash or hashlib.sha256(self.root_raw).hexdigest()},
+                "length": len(self.root_raw),
+            }
+        }
+        if self.index_entry == "ok":
+            meta["<repo>/01-index.tar"] = {
+                "hashes": {"sha256": hashlib.sha256(data).hexdigest()},
+                "length": len(data),
+            }
+        elif self.index_entry is not None:
+            meta["<repo>/01-index.tar"] = self.index_entry
+        signed = {
+            "_type": "Snapshot",
+            "expires": self.snapshot_expires or self.expires,
+            "meta": meta,
+            "version": 1,
+        }
+        return json.dumps(self.sign(signed, ["snapshot"])).encode()
+
+
+class TestTheChainsOwnChecks:
+    def meta(self, world: World, monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
+        world.pin(monkeypatch)
+        return HackageTuf.index_meta(world, NOW)  # type: ignore[arg-type]
+
+    def test_a_good_chain_gives_the_index_length_and_hash(self, monkeypatch) -> None:
+        world = World(World.entries())
+        assert self.meta(world, monkeypatch) == {
+            "sha256": hashlib.sha256(world.index).hexdigest(),
+            "length": len(world.index),
+        }
+
+    def test_an_expired_snapshot_is_refused_though_the_timestamp_is_current(
+        self, monkeypatch
+    ) -> None:
+        world = WorldWithFaults(World.entries(), snapshot_expires="2020-01-01T00:00:00Z")
+        with pytest.raises(TufError, match="the snapshot has expired, or is not a snapshot"):
+            self.meta(world, monkeypatch)
+
+    def test_a_root_that_is_not_the_one_the_snapshot_names_is_refused(self, monkeypatch) -> None:
+        world = WorldWithFaults(World.entries(), root_hash="0" * 64)
+        with pytest.raises(TufError, match="the root is not the one the snapshot names"):
+            self.meta(world, monkeypatch)
+
+    @pytest.mark.parametrize(
+        "entry",
+        [
+            None,
+            "text",
+            {"length": 5},
+            {"hashes": {"sha256": "ab"}},
+            {"hashes": {"sha256": 5}, "length": 5},
+            {"hashes": {"sha256": "ab"}, "length": True},
+            {"hashes": {"sha256": "ab"}, "length": "5"},
+        ],
+    )
+    def test_an_index_with_no_stated_length_and_hash_is_refused(self, monkeypatch, entry) -> None:
+        world = WorldWithFaults(World.entries(), index_meta=entry)
+        with pytest.raises(TufError, match=r"states no length and SHA-256 for 01-index.tar"):
+            self.meta(world, monkeypatch)
+
+
+class FailingSource:
+    """A source whose answers fail as a network does."""
+
+    def __init__(self, error: Exception) -> None:
+        self.error = error
+
+    def document(self, name: str) -> bytes:
+        raise self.error
+
+    def index_range(self, start: int, length: int, sink: Callable[[bytes], None]) -> None:
+        raise self.error
+
+
+class TestWhatIsSaidWhenTheNetworkFails:
+    @pytest.mark.parametrize(
+        ("error", "said"),
+        [
+            (urllib.error.URLError("connection refused"), "could not be read"),
+            (http.client.IncompleteRead(b"x"), "could not be read"),
+            (OSError("reset"), "could not be read"),
+            (ValueError("past the size cap"), "could not be read"),
+        ],
+    )
+    def test_the_metadata_that_cannot_be_read_is_unverifiable(self, tmp_path, error, said) -> None:
+        found = HackageTuf.verify(
+            b"x",
+            "a",
+            "1.0",
+            FailingSource(error),
+            IndexCache(tmp_path),
+            NOW,  # type: ignore[arg-type]
+        )
+        assert found.outcome == "unverifiable"
+        assert found.detail.startswith("Hackage's metadata " + said)
+
+    @pytest.mark.parametrize("error", [KeyError("k"), TypeError("t"), TufError("bad")])
+    def test_metadata_that_does_not_verify_is_invalid(self, tmp_path, error) -> None:
+        found = HackageTuf.verify(
+            b"x",
+            "a",
+            "1.0",
+            FailingSource(error),
+            IndexCache(tmp_path),
+            NOW,  # type: ignore[arg-type]
+        )
+        assert found.outcome == "invalid"
+        assert found.detail.startswith("Hackage's signed metadata did not verify")
+
+    class Cache:
+        def __init__(self, error: Exception) -> None:
+            self.error = error
+
+        def ensure(self, source: object, length: int, sha256: str) -> Path:
+            raise self.error
+
+    def test_an_index_that_cannot_be_brought_up_to_date_is_unverifiable(self, monkeypatch) -> None:
+        world = World(World.entries())
+        world.pin(monkeypatch)
+        cache = self.Cache(IndexProblem("the repository ignored the Range request"))
+        found = HackageTuf.verify(b"x", "a", "1.0", world, cache, NOW)  # type: ignore[arg-type]
+        assert found.outcome == "unverifiable"
+        assert found.detail == (
+            "the signed index could not be brought up to date: the repository ignored the Range request"
+        )
+
+    @pytest.mark.parametrize(
+        "error", [urllib.error.URLError("refused"), http.client.IncompleteRead(b""), OSError("x")]
+    )
+    def test_an_index_that_cannot_be_fetched_is_unverifiable(self, monkeypatch, error) -> None:
+        world = World(World.entries())
+        world.pin(monkeypatch)
+        found = HackageTuf.verify(b"x", "a", "1.0", world, self.Cache(error), NOW)  # type: ignore[arg-type]
+        assert found.outcome == "unverifiable"
+        assert found.detail.startswith("the signed index could not be fetched: ")
+
+
+class TestAnIndexEntry:
+    @staticmethod
+    def target(entry: bytes, archive: bytes = ARCHIVE):
+        return HackageTuf._target(entry, archive, "a", "1.0")
+
+    @pytest.mark.parametrize(
+        "entry",
+        [b"\xff", b"not json", b"[]", b'{"signed": 5}', b'{"signed": {"targets": {}}}', b"null"],
+    )
+    def test_an_entry_that_does_not_name_its_archive_is_invalid(self, entry: bytes) -> None:
+        found = self.target(entry)
+        assert found.outcome == "invalid"
+        assert found.detail == "the index entry of a 1.0 does not name its archive"
+
+    def test_an_entry_that_is_not_a_targets_file_is_invalid(self) -> None:
+        document = json.loads(World.package("a", "1.0", ARCHIVE))
+        document["signed"]["_type"] = "Snapshot"
+        found = self.target(json.dumps(document).encode())
+        assert found.outcome == "invalid"
+        assert found.detail == "the index entry of a 1.0 is not a targets file"
+
+    def test_the_archive_its_target_lists_is_verified_and_a_longer_one_is_not(self) -> None:
+        entry = World.package("a", "1.0", ARCHIVE)
+        assert self.target(entry).outcome == "verified"
+        assert self.target(entry, ARCHIVE + b"x").outcome == "invalid"
+        assert self.target(entry, b"x" * len(ARCHIVE)).outcome == "invalid"
+
+
+class TestCheckingARelease:
+    def test_a_release_with_no_name_or_version_is_absent(self) -> None:
+        assert HackageTuf.check("", "1.0", None).detail == "a package names no release"
+        assert HackageTuf.check("a", "", None).outcome == "absent"
+
+    @pytest.mark.parametrize("error", [OSError("offline"), ValueError("bad"), "registry"])
+    def test_an_archive_that_cannot_be_fetched_is_unverifiable(self, monkeypatch, error) -> None:
+        from cordon_scanner.intel.registry import ArchiveSources, RegistryError
+
+        raised = RegistryError("no such release") if error == "registry" else error
+
+        def fetch(*args: object) -> None:
+            raise raised
+
+        monkeypatch.setattr(ArchiveSources, "package_archive", staticmethod(fetch))
+        found = HackageTuf.check("a", "1.0", None)
+        assert found.outcome == "unverifiable"
+        assert found.detail.startswith("the archive could not be fetched and checked: ")
+
+    def test_the_archive_is_checked_against_the_signed_index_in_the_cache_directory(
+        self, monkeypatch, tmp_path
+    ) -> None:
+        from cordon_scanner.foundation.paths import StatePaths
+        from cordon_scanner.intel.provenance.releases.hackage_tuf import HackageRepository
+        from cordon_scanner.intel.registry import ArchiveSources
+
+        class Archive:
+            data = ARCHIVE
+
+        asked: list[tuple[str, str, str]] = []
+
+        def fetch(ecosystem: str, name: str, version: str) -> Archive:
+            asked.append((ecosystem, name, version))
+            return Archive()
+
+        seen: list[Any] = []
+
+        def verify(cls: type, data: bytes, name: str, version: str, source: Any, cache: Any) -> str:
+            seen.append((data, name, version, type(source), cache.directory))
+            return "checked"
+
+        monkeypatch.setattr(ArchiveSources, "package_archive", staticmethod(fetch))
+        monkeypatch.setattr(StatePaths, "default_cache_dir", staticmethod(lambda: tmp_path))
+        monkeypatch.setattr(HackageTuf, "verify", classmethod(verify))
+        assert HackageTuf.check("a", "1.0", None) == "checked"
+        assert asked == [("hackage", "a", "1.0")]
+        assert seen == [(ARCHIVE, "a", "1.0", HackageRepository, tmp_path / "hackage")]
+
+
+class Opened:
+    """An answer of the opener `HackageRepository` makes, and the requests it was asked."""
+
+    def __init__(
+        self, body: bytes, *, status: int = 200, headers: dict[str, str] | None = None
+    ) -> None:
+        self.stream = io.BytesIO(body)
+        self.status = status
+        self.headers = headers or {}
+
+    def __enter__(self) -> Opened:
+        return self
+
+    def __exit__(self, *exc: object) -> None:
+        return None
+
+    def read(self, size: int = -1) -> bytes:
+        return self.stream.read(size)
+
+
+class FakeOpener:
+    def __init__(self, answer: Opened) -> None:
+        self.answer = answer
+        self.requests: list[Any] = []
+
+    def open(self, request: Any, timeout: float = 0) -> Opened:
+        self.requests.append((request, timeout))
+        return self.answer
+
+
+class TestTheRepositoryOverHttps:
+    @staticmethod
+    def through(monkeypatch, answer: Opened) -> FakeOpener:
+        from cordon_scanner.intel.provenance.releases.hackage_tuf import HackageRepository
+
+        opener = FakeOpener(answer)
+        monkeypatch.setattr(HackageRepository, "_opener", staticmethod(lambda: opener))
+        return opener
+
+    def test_the_real_opener_goes_only_to_public_addresses_and_follows_no_redirect(self) -> None:
+        from cordon_scanner.intel.provenance.releases.hackage_tuf import HackageRepository
+
+        opener = HackageRepository._opener()
+        names = {type(h).__name__ for h in opener.handlers}
+        assert {"NoRedirects", "PinnedHTTPS"} <= names
+
+    def test_a_document_is_read_from_the_fixed_host(self, monkeypatch) -> None:
+        from cordon_scanner.intel.provenance.releases.hackage_tuf import HackageRepository
+
+        opener = self.through(monkeypatch, Opened(b'{"a": 1}'))
+        assert HackageRepository().document("root.json") == b'{"a": 1}'
+        ((request, timeout),) = opener.requests
+        assert request.full_url == "https://hackage.haskell.org/root.json"
+        assert request.get_header("User-agent") == "cordon-scanner"
+        assert timeout == HackageRepository.TIMEOUT
+
+    def test_a_document_past_the_size_cap_is_refused(self, monkeypatch) -> None:
+        from cordon_scanner.intel.provenance.releases.hackage_tuf import HackageRepository
+
+        monkeypatch.setattr(HackageRepository, "DOCUMENT_MAX", 10)
+        self.through(monkeypatch, Opened(b"x" * 10))
+        assert HackageRepository().document("root.json") == b"x" * 10
+        self.through(monkeypatch, Opened(b"x" * 11))
+        with pytest.raises(ValueError, match=r"root.json is past the size cap"):
+            HackageRepository().document("root.json")
+
+    def test_the_whole_index_is_asked_for_without_a_range(self, monkeypatch) -> None:
+        from cordon_scanner.intel.provenance.releases.hackage_tuf import HackageRepository
+
+        opener = self.through(monkeypatch, Opened(b"abcdef"))
+        got: list[bytes] = []
+        HackageRepository().index_range(0, 6, got.append)
+        assert b"".join(got) == b"abcdef"
+        ((request, _),) = opener.requests
+        assert request.full_url == "https://hackage.haskell.org/01-index.tar"
+        assert request.get_header("Range") is None
+
+    def test_a_tail_is_asked_for_with_the_range_and_must_be_answered_with_it(
+        self, monkeypatch
+    ) -> None:
+        from cordon_scanner.intel.provenance.releases.hackage_tuf import HackageRepository
+
+        answer = Opened(b"def", status=206, headers={"Content-Range": "bytes 3-5/6"})
+        opener = self.through(monkeypatch, answer)
+        got: list[bytes] = []
+        HackageRepository().index_range(3, 6, got.append)
+        assert b"".join(got) == b"def"
+        assert opener.requests[0][0].get_header("Range") == "bytes=3-5"
+
+    @pytest.mark.parametrize(
+        ("answer", "message"),
+        [
+            (Opened(b"abcdef", status=200), "ignored the Range request"),
+            (
+                Opened(b"def", status=206, headers={"Content-Range": "bytes 0-2/6"}),
+                "another range than the one asked",
+            ),
+            (Opened(b"def", status=206), "another range than the one asked"),
+            (
+                Opened(b"defg", status=206, headers={"Content-Range": "bytes 3-5/6"}),
+                "more bytes than the snapshot's length",
+            ),
+        ],
+    )
+    def test_a_repository_that_answers_wrongly_is_refused(
+        self, monkeypatch, answer, message
+    ) -> None:
+        from cordon_scanner.intel.provenance.releases.hackage_tuf import HackageRepository
+
+        self.through(monkeypatch, answer)
+        with pytest.raises(IndexProblem, match=message):
+            HackageRepository().index_range(3, 6, lambda piece: None)
