@@ -14,7 +14,7 @@ from cordon_scanner.cloud.fixer import DependencyFixer, FixRefused, FixSpec
 from cordon_scanner.foundation.formats.datayaml import DataYaml
 from support import ROOT
 
-CAPTURED = ROOT / "tests" / "unit" / "cloud" / "fixes" / "captured"
+CAPTURED = ROOT / "tests" / "unit" / "cloud" / "fixes" / "fix_captures"
 REAL_DIGEST = "sha256:90bb914faa525f3b5b11f8a5eaa39a47ee3f3117f9330d0babc78a03001a1663"
 
 

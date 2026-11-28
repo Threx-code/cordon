@@ -49,7 +49,7 @@ class Fixtures:
         return tmp_path
 
 
-CAPTURED = ROOT / "tests" / "unit" / "cloud" / "fixes" / "captured"
+CAPTURED = ROOT / "tests" / "unit" / "cloud" / "fixes" / "fix_captures"
 NEW_SUM = "a" * 40
 
 

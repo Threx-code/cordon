@@ -14,7 +14,7 @@ import pytest
 from cordon_scanner.cloud.fixer import DependencyFixer, FixRefused, FixSpec
 from support import ROOT
 
-CAPTURED = ROOT / "tests" / "unit" / "cloud" / "fixes" / "captured"
+CAPTURED = ROOT / "tests" / "unit" / "cloud" / "fixes" / "fix_captures"
 NEW_SRC = "https://github.com/janestreet/result/releases/download/1.6/result-1.6.tbz"
 NEW_SUMS = ["sha256=" + "a" * 64, "md5=" + "b" * 32]
 OLD_SRC = "https://github.com/janestreet/result/releases/download/1.5/result-1.5.tbz"

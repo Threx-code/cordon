@@ -13,7 +13,7 @@ import pytest
 from cordon_scanner.cloud.fixer import DependencyFixer, FixRefused, FixSpec
 from support import ROOT
 
-CAPTURED = ROOT / "tests" / "unit" / "cloud" / "fixes" / "captured"
+CAPTURED = ROOT / "tests" / "unit" / "cloud" / "fixes" / "fix_captures"
 REVISION = "d" * 40
 OLD_REVISION = "b4f23e24b5a1bff301efc5e70871083ca029ff95"
 

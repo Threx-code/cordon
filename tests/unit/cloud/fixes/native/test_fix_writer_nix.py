@@ -17,7 +17,7 @@ from support import ROOT
 
 FIXES = ROOT / "tests" / "unit" / "cloud" / "fixes"
 SHARED = json.loads((FIXES / "payloads" / "nix.json").read_text(encoding="utf-8"))
-REAL = json.loads((FIXES / "captured" / "nix-flake-utils-flake.lock").read_text(encoding="utf-8"))
+REAL = json.loads((FIXES / "fix_captures" / "nix-flake-utils-flake.lock").read_text(encoding="utf-8"))
 OLD = "a" * 40
 OLD_HASH = "sha256-" + "A" * 43 + "="
 
@@ -57,7 +57,7 @@ class TestTheWriter:
         ]
         assert json.loads(path.read_text(encoding="utf-8")) == REAL
         assert path.read_text(encoding="utf-8") == (
-            FIXES / "captured" / "nix-flake-utils-flake.lock"
+            FIXES / "fix_captures" / "nix-flake-utils-flake.lock"
         ).read_text(encoding="utf-8")
 
     def test_a_lock_that_does_not_hold_the_input_at_that_commit_is_refused(
@@ -156,7 +156,7 @@ class TestGitLabAndSourcehutInputs:
     and time are the lock's own (the platform proves them from each host's archive)."""
 
     REAL = json.loads(
-        (FIXES / "captured" / "nix-gitlab-sourcehut-flake.lock").read_text(encoding="utf-8")
+        (FIXES / "fix_captures" / "nix-gitlab-sourcehut-flake.lock").read_text(encoding="utf-8")
     )
 
     @pytest.mark.parametrize("key", ["glab", "scdoc"])
