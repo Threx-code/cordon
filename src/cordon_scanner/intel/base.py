@@ -379,8 +379,9 @@ class InstallerChecks(Protocol):
 class PackageFactsQueries(Protocol):
     """What a public registry says about one package version."""
 
-    #: The ecosystems it has a reader for, each with the name of that reader.
-    CLIENTS: ClassVar[dict[str, str]]
+    #: The ecosystems it has a reader for, each with the name of that reader. A plain member, not a
+    #: ClassVar: the class itself is what satisfies this protocol, and its class attribute is read.
+    CLIENTS: dict[str, str]
 
     def facts(
         self, ecosystem: str, name: str, version: str | None, source: str | None = None
