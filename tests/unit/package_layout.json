@@ -1295,6 +1295,7 @@
   "test_scan_enrichment.py": "cli/commands",
   "test_sbom_command.py": "cli/commands",
   "test_command_line_exits.py": "cli/commands",
+  "test_scan_output.py": "cli/commands",
   "test_atr_gate.py": "intel/malware",
   "test_reuse_delta.py": "intel/malware",
   "test_reuse_delta_producer.py": "intel/malware",
