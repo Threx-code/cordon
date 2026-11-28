@@ -12,7 +12,7 @@
  "src/cordon_scanner/analysis/javascript/flow/bindings.py": 2,
  "src/cordon_scanner/analysis/javascript/flow/calls.py": 2,
  "src/cordon_scanner/analysis/javascript/flow/summaries.py": 8,
- "src/cordon_scanner/analysis/javascript/flow/taint.py": 11,
+ "src/cordon_scanner/analysis/javascript/flow/taint.py": 4,
  "src/cordon_scanner/analysis/javascript/front/grammar/declarations.py": 13,
  "src/cordon_scanner/analysis/javascript/front/grammar/dialects.py": 35,
  "src/cordon_scanner/analysis/javascript/front/grammar/expressions.py": 18,
