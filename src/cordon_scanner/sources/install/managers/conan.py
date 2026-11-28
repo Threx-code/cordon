@@ -148,10 +148,10 @@ class ConanPlanner:
                 )
             files[name] = data
         extra = sorted(
-            str(p.relative_to(folder))
+            p.relative_to(folder).as_posix()
             for p in folder.rglob("*")
             if p.is_file()
-            and str(p.relative_to(folder)) not in listed
+            and p.relative_to(folder).as_posix() not in listed
             and p.name != "conanmanifest.txt"
         )
         if extra:

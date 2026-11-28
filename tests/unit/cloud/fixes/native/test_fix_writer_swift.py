@@ -48,8 +48,10 @@ class TestTheRealPins(Fixtures):
         assert DependencyFixer.apply(project, FixSpec.from_options(Kit.options())) == [
             "Package.resolved"
         ]
-        before = (CAPTURED / "swiftlint-Package.resolved.txt").read_text().splitlines()
-        after = (project / "Package.resolved").read_text().splitlines()
+        before = (
+            (CAPTURED / "swiftlint-Package.resolved.txt").read_text(encoding="utf-8").splitlines()
+        )
+        after = (project / "Package.resolved").read_text(encoding="utf-8").splitlines()
         changed = [(a, b) for a, b in zip(before, after, strict=True) if a != b]
         assert len(before) == len(after) and len(changed) == 2
         assert (
@@ -72,7 +74,9 @@ class TestTheRealPins(Fixtures):
         DependencyFixer.apply(
             project, FixSpec.from_options(Kit.options("johnsundell/collectionconcurrencykit"))
         )
-        assert f'"revision" : "{REVISION}"' in (project / "Package.resolved").read_text()
+        assert f'"revision" : "{REVISION}"' in (project / "Package.resolved").read_text(
+            encoding="utf-8"
+        )
 
 
 class TestTheManifest(Fixtures):
@@ -88,11 +92,11 @@ class TestTheManifest(Fixtures):
     def test_an_exact_requirement_moves_in_both_spellings_and_a_range_and_another_package_do_not(
         self, tmp_path: Path
     ) -> None:
-        (tmp_path / "Package.swift").write_text(self.MANIFEST)
+        (tmp_path / "Package.swift").write_text(self.MANIFEST, encoding="utf-8")
         assert DependencyFixer.apply(tmp_path, FixSpec.from_options(Kit.options())) == [
             "Package.swift"
         ]
-        lines = (tmp_path / "Package.swift").read_text().splitlines()
+        lines = (tmp_path / "Package.swift").read_text(encoding="utf-8").splitlines()
         assert lines[1].endswith('exact: "0.3.0"),') and lines[3].endswith('.exact("0.3.0")),')
         assert lines[2].endswith('exact: "0.2.0"),') and lines[4].endswith('from: "0.2.0"),')
 

@@ -52,7 +52,9 @@ class Kit:
 
     @staticmethod
     def entry(folder: Path, name: str) -> dict[str, Any]:
-        return tomllib.loads((folder / "Manifest.toml").read_text())["deps"][name][0]
+        return tomllib.loads((folder / "Manifest.toml").read_text(encoding="utf-8"))["deps"][name][
+            0
+        ]
 
 
 class Fixtures:
@@ -72,13 +74,15 @@ class TestTheRealProject(Fixtures):
         ) == ["Manifest.toml"]
         moved = Kit.entry(project, "JSON")
         assert (moved["version"], moved["git-tree-sha1"]) == ("0.21.5", TREE)
-        before = (CAPTURED / "Manifest.toml").read_text().splitlines()
-        after = (project / "Manifest.toml").read_text().splitlines()
+        before = (CAPTURED / "Manifest.toml").read_text(encoding="utf-8").splitlines()
+        after = (project / "Manifest.toml").read_text(encoding="utf-8").splitlines()
         assert (
             len(before) == len(after)
             and sum(a != b for a, b in zip(before, after, strict=True)) == 2
         )
-        assert (project / "Project.toml").read_text() == (CAPTURED / "Project.toml").read_text()
+        assert (project / "Project.toml").read_text(encoding="utf-8") == (
+            CAPTURED / "Project.toml"
+        ).read_text(encoding="utf-8")
 
     def test_a_direct_package_moves_when_the_projects_compat_admits_the_new_version(
         self, project: Path
@@ -97,23 +101,27 @@ class TestTheRealProject(Fixtures):
                 project,
                 FixSpec.from_options(Kit.options("BenchmarkTools", "1.8.0", "2.0.0", BENCH_DEPS)),
             )
-        assert (project / "Manifest.toml").read_text() == (CAPTURED / "Manifest.toml").read_text()
+        assert (project / "Manifest.toml").read_text(encoding="utf-8") == (
+            CAPTURED / "Manifest.toml"
+        ).read_text(encoding="utf-8")
 
     def test_an_exact_compat_pin_moves_and_the_manifests_project_hash_is_recomputed_as_pkg_computes_it(
         self, project: Path
     ) -> None:
         text = (
             (project / "Project.toml")
-            .read_text()
+            .read_text(encoding="utf-8")
             .replace('BenchmarkTools = "1"', 'BenchmarkTools = "=1.8.0"')
         )
-        (project / "Project.toml").write_text(text)
+        (project / "Project.toml").write_text(text, encoding="utf-8")
         spec = FixSpec.from_options(Kit.options("BenchmarkTools", "1.8.0", "1.8.1", BENCH_DEPS))
         assert DependencyFixer.apply(project, spec) == ["Manifest.toml", "Project.toml"]
-        moved = (project / "Project.toml").read_text()
+        moved = (project / "Project.toml").read_text(encoding="utf-8")
         assert 'BenchmarkTools = "=1.8.1"' in moved and moved.replace("=1.8.1", "=1.8.0") == text
         wanted = ProjectHash.of(tomllib.loads(moved))
-        assert f'project_hash = "{wanted}"' in (project / "Manifest.toml").read_text()
+        assert f'project_hash = "{wanted}"' in (project / "Manifest.toml").read_text(
+            encoding="utf-8"
+        )
         assert wanted != "ae03568a85b60791264ccc649bf5572ed1b16f5f"
 
     def test_a_version_whose_dependencies_differ_from_the_locked_ones_is_refused(
@@ -148,10 +156,10 @@ class TestTheRealProject(Fixtures):
     def test_an_entry_with_no_tree_hash_is_not_a_registered_package(self, project: Path) -> None:
         text = (
             (project / "Manifest.toml")
-            .read_text()
+            .read_text(encoding="utf-8")
             .replace('git-tree-sha1 = "31e996f0a15c7b280ba9f76636b3ff9e2ae58c9a"\n', "", 1)
         )
-        (project / "Manifest.toml").write_text(text)
+        (project / "Manifest.toml").write_text(text, encoding="utf-8")
         with pytest.raises(FixRefused, match="not a registered package"):
             DependencyFixer.apply(
                 project, FixSpec.from_options(Kit.options("JSON", "0.21.4", "0.21.5", JSON_DEPS))
@@ -194,8 +202,8 @@ class TestCompat(Fixtures):
 
 class TestProjectHash(Fixtures):
     def test_pkgs_own_hash_of_the_real_project_is_the_real_manifests_project_hash(self) -> None:
-        project = tomllib.loads((CAPTURED / "Project.toml").read_text())
-        manifest = tomllib.loads((CAPTURED / "Manifest.toml").read_text())
+        project = tomllib.loads((CAPTURED / "Project.toml").read_text(encoding="utf-8"))
+        manifest = tomllib.loads((CAPTURED / "Manifest.toml").read_text(encoding="utf-8"))
         assert (
             ProjectHash.of(project)
             == manifest["project_hash"]
@@ -203,7 +211,7 @@ class TestProjectHash(Fixtures):
         )
 
     def test_a_compat_entry_changes_the_hash_and_removing_it_changes_it_again(self) -> None:
-        project = tomllib.loads((CAPTURED / "Project.toml").read_text())
+        project = tomllib.loads((CAPTURED / "Project.toml").read_text(encoding="utf-8"))
         base = ProjectHash.of(project)
         project["compat"]["BenchmarkTools"] = "1.8"
         changed = ProjectHash.of(project)

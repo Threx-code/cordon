@@ -69,6 +69,16 @@ class NugetBuilder(RunnerBuilder):
             raise BuildRefused(f"{self.registry.host} publishes no registration resource")
         return self.own(kinds[0].get("@id")).rstrip("/")
 
+    @staticmethod
+    def lowest(text: str) -> str:
+        """The lower bound a NuGet range names: `[1.0,2.0)` is 1.0, `(1.0]` is 1.0."""
+        if text.startswith(("[", "(")):
+            text = text[1:].lstrip()
+        text = text.split(",", 1)[0].rstrip()
+        if text.endswith(("]", ")")):
+            text = text[:-1].rstrip()
+        return text
+
     def versions(self, name: str) -> dict[str, Any]:
         if not NAME.match(name):
             raise BuildRefused("not a NuGet package id")
@@ -93,9 +103,7 @@ class NugetBuilder(RunnerBuilder):
                     for dependency in (
                         (group.get("dependencies") or []) if isinstance(group, dict) else []
                     ):
-                        lowest = re.sub(
-                            r"^[\[(]\s*|\s*,.*$|\s*[\])]$", "", str(dependency.get("range", ""))
-                        )
+                        lowest = self.lowest(str(dependency.get("range", "")))
                         dependencies.append(
                             f"{group.get('targetFramework', '')}|{dependency.get('id')}:{lowest}"
                         )

@@ -77,10 +77,10 @@ class TestNuget:
     def test_the_lock_entry_moves_in_every_framework_and_another_package_at_the_same_number_does_not(
         self, tmp_path: Path
     ) -> None:
-        (tmp_path / "packages.lock.json").write_text(Kit.lock())
+        (tmp_path / "packages.lock.json").write_text(Kit.lock(), encoding="utf-8")
         changed = DependencyFixer.apply(tmp_path, FixSpec.from_options(Kit.options()))
         assert changed == ["packages.lock.json"]
-        document = json.loads((tmp_path / "packages.lock.json").read_text())
+        document = json.loads((tmp_path / "packages.lock.json").read_text(encoding="utf-8"))
         for framework in ("net6.0", "net48"):
             entry = document["dependencies"][framework]["Newtonsoft.Json"]
             assert (entry["resolved"], entry["contentHash"], entry["requested"]) == (
@@ -96,14 +96,14 @@ class TestNuget:
     def test_project_references_at_exactly_the_old_version_move_in_either_attribute_order(
         self, tmp_path: Path
     ) -> None:
-        (tmp_path / "packages.lock.json").write_text(Kit.lock())
-        (tmp_path / "App.csproj").write_text(PROJECT)
+        (tmp_path / "packages.lock.json").write_text(Kit.lock(), encoding="utf-8")
+        (tmp_path / "App.csproj").write_text(PROJECT, encoding="utf-8")
         DependencyFixer.apply(tmp_path, FixSpec.from_options(Kit.options()))
-        text = (tmp_path / "App.csproj").read_text()
+        text = (tmp_path / "App.csproj").read_text(encoding="utf-8")
         assert text.count('Version="13.0.2"') == 3 and 'Include="Other" Version="13.0.1"' in text
 
     def test_a_project_alone_is_enough(self, tmp_path: Path) -> None:
-        (tmp_path / "Directory.Packages.props").write_text(PROJECT)
+        (tmp_path / "Directory.Packages.props").write_text(PROJECT, encoding="utf-8")
         assert DependencyFixer.apply(tmp_path, FixSpec.from_options(Kit.options())) == [
             "Directory.Packages.props"
         ]
@@ -111,11 +111,13 @@ class TestNuget:
     def test_a_bounded_requested_range_is_left_as_it_was(self, tmp_path: Path) -> None:
         document = json.loads(Kit.lock())
         document["dependencies"]["net6.0"]["Newtonsoft.Json"]["requested"] = "[13.0.1, 14.0.0)"
-        (tmp_path / "packages.lock.json").write_text(json.dumps(document, indent=2))
+        (tmp_path / "packages.lock.json").write_text(
+            json.dumps(document, indent=2), encoding="utf-8"
+        )
         DependencyFixer.apply(tmp_path, FixSpec.from_options(Kit.options()))
-        entry = json.loads((tmp_path / "packages.lock.json").read_text())["dependencies"]["net6.0"][
-            "Newtonsoft.Json"
-        ]
+        entry = json.loads((tmp_path / "packages.lock.json").read_text(encoding="utf-8"))[
+            "dependencies"
+        ]["net6.0"]["Newtonsoft.Json"]
         assert entry["requested"] == "[13.0.1, 14.0.0)" and entry["resolved"] == "13.0.2"
 
     def test_different_dependencies_are_refused_with_dotnets_command(self) -> None:
@@ -125,7 +127,7 @@ class TestNuget:
             FixSpec.from_options(Kit.options(dependencies_to=["net6.0|System.Memory:4.6.0"]))
 
     def test_nothing_that_references_the_old_version_is_refused(self, tmp_path: Path) -> None:
-        (tmp_path / "App.csproj").write_text(PROJECT.replace("13.0.1", "12.0.0"))
+        (tmp_path / "App.csproj").write_text(PROJECT.replace("13.0.1", "12.0.0"), encoding="utf-8")
         with pytest.raises(FixRefused, match=r"references Newtonsoft\.Json 13\.0\.1"):
             DependencyFixer.apply(tmp_path, FixSpec.from_options(Kit.options()))
 
@@ -137,12 +139,14 @@ class TestNuget:
             FixSpec.from_options(Kit.options(**over))
 
     def test_the_payload_the_platform_builds_is_applied(self, tmp_path: Path) -> None:
-        shared = json.loads((ROOT / "tests/unit/cloud/fixes/payloads/nuget.json").read_text())
-        (tmp_path / "packages.lock.json").write_text(Kit.lock())
+        shared = json.loads(
+            (ROOT / "tests/unit/cloud/fixes/payloads/nuget.json").read_text(encoding="utf-8")
+        )
+        (tmp_path / "packages.lock.json").write_text(Kit.lock(), encoding="utf-8")
         document = Kit.options()
         document["payload"] = shared["payload"]
         DependencyFixer.apply(tmp_path, FixSpec.from_options(document))
-        entry = json.loads((tmp_path / "packages.lock.json").read_text())["dependencies"]["net6.0"][
-            "Newtonsoft.Json"
-        ]
+        entry = json.loads((tmp_path / "packages.lock.json").read_text(encoding="utf-8"))[
+            "dependencies"
+        ]["net6.0"]["Newtonsoft.Json"]
         assert entry["contentHash"] == shared["payload"]["content_hash"]

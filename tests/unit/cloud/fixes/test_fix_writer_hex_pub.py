@@ -62,11 +62,11 @@ class TestHex:
     def test_the_entry_at_the_old_version_gets_the_new_version_and_both_checksums(
         self, tmp_path: Path
     ) -> None:
-        (tmp_path / "mix.lock").write_text(MIX_LOCK)
+        (tmp_path / "mix.lock").write_text(MIX_LOCK, encoding="utf-8")
         assert DependencyFixer.apply(tmp_path, FixSpec.from_options(Kit.hex_options())) == [
             "mix.lock"
         ]
-        text = (tmp_path / "mix.lock").read_text()
+        text = (tmp_path / "mix.lock").read_text(encoding="utf-8")
         assert (
             f'{{:hex, :jason, "1.4.1", "{INNER_NEW}", [:mix]' in text
             and f'"hexpm", "{OUTER_NEW}"}}' in text
@@ -79,12 +79,13 @@ class TestHex:
     def test_an_exact_requirement_in_the_manifest_moves_and_a_range_does_not(
         self, tmp_path: Path
     ) -> None:
-        (tmp_path / "mix.lock").write_text(MIX_LOCK)
+        (tmp_path / "mix.lock").write_text(MIX_LOCK, encoding="utf-8")
         (tmp_path / "mix.exs").write_text(
-            '  defp deps do\n    [{:jason, "== 1.4.0"}, {:plug, "~> 1.4.0"}, {:jason_extra, "1.4.0"}]\n  end\n'
+            '  defp deps do\n    [{:jason, "== 1.4.0"}, {:plug, "~> 1.4.0"}, {:jason_extra, "1.4.0"}]\n  end\n',
+            encoding="utf-8",
         )
         DependencyFixer.apply(tmp_path, FixSpec.from_options(Kit.hex_options()))
-        text = (tmp_path / "mix.exs").read_text()
+        text = (tmp_path / "mix.exs").read_text(encoding="utf-8")
         assert (
             '{:jason, "1.4.1"}' in text
             and '{:plug, "~> 1.4.0"}' in text
@@ -96,7 +97,7 @@ class TestHex:
             FixSpec.from_options(Kit.hex_options(dependencies_to=["decimal", "extra"]))
 
     def test_nothing_that_pins_the_old_version_is_refused(self, tmp_path: Path) -> None:
-        (tmp_path / "mix.lock").write_text(MIX_LOCK.replace("1.4.0", "1.3.0"))
+        (tmp_path / "mix.lock").write_text(MIX_LOCK.replace("1.4.0", "1.3.0"), encoding="utf-8")
         with pytest.raises(FixRefused, match=r"pins jason 1\.4\.0"):
             DependencyFixer.apply(tmp_path, FixSpec.from_options(Kit.hex_options()))
 
@@ -116,12 +117,14 @@ class TestHex:
     def test_the_payload_the_platform_builds_from_the_real_registry_answer_is_applied(
         self, tmp_path: Path
     ) -> None:
-        shared = json.loads((ROOT / "tests/unit/cloud/fixes/payloads/hex.json").read_text())
-        (tmp_path / "mix.lock").write_text(MIX_LOCK)
+        shared = json.loads(
+            (ROOT / "tests/unit/cloud/fixes/payloads/hex.json").read_text(encoding="utf-8")
+        )
+        (tmp_path / "mix.lock").write_text(MIX_LOCK, encoding="utf-8")
         document = Kit.hex_options()
         document["payload"] = shared["payload"]
         DependencyFixer.apply(tmp_path, FixSpec.from_options(document))
-        text = (tmp_path / "mix.lock").read_text()
+        text = (tmp_path / "mix.lock").read_text(encoding="utf-8")
         assert (
             shared["payload"]["inner_checksum"] in text
             and shared["payload"]["outer_checksum"] in text
@@ -158,11 +161,11 @@ class TestPub:
     def test_the_hosted_block_moves_and_another_package_with_the_same_prefix_does_not(
         self, tmp_path: Path
     ) -> None:
-        (tmp_path / "pubspec.lock").write_text(PUBSPEC_LOCK)
+        (tmp_path / "pubspec.lock").write_text(PUBSPEC_LOCK, encoding="utf-8")
         assert DependencyFixer.apply(tmp_path, FixSpec.from_options(Kit.pub_options())) == [
             "pubspec.lock"
         ]
-        text = (tmp_path / "pubspec.lock").read_text()
+        text = (tmp_path / "pubspec.lock").read_text(encoding="utf-8")
         assert f'      sha256: "{SHA_NEW}"' in text and '    version: "1.9.0"' in text
         assert text.count(SHA_OLD) == 1 and text.count('version: "1.8.3"') == 1, (
             "path_provider is not touched"
@@ -171,7 +174,7 @@ class TestPub:
 
     def test_a_package_from_anywhere_but_pub_dev_is_not_touched(self, tmp_path: Path) -> None:
         (tmp_path / "pubspec.lock").write_text(
-            PUBSPEC_LOCK.replace("https://pub.dev", "https://pub.acme.example", 1)
+            PUBSPEC_LOCK.replace("https://pub.dev", "https://pub.acme.example", 1), encoding="utf-8"
         )
         with pytest.raises(FixRefused, match=r"pins path 1\.8\.3"):
             DependencyFixer.apply(tmp_path, FixSpec.from_options(Kit.pub_options()))
@@ -179,12 +182,13 @@ class TestPub:
     def test_an_exact_dependency_in_the_manifest_moves_and_a_caret_does_not(
         self, tmp_path: Path
     ) -> None:
-        (tmp_path / "pubspec.lock").write_text(PUBSPEC_LOCK)
+        (tmp_path / "pubspec.lock").write_text(PUBSPEC_LOCK, encoding="utf-8")
         (tmp_path / "pubspec.yaml").write_text(
-            "dependencies:\n  path: 1.8.3 # pinned\n  http: ^1.8.3\n  path_provider: 1.8.3\n"
+            "dependencies:\n  path: 1.8.3 # pinned\n  http: ^1.8.3\n  path_provider: 1.8.3\n",
+            encoding="utf-8",
         )
         DependencyFixer.apply(tmp_path, FixSpec.from_options(Kit.pub_options()))
-        text = (tmp_path / "pubspec.yaml").read_text()
+        text = (tmp_path / "pubspec.yaml").read_text(encoding="utf-8")
         assert (
             "  path: 1.9.0 # pinned\n" in text
             and "http: ^1.8.3" in text
@@ -205,9 +209,13 @@ class TestPub:
     def test_the_payload_the_platform_builds_from_the_real_registry_answer_is_applied(
         self, tmp_path: Path
     ) -> None:
-        shared = json.loads((ROOT / "tests/unit/cloud/fixes/payloads/pub.json").read_text())
-        (tmp_path / "pubspec.lock").write_text(PUBSPEC_LOCK)
+        shared = json.loads(
+            (ROOT / "tests/unit/cloud/fixes/payloads/pub.json").read_text(encoding="utf-8")
+        )
+        (tmp_path / "pubspec.lock").write_text(PUBSPEC_LOCK, encoding="utf-8")
         document = Kit.pub_options()
         document["payload"] = shared["payload"]
         DependencyFixer.apply(tmp_path, FixSpec.from_options(document))
-        assert shared["payload"]["sha256"] in (tmp_path / "pubspec.lock").read_text()
+        assert shared["payload"]["sha256"] in (tmp_path / "pubspec.lock").read_text(
+            encoding="utf-8"
+        )

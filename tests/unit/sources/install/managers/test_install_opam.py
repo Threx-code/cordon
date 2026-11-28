@@ -12,7 +12,7 @@ from cordon_scanner.sources.install.managers.opam import OpamPlanner
 from cordon_scanner.sources.install.plan import InstallRefused
 from support import ROOT
 
-CAPTURES = ROOT / "tests/unit/sources/install/opam_captures"
+CAPTURES = ROOT / "tests/unit/sources/install/managers/opam_captures"
 SHA256 = "1d706779fa8405769a1ae667e4baaf4220ed87ec9d8be9d4fea0cf75bd79013b"
 SRC = "https://github.com/ocaml/dune/releases/download/3.25.0/dune-3.25.0.tbz"
 

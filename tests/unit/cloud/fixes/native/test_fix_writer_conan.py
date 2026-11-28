@@ -22,9 +22,11 @@ from support import ROOT
 
 FIXES = ROOT / "tests" / "unit" / "cloud" / "fixes"
 CAPTURED = FIXES / "captured"
-SHARED = json.loads((FIXES / "payloads" / "conan.json").read_text())
-SEARCH = json.loads((CAPTURED / "conancenter-search-zlib.json").read_text())
-LISTED = json.loads((CAPTURED / "conancenter-list-zlib-1.3.1-latest.json").read_text())
+SHARED = json.loads((FIXES / "payloads" / "conan.json").read_text(encoding="utf-8"))
+SEARCH = json.loads((CAPTURED / "conancenter-search-zlib.json").read_text(encoding="utf-8"))
+LISTED = json.loads(
+    (CAPTURED / "conancenter-list-zlib-1.3.1-latest.json").read_text(encoding="utf-8")
+)
 OLD = "zlib/1.3#" + "e" * 32 + "%1700000000.1"
 
 
@@ -45,12 +47,15 @@ class Kit:
 class Fixtures:
     @pytest.fixture
     def project(self, tmp_path: Path) -> Path:
-        lock = (CAPTURED / "conan2-zlib-fmt-cmake-conan.lock").read_text()
+        lock = (CAPTURED / "conan2-zlib-fmt-cmake-conan.lock").read_text(encoding="utf-8")
         real = next(e for e in json.loads(lock)["requires"] if e.startswith("zlib/"))
-        (tmp_path / "conan.lock").write_text(lock.replace(real, OLD))
+        (tmp_path / "conan.lock").write_text(lock.replace(real, OLD), encoding="utf-8")
         shutil.copy(CAPTURED / "conan2-zlib-fmt-cmake-conanfile.txt", tmp_path / "conanfile.txt")
         (tmp_path / "conanfile.txt").write_text(
-            (tmp_path / "conanfile.txt").read_text().replace("zlib/1.3.1", "zlib/1.3")
+            (tmp_path / "conanfile.txt")
+            .read_text(encoding="utf-8")
+            .replace("zlib/1.3.1", "zlib/1.3"),
+            encoding="utf-8",
         )
         return tmp_path
 
@@ -63,25 +68,25 @@ class TestTheWriter(Fixtures):
             "conan.lock",
             "conanfile.txt",
         ]
-        assert (project / "conan.lock").read_text() == (
+        assert (project / "conan.lock").read_text(encoding="utf-8") == (
             CAPTURED / "conan2-zlib-fmt-cmake-conan.lock"
-        ).read_text()
-        assert (project / "conanfile.txt").read_text() == (
+        ).read_text(encoding="utf-8")
+        assert (project / "conanfile.txt").read_text(encoding="utf-8") == (
             CAPTURED / "conan2-zlib-fmt-cmake-conanfile.txt"
-        ).read_text()
+        ).read_text(encoding="utf-8")
 
     def test_a_recipe_reference_that_named_a_revision_takes_the_new_one(
         self, tmp_path: Path
     ) -> None:
         (tmp_path / "conanfile.py").write_text(
-            f'    requires = "zlib/1.3#{"e" * 32}"\n    tool = "zlib/1.30"\n'
+            f'    requires = "zlib/1.3#{"e" * 32}"\n    tool = "zlib/1.30"\n', encoding="utf-8"
         )
         DependencyFixer.apply(tmp_path, FixSpec.from_options(Kit.options()))
-        text = (tmp_path / "conanfile.py").read_text()
+        text = (tmp_path / "conanfile.py").read_text(encoding="utf-8")
         assert f'"zlib/1.3.1#{SHARED["payload"]["revision"]}"' in text and '"zlib/1.30"' in text
 
     def test_a_version_range_is_not_an_exact_reference_and_stays(self, tmp_path: Path) -> None:
-        (tmp_path / "conanfile.txt").write_text("[requires]\nzlib/[>=1.2 <2]\n")
+        (tmp_path / "conanfile.txt").write_text("[requires]\nzlib/[>=1.2 <2]\n", encoding="utf-8")
         with pytest.raises(FixRefused, match=r"pins zlib/1\.3 exactly"):
             DependencyFixer.apply(tmp_path, FixSpec.from_options(Kit.options()))
 
@@ -102,7 +107,7 @@ class FakeClient:
     """`ConanClient.run` standing for the client: what it printed for each command."""
 
     REMOTES: ClassVar[list[dict[str, Any]]] = json.loads(
-        (CAPTURED / "conan-remote-list.json").read_text()
+        (CAPTURED / "conan-remote-list.json").read_text(encoding="utf-8")
     )
 
     def __init__(self, remotes: Any = None) -> None:

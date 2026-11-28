@@ -23,7 +23,7 @@ class ImageWriter(FixWriter):
     ecosystem = "image"
     NAME: ClassVar[re.Pattern[str]] = re.compile(r"^[a-z0-9]+(?:[._:/-][a-z0-9]+)*$")
     REFERENCE: ClassVar[re.Pattern[str]] = re.compile(
-        r"(?P<name>[A-Za-z0-9._/:-]+?):(?P<tag>[A-Za-z0-9_][A-Za-z0-9._-]{0,127})(?P<digest>@sha256:[0-9a-f]{64})?(?=[\s\"'#]|$)"
+        r"(?<![A-Za-z0-9._/:-])(?P<name>[A-Za-z0-9._-]++(?::[0-9]{1,5}(?=/))?(?:/[A-Za-z0-9._-]++)*+):(?P<tag>[A-Za-z0-9_][A-Za-z0-9._-]{0,127})(?P<digest>@sha256:[0-9a-f]{64})?(?=[\s\"'#]|$)"
     )
 
     def check(self, name: str, new: str, payload: dict[str, Any]) -> None:

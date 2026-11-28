@@ -33,11 +33,23 @@ class InstallGuardCommand:
     TOOLS: ClassVar[tuple[str, ...]] = (
         "npm", "pnpm", "yarn", "pip", "pip3", "uv", "poetry", "cargo", "go", "gem", "bundler",
         "dotnet", "dart", "flutter", "conda", "mamba", "composer", "mvn",
-        "terraform", "tofu", "helm", "ansible-galaxy", "mix", "docker", "podman",
-        "code", "codium", "cursor", "brew", "gradle", "conan", "opam",
+        "terraform", "tofu", "helm", "ansible-galaxy", "mix", "docker", "podman", "code", "codium", "cursor", "brew", "bazel", "bazelisk", "julia", "nix", "swift", "Rscript", "R", "pod", "cabal",
+        "gradle", "conan", "opam",
     )  # fmt: skip
     #: The executable each tool runs, where its name here differs (`bundle` is Cordon's own command).
     EXECUTABLES: ClassVar[dict[str, str]] = {"bundler": "bundle"}
+
+    #: What a person should know about one tool before using it guarded, shown in its help.
+    NOTES: ClassVar[dict[str, str]] = {
+        "cabal": (
+            "cabal builds from a private repository of only the scanned packages (cabal.project.freeze names them), so your own "
+            "cabal config and extra repositories are not used for a guarded install; a project that sets its own repositories is refused."
+        ),
+        "pod": (
+            "pod refuses often: any pod whose source is a bare git tag is refused (pin :commit), as is one from a podspec URL or "
+            "another spec repository; pod runs with --deployment."
+        ),
+    }
 
     @classmethod
     def add_parser(cls, sub: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
@@ -51,6 +63,7 @@ class InstallGuardCommand:
                     "when nothing is malicious. Other subcommands run unchanged. Cordon's options go "
                     "first: --cordon-fail-on SEVERITY, --cordon-config PATH, --cordon-registry-token "
                     "URL=VAR, --cordon-no-cache."
+                    + (f" {cls.NOTES[tool]}" if tool in cls.NOTES else "")
                 ),
             )
             parser_.add_argument(
@@ -86,17 +99,24 @@ class InstallGuardCommand:
     def _table(cls) -> dict[str, tuple[Callable[[list[str]], bool], Callable[..., int]]]:
         """Each tool: which of its command lines install, and what checks them."""
         from cordon_scanner.cli.commands.install.composer import ComposerTools
-        from cordon_scanner.cli.commands.install.conan import ConanTools
         from cordon_scanner.cli.commands.install.dotnet import DotnetTools
         from cordon_scanner.cli.commands.install.fetched import FetchedTools
-        from cordon_scanner.cli.commands.install.gradle import GradleTools
         from cordon_scanner.cli.commands.install.hex import HexTools
         from cordon_scanner.cli.commands.install.homebrew import HomebrewTools
         from cordon_scanner.cli.commands.install.image import ImageTools
+        from cordon_scanner.cli.commands.install.locked.bazel import BazelTools
+        from cordon_scanner.cli.commands.install.locked.cocoapods import CocoaPodsTools
+        from cordon_scanner.cli.commands.install.locked.conan import ConanTools
+        from cordon_scanner.cli.commands.install.locked.cran import CranTools
+        from cordon_scanner.cli.commands.install.locked.gradle import GradleTools
+        from cordon_scanner.cli.commands.install.locked.hackage import HackageTools
+        from cordon_scanner.cli.commands.install.locked.julia import JuliaTools
+        from cordon_scanner.cli.commands.install.locked.nix import NixTools
+        from cordon_scanner.cli.commands.install.locked.opam import OpamTools
+        from cordon_scanner.cli.commands.install.locked.swift import SwiftTools
         from cordon_scanner.cli.commands.install.maven import MavenTools
         from cordon_scanner.cli.commands.install.native import NativeTools
         from cordon_scanner.cli.commands.install.node import NodeTools
-        from cordon_scanner.cli.commands.install.opam import OpamTools
         from cordon_scanner.cli.commands.install.python import PythonTools
         from cordon_scanner.cli.commands.install.vscode import VscodeTools
 
@@ -130,6 +150,15 @@ class InstallGuardCommand:
             "codium": (VscodeTools.installs, VscodeTools.code),
             "cursor": (VscodeTools.installs, VscodeTools.code),
             "brew": (HomebrewTools.installs, HomebrewTools.brew),
+            "bazel": (BazelTools.installs, BazelTools.bazel),
+            "bazelisk": (BazelTools.installs, BazelTools.bazel),
+            "julia": (JuliaTools.installs, JuliaTools.julia),
+            "nix": (NixTools.installs, NixTools.nix),
+            "swift": (SwiftTools.installs, SwiftTools.swift),
+            "Rscript": (CranTools.installs, CranTools.rscript),
+            "R": (CranTools.installs, CranTools.rscript),
+            "pod": (CocoaPodsTools.installs, CocoaPodsTools.pod),
+            "cabal": (HackageTools.installs, HackageTools.cabal),
             "gradle": (GradleTools.installs, GradleTools.gradle),
             "conan": (ConanTools.installs, ConanTools.conan),
             "opam": (OpamTools.installs, OpamTools.opam),

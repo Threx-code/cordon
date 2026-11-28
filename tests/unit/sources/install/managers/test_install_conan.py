@@ -17,7 +17,7 @@ from cordon_scanner.sources.install.managers.conan import ConanPlanner
 from cordon_scanner.sources.install.plan import InstallRefused
 from support import ROOT
 
-CAPTURES = ROOT / "tests/unit/sources/install/conan_captures"
+CAPTURES = ROOT / "tests/unit/sources/install/managers/conan_captures"
 REVISION = "cac0f6daea041b0ccf42934163defb20"
 REFERENCE = f"zlib/1.3.1#{REVISION}"
 

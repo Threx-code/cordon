@@ -52,16 +52,18 @@ class TestTheRealWorkflow(Fixtures):
         assert DependencyFixer.apply(repo, FixSpec.from_options(Kit.options())) == [
             ".github/workflows/test.yml"
         ]
-        text = (repo / ".github" / "workflows" / "test.yml").read_text()
+        text = (repo / ".github" / "workflows" / "test.yml").read_text(encoding="utf-8")
         assert f"      - uses: actions/checkout@{COMMIT} # v7.0.1\n" in text
         assert f"        uses: actions/checkout@{COMMIT} # v7.0.1\n" in text
         assert "actions/checkout@v7" not in text
 
     def test_every_other_line_is_as_it_was(self, repo: Path) -> None:
         DependencyFixer.apply(repo, FixSpec.from_options(Kit.options()))
-        before = (CAPTURED / "actions-checkout-test.yml").read_text().splitlines()
+        before = (CAPTURED / "actions-checkout-test.yml").read_text(encoding="utf-8").splitlines()
         before_count = sum("actions/checkout@v7" in line for line in before)
-        after = (repo / ".github" / "workflows" / "test.yml").read_text().splitlines()
+        after = (
+            (repo / ".github" / "workflows" / "test.yml").read_text(encoding="utf-8").splitlines()
+        )
         changed = [i for i, (a, b) in enumerate(zip(before, after, strict=True)) if a != b]
         assert len(before) == len(after) and len(changed) == before_count
         assert all("actions/checkout@v7" in before[i] for i in changed)
@@ -73,12 +75,13 @@ class TestTheRealWorkflow(Fixtures):
         (tmp_path / ".github").mkdir()
         (tmp_path / ".github" / "ci.yml").write_text(
             f"steps:\n  - uses: actions/checkout@{OLD_COMMIT} # v4.2.2\n  - uses: actions/checkout@{OLD_COMMIT} # v4.2.1\n"
-            f"  - uses: 'actions/checkout@v4.2.2'\n  - uses: actions/checkout/sub@v4.2.2 # keep\n"
+            f"  - uses: 'actions/checkout@v4.2.2'\n  - uses: actions/checkout/sub@v4.2.2 # keep\n",
+            encoding="utf-8",
         )
         DependencyFixer.apply(
             tmp_path, FixSpec.from_options(Kit.options(old="v4.2.2", new="v4.3.0"))
         )
-        lines = (tmp_path / ".github" / "ci.yml").read_text().splitlines()
+        lines = (tmp_path / ".github" / "ci.yml").read_text(encoding="utf-8").splitlines()
         assert lines[1] == f"  - uses: actions/checkout@{COMMIT} # v4.3.0"
         assert lines[2] == f"  - uses: actions/checkout@{OLD_COMMIT} # v4.2.1"
         assert lines[3] == f"  - uses: 'actions/checkout@{COMMIT}' # v4.3.0"
@@ -89,13 +92,15 @@ class TestTheRealWorkflow(Fixtures):
     ) -> None:
         (tmp_path / ".github").mkdir()
         (tmp_path / ".github" / "ci.yml").write_text(
-            "steps:\n  - uses: actions/checkout-extra@v7\n"
+            "steps:\n  - uses: actions/checkout-extra@v7\n", encoding="utf-8"
         )
         with pytest.raises(FixRefused, match="uses actions/checkout at v7"):
             DependencyFixer.apply(tmp_path, FixSpec.from_options(Kit.options()))
 
     def test_a_composite_actions_uses_move_too(self, tmp_path: Path) -> None:
-        (tmp_path / "action.yml").write_text("runs:\n  steps:\n    - uses: actions/checkout@v7\n")
+        (tmp_path / "action.yml").write_text(
+            "runs:\n  steps:\n    - uses: actions/checkout@v7\n", encoding="utf-8"
+        )
         assert DependencyFixer.apply(tmp_path, FixSpec.from_options(Kit.options())) == [
             "action.yml"
         ]

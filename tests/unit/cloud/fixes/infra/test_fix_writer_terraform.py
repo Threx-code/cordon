@@ -15,7 +15,9 @@ from cordon_scanner.cloud.fix_writers.infra.terraform import Constraints
 from cordon_scanner.cloud.fixer import DependencyFixer, FixRefused, FixSpec
 from support import ROOT
 
-SHARED = json.loads((ROOT / "tests/unit/cloud/fixes/payloads/terraform.json").read_text())
+SHARED = json.loads(
+    (ROOT / "tests/unit/cloud/fixes/payloads/terraform.json").read_text(encoding="utf-8")
+)
 HASHES = SHARED["payload"]["hashes"]
 
 
@@ -93,11 +95,11 @@ class TestProviders:
     def test_the_lock_entry_takes_the_version_and_the_new_hashes_and_the_other_provider_is_left(
         self, tmp_path: Path
     ) -> None:
-        (tmp_path / ".terraform.lock.hcl").write_text(LOCK)
+        (tmp_path / ".terraform.lock.hcl").write_text(LOCK, encoding="utf-8")
         assert DependencyFixer.apply(tmp_path, FixSpec.from_options(Kit.options())) == [
             ".terraform.lock.hcl"
         ]
-        text = (tmp_path / ".terraform.lock.hcl").read_text()
+        text = (tmp_path / ".terraform.lock.hcl").read_text(encoding="utf-8")
         assert (
             '  version     = "3.2.1"\n  constraints = "~> 3.2"\n  hashes = [\n'
             + "".join(f'    "{h}",\n' for h in HASHES)
@@ -113,32 +115,36 @@ class TestProviders:
     def test_constraints_that_do_not_admit_the_version_refuse_the_entry_and_write_nothing(
         self, tmp_path: Path
     ) -> None:
-        (tmp_path / ".terraform.lock.hcl").write_text(LOCK.replace("~> 3.2", "= 3.2.0"))
+        (tmp_path / ".terraform.lock.hcl").write_text(
+            LOCK.replace("~> 3.2", "= 3.2.0"), encoding="utf-8"
+        )
         with pytest.raises(FixRefused, match=r"constraints \(= 3\.2\.0\) do not admit 3\.2\.1"):
             DependencyFixer.apply(tmp_path, FixSpec.from_options(Kit.options()))
-        assert "~>" not in (tmp_path / ".terraform.lock.hcl").read_text()
+        assert "~>" not in (tmp_path / ".terraform.lock.hcl").read_text(encoding="utf-8")
 
     def test_an_exact_pin_in_required_providers_moves_in_both_spellings_and_another_source_does_not(
         self, tmp_path: Path
     ) -> None:
-        (tmp_path / "versions.tf").write_text(TF)
+        (tmp_path / "versions.tf").write_text(TF, encoding="utf-8")
         (tmp_path / "other").mkdir()
-        (tmp_path / "other" / "main.tf").write_text(TF.replace("hashicorp/null", "hashicorp/nope"))
+        (tmp_path / "other" / "main.tf").write_text(
+            TF.replace("hashicorp/null", "hashicorp/nope"), encoding="utf-8"
+        )
         assert DependencyFixer.apply(tmp_path, FixSpec.from_options(Kit.options())) == [
             "versions.tf"
         ]
-        text = (tmp_path / "versions.tf").read_text()
+        text = (tmp_path / "versions.tf").read_text(encoding="utf-8")
         assert 'source  = "hashicorp/null"\n      version = "3.2.1"' in text
         assert (
             'source  = "hashicorp/other"\n      version = "3.2.0"' in text and '"= 3.2.0"' in text
         )
 
     def test_a_one_line_provider_block_moves(self, tmp_path: Path) -> None:
-        (tmp_path / "versions.tf").write_text(TF)
+        (tmp_path / "versions.tf").write_text(TF, encoding="utf-8")
         DependencyFixer.apply(tmp_path, FixSpec.from_options(Kit.options("hashicorp/random")))
         assert (
             'random = { source = "registry.terraform.io/hashicorp/random", version = "3.2.1" }'
-            in (tmp_path / "versions.tf").read_text()
+            in (tmp_path / "versions.tf").read_text(encoding="utf-8")
         )
 
     @pytest.mark.parametrize(
@@ -158,7 +164,7 @@ class TestProviders:
     def test_a_directory_in_the_way_of_the_lock_file_or_nothing_that_pins_it_is_refused(
         self, tmp_path: Path
     ) -> None:
-        (tmp_path / "main.tf").write_text('provider "null" {}\n')
+        (tmp_path / "main.tf").write_text('provider "null" {}\n', encoding="utf-8")
         with pytest.raises(FixRefused, match=r"no Terraform file here pins hashicorp/null 3\.2\.0"):
             DependencyFixer.apply(tmp_path, FixSpec.from_options(Kit.options()))
 
@@ -167,11 +173,11 @@ class TestModules:
     def test_a_registry_modules_exact_pin_moves_with_or_without_the_equals_sign_and_a_range_does_not(
         self, tmp_path: Path
     ) -> None:
-        (tmp_path / "main.tf").write_text(TF)
+        (tmp_path / "main.tf").write_text(TF, encoding="utf-8")
         DependencyFixer.apply(
             tmp_path, FixSpec.from_options(Kit.options("terraform-aws-modules/vpc/aws", payload={}))
         )
-        text = (tmp_path / "main.tf").read_text()
+        text = (tmp_path / "main.tf").read_text(encoding="utf-8")
         assert 'version = "3.2.1"\n  providers = {' in text and 'version = "~> 3.2"' in text
 
     def test_a_module_fix_with_values_is_refused(self) -> None:

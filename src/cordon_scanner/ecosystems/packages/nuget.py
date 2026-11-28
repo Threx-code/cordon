@@ -26,6 +26,7 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, ClassVar
 from xml.sax.saxutils import escape
 
+from cordon_scanner.ecosystems.archive_shapes import NuGetArchive
 from cordon_scanner.ecosystems.base import (
     BaseEcosystem,
     DeclaredDependency,
@@ -34,6 +35,7 @@ from cordon_scanner.ecosystems.base import (
     LockGraph,
     Manifest,
 )
+from cordon_scanner.ecosystems.launchers import Launcher
 from cordon_scanner.ecosystems.own_names import OwnName
 from cordon_scanner.foundation.formats.safexml import Element, SafeXml, SafeXmlError
 from cordon_scanner.foundation.models import Hook, Scope
@@ -549,7 +551,11 @@ class NuGetAssets:
 
 class NuGetEcosystem(BaseEcosystem):
     id = "nuget"
-    own_name = OwnName(("*.nuspec",), readers=(("*.nuspec", "nuspec_id"),))
+    own_name = OwnName(
+        ("*.nuspec",),
+        readers=(("*.nuspec", "nuspec_id"),),
+        parsers=(("*.nuspec", "nuspec_manifest"),),
+    )
 
     def admits_lowest(self, declared_spec: str) -> bool:
         # `Version="1.2.3"` means at least 1.2.3, and NuGet restores the lowest version a direct
@@ -557,6 +563,14 @@ class NuGetEcosystem(BaseEcosystem):
         return bool(declared_spec) and not declared_spec.startswith("[")
 
     purl_type = "nuget"
+    published_archive = (NuGetArchive(),)
+    mcp_launch = (
+        Launcher(
+            (("dnx",), ("dotnet", "dnx"), ("dotnet", "tool", "exec")),
+            "nuget",
+            "https://learn.microsoft.com/en-us/dotnet/core/tools/dotnet-tool-exec",
+        ),
+    )
     manifest_globs: tuple[str, ...] = (
         "**/*.csproj",
         "**/*.fsproj",

@@ -33,8 +33,8 @@ class Kit:
 
     @staticmethod
     def digest_of(folder: Path) -> str:
-        chart = DataYaml.load((folder / "Chart.yaml").read_text())
-        lock = DataYaml.load((folder / "Chart.lock").read_text())
+        chart = DataYaml.load((folder / "Chart.yaml").read_text(encoding="utf-8"))
+        lock = DataYaml.load((folder / "Chart.lock").read_text(encoding="utf-8"))
         return ChartDigest.of(chart["dependencies"], lock["dependencies"])
 
 
@@ -58,26 +58,30 @@ class TestMovingADependency(Fixtures):
         self, chart: Path
     ) -> None:
         assert DependencyFixer.apply(chart, FixSpec.from_options(Kit.options())) == ["Chart.lock"]
-        text = (chart / "Chart.lock").read_text()
-        original = (CAPTURED / "bitnami-wordpress-Chart.lock").read_text()
+        text = (chart / "Chart.lock").read_text(encoding="utf-8")
+        original = (CAPTURED / "bitnami-wordpress-Chart.lock").read_text(encoding="utf-8")
         assert (
             "  version: 7.9.8\n- name: mariadb" in text
             and 'generated: "2025-08-18T16:50:21.811944+02:00"' in text
         )
         assert Kit.digest_of(chart) != REAL_DIGEST and f"digest: {Kit.digest_of(chart)}\n" in text
         assert text.replace("7.9.8", "7.9.7").replace(Kit.digest_of(chart), REAL_DIGEST) == original
-        assert (chart / "Chart.yaml").read_text() == (
+        assert (chart / "Chart.yaml").read_text(encoding="utf-8") == (
             CAPTURED / "bitnami-wordpress-Chart.yaml"
-        ).read_text()
+        ).read_text(encoding="utf-8")
 
     def test_an_exact_pin_in_chart_yaml_moves_with_the_lock(self, chart: Path) -> None:
-        pinned = (chart / "Chart.yaml").read_text().replace("version: 7.x.x", "version: 7.9.7")
-        (chart / "Chart.yaml").write_text(pinned)
+        pinned = (
+            (chart / "Chart.yaml")
+            .read_text(encoding="utf-8")
+            .replace("version: 7.x.x", "version: 7.9.7")
+        )
+        (chart / "Chart.yaml").write_text(pinned, encoding="utf-8")
         assert DependencyFixer.apply(chart, FixSpec.from_options(Kit.options())) == [
             "Chart.lock",
             "Chart.yaml",
         ]
-        assert "  version: 7.9.8\n" in (chart / "Chart.yaml").read_text()
+        assert "  version: 7.9.8\n" in (chart / "Chart.yaml").read_text(encoding="utf-8")
 
     def test_a_version_outside_the_charts_constraint_is_refused_with_the_command_and_nothing_is_written(
         self, chart: Path
@@ -86,9 +90,9 @@ class TestMovingADependency(Fixtures):
             FixRefused, match=r"outside Chart.yaml's constraint \(7\.x\.x\).*helm dependency update"
         ):
             DependencyFixer.apply(chart, FixSpec.from_options(Kit.options(new="8.0.0")))
-        assert (chart / "Chart.lock").read_text() == (
+        assert (chart / "Chart.lock").read_text(encoding="utf-8") == (
             CAPTURED / "bitnami-wordpress-Chart.lock"
-        ).read_text()
+        ).read_text(encoding="utf-8")
 
     def test_a_chart_committed_beside_the_lock_is_refused_not_left_behind(
         self, chart: Path

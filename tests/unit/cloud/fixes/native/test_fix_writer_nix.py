@@ -16,8 +16,8 @@ from cordon_scanner.cloud.fixer import DependencyFixer, FixRefused, FixSpec
 from support import ROOT
 
 FIXES = ROOT / "tests" / "unit" / "cloud" / "fixes"
-SHARED = json.loads((FIXES / "payloads" / "nix.json").read_text())
-REAL = json.loads((FIXES / "captured" / "nix-flake-utils-flake.lock").read_text())
+SHARED = json.loads((FIXES / "payloads" / "nix.json").read_text(encoding="utf-8"))
+REAL = json.loads((FIXES / "captured" / "nix-flake-utils-flake.lock").read_text(encoding="utf-8"))
 OLD = "a" * 40
 OLD_HASH = "sha256-" + "A" * 43 + "="
 
@@ -43,7 +43,7 @@ class Kit:
         node["locked"].update(rev=OLD, narHash=OLD_HASH, lastModified=1)
         node["original"].update(original)
         path = tmp_path / "flake.lock"
-        path.write_text(json.dumps(document, indent=2) + "\n")
+        path.write_text(json.dumps(document, indent=2) + "\n", encoding="utf-8")
         return path
 
 
@@ -55,13 +55,15 @@ class TestTheWriter:
         assert DependencyFixer.apply(tmp_path, FixSpec.from_options(Kit.options())) == [
             "flake.lock"
         ]
-        assert json.loads(path.read_text()) == REAL
-        assert path.read_text() == (FIXES / "captured" / "nix-flake-utils-flake.lock").read_text()
+        assert json.loads(path.read_text(encoding="utf-8")) == REAL
+        assert path.read_text(encoding="utf-8") == (
+            FIXES / "captured" / "nix-flake-utils-flake.lock"
+        ).read_text(encoding="utf-8")
 
     def test_a_lock_that_does_not_hold_the_input_at_that_commit_is_refused(
         self, tmp_path: Path
     ) -> None:
-        (tmp_path / "flake.lock").write_text(json.dumps(REAL))
+        (tmp_path / "flake.lock").write_text(json.dumps(REAL), encoding="utf-8")
         with pytest.raises(FixRefused, match=r"locks nix-systems/default at"):
             DependencyFixer.apply(tmp_path, FixSpec.from_options(Kit.options()))
 
@@ -99,7 +101,7 @@ class TestTheRefReader:
         assert self.read(tmp_path) == {"type": "github", "ref": "v1.2.0"}
 
     def test_no_such_input_at_that_commit_is_refused(self, tmp_path: Path) -> None:
-        (tmp_path / "flake.lock").write_text(json.dumps(REAL))
+        (tmp_path / "flake.lock").write_text(json.dumps(REAL), encoding="utf-8")
         with pytest.raises(FactsRefused, match=r"locks nix-systems/default"):
             self.read(tmp_path)
 
@@ -107,10 +109,10 @@ class TestTheRefReader:
         self, tmp_path: Path
     ) -> None:
         path = Kit.lock(tmp_path, ref="main")
-        document = json.loads(path.read_text())
+        document = json.loads(path.read_text(encoding="utf-8"))
         document["nodes"]["systems_2"] = json.loads(json.dumps(document["nodes"]["systems"]))
         document["nodes"]["systems_2"]["original"]["ref"] = "other"
-        path.write_text(json.dumps(document))
+        path.write_text(json.dumps(document), encoding="utf-8")
         with pytest.raises(FactsRefused, match="different refs"):
             self.read(tmp_path)
 
@@ -153,7 +155,9 @@ class TestGitLabAndSourcehutInputs:
     ~sircmpwn/scdoc on sourcehut). Each input is moved from a commit that is not the real one to the real one, whose hash
     and time are the lock's own (the platform proves them from each host's archive)."""
 
-    REAL = json.loads((FIXES / "captured" / "nix-gitlab-sourcehut-flake.lock").read_text())
+    REAL = json.loads(
+        (FIXES / "captured" / "nix-gitlab-sourcehut-flake.lock").read_text(encoding="utf-8")
+    )
 
     @pytest.mark.parametrize("key", ["glab", "scdoc"])
     def test_the_input_moves_and_the_written_lock_is_the_real_one(
@@ -163,7 +167,9 @@ class TestGitLabAndSourcehutInputs:
         name = f"{locked['owner']}/{locked['repo']}".lower()
         document = json.loads(json.dumps(self.REAL))
         document["nodes"][key]["locked"].update(rev=OLD, narHash=OLD_HASH, lastModified=1)
-        (tmp_path / "flake.lock").write_text(json.dumps(document, indent=2) + "\n")
+        (tmp_path / "flake.lock").write_text(
+            json.dumps(document, indent=2) + "\n", encoding="utf-8"
+        )
         wanted = {
             **Kit.options(),
             "name": name,
@@ -177,10 +183,12 @@ class TestGitLabAndSourcehutInputs:
         # the other input stays as the real lock has it
         other = "scdoc" if key == "glab" else "glab"
         document["nodes"][other] = self.REAL["nodes"][other]
-        (tmp_path / "flake.lock").write_text(json.dumps(document, indent=2) + "\n")
+        (tmp_path / "flake.lock").write_text(
+            json.dumps(document, indent=2) + "\n", encoding="utf-8"
+        )
         DependencyFixer.apply(tmp_path, FixSpec.from_options(wanted))
         assert (
-            json.loads((tmp_path / "flake.lock").read_text())["nodes"][key]
+            json.loads((tmp_path / "flake.lock").read_text(encoding="utf-8"))["nodes"][key]
             == self.REAL["nodes"][key]
         )
 
@@ -189,7 +197,7 @@ class TestGitLabAndSourcehutInputs:
         self, tmp_path: Path, key: str, kind: str
     ) -> None:
         locked = self.REAL["nodes"][key]["locked"]
-        (tmp_path / "flake.lock").write_text(json.dumps(self.REAL))
+        (tmp_path / "flake.lock").write_text(json.dumps(self.REAL), encoding="utf-8")
         found = FactReaders.TABLE["nix"]().read(
             tmp_path, f"{locked['owner']}/{locked['repo']}", locked["rev"]
         )

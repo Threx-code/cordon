@@ -50,11 +50,11 @@ class TestAnsible:
     def test_the_named_items_version_moves_in_either_quote_style_and_a_neighbour_does_not(
         self, tmp_path: Path
     ) -> None:
-        (tmp_path / "requirements.yml").write_text(REQUIREMENTS)
+        (tmp_path / "requirements.yml").write_text(REQUIREMENTS, encoding="utf-8")
         assert DependencyFixer.apply(tmp_path, FixSpec.from_options(Kit.options())) == [
             "requirements.yml"
         ]
-        text = (tmp_path / "requirements.yml").read_text()
+        text = (tmp_path / "requirements.yml").read_text(encoding="utf-8")
         assert (
             text.count("14.0.1") == 2
             and 'version: "14.0.1"' in text
@@ -68,7 +68,7 @@ class TestAnsible:
 
     def test_a_range_is_left_as_it_is(self, tmp_path: Path) -> None:
         (tmp_path / "requirements.yml").write_text(
-            'collections:\n  - name: community.general\n    version: ">=14.0.0"\n'
+            'collections:\n  - name: community.general\n    version: ">=14.0.0"\n', encoding="utf-8"
         )
         with pytest.raises(FixRefused, match=r"pins community\.general 14\.0\.0"):
             DependencyFixer.apply(tmp_path, FixSpec.from_options(Kit.options()))
@@ -77,26 +77,31 @@ class TestAnsible:
         self, tmp_path: Path
     ) -> None:
         (tmp_path / "galaxy.yml").write_text(
-            "namespace: acme\nname: stack\ndependencies:\n  community.general: '14.0.0'\n  ansible.posix: 14.0.0\n"
+            "namespace: acme\nname: stack\ndependencies:\n  community.general: '14.0.0'\n  ansible.posix: 14.0.0\n",
+            encoding="utf-8",
         )
         (tmp_path / "roles").mkdir()
         (tmp_path / "roles" / "requirements.yaml").write_text(
-            "- src: https://github.com/community/community.general\n  version: 14.0.0\n"
+            "- src: https://github.com/community/community.general\n  version: 14.0.0\n",
+            encoding="utf-8",
         )
         changed = DependencyFixer.apply(tmp_path, FixSpec.from_options(Kit.options()))
         assert changed == ["galaxy.yml", "roles/requirements.yaml"]
-        text = (tmp_path / "galaxy.yml").read_text()
+        text = (tmp_path / "galaxy.yml").read_text(encoding="utf-8")
         assert "community.general: '14.0.1'" in text and "ansible.posix: 14.0.0" in text
 
     def test_an_item_with_no_version_is_left_alone_and_the_next_items_version_is_not_taken(
         self, tmp_path: Path
     ) -> None:
         (tmp_path / "requirements.yml").write_text(
-            "collections:\n  - name: community.general\n  - name: ansible.posix\n    version: 14.0.0\n"
+            "collections:\n  - name: community.general\n  - name: ansible.posix\n    version: 14.0.0\n",
+            encoding="utf-8",
         )
         with pytest.raises(FixRefused):
             DependencyFixer.apply(tmp_path, FixSpec.from_options(Kit.options()))
-        assert "ansible.posix\n    version: 14.0.0" in (tmp_path / "requirements.yml").read_text()
+        assert "ansible.posix\n    version: 14.0.0" in (tmp_path / "requirements.yml").read_text(
+            encoding="utf-8"
+        )
 
     def test_a_payload_with_values_and_a_name_that_is_not_namespace_dot_name_are_refused(
         self,
@@ -107,7 +112,9 @@ class TestAnsible:
             FixSpec.from_options(Kit.options(name="../x"))
 
     def test_the_platforms_empty_payload_is_applied(self, tmp_path: Path) -> None:
-        shared = json.loads((ROOT / "tests/unit/cloud/fixes/payloads/ansible.json").read_text())
-        (tmp_path / "requirements.yml").write_text(REQUIREMENTS)
+        shared = json.loads(
+            (ROOT / "tests/unit/cloud/fixes/payloads/ansible.json").read_text(encoding="utf-8")
+        )
+        (tmp_path / "requirements.yml").write_text(REQUIREMENTS, encoding="utf-8")
         DependencyFixer.apply(tmp_path, FixSpec.from_options(Kit.options(shared["payload"])))
-        assert 'version: "14.0.1"' in (tmp_path / "requirements.yml").read_text()
+        assert 'version: "14.0.1"' in (tmp_path / "requirements.yml").read_text(encoding="utf-8")
