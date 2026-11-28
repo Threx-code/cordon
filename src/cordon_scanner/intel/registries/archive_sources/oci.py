@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING, Any, ClassVar
 
 from cordon_scanner.intel.base import PackageArchive
 from cordon_scanner.intel.registries.archive_sources.base import ArchiveSource, Located
+from cordon_scanner.intel.registries.archive_sources.current import Current
 from cordon_scanner.intel.registries.archive_sources.hosts import PublicHost
 from cordon_scanner.intel.registries.record_sources.base import Document
 from cordon_scanner.intel.registries.registry_image import RegistryImage, RegistryImageError
@@ -115,8 +116,15 @@ class HomebrewArchive(OciArchive):
         "arm64_linux",
         "sonoma",
         "ventura",
+        "all",
     )
     NAME: ClassVar[frozenset[str]] = frozenset("abcdefghijklmnopqrstuvwxyz0123456789@+._-")
+
+    def current(self, name: str) -> str:
+        """The tag of the formula's current bottle, from the formula document: the host's API is not asked."""
+        if not name or set(name) - self.NAME or name[0] in ".-@" or ".." in name:
+            raise RegistryError(f"{name} is not a formula name")
+        return Current.formula(name)
 
     def fetch(self, name: str, version: str) -> PackageArchive | None:
         reference = self.reference(version)

@@ -1,0 +1,263 @@
+"""The release asked for when none is named (`archive_sources/current.py`), read from each registry's own listing.
+
+The fixtures in `archives/` are real answers captured on 2026-11-28 (public metadata only): the git smart-HTTP `info/refs` of
+`actions/create-release`, the Terraform registry's version listings of the `hashicorp/time` provider and the `hashicorp/consul/aws`
+module, CocoaPods Trunk's document of `AFNetworking`, General's `Versions.toml` of a Julia package and the formula document of `jq`.
+What is tested is which release is named, and that no code host API is asked to name it."""
+
+from __future__ import annotations
+
+import json
+from typing import Any, ClassVar
+
+import pytest
+
+from cordon_scanner.intel.registries.archive_sources.base import ArchiveFetch
+from cordon_scanner.intel.registries.archive_sources.current import (
+    GitTags,
+    Listing,
+    Newest,
+)
+from cordon_scanner.intel.registries.archive_sources.table import ArchiveSources
+from cordon_scanner.intel.registries.registry_http import RegistryHttp
+from cordon_scanner.intel.registries.registry_request import RegistryError
+from support import ROOT
+
+DATA = ROOT / "tests" / "unit" / "intel" / "registries" / "archives"
+
+
+class Fixtures:
+    @staticmethod
+    def bytes(name: str) -> bytes:
+        return (DATA / name).read_bytes()
+
+    @staticmethod
+    def text(name: str) -> str:
+        return (DATA / name).read_text(encoding="utf-8")
+
+    @staticmethod
+    def json(name: str) -> Any:
+        return json.loads(Fixtures.text(name))
+
+
+class Asked:
+    """A registry that answers each address with a fixture and remembers what was asked."""
+
+    def __init__(self, monkeypatch: pytest.MonkeyPatch, answers: dict[str, bytes]) -> None:
+        self.urls: list[str] = []
+
+        def get(url: str, **_: Any) -> bytes:
+            self.urls.append(url)
+            if url not in answers:
+                raise RegistryError(f"not a fixture: {url}")
+            return answers[url]
+
+        monkeypatch.setattr(RegistryHttp, "get", staticmethod(get))
+
+
+class TestNewest:
+    def test_a_pre_release_is_named_only_when_there_is_nothing_else(self) -> None:
+        assert Newest.of("npm", ["1.0.0", "2.0.0-rc.1", "1.5.0"]) == "1.5.0"
+        assert Newest.of("npm", ["2.0.0-rc.1", "2.0.0-rc.2"]) == "2.0.0-rc.2"
+
+    def test_the_order_is_the_ecosystems_not_the_texts(self) -> None:
+        assert Newest.of("npm", ["v9.0.0", "v10.0.0", "v2.1.0"]) == "v10.0.0"
+
+    def test_nothing_listed_is_nothing_named(self) -> None:
+        assert Newest.of("npm", []) is None
+
+
+class TestGitTags:
+    def test_the_tags_of_a_real_smart_http_answer(self) -> None:
+        tags = GitTags.parse(Fixtures.bytes("git_info_refs_create_release.bin"))
+        assert tags[0] == "latest"
+        assert "v1.1.4" in tags
+        assert all(not t.endswith("^{}") for t in tags)
+        assert len(tags) == len(set(tags))
+
+    def test_the_newest_version_shaped_tag_wins_over_a_moving_one(self) -> None:
+        tags = GitTags.parse(Fixtures.bytes("git_info_refs_create_release.bin"))
+        assert Newest.of("actions", tags) == "v1.1.4"
+
+    def test_a_truncated_or_unreadable_answer_names_no_tag_and_never_loops(
+        self,
+    ) -> None:
+        whole = Fixtures.bytes("git_info_refs_create_release.bin")
+        assert GitTags.parse(whole[:50]) == []
+        assert GitTags.parse(b"zzzz not a pkt-line") == []
+        assert GitTags.parse(b"") == []
+
+
+class TestListings:
+    def test_a_providers_builds_are_those_of_the_platform_asked(self) -> None:
+        document = Fixtures.json("terraform_provider_versions.json")
+        everything = Listing.terraform(document, None)
+        for_linux = Listing.terraform(document, "linux/amd64")
+        assert len(for_linux) <= len(everything)
+        assert Newest.of("terraform", for_linux) == "0.14.2"
+        assert Listing.terraform(document, "plan9/mips") == []
+
+    def test_a_modules_versions_are_read_from_its_first_entry(self) -> None:
+        listed = Listing.terraform(Fixtures.json("terraform_module_versions.json"), None)
+        assert len(listed) == 57
+        assert Newest.of("terraform", listed) == "0.11.0"
+
+    def test_a_crates_yanked_versions_are_never_current(self) -> None:
+        # The sparse-index file of `cfg-if`, captured 2026-11-28: one yanked version among 16.
+        text = Fixtures.text("cargo_sparse_index_cfg_if.jsonl")
+        listed = Listing.cargo(text)
+        assert len(listed) == 16 and "1.0.0" in listed
+        assert Newest.of("cargo", listed) == "1.0.5"
+        yanked = text + json.dumps({"name": "cfg-if", "vers": "9.9.9", "yanked": True}) + "\n"
+        assert "9.9.9" not in Listing.cargo(yanked)
+        assert Listing.cargo("not json\n\n[]\n") == []
+
+    def test_a_pods_versions(self) -> None:
+        listed = Listing.pod(Fixtures.json("cocoapods_pod.json"))
+        assert Newest.of("cocoapods", listed) == "4.0.1"
+
+    def test_a_yanked_julia_version_is_never_current(self) -> None:
+        text = Fixtures.text("julia_versions.toml")
+        assert Newest.of("julia", Listing.julia(text)) == "0.10.1"
+        yanked = text + '\n["9.9.9"]\ngit-tree-sha1 = "' + "0" * 40 + '"\nyanked = true\n'
+        assert "9.9.9" not in Listing.julia(yanked)
+        assert Newest.of("julia", Listing.julia(yanked)) == "0.10.1"
+
+    def test_a_formulas_bottle_tag_is_its_stable_version_and_revision(self) -> None:
+        document = Fixtures.json("homebrew_formula_jq.json")
+        assert Listing.formula(document) == "1.8.2"
+        assert Listing.formula({**document, "revision": 2}) == "1.8.2_2"
+        assert Listing.formula({"versions": {}}) is None
+        assert Listing.formula([]) is None
+
+
+class TestTheSourcesNameTheirOwnCurrent:
+    HOSTS: ClassVar[tuple[str, ...]] = ("api.github.com",)
+
+    def source(self, ecosystem: str) -> Any:
+        found = ArchiveSources.of(ecosystem)
+        assert found is not None
+        return found
+
+    def test_an_action_is_named_from_the_hosts_git_answer(self, monkeypatch) -> None:
+        asked = Asked(
+            monkeypatch,
+            {
+                "https://github.com/actions/create-release.git/info/refs?service=git-upload-pack": Fixtures.bytes(
+                    "git_info_refs_create_release.bin"
+                )
+            },
+        )
+        assert self.source("actions").current("actions/create-release") == "v1.1.4"
+        assert self.source("swift").current("actions/create-release") == "v1.1.4"
+        assert all("api.github.com" not in url for url in asked.urls)
+
+    def test_a_repository_name_that_is_not_one_is_refused_before_anything_is_asked(
+        self, monkeypatch
+    ) -> None:
+        asked = Asked(monkeypatch, {})
+        for bad in ("checkout", "a/../b", "../x/y", ""):
+            with pytest.raises(RegistryError):
+                self.source("actions").current(bad)
+        assert asked.urls == []
+
+    def test_a_provider_and_a_module(self, monkeypatch) -> None:
+        asked = Asked(
+            monkeypatch,
+            {
+                "https://registry.terraform.io/v1/providers/hashicorp/time/versions": Fixtures.bytes(
+                    "terraform_provider_versions.json"
+                ),
+                "https://registry.terraform.io/v1/modules/hashicorp/consul/aws/versions": Fixtures.bytes(
+                    "terraform_module_versions.json"
+                ),
+            },
+        )
+        assert self.source("terraform").current("hashicorp/time") == "0.14.2"
+        assert self.source("terraform").current("hashicorp/consul/aws") == "0.11.0"
+        assert len(asked.urls) == 2
+        with pytest.raises(RegistryError):
+            self.source("terraform").current("time")
+
+    def test_a_crate_is_named_from_the_sparse_index_and_not_the_api(self, monkeypatch) -> None:
+        asked = Asked(
+            monkeypatch,
+            {
+                "https://index.crates.io/cf/g-/cfg-if": Fixtures.bytes(
+                    "cargo_sparse_index_cfg_if.jsonl"
+                )
+            },
+        )
+        assert self.source("cargo").current("cfg-if") == "1.0.5"
+        assert asked.urls == ["https://index.crates.io/cf/g-/cfg-if"]
+        with pytest.raises(RegistryError):
+            self.source("cargo").current("../x")
+
+    def test_the_index_path_of_a_short_crate_name(self, monkeypatch) -> None:
+        asked = Asked(monkeypatch, {})
+        for name in ("a", "ab", "abc"):
+            with pytest.raises(RegistryError):
+                self.source("cargo").current(name)
+        assert asked.urls == [
+            "https://index.crates.io/1/a",
+            "https://index.crates.io/2/ab",
+            "https://index.crates.io/3/a/abc",
+        ]
+
+    def test_a_registry_kept_in_git_is_named_from_its_listing_file_alone(self, monkeypatch) -> None:
+        asked = Asked(
+            monkeypatch,
+            {
+                "https://raw.githubusercontent.com/conan-io/conan-center-index/master/recipes/zlib/config.yml": Fixtures.bytes(
+                    "conan_config.yml"
+                )
+            },
+        )
+        found = ArchiveFetch.latest("conan", "zlib")
+        assert found
+        assert len(asked.urls) == 1 and "api.github.com" not in asked.urls[0]
+
+    def test_the_galaxy_storage_a_download_is_sent_to_is_allowed_and_no_other_bucket(self) -> None:
+        source = self.source("ansible")
+        assert source.allows("galaxy.ansible.com")
+        assert source.allows("ansible-galaxy-ng.s3.dualstack.us-east-1.amazonaws.com")
+        assert not source.allows("evil.s3.dualstack.us-east-1.amazonaws.com")
+
+    def test_a_pod(self, monkeypatch) -> None:
+        Asked(
+            monkeypatch,
+            {
+                "https://trunk.cocoapods.org/api/v1/pods/AFNetworking": Fixtures.bytes(
+                    "cocoapods_pod.json"
+                )
+            },
+        )
+        assert self.source("cocoapods").current("AFNetworking") == "4.0.1"
+
+    def test_a_julia_package_is_named_from_the_raw_registry_file(self, monkeypatch) -> None:
+        asked = Asked(
+            monkeypatch,
+            {
+                "https://raw.githubusercontent.com/JuliaRegistries/General/master/E/Example/Versions.toml": Fixtures.bytes(
+                    "julia_versions.toml"
+                )
+            },
+        )
+        assert self.source("julia").current("Example") == "0.10.1"
+        assert all("api.github.com" not in url for url in asked.urls)
+        with pytest.raises(RegistryError):
+            self.source("julia").current("../x")
+
+    def test_a_formula_is_named_from_the_formula_document(self, monkeypatch) -> None:
+        asked = Asked(
+            monkeypatch,
+            {
+                "https://formulae.brew.sh/api/formula/jq.json": Fixtures.bytes(
+                    "homebrew_formula_jq.json"
+                )
+            },
+        )
+        assert self.source("homebrew").current("jq") == "1.8.2"
+        assert asked.urls == ["https://formulae.brew.sh/api/formula/jq.json"]
+        with pytest.raises(RegistryError):
+            self.source("homebrew").current("../jq")

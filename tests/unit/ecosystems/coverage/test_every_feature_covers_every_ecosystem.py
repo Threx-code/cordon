@@ -446,7 +446,6 @@ class Features:
     BUILDING: ClassVar[frozenset[str]] = frozenset(
         {
             # Not yet built for every ecosystem:
-            "name-signal readers",
             "popular package lists",
             "install shims and planners",
             "fixer (lockfile fix)",
