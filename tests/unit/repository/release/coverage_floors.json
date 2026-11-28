@@ -677,7 +677,6 @@
  "src/cordon_scanner/sources/import_library.py": 16,
  "src/cordon_scanner/sources/install/cache.py": 7,
  "src/cordon_scanner/sources/install/cargo.py": 29,
- "src/cordon_scanner/sources/install/gem.py": 30,
  "src/cordon_scanner/sources/install/gomod.py": 7,
  "src/cordon_scanner/sources/install/guard.py": 7,
  "src/cordon_scanner/sources/install/hashes.py": 10,
