@@ -10,6 +10,7 @@ import pytest
 
 from cordon_scanner.cloud.fix_builders import BuildRefused, ClientBuilders, RunnerBuilders
 from cordon_scanner.cloud.fix_builders.base import RunnerBuilder
+from cordon_scanner.cloud.fix_builders.git_host import GitHost
 from cordon_scanner.intel.base import PrivateRegistry
 from cordon_scanner.intel.registries.registry_client import RegistryClient
 
@@ -57,6 +58,8 @@ class TestANameNoRegistryHoldsIsRefusedBeforeAnythingIsAsked:
 
         monkeypatch.setattr(RunnerBuilder, "read", asked)
         monkeypatch.setattr(RegistryClient, "_fetch", staticmethod(asked))
+        monkeypatch.setattr(GitHost, "ask", asked)
+        monkeypatch.setattr("subprocess.run", asked)
         builder = Builders.make(ecosystem)
         try:
             builder.versions(name)

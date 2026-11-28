@@ -503,6 +503,8 @@ class CloudRunner:
             name, current = str(options.get("name", "")), str(options.get("from_version", ""))
             builder = builder_class(matches[0])
             builder.source = str(options.get("source", ""))
+            facts = options.get("facts")
+            builder.facts = dict(facts) if isinstance(facts, dict) else {}
             found = builder.versions(name)
             if options["stage"] == "versions":
                 return {"status": "succeeded", "built": {"versions": sorted(found)[:5000]}}

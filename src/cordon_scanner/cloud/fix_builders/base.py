@@ -22,6 +22,8 @@ class RunnerBuilder:
     ecosystem: ClassVar[str] = ""
     #: Where the dependency came from, as the platform kept it (set before `versions`): a chart repository's address.
     source: str = ""
+    #: What the repository itself says about the dependency (a vcpkg baseline), set before `versions`.
+    facts: dict[str, Any] = {}  # noqa: RUF012 - replaced, never changed in place
 
     def __init__(self, registry: PrivateRegistry) -> None:
         self.registry = registry
