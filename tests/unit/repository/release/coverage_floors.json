@@ -167,7 +167,6 @@
  "src/cordon_scanner/decide/plugins/evaluator_plugins.py": 1,
  "src/cordon_scanner/decide/reach.py": 2,
  "src/cordon_scanner/decide/resolve/action.py": 2,
- "src/cordon_scanner/decide/resolve/mcp.py": 4,
  "src/cordon_scanner/decide/resolve/skill.py": 1,
  "src/cordon_scanner/detect/agents/autorun.py": 1,
  "src/cordon_scanner/detect/agents/chain.py": 1,
