@@ -21,6 +21,7 @@ from cordon_scanner.intel.advisories.upstream.base import (
 from cordon_scanner.intel.advisories.upstream.fetch import Fetch
 from cordon_scanner.intel.advisories.upstream.inference import Inference
 from cordon_scanner.intel.advisories.upstream.tags import TagInference
+from cordon_scanner.intel.registries.registry_request import RegistryError
 from cordon_scanner.version import USER_AGENT
 
 if TYPE_CHECKING:
@@ -90,7 +91,7 @@ class PodSiblings:
             ):
                 try:
                     found = PodSiblings.find(dependency, tags)
-                except (OSError, ValueError, http.client.HTTPException):
+                except (RegistryError, OSError, ValueError, http.client.HTTPException):
                     found = None
                 if found is not None:
                     out[i] = found

@@ -17,6 +17,7 @@ from cordon_scanner.intel.advisories.upstream.base import (
 )
 from cordon_scanner.intel.advisories.upstream.fetch import Fetch
 from cordon_scanner.intel.advisories.upstream.inference import Inference
+from cordon_scanner.intel.registries.registry_request import RegistryError
 
 
 class ConanCenter:
@@ -114,7 +115,7 @@ class ConanCenter:
                 if isinstance(given, dict):
                     sources.update({str(k): v for k, v in given.items()})
             found = sources
-        except (OSError, ValueError, http.client.HTTPException):
+        except (RegistryError, OSError, ValueError, http.client.HTTPException):
             found = None
         ConanCenter._index[name] = found
         return found

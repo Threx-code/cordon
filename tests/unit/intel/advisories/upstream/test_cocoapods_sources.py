@@ -23,7 +23,7 @@ from cordon_scanner.intel.advisories.upstream.cocoapods import (
 )
 from cordon_scanner.intel.advisories.upstream.fetch import Fetch
 from cordon_scanner.intel.registries.package_registries import PackageRegistries
-from cordon_scanner.intel.registries.registry_request import PackageNotFound
+from cordon_scanner.intel.registries.registry_request import PackageNotFound, RegistryError
 
 REPO = "https://github.com/firebase/firebase-ios-sdk"
 RAW = "https://raw.githubusercontent.com/firebase/firebase-ios-sdk"
@@ -122,7 +122,7 @@ class TestASiblingsRelease:
 
     def test_a_failed_lookup_leaves_the_pod_unnamed(self, monkeypatch) -> None:
         def broken(dependency, tags):
-            raise OSError("offline")
+            raise RegistryError("HTTP 500 from cdn.cocoapods.org")
 
         monkeypatch.setattr(PodSiblings, "find", staticmethod(broken))
         core = Upstream({"package": {"name": REPO, "ecosystem": "GIT"}, "version": "v1"}, "x")
