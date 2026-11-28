@@ -1887,6 +1887,7 @@
   "test_network_failures.py": "foundation/network",
   "test_references_followed.py": "detect/supply",
   "test_scoped_taint_edges.py": "analysis/python/flows",
+  "test_lexical_edges.py": "detect/agents/mcp_servers/directive",
   "test_settings_files_edges.py": "detect/agents/configuration",
   "test_configuration_edges.py": "detect/agents/configuration",
   "test_agent_judge_edges.py": "detect/agents/language_model",
