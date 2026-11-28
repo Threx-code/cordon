@@ -1736,6 +1736,7 @@
   "test_cuckoo.py": "detect/binary/modules",
   "test_vt_net.py": "detect/binary/modules/reports",
   "test_dotnet.py": "detect/binary/modules",
+  "test_dotnet_damage.py": "detect/binary/modules",
   "test_dex.py": "detect/binary/modules/formats",
   "test_dex_views.py": "detect/binary/modules/formats",
   "test_elf.py": "detect/binary/modules",
