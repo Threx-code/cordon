@@ -86,7 +86,6 @@
  "src/cordon_scanner/cli/commands/bundle.py": 28,
  "src/cordon_scanner/cli/commands/config.py": 9,
  "src/cordon_scanner/cli/commands/decision/agent_hook.py": 1,
- "src/cordon_scanner/cli/commands/decision/decide.py": 2,
  "src/cordon_scanner/cli/commands/guard.py": 47,
  "src/cordon_scanner/cli/commands/incoming.py": 60,
  "src/cordon_scanner/cli/commands/install/command.py": 8,
