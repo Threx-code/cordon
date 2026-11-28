@@ -554,7 +554,7 @@
  "src/cordon_scanner/intel/registries/release_history.py": 19,
  "src/cordon_scanner/intel/registries/removed.py": 1,
  "src/cordon_scanner/intel/store/datafile.py": 4,
- "src/cordon_scanner/intel/store/dbsync.py": 17,
+ "src/cordon_scanner/intel/store/dbsync.py": 3,
  "src/cordon_scanner/intel/store/licenses.py": 3,
  "src/cordon_scanner/intel/store/zstd.py": 19,
  "src/cordon_scanner/judge/calls.py": 4,
