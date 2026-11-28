@@ -1863,6 +1863,7 @@
   "test_network_failures.py": "foundation/network",
   "test_references_followed.py": "detect/supply",
   "test_scoped_taint_edges.py": "analysis/python/flows",
+  "test_agent_judge_edges.py": "detect/agents/language_model",
   "test_served_js_edges.py": "detect/agents/mcp_servers/served",
   "test_declarations_edges.py": "detect/agents/mcp_servers/declared",
   "test_environment_carry_edges.py": "analysis/python/flows",
