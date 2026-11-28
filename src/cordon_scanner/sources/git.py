@@ -717,7 +717,6 @@ class GitIndexSource:
         about whether a staged file exists.
         """
         root = root.resolve()
-        seen: set[str] = set()
         # Paths are relative to the repository root; the walker yields paths
         # relative to the scan target. Rebasing is what makes `scan sub
         # --staged` work at all -- without it the intersection was empty and a
@@ -728,9 +727,8 @@ class GitIndexSource:
             if prefix and not path.startswith(prefix):
                 continue
             relative = path[len(prefix) :] if prefix else path
-            if not relative or relative in seen:
+            if not relative:
                 continue
-            seen.add(relative)
             if walker.is_excluded(relative):
                 continue
             real = root / relative
