@@ -468,7 +468,7 @@
  "src/cordon_scanner/images/packages.py": 43,
  "src/cordon_scanner/intel/advisories/advisories.py": 7,
  "src/cordon_scanner/intel/advisories/digest_feed.py": 2,
- "src/cordon_scanner/intel/advisories/nvd.py": 8,
+ "src/cordon_scanner/intel/advisories/nvd.py": 1,
  "src/cordon_scanner/intel/advisories/osv_delta.py": 2,
  "src/cordon_scanner/intel/advisories/osv_import.py": 5,
  "src/cordon_scanner/intel/advisories/ranges.py": 2,
