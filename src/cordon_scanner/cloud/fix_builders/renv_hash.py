@@ -99,7 +99,7 @@ class RenvHash:
         record = cls.parse(description)
         found: set[str] = set()
         for field in ("Depends", "Imports", "LinkingTo"):
-            for item in re.sub(r"\([^)]*\)", "", record.get(field, "")).split(","):
+            for item in re.sub(r"\([^()]*\)", "", record.get(field, "")).split(","):
                 name = item.strip()
                 if not name:
                     continue

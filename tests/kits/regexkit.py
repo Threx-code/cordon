@@ -868,6 +868,12 @@ class Listed:
     LINEAR: ClassVar[frozenset[str]] = frozenset(
         {
             "cloud.fix_builders.infra.bazel:DEP",
+            "cloud.fix_builders.git_host:GitHost.PATH",
+            "cloud.fix_builders.hosts.julia:holds:2",
+            "cloud.fix_builders.hosts.julia:parts:1",
+            "cloud.fix_writers.infra.bazel:_overrides:1",
+            "cloud.fix_writers.infra.image:write:4",
+            "sources.install.managers.gradle:repositories:1",
             "cloud.fix_builders.infra.image:VERSION_TAG",
             "cloud.fix_builders.infra.oci:REPOSITORY",
             "cloud.fix_writers.cran:SUBDIR",
