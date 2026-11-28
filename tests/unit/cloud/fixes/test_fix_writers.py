@@ -170,7 +170,18 @@ class TestGo:
         assert "replace github.com/x/y => ./y" in mod
         assert f"github.com/pkg/errors v0.9.1 {H1}\n" in total
         assert f"github.com/pkg/errors v0.9.1/go.mod {H1_MOD}\n" in total
-        assert "v0.9.0" not in total and "v0.8.1 h1:old81=" in total and "x/y v1.2.3" in total
+        assert "v0.9.0 h1:oldmod=" in total and "v0.9.0/go.mod h1:oldgomod=" in total, (
+            "the old version's lines stay: another module in the graph may still need them, and `go mod tidy` removes them"
+        )
+        assert "v0.8.1 h1:old81=" in total and "x/y v1.2.3" in total
+        lines = total.splitlines()
+        assert lines.index(f"github.com/pkg/errors v0.9.1 {H1}") == lines.index("github.com/pkg/errors v0.9.0/go.mod h1:oldgomod=") + 1
+
+    def test_a_sum_that_already_holds_the_new_lines_is_not_given_them_twice(self, tmp_path: Path) -> None:
+        both = f"github.com/pkg/errors v0.9.1 {H1}\ngithub.com/pkg/errors v0.9.1/go.mod {H1_MOD}\n"
+        Kit.put(tmp_path, {"go.mod": self.MOD, "go.sum": self.SUM + both})
+        DependencyFixer.apply(tmp_path, FixSpec.from_options(self.options()))
+        assert Kit.get(tmp_path, "go.sum").count(f"v0.9.1 {H1}") == 1
 
     def test_a_require_inside_a_block_moves_too(self, tmp_path: Path) -> None:
         Kit.put(

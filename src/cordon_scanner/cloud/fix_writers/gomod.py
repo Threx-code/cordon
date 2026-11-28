@@ -68,20 +68,20 @@ class GoWriter(FixWriter):
         lines = RepoFiles.read(path)
         old_module = f"{spec.name} {spec.from_version} "
         old_mod = f"{spec.name} {spec.from_version}/go.mod "
-        out: list[str] = []
-        touched = False
-        for line in lines:
-            ending = RepoFiles.ending(line)
-            if line.startswith(old_module):
-                out.append(f"{spec.name} {spec.to_version} {spec.payload['h1']}{ending}")
-                touched = True
-            elif line.startswith(old_mod):
-                out.append(
-                    f"{spec.name} {spec.to_version}/go.mod {spec.payload['go_mod_h1']}{ending}"
-                )
-                touched = True
-            else:
-                out.append(line)
-        if touched:
-            RepoFiles.write(path, out)
-        return touched
+        at = [i for i, line in enumerate(lines) if line.startswith((old_module, old_mod))]
+        if not at:
+            return False
+        # The new version's two lines go in beside the old version's, which stay: another module in the graph may still need
+        # the old `/go.mod` hash, and `go mod tidy` is what removes lines nothing needs.
+        ending = RepoFiles.ending(lines[at[-1]])
+        new_lines = [
+            f"{spec.name} {spec.to_version} {spec.payload['h1']}{ending}",
+            f"{spec.name} {spec.to_version}/go.mod {spec.payload['go_mod_h1']}{ending}",
+        ]
+        held = {line.rstrip("\r\n") for line in lines}
+        added = [line for line in new_lines if line.rstrip("\r\n") not in held]
+        if not added:
+            return False
+        lines[at[-1] + 1 : at[-1] + 1] = added
+        RepoFiles.write(path, lines)
+        return True
