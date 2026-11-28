@@ -213,6 +213,7 @@ rather than a document.
 | `SUSPECT.RELEASE.NEW_OBFUSCATION.001` | high | `manifest` | integrity |
 | `SUSPECT.RELEASE.NEW_PUBLISHER.001` | medium | `manifest` | integrity |
 | `SUSPECT.RELEASE.NEW_YOUNG_DEPENDENCY.001` | medium | `release-history` | integrity |
+| `SUSPECT.RELEASE.TAKEOVER_HOLD.001` | high | `registry` | integrity |
 
 ### Domain 4 — Build systems
 
