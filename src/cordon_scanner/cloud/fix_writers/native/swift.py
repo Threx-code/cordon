@@ -28,12 +28,22 @@ class SwiftWriter(FixWriter):
             raise FixRefused("the fix's tag is not the version it moves to")
 
     def write(self, repo: Path, spec: FixSpec) -> list[Path]:
+        """Judged before anything is written. A version 3 file's `originHash` is a hash of the manifest's requirements, so
+        moving an exact requirement makes it stale; only SwiftPM can write the new one, and the fix is refused with its
+        command."""
+        resolved = {path: self._resolved(path, spec) for path in RepoFiles.find(repo, ("Package.resolved",))}
+        manifests = {path: self._manifest(path, spec) for path in RepoFiles.find(repo, ("Package.swift",))}
+        if any(text is not None for text in manifests.values()) and any(
+            '"originHash"' in path.read_text(encoding="utf-8") for path in resolved
+        ):
+            raise FixRefused(
+                "Package.resolved records an originHash of the manifest's requirements, and the exact requirement on "
+                f"{spec.name} is one of them: run `swift package resolve` after changing it, and commit both"
+            )
         changed: list[Path] = []
-        for path in RepoFiles.find(repo, ("Package.resolved",)):
-            if self._resolved(path, spec):
-                changed.append(path)
-        for path in RepoFiles.find(repo, ("Package.swift",)):
-            if self._manifest(path, spec):
+        for path, text in {**resolved, **manifests}.items():
+            if text is not None:
+                RepoFiles.put(path, text)
                 changed.append(path)
         if not changed:
             raise FixRefused(
@@ -46,10 +56,12 @@ class SwiftWriter(FixWriter):
         return rf"(?:[a-z]+://[^\"/]+/|git@[^\"/:]+:)(?i:{re.escape(spec.name)})(?:\.git)?"
 
     @classmethod
-    def _resolved(cls, path: Path, spec: FixSpec) -> bool:
+    def _resolved(cls, path: Path, spec: FixSpec) -> str | None:
+        """The file's new text, or None when no pin is this package at the old version. A version 1 file names a pin by
+        `package` and its address `repositoryURL`; version 2 and 3 by `identity` and `location`."""
         text = path.read_text(encoding="utf-8")
         pin = re.compile(
-            r'(\{\s*"identity"[^{}]*?"(?:location|repositoryURL)"\s*:\s*"'
+            r'(\{\s*"(?:identity|package)"[^{}]*?"(?:location|repositoryURL)"\s*:\s*"'
             + cls._repository(spec)
             + r'"[^{}]*?"state"\s*:\s*\{)([^{}]*)(\})'
         )
@@ -72,12 +84,10 @@ class SwiftWriter(FixWriter):
             return found.group(1) + state + found.group(3)
 
         updated = pin.sub(swap, text)
-        if moved:
-            RepoFiles.put(path, updated)
-        return moved
+        return updated if moved else None
 
     @classmethod
-    def _manifest(cls, path: Path, spec: FixSpec) -> bool:
+    def _manifest(cls, path: Path, spec: FixSpec) -> str | None:
         text = path.read_text(encoding="utf-8")
         exact = re.compile(
             r'(\.package\(\s*(?:name:\s*"[^"]*",\s*)?url:\s*"'
@@ -89,6 +99,4 @@ class SwiftWriter(FixWriter):
         updated = exact.sub(
             lambda m: m.group(0)[: -len(spec.from_version) - 1] + spec.to_version + '"', text
         )
-        if updated != text:
-            RepoFiles.put(path, updated)
-        return updated != text
+        return updated if updated != text else None
