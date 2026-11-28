@@ -276,7 +276,7 @@ class TestWhatIsRefused:
     def test_an_ecosystem_with_no_builder_is_refused(self, monkeypatch, tmp_path) -> None:
         FakeRegistry(monkeypatch, {})
         out = runner.CloudRunner.execute_build(
-            Kit.job("versions", "julia", "AcmeWidget", "1.0"), Kit.config(tmp_path)
+            Kit.job("versions", "homebrew", "acme-widget", "1.0"), Kit.config(tmp_path)
         )
         from cordon_scanner.cloud.fix_builders import ClientBuilders, RunnerBuilders
 

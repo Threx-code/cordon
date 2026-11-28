@@ -16,6 +16,14 @@ from cordon_scanner.cloud.fix_builders.gomod import GomodBuilder
 from cordon_scanner.cloud.fix_builders.gradle import GradleBuilder
 from cordon_scanner.cloud.fix_builders.hackage import HackageBuilder
 from cordon_scanner.cloud.fix_builders.hex import HexBuilder
+from cordon_scanner.cloud.fix_builders.hosts.actions import ActionsBuilder
+from cordon_scanner.cloud.fix_builders.hosts.cocoapods import CocoapodsBuilder
+from cordon_scanner.cloud.fix_builders.hosts.julia import JuliaBuilder
+from cordon_scanner.cloud.fix_builders.hosts.nix import NixBuilder
+from cordon_scanner.cloud.fix_builders.hosts.opam import OpamBuilder
+from cordon_scanner.cloud.fix_builders.hosts.swift import SwiftBuilder
+from cordon_scanner.cloud.fix_builders.hosts.vcpkg import VcpkgBuilder
+from cordon_scanner.cloud.fix_builders.hosts.vscode import VscodeBuilder
 from cordon_scanner.cloud.fix_builders.infra.ansible import AnsibleBuilder
 from cordon_scanner.cloud.fix_builders.infra.bazel import BazelBuilder
 from cordon_scanner.cloud.fix_builders.infra.helm import HelmBuilder
@@ -52,6 +60,14 @@ class RunnerBuilders:
             BazelBuilder,
             HelmBuilder,
             ImageBuilder,
+            ActionsBuilder,
+            SwiftBuilder,
+            CocoapodsBuilder,
+            JuliaBuilder,
+            OpamBuilder,
+            VcpkgBuilder,
+            VscodeBuilder,
+            NixBuilder,
         )
     }
 
