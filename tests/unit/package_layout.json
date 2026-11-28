@@ -1320,6 +1320,7 @@
   "test_dependency_payload.py": "cli",
   "test_coverage_notices.py": "detect/supply",
   "test_os_package_findings.py": "detect/supply",
+  "test_provenance_identity.py": "detect/supply",
   "test_native_program_in_pure_wheel.py": "detect/binary",
   "test_cran_install_scripts.py": "engine/pipeline",
   "test_cve_list.py": "intel/advisories",
