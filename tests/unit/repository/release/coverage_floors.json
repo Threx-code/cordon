@@ -175,7 +175,7 @@
  "src/cordon_scanner/decide/resolve/skill.py": 1,
  "src/cordon_scanner/decide/verdict.py": 6,
  "src/cordon_scanner/decide/vex.py": 18,
- "src/cordon_scanner/detect/agents/autorun.py": 4,
+ "src/cordon_scanner/detect/agents/autorun.py": 1,
  "src/cordon_scanner/detect/agents/bridges/shape.py": 2,
  "src/cordon_scanner/detect/agents/chain.py": 1,
  "src/cordon_scanner/detect/agents/ci_workflows.py": 1,
