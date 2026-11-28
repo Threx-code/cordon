@@ -1251,6 +1251,7 @@
   "test_text_gate.py": "analysis/shared",
   "test_decoded_view.py": "analysis/shared",
   "test_deobfuscation_reading.py": "analysis/shared/edges",
+  "test_deobfuscation_recovery.py": "analysis/shared/edges",
   "test_bundle_chain_boundaries.py": "cloud/boundaries",
   "test_cloud_transport_auth_boundaries.py": "cloud/boundaries",
   "test_keyless_boundaries.py": "cloud/boundaries",

@@ -520,16 +520,11 @@ class ObfuscatorIo:
                 match.group("callee"),
                 Checksum.split_args(text[opening + 1 : close]),
             )
-        for _ in range(8):
-            grown = False
-            for alias in cls._ALIAS.finditer(text):
-                name, target = alias.group(1), alias.group(2)
-                if name not in found and name != target:
-                    # An alias forwards whatever it is given.
-                    found[name] = ([], target, [])
-                    grown = True
-            if not grown:
-                break
+        for alias in cls._ALIAS.finditer(text):
+            name, target = alias.group(1), alias.group(2)
+            if name not in found and name != target:
+                # An alias forwards whatever it is given.
+                found[name] = ([], target, [])
         return found
 
     @classmethod
@@ -727,7 +722,7 @@ class Layers:
                 out.append(code - 0xE0000)
             elif 0xFE00 <= code <= 0xFE0F:
                 out.append(code - 0xFE00)
-            elif 0xE0100 <= code <= 0xE01EF:
+            else:  # the supplementary variation selectors, which carry the next sixteen values
                 out.append(code - 0xE0100 + 16)
         return out.decode("utf-8", "replace")
 

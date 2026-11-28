@@ -87,7 +87,6 @@
  "src/cordon_scanner/analysis/shared/astquery.py": 5,
  "src/cordon_scanner/analysis/shared/decoded_view.py": 25,
  "src/cordon_scanner/analysis/shared/decoder_helpers.py": 16,
- "src/cordon_scanner/analysis/shared/deobfuscation.py": 135,
  "src/cordon_scanner/analysis/shared/deobfuscator.py": 2,
  "src/cordon_scanner/analysis/shared/documentation.py": 4,
  "src/cordon_scanner/analysis/shared/embedded.py": 23,
