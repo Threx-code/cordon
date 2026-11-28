@@ -1107,6 +1107,7 @@
   "test_decision_envelope.py": "cloud/agent",
   "test_pr_comment.py": "cloud/agent",
   "test_report_queue.py": "cloud/agent",
+  "test_device_inventory_gaps.py": "cloud/agent",
   "test_rug_pull.py": "cloud/agent",
   "test_agent_collection.py": "cli",
   "test_rule_breaker.py": "contracts",
