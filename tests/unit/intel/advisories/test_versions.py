@@ -394,3 +394,23 @@ class TestAnImagesPreReleaseIsBelowItsRelease:
     )
     def test_two_variants_order_by_their_numbers(self, earlier: str, later: str) -> None:
         assert versions.Versions.compare("image", earlier, later) == -1
+
+
+class TestComparatorEdges:
+    def test_equal_nix_and_debian_versions_compare_equal(self) -> None:
+        assert versions.Versions._nix("nix", "1.2.3", "1.2.3") == 0
+        assert versions.Versions._debian("deb", "1.0-1", "1.0-1") == 0
+
+    def test_variants_of_one_release_order_their_text_parts(self) -> None:
+        assert versions.Versions._variant_order("-alpine", "-debian") == -1
+        assert versions.Versions._variant_order("-debian", "-alpine") == 1
+
+    def test_keys_that_cannot_be_compared_fall_back_to_the_text(self) -> None:
+        assert versions.Versions._compare_keys(
+            (1, "a"), (1, 2), "1.a", "1.2"
+        ) == versions.Versions._compare_raw("1.a", "1.2")
+
+    def test_the_infinities_hash_as_themselves(self) -> None:
+        assert hash(versions._NegativeInfinity()) == hash(versions._NegativeInfinity())
+        assert hash(versions._Infinity()) == hash(versions._Infinity())
+        assert {versions._Infinity(), versions._Infinity()} == {versions._Infinity()}
