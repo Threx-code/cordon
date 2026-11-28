@@ -450,7 +450,6 @@
  "src/cordon_scanner/engine/isolation/expander.py": 28,
  "src/cordon_scanner/engine/isolation/facts.py": 5,
  "src/cordon_scanner/engine/isolation/records.py": 7,
- "src/cordon_scanner/engine/isolation/supervisor.py": 33,
  "src/cordon_scanner/engine/isolation/template.py": 11,
  "src/cordon_scanner/engine/netguard.py": 1,
  "src/cordon_scanner/engine/parallel.py": 17,
