@@ -1376,6 +1376,7 @@
   "test_signature_vectors.py": "intel/provenance",
   "test_editor_extensions.py": "repository",
   "test_data_roles.py": "analysis/shared",
+  "test_data_file_code.py": "analysis/python/flows",
   "test_embedded.py": "analysis/shared",
   "test_engine.py": "engine",
   "test_enterprise_noise.py": "intel/registries",
