@@ -64,7 +64,14 @@ class Client:
 
 class TestWhatInstalls:
     @pytest.mark.parametrize(
-        "args", [["install", "."], ["create", "."], ["build", "."], ["graph", "info", "."]]
+        "args",
+        [
+            ["install", "."],
+            ["create", "."],
+            ["build", "."],
+            ["graph", "info", "."],
+            ["inspect", "."],
+        ],
     )
     def test_a_command_that_loads_a_recipe_is_guarded(self, args: list[str]) -> None:
         assert ConanPlanner.installs(args)
@@ -111,10 +118,23 @@ class TestThePlan:
         ).read_bytes()
         assert plan.ecosystem == "conan" and not plan.files
 
-    def test_the_remote_on_the_command_line_is_the_one_asked(self, tmp_path: Path) -> None:
+    @pytest.mark.parametrize(
+        "args",
+        [
+            ["install", ".", "-r", "acme"],
+            ["install", ".", "--remote", "acme"],
+            ["install", ".", "--remote=acme"],
+            ["install", ".", "--no-lockfile"],
+            ["install", ".", "--lockfile-partial"],
+        ],
+    )
+    def test_what_would_leave_the_lock_or_the_checked_remote_is_refused(
+        self, tmp_path: Path, args: list[str]
+    ) -> None:
         client = Client(Kit.cache(tmp_path))
-        self.plan(tmp_path, client, ["install", ".", "-r", "acme"])
-        assert client.asked[0][4] == "acme"
+        with pytest.raises(InstallRefused, match="lock"):
+            self.plan(tmp_path, client, args)
+        assert client.asked == []
 
     def test_a_file_that_is_not_the_one_the_manifest_lists_is_refused(self, tmp_path: Path) -> None:
         with pytest.raises(InstallRefused, match="not the file its manifest lists"):
@@ -173,3 +193,50 @@ class TestTheLock:
     def test_a_remote_name_that_is_not_one_is_refused(self, remote: str) -> None:
         with pytest.raises(InstallRefused):
             ConanPlanner.remote(["install", "-r", remote])
+
+
+class TestTheRecipeIsTheOneTheLockNames:
+    def test_the_revision_is_the_hash_of_the_manifests_own_lines(self, tmp_path: Path) -> None:
+        listed = {
+            line.split(": ")[0]: line.split(": ")[1]
+            for line in (CAPTURES / "conanmanifest.txt")
+            .read_text(encoding="utf-8")
+            .splitlines()[1:]
+        }
+        assert ConanPlanner.revision_of(listed) == REVISION
+
+    def test_a_recipe_whose_manifest_is_not_the_locked_revision_is_refused(
+        self, tmp_path: Path
+    ) -> None:
+        other = "0" * 32
+        with pytest.raises(InstallRefused, match="revision"):
+            ConanPlanner.verified(Kit.cache(tmp_path), f"zlib/1.3.1#{other}")
+
+    def test_the_plan_refuses_a_download_that_is_another_revision_than_the_lock_names(
+        self, tmp_path: Path
+    ) -> None:
+        project = tmp_path / "project"
+        project.mkdir()
+        Kit.lock(project, requires=[f"zlib/1.3.1#{'1' * 32}%1.0"])
+        scratch = tmp_path / "scratch"
+        scratch.mkdir()
+        with pytest.raises(InstallRefused, match="revision"):
+            ConanPlanner.plan(
+                "conan", ["install", "."], project, scratch, Client(Kit.cache(tmp_path)), {}
+            )
+
+    def test_a_manifest_that_lists_an_absolute_path_is_refused_not_read(
+        self, tmp_path: Path
+    ) -> None:
+        outside = tmp_path / "outside.txt"
+        outside.write_text("host file", encoding="utf-8")
+        import hashlib
+
+        md5 = hashlib.md5(b"host file").hexdigest()  # noqa: S324
+        folder = tmp_path / "recipe"
+        folder.mkdir()
+        listed = {str(outside): md5}
+        (folder / "conanmanifest.txt").write_text(f"1\n{outside}: {md5}\n", encoding="utf-8")
+        revision = ConanPlanner.revision_of(listed)
+        with pytest.raises(InstallRefused, match="not a file in its folder"):
+            ConanPlanner.verified(folder, f"x/1.0#{revision}")
