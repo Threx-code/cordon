@@ -575,3 +575,38 @@ class TestTheShippedTableAtItsEdges:
             header.pack(shipped_table.MAGIC, shipped_table.VERSION, bytes(32), 0, 4) + b"zzzz"
         )
         assert ShippedTable.open(bad_index, "00" * 32) is None
+
+
+class TestTheShippedReaderRefuses:
+    def test_a_file_it_cannot_read_or_that_disagrees_with_its_manifest_is_tampered(
+        self, tmp_path, monkeypatch
+    ) -> None:
+        from cordon_scanner.intel.advisories import shipped
+        from cordon_scanner.intel.advisories.advisories import AdvisoryFiles
+        from cordon_scanner.intel.advisories.shipped import ShippedAdvisories
+
+        monkeypatch.setattr(shipped, "_TAMPERED", set())  # this test's own record of refusals
+        path = tmp_path / "advisories-npm.json.gz"
+        path.write_bytes(gzip.compress(b"[]"))
+        monkeypatch.setattr(AdvisoryFiles, "_newer_root", staticmethod(lambda e: (path, path.name)))
+        monkeypatch.setattr(
+            AdvisoryFiles, "_digest_manifest", staticmethod(lambda root: {path.name: "0" * 64})
+        )
+        assert ShippedAdvisories._verified_file("npm") is None
+        assert path.name in shipped._TAMPERED
+
+        def unreadable(p: Path) -> str:
+            raise OSError("gone")
+
+        monkeypatch.setattr(AdvisoryFiles, "digest_of", staticmethod(unreadable))
+        assert ShippedAdvisories._verified_file("npm") is None
+
+    def test_records_that_are_not_a_list_or_cannot_be_read_are_none(self, tmp_path) -> None:
+        from cordon_scanner.intel.advisories.shipped import ShippedAdvisories
+
+        not_list = tmp_path / "a.json.gz"
+        not_list.write_bytes(gzip.compress(b'{"name": "x"}'))
+        assert ShippedAdvisories._parse(not_list) == []
+        broken = tmp_path / "b.json.gz"
+        broken.write_bytes(b"not gzip")
+        assert ShippedAdvisories._parse(broken) == []
