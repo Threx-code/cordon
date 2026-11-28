@@ -438,3 +438,36 @@ class TestAnEmptyPackageBuildsNoIndex:
             Scanner(Config.default().with_overrides(use_cache=False, offline=True)).scan(target)
         finally:
             ShippedAdvisories.reset_caches()
+
+
+class TestAdvisoryFilesAtTheirEdges:
+    def test_an_organisations_export_names_the_entry_that_is_wrong(self, tmp_path) -> None:
+        from cordon_scanner.foundation.errors import ConfigError
+        from cordon_scanner.intel.advisories.advisories import AdvisoryDatabase
+
+        export = tmp_path / "export.json"
+        export.write_text(json.dumps(["not an object"]), encoding="utf-8")
+        with pytest.raises(ConfigError, match="entry 0 is not an object"):
+            AdvisoryDatabase.from_file(export)
+        export.write_text(json.dumps([{"name": "a", "versions": ["1"]}]), encoding="utf-8")
+        with pytest.raises(ConfigError, match="entry 0 is missing"):
+            AdvisoryDatabase.from_file(export)
+
+    def test_a_record_that_is_both_a_list_and_a_range_is_refused(self) -> None:
+        from cordon_scanner.intel.advisories.advisories import Advisory
+
+        with pytest.raises(ValueError, match="never both"):
+            Advisory(ecosystem="npm", name="a", versions=("1.0.0",), fixed="2.0.0")
+        assert not Advisory(ecosystem="npm", name="a", versions=()).affects("1.0.0")
+
+    def test_meta_and_manifests_that_cannot_be_read_are_empty(self, tmp_path) -> None:
+        from cordon_scanner.intel.advisories.advisories import AdvisoryFiles, DatabaseMeta
+
+        assert AdvisoryFiles._read_meta(tmp_path) == DatabaseMeta()
+        (tmp_path / "advisories-meta.json").write_text("[1]", encoding="utf-8")
+        assert AdvisoryFiles._read_meta(tmp_path) == DatabaseMeta()
+        (tmp_path / "advisories-meta.json").write_text("{broken", encoding="utf-8")
+        assert AdvisoryFiles._read_meta(tmp_path) == DatabaseMeta()
+        assert AdvisoryFiles._digest_manifest(tmp_path) == {}
+        AdvisoryFiles.seal_manifest(tmp_path)  # nothing to seal: nothing written
+        assert not list(tmp_path.glob("*digests*"))
