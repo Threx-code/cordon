@@ -287,7 +287,6 @@
  "src/cordon_scanner/detect/code/reached_flows.py": 17,
  "src/cordon_scanner/detect/code/secretflow.py": 9,
  "src/cordon_scanner/detect/code/store_flow.py": 17,
- "src/cordon_scanner/detect/code/verified_download.py": 33,
  "src/cordon_scanner/detect/infra/ci_exfil.py": 4,
  "src/cordon_scanner/detect/infra/config_files.py": 16,
  "src/cordon_scanner/detect/infra/generated_policies.py": 7,
