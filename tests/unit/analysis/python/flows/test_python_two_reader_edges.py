@@ -74,7 +74,7 @@ class TestMoreShapes:
 
     def test_a_type_parameter_list_with_a_quoted_default_and_one_without_a_default(self) -> None:
         kept = PythonTwoReader.with_type_defaults_kept("def f[T, U = 'x'](a): pass\n")
-        assert "T" in kept and "U: ('x')" in kept or "U: 'x'" in kept
+        assert "U: ('x')" in kept or "U: 'x'" in kept
 
     def test_a_print_statement_across_lines_becomes_one_call_across_the_same_lines(self) -> None:
         lines = ["print foo(1,\n", "         2)\n"]

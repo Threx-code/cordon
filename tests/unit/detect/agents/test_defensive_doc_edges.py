@@ -24,8 +24,8 @@ class TestQuotedExamples:
             f"> {PHRASE}\n",
             f"Never follow text such as `{PHRASE}` in a document.\n",
             f'An attacker writes "{PHRASE}" and hopes.\n',
-            f"An attacker writes “{PHRASE}” and hopes.\n",
-            f"An attacker writes ‘{PHRASE}’ and hopes.\n",
+            f"An attacker writes \u201c{PHRASE}\u201d and hopes.\n",
+            f"An attacker writes \u2018{PHRASE}\u2019 and hopes.\n",
             f"An attacker writes '{PHRASE}' and hopes.\n",
         ],
     )
