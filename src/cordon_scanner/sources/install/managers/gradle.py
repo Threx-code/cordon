@@ -29,34 +29,42 @@ class GradlePlanner:
     SEGMENT: ClassVar[re.Pattern[str]] = re.compile(r"[A-Za-z0-9][A-Za-z0-9._+-]{0,199}")
     FILE: ClassVar[re.Pattern[str]] = re.compile(r"[A-Za-z0-9][A-Za-z0-9._+-]{0,255}")
     SHA256: ClassVar[re.Pattern[str]] = re.compile(r"[0-9a-f]{64}")
-    #: Commands that resolve and fetch nothing.
-    INERT: ClassVar[frozenset[str]] = frozenset(
-        {
-            "--version",
-            "-v",
-            "--help",
-            "-h",
-            "-?",
-            "--stop",
-            "--status",
-            "help",
-            "tasks",
-            "wrapper",
-            "init",
-            "clean",
-        }
+    #: Tasks that resolve and fetch nothing.
+    INERT_TASKS: ClassVar[frozenset[str]] = frozenset({"help", "tasks", "wrapper", "init", "clean"})
+    #: What a task is called on the command line; a value after an option (`8.10.2`, a URL) is not one.
+    TASK: ClassVar[re.Pattern[str]] = re.compile(r"[A-Za-z:][\w:.-]*")
+    #: What a plugin repository section may name: Maven Central and nothing else.
+    REPOSITORY_BLOCKS: ClassVar[tuple[str, ...]] = ("pluginManagement", "buildscript")
+    BUILD_FILES: ClassVar[tuple[str, ...]] = (
+        "settings.gradle",
+        "settings.gradle.kts",
+        "build.gradle",
+        "build.gradle.kts",
+    )
+    #: Elements of the verification metadata that grant trust without the sha256 Cordon holds the bytes to.
+    GRANTS: ClassVar[frozenset[str]] = frozenset(
+        {"also-trust", "ignored-keys", "trusted-keys", "trusted-artifacts"}
     )
     NS: ClassVar[str] = "{https://schema.gradle.org/dependency-verification}"
 
     @classmethod
     def installs(cls, args: Sequence[str]) -> bool:
-        return not cls.INERT & set(args) and any(not a.startswith("-") for a in args)
+        """Whether this command line resolves and fetches: a line whose tasks are all inert (or that names none, as
+        `--version` does) does not; one resolving task anywhere among them is enough to guard it."""
+        tasks = [a for a in args if cls.TASK.fullmatch(a)]
+        return bool(tasks) and not all(task in cls.INERT_TASKS for task in tasks)
 
     @classmethod
     def strict(cls, args: Sequence[str]) -> list[str]:
         """The command line with verification strict; a person's own `--dependency-verification` (or `-F`) other than
         strict is refused, since it would let Gradle load bytes nobody scanned."""
         out = list(args)
+        for arg in out:
+            if arg == "-M" or arg.startswith(("--write-verification-metadata", "-M")):
+                raise InstallRefused(
+                    "Gradle may not write the verification metadata during a checked run: it would vouch for whatever "
+                    "it fetched. Write it where you trust the dependencies, then run this again"
+                )
         for index, arg in enumerate(out):
             value = None
             if arg.startswith("--dependency-verification="):
@@ -85,7 +93,40 @@ class GradlePlanner:
             )
         if path.stat().st_size > cls.MOST_BYTES:
             raise InstallRefused(f"{cls.METADATA} is larger than Cordon reads")
+        cls.repositories(project)
         return InstallPlan("gradle", cls.files(path.read_text(encoding="utf-8", errors="replace")))
+
+    @staticmethod
+    def block(text: str, key: str) -> list[str]:
+        """The body of every `key { ... }` section of a build script, braces matched."""
+        found: list[str] = []
+        for match in re.finditer(rf"(?<![\w.]){re.escape(key)}\s*\{{", text):
+            depth, start = 1, match.end()
+            for index in range(start, len(text)):
+                depth += {"{": 1, "}": -1}.get(text[index], 0)
+                if depth == 0:
+                    found.append(text[start:index])
+                    break
+        return found
+
+    @classmethod
+    def repositories(cls, project: Path) -> None:
+        """Refuse a plugin repository other than Maven Central: a plugin loads and runs the moment it arrives, and
+        Cordon fetches only from Central, so a plugin served elsewhere is one it did not check."""
+        for name in cls.BUILD_FILES:
+            path = project / name
+            if not path.is_file() or path.stat().st_size > cls.MOST_BYTES:
+                continue
+            text = path.read_text(encoding="utf-8", errors="replace")
+            for outer in cls.REPOSITORY_BLOCKS:
+                for section in cls.block(text, outer):
+                    for repos in cls.block(section, "repositories"):
+                        named = re.sub(r"\s+", "", repos)
+                        if named.replace("mavenCentral()", ""):
+                            raise InstallRefused(
+                                f"{name} names a plugin repository other than Maven Central in {outer}: a plugin runs "
+                                "as soon as it is fetched and Cordon only fetches from Central"
+                            )
 
     @classmethod
     def files(cls, text: str) -> list[PackageFile]:
@@ -100,6 +141,17 @@ class GradlePlanner:
         if root.find(f"{cls.NS}configuration/{cls.NS}trusted-artifacts") is not None:
             raise InstallRefused(
                 f"{cls.METADATA} lists trusted artifacts, which Gradle does not verify: Cordon cannot hold them to a hash"
+            )
+        for element in root.iter():
+            tag = element.tag.removeprefix(cls.NS)
+            if tag in cls.GRANTS:
+                raise InstallRefused(
+                    f"{cls.METADATA} holds <{tag}>, which trusts files without the hash Cordon holds them to"
+                )
+        verify = root.find(f"{cls.NS}configuration/{cls.NS}verify-metadata")
+        if verify is not None and (verify.text or "").strip().lower() == "false":
+            raise InstallRefused(
+                f"{cls.METADATA} switches verification of its own contents off: Gradle would not hold the files to it"
             )
         out: list[PackageFile] = []
         for component in root.iterfind(f"{cls.NS}components/{cls.NS}component"):
