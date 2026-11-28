@@ -1444,6 +1444,7 @@
   "test_image_platforms.py": "images",
   "test_image_start.py": "engine/pipeline",
   "test_images.py": "images",
+  "test_rpm_database_damage.py": "images",
   "test_import_closure_roots.py": "engine",
   "test_import_graded.py": "detect/code/capability",
   "test_exfil_main_reach.py": "analysis/python",
