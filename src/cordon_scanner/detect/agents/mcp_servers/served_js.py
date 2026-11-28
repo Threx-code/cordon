@@ -96,7 +96,7 @@ class _Tree:
     def callee(call: Node) -> tuple[str, Node | None]:
         """(the name a call is made by, the object it is called on): `a.b.join(...)` is
         (`join`, `a.b`)."""
-        callee = call["callee"]
+        callee = Syntax.callee(call)
         if callee is None:
             return "", None
         if callee.type == "Identifier":

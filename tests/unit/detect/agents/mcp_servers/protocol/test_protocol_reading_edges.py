@@ -33,6 +33,7 @@ class TestJavaScript:
             ProtocolReading.js_callee(Js.first("a[b]();")) is None
         )  # the method is whatever b holds
         assert ProtocolReading.js_callee(Js.first("server.elicit();")) == "elicit"
+        assert ProtocolReading.js_callee(Js.first("(0, server.elicit)();")) == "elicit"
 
     def test_only_plain_strings_and_empty_templates_are_literals(self) -> None:
         assert ProtocolReading.js_literal(None) is None
