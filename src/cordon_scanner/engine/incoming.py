@@ -270,20 +270,20 @@ class Incoming:
             # written: WinError 32), so the delete is retried briefly before it is given up.
             with contextlib.suppress(OSError):
                 Path(path).chmod(stat.S_IWRITE)
-            for attempt in range(_REMOVE_ATTEMPTS):
+            for attempt in range(_REMOVE_ATTEMPTS - 1):
                 try:
                     function(path)
                     return
                 except FileNotFoundError:
                     return
                 except PermissionError:
-                    if attempt == _REMOVE_ATTEMPTS - 1:
-                        raise
                     time.sleep(0.05 * (attempt + 1))
+            with contextlib.suppress(FileNotFoundError):
+                function(path)
 
         if sys.version_info >= (3, 12):
             shutil.rmtree(root, onexc=writable)
-        else:
+        else:  # pragma: no cover - Python 3.11 only
             shutil.rmtree(root, onerror=writable)
         if keep_directory:
             root.mkdir(exist_ok=True)
