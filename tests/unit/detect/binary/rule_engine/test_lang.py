@@ -798,3 +798,26 @@ class TestPatternReaders:
 
         with pytest.raises(PatternError):
             self.hexes("{ 41 " + jump + " 42 }")
+
+
+class TestEngineSmallEdges:
+    def test_a_hex_string_that_does_not_close_is_none(self) -> None:
+        from cordon_scanner.detect.binary.rule_engine.tokens import Tokens
+
+        assert Tokens.hex_close("{ 41 /* open", 0) is None
+        assert Tokens.hex_close("{ 41 // to the end", 0) is None
+        assert Tokens.hex_close("{ 41 ! }", 0) is None
+        assert Tokens.hex_close("{ 41", 0) is None
+        assert Tokens.hex_close("{ 41 }", 0) == 6
+
+    def test_a_chain_past_its_deadline_stops_and_a_position_outside_runs_is_its_own_start(
+        self,
+    ) -> None:
+        import time
+
+        from cordon_scanner.detect.binary.rule_engine.chain import Chain
+
+        with pytest.raises(TimeoutError):
+            Chain._in_time(time.monotonic() - 1)
+        assert Chain._run_start([(0, 4), (10, 12)], 6) == 6
+        assert Chain._run_start([(0, 4), (10, 12)], 11) == 10
