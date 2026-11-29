@@ -218,7 +218,7 @@
  "src/cordon_scanner/detect/binary/modules/layout.py": 27,
  "src/cordon_scanner/detect/binary/modules/pe.py": 35,
  "src/cordon_scanner/detect/binary/modules/pe_functions.py": 3,
- "src/cordon_scanner/detect/binary/modules/pe_imports.py": 18,
+ "src/cordon_scanner/detect/binary/modules/pe_imports.py": 6,
  "src/cordon_scanner/detect/binary/modules/reports/vt.py": 1,
  "src/cordon_scanner/detect/binary/modules/reports/vt_net.py": 9,
  "src/cordon_scanner/detect/binary/modules/scanner_facts/facts.py": 3,
