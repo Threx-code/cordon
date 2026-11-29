@@ -768,3 +768,43 @@ class TestCompressedTables:
         monkeypatch.setattr(ImportCapabilities, "TABLE_ATTEMPTS", 1)
         data = b"\x78\x9c\xff\xff" + zlib.compress(b"kernel32.dll CreateProcessA " * 20)
         assert ImportCapabilities.compressed_tables(data) == b""
+
+
+class TestHandBuiltTables:
+    @staticmethod
+    def elf32() -> bytes:
+        data = bytearray(232)
+        data[0:6] = b"\x7fELF\x01\x01"
+        struct.pack_into("<I", data, 0x20, 112)  # section headers
+        struct.pack_into("<HH", data, 0x2E, 40, 3)
+        data[64:80] = b"\x00libc_func\x00".ljust(16, b"\x00")
+        struct.pack_into("<IIIBBH", data, 96, 1, 0, 0, 0, 0, 0)  # an undefined symbol: imported
+        sections = [
+            (3, 64, 16, 0, 0),
+            (11, 80, 32, 0, 16),
+            (1, 0, 0, 9, 0),
+        ]  # the last links past the table
+        for i, (kind, offset, size, link, entsize) in enumerate(sections):
+            struct.pack_into(
+                "<IIIIIIIIII", data, 112 + i * 40, 0, kind, 0, 0, offset, size, link, 0, 0, entsize
+            )
+        return bytes(data)
+
+    def test_a_32_bit_elf_names_its_imported_symbol_and_skips_a_bad_link(self) -> None:
+        from cordon_scanner.detect.binary.imports import ImportReader
+
+        table = ImportReader._elf(self.elf32())
+        assert table.symbols == ("libc_func",)
+
+    def test_a_pe_whose_import_table_lies_outside_every_section_is_unread(self) -> None:
+        from cordon_scanner.detect.binary.imports import ImportReader
+
+        data = bytearray(512)
+        data[0:2] = b"MZ"
+        struct.pack_into("<I", data, 0x3C, 64)
+        data[64:68] = b"PE\x00\x00"
+        struct.pack_into("<HH", data, 64 + 20, 112, 0)
+        struct.pack_into("<H", data, 64 + 24, 0x10B)
+        struct.pack_into("<I", data, 64 + 24 + 96 + 8, 0x1000)
+        with pytest.raises(ValueError, match="outside every section"):
+            ImportReader._pe(bytes(data))
