@@ -81,8 +81,6 @@ class PackagePatterns:
         if not sep:
             ecosystem, rest = "*", text
         name, _, version = rest.rpartition("@") if "@" in rest.lstrip("@") else (rest, "", "")
-        if not name:
-            name, version = rest, ""
         if not fnmatch.fnmatchcase(dependency.ecosystem.lower(), ecosystem.lower()):
             return False
         if not fnmatch.fnmatchcase(dependency.name.lower(), name.lower()):
