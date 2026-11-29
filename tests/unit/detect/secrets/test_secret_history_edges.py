@@ -31,6 +31,10 @@ from cordon_scanner.foundation.results import OperationalFinding
 GITHUB = "SECRET.GITHUB.TOKEN.001"
 
 
+#: A root no test may touch: nothing exists there, so nothing can be removed, changed or written.
+NOWHERE = Path("/nonexistent/cordon-test-root")
+
+
 class Made:
     @staticmethod
     def finding(rule: str = GITHUB, match_hash: str = "h1", path: str = "a.txt") -> Finding:

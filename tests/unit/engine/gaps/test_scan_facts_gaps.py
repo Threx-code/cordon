@@ -19,6 +19,9 @@ from cordon_scanner.foundation.content import FileContent
 from cordon_scanner.foundation.errors import SourceError
 from cordon_scanner.sources.registry import GitRepository
 
+#: A root no test may touch: nothing exists there, so nothing can be removed, changed or written.
+NOWHERE = Path("/nonexistent/cordon-test-root")
+
 
 class Units:
     @staticmethod
