@@ -228,3 +228,67 @@ class TestTheCodeFeatureBudgetsAreGated:
             )
             assert [n for n in sorted(names) if not FeatureScope.computed(n)] == [], path.name
         assert VerdictModel.load(MODEL_PATH) is not None
+
+
+class TestWindowedSourcesAndJoinEdges:
+    class Source:
+        """A large file's window source, stood in: it reads `data`, or has changed since it was held."""
+
+        def __init__(self, data: bytes, changed: bool = False) -> None:
+            self.data, self.size, self.changed = data, len(data), changed
+
+        def reader(self):
+            import contextlib
+
+            from cordon_scanner.foundation.files.windows import WindowSourceChanged
+
+            @contextlib.contextmanager
+            def held():
+                if self.changed:
+                    raise WindowSourceChanged("changed")
+                yield lambda offset, length: self.data[offset : offset + length]
+
+            return held()
+
+    @staticmethod
+    def unit(raw: bytes, source: object | None) -> object:
+        from types import SimpleNamespace
+
+        return SimpleNamespace(
+            content=SimpleNamespace(raw=raw, window_source=source), path="lib/x.so"
+        )
+
+    def test_every_program_is_read_whole_and_a_changed_one_is_passed_over(self) -> None:
+        from cordon_scanner.detect.code.reached_flows import ReachedFlows
+
+        elf = b"\x7fELF" + b"\x00" * 12
+        units = [
+            self.unit(b"text", None),
+            self.unit(elf, None),
+            self.unit(elf, self.Source(elf * 2)),
+            self.unit(elf, self.Source(elf, changed=True)),
+        ]
+        sizes = [size for size, read in ReachedFlows.executables(units)]
+        assert sizes == [len(elf), len(elf) * 2]
+
+    def test_a_large_file_that_changed_reads_no_windows(self) -> None:
+        from cordon_scanner.detect.code.reached_flows import ReachedFlows
+
+        whole = ReachedFlows._whole(self.unit(b"x", self.Source(b"x" * 10, changed=True)))  # type: ignore[arg-type]
+        assert list(whole()) == []  # type: ignore[operator]
+
+    def test_a_module_that_resolves_to_nothing_or_too_deep_a_chain(self, monkeypatch) -> None:
+        from cordon_scanner.analysis.javascript.flow.summaries import CrossFile
+        from cordon_scanner.detect.code.reached_flows import CrossFileJoin
+
+        monkeypatch.setattr(
+            CrossFile, "resolve", staticmethod(lambda module, from_path, tree: None)
+        )
+        assert CrossFileJoin._reaches("./x", "f", "a.js", frozenset(), {}, set()) is False
+        monkeypatch.setattr(
+            CrossFile, "resolve", staticmethod(lambda module, from_path, tree: "b.js")
+        )
+        facts = {"b.js": {"js.reexport": [("./c",)]}}
+        assert CrossFileJoin._reaches(
+            "./b", "f", "a.js", frozenset(), facts, set(), depth=CrossFileJoin.MAX_REEXPORT_DEPTH
+        )

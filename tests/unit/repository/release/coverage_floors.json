@@ -123,7 +123,7 @@
  "src/cordon_scanner/detect/code/obfuscation/text.py": 2,
  "src/cordon_scanner/detect/code/pack_rules.py": 2,
  "src/cordon_scanner/detect/code/publish_reach.py": 1,
- "src/cordon_scanner/detect/code/reached_flows.py": 12,
+ "src/cordon_scanner/detect/code/reached_flows.py": 3,
  "src/cordon_scanner/detect/code/secretflow.py": 1,
  "src/cordon_scanner/detect/code/store_flow.py": 13,
  "src/cordon_scanner/detect/secrets/assembly.py": 4,
