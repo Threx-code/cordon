@@ -9,6 +9,7 @@ from typing import Any
 
 from cordon_scanner.engine.engine import Engine
 from cordon_scanner.engine.pipeline.accumulator import Accumulator
+from cordon_scanner.engine.pipeline.archive_stages import ArchiveStages
 from cordon_scanner.engine.pipeline.archives import ArchiveMembers
 from cordon_scanner.engine.pipeline.images import Images
 from cordon_scanner.engine.pipeline.stages import ScanStages
@@ -118,4 +119,32 @@ class TestReadingTheFilesOfATree:
     def test_content_past_the_memory_budget_ends_the_read(self, tmp_path: Path) -> None:
         loaded = FileContent.from_bytes("a.txt", b"hello world")
         acc, units = self.read(tmp_path, loaded, max_memory_bytes=4)
+        assert units == [] and acc.complete is False
+
+
+class TestReadingTheMembersOfAnArchive:
+    @staticmethod
+    def stages(**limits: int) -> ArchiveStages:
+        config = Config.default().with_overrides(
+            use_cache=False, offline=True, limits=DEFAULT_LIMITS.merged(**limits)
+        )
+        return ArchiveStages(Engine(config))
+
+    @staticmethod
+    def members() -> Any:
+        yield "a.txt", b"hello"
+        yield "b.txt", b"world"
+
+    def test_a_scan_out_of_time_stops_reading_members_and_says_so(self) -> None:
+        acc = Accumulator()
+        units: list[Any] = []
+        self.stages().read_members(self.members(), 0.0, acc, Path("a.zip"), 0, units, [], None)
+        assert units == [] and acc.complete is False
+
+    def test_members_past_the_memory_budget_stop_the_read_and_say_so(self) -> None:
+        acc = Accumulator()
+        units: list[Any] = []
+        self.stages(max_memory_bytes=3).read_members(
+            self.members(), float("inf"), acc, Path("a.zip"), 0, units, [], None
+        )
         assert units == [] and acc.complete is False

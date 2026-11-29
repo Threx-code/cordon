@@ -616,8 +616,7 @@ class Dependencies:
             if ecosystem_id is None or (scope is not None and not scope.reads(unit.path)):
                 continue
             ecosystem = EcosystemRegistry.get(ecosystem_id)
-            if ecosystem is None:
-                continue
+            assert ecosystem is not None  # noqa: S101 - an id the registry gave names an ecosystem
 
             project = unit.path.rpartition("/")[0] or None
             if (project, ecosystem_id) in covered:

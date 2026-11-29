@@ -798,8 +798,7 @@ class Hooks:
             ):
                 continue
             ecosystem = EcosystemRegistry.get(ecosystem_id)
-            if ecosystem is None:
-                continue
+            assert ecosystem is not None  # noqa: S101 - an id the registry gave names an ecosystem
             try:
                 manifest = ParsedManifests.manifest_alone(ecosystem, unit)
                 # And the hooks only the tree shows: a CRAN source package's `configure` and
