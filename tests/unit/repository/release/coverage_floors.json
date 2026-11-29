@@ -226,7 +226,6 @@
  "src/cordon_scanner/intel/provenance/releases/hackage_index.py": 5,
  "src/cordon_scanner/intel/provenance/releases/nuget_signature.py": 15,
  "src/cordon_scanner/intel/provenance/releases/openvsx_signature.py": 4,
- "src/cordon_scanner/intel/provenance/releases/revocation.py": 10,
  "src/cordon_scanner/intel/provenance/releases/tuf.py": 10,
  "src/cordon_scanner/intel/registries/archive_sources/base.py": 5,
  "src/cordon_scanner/intel/registries/archive_sources/git.py": 6,
