@@ -624,3 +624,26 @@ class TestBitnamiImages:
 
     def test_other_ecosystems_keep_osvs_name(self) -> None:
         assert osv_import.OsvImport.package_name_for("npm", "left-pad") == "left-pad"
+
+
+class TestRecordsWithoutWhatIsLookedFor:
+    def test_without_an_advisory_reference_the_first_address_is_taken(self) -> None:
+        from cordon_scanner.intel.advisories.osv_import import OsvImport
+
+        record = {
+            "references": [
+                {"type": "ADVISORY", "url": ""},
+                {"type": "WEB", "url": "https://x.test/a"},
+            ]
+        }
+        assert OsvImport._reference_of(record) == "https://x.test/a"
+
+    def test_a_last_known_range_that_is_not_text_is_no_bound(self) -> None:
+        from cordon_scanner.intel.advisories.osv_import import OsvImport
+
+        assert (
+            OsvImport._last_known_bound(
+                {"database_specific": {"last_known_affected_version_range": 5}}
+            )
+            is None
+        )

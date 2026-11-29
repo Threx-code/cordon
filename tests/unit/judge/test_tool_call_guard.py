@@ -423,3 +423,25 @@ class TestTheGuardAtItsEdges:
 
         assert ToolCallGuard._drop_point("http://[::i]/x", Destinations) is False
         assert ToolCallGuard._drop_point("http://[::i]/api/webhooks/1/x", Destinations) is False
+
+
+class TestGuardEdges:
+    def test_an_empty_value_has_no_text_view(self) -> None:
+        from cordon_scanner.judge.calls import ValueViews
+
+        assert ValueViews._text(b"") is None
+
+    def test_a_value_nested_past_the_depth_is_not_walked(self) -> None:
+        from cordon_scanner.judge.calls import MAX_DEPTH, ToolCallGuard
+
+        assert list(ToolCallGuard._walk({"a": "b"}, depth=MAX_DEPTH + 1)) == []
+
+    def test_a_command_key_is_commandish_whatever_its_text(self) -> None:
+        from cordon_scanner.judge.calls import ToolCallGuard
+
+        assert ToolCallGuard._commandish("cmd", "plain words")
+
+    def test_the_vendors_own_host_is_not_a_squat(self) -> None:
+        from cordon_scanner.judge.calls import ToolCallGuard
+
+        assert ToolCallGuard._squatted("see https://docs.anthropic.com/x") is None

@@ -1117,6 +1117,7 @@
   "test_hook_observation.py": "contracts",
   "test_cordon_runtime.py": "cloud",
   "test_credential_sweep.py": "detect/code",
+  "test_code_edges.py": "detect/code/edges",
   "test_bounds.py": "decide/decision",
   "test_agent_capabilities.py": "decide/decision",
   "test_decider.py": "decide/decision",

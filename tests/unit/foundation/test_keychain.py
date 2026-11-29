@@ -149,3 +149,23 @@ class TestSigningInWithAKeychain:
         )
         assert auth.CloudAuth.save(self.credentials()).endswith("(mode 0600)")
         assert auth.CloudAuth.load().access_token == "at-1"
+
+
+class TestToolsAndTheStoreFound:
+    def test_a_tool_that_cannot_start_answers_a_failure(self) -> None:
+        from cordon_scanner.foundation.secrets.keychain import Tools
+
+        assert Tools.run(["/nonexistent/tool"], b"") == (1, b"")
+
+    def test_the_first_available_store_is_the_one_found(self, monkeypatch) -> None:
+        from types import SimpleNamespace
+
+        from cordon_scanner.foundation.secrets.keychain import SystemKeychain
+
+        store = SimpleNamespace(available=lambda: True)
+        monkeypatch.setattr(
+            SystemKeychain,
+            "STORES",
+            (lambda: SimpleNamespace(available=lambda: False), lambda: store),
+        )
+        assert SystemKeychain.found() is store
