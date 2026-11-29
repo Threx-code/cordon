@@ -482,3 +482,88 @@ class TestReaderRefusals:
             assert removed.RemovedNames.checked("npm") == ""
         finally:
             removed.RemovedNames.checked.cache_clear()
+
+
+class TestTheFetchLimits:
+    def test_a_record_that_keeps_following_documents_is_refused(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from types import SimpleNamespace
+
+        from cordon_scanner.intel.registries.record_sources.base import Document, RecordFetch
+
+        count = iter(range(10))
+        source = SimpleNamespace(
+            documents=lambda name, version: (),
+            followed=lambda name, version, found: (Document(f"https://r.test/{next(count)}"),),
+        )
+        monkeypatch.setattr(
+            RecordFetch, "_fetch_into", classmethod(lambda cls, wanted, found, token: True)
+        )
+        monkeypatch.setattr(RecordFetch, "MAX_FOLLOWED", 0)
+        with pytest.raises(ValueError, match="follows at most 0"):
+            RecordFetch.documents(source, "p", "1.0.0")  # type: ignore[arg-type]
+
+    @pytest.mark.parametrize(
+        ("body", "why"), [(b"{", "unreadable response"), (b"[]", "unexpected response shape")]
+    )
+    def test_a_document_that_is_not_a_json_object_is_refused(
+        self, monkeypatch: pytest.MonkeyPatch, body: bytes, why: str
+    ) -> None:
+        from cordon_scanner.intel.registries.record_sources.base import Document, RecordFetch
+        from cordon_scanner.intel.registries.registry_http import RegistryHttp
+        from cordon_scanner.intel.registries.registry_request import RegistryError
+
+        monkeypatch.setattr(RegistryHttp, "get", staticmethod(lambda url, *a, **k: body))
+        with pytest.raises(RegistryError, match=why):
+            RecordFetch._mirrored(Document("https://r.test/a"))
+
+
+class TestTheOpenVsxCatalog:
+    def test_a_name_that_is_no_extension_has_no_record(self) -> None:
+        from cordon_scanner.intel.registries.record_sources.catalogs.openvsx import OpenVsxSource
+
+        assert OpenVsxSource().record("not an extension", "1.0.0", {}) is None
+
+    def test_other_extensions_are_passed_over_and_a_deprecated_one_marks_every_release(
+        self,
+    ) -> None:
+        from cordon_scanner.intel.registries.record_sources.catalogs.openvsx import OpenVsxSource
+
+        page = {
+            "extensions": [
+                {
+                    "namespace": "other",
+                    "name": "ext",
+                    "version": "9.0.0",
+                    "timestamp": "2024-01-01T00:00:00Z",
+                },
+                {"namespace": "pub", "name": "ext", "version": "0.9.0"},
+                {
+                    "namespace": "pub",
+                    "name": "ext",
+                    "version": "1.0.0",
+                    "timestamp": "2024-01-02T00:00:00Z",
+                    "deprecated": True,
+                },
+            ]
+        }
+        record = OpenVsxSource().record("pub.ext", "1.0.0", {"a": page})
+        assert record is not None and record.published and record.prior_versions == 0
+
+    def test_a_followed_document_that_is_missing_leaves_no_record(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from types import SimpleNamespace
+
+        from cordon_scanner.intel.registries.record_sources.base import Document, RecordFetch
+
+        answers = iter([True, False])
+        source = SimpleNamespace(
+            documents=lambda name, version: (),
+            followed=lambda name, version, found: (Document("https://r.test/next"),),
+        )
+        monkeypatch.setattr(
+            RecordFetch, "_fetch_into", classmethod(lambda cls, wanted, found, token: next(answers))
+        )
+        assert RecordFetch.documents(source, "p", "1.0.0") is None  # type: ignore[arg-type]

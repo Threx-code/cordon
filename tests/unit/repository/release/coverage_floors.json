@@ -228,8 +228,6 @@
  "src/cordon_scanner/intel/registries/archive_sources/table.py": 3,
  "src/cordon_scanner/intel/registries/archive_sources/upstream.py": 2,
  "src/cordon_scanner/intel/registries/package_registries.py": 8,
- "src/cordon_scanner/intel/registries/record_sources/base.py": 2,
- "src/cordon_scanner/intel/registries/record_sources/catalogs/openvsx.py": 4,
  "src/cordon_scanner/intel/registries/record_sources/git_hosted.py": 12,
  "src/cordon_scanner/intel/store/dbsync.py": 3,
  "src/cordon_scanner/intel/store/zstd.py": 1,
