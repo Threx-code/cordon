@@ -163,3 +163,36 @@ class TestImportDetails:
         first, second = library["functions"][0], library["functions"][1]
         assert "rva" not in first and first["name"] == b"Sleep"
         assert second["rva"] == 4096
+
+
+class TestImportTablesUnderDamage:
+    @staticmethod
+    def tables(file: bytes) -> list[tuple[int, int]]:
+        """(file offset, size) of the import, export and delay-load directories."""
+        from cordon_scanner.detect.binary.modules.layout import Cursor, ImageMap
+
+        img = ImageMap.accept(Cursor(file))
+        assert img is not None
+        found = []
+        for index in (0, 1, 13):
+            directory = img.directory(index)
+            if directory and directory[0]:
+                offset = PeImports.to_offset(img, directory[0])
+                if offset is not None:
+                    found.append((offset, max(directory[1], 64)))
+        return found
+
+    def test_every_word_of_each_table_damaged_is_read_without_failing(self) -> None:
+        original = (DIR / "cpython-wmi.pyd").read_bytes()
+        tables = self.tables(original)
+        assert len(tables) == 3
+        for start, size in tables:
+            for at in range(start, min(start + size, len(original) - 4), 4):
+                for word in (0, 0xFFFFFFFF, 0x80000001, 0x00010000, 0x40):
+                    damaged = bytearray(original)
+                    damaged[at : at + 4] = word.to_bytes(4, "little")
+                    out = Pe.data(bytes(damaged))
+                    assert out["is_pe"] == 1
+                    assert isinstance(out["number_of_imports"], int)
+                    assert isinstance(out["number_of_delayed_imports"], int)
+                    assert isinstance(out["number_of_exports"], int)
