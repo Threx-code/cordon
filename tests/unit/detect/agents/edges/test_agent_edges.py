@@ -3,8 +3,11 @@
 from __future__ import annotations
 
 import ast
+import io
 import re
 import types
+import zipfile
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -13,6 +16,7 @@ from cordon_scanner.detect.agents.claim_guards import ClaimGuards
 from cordon_scanner.detect.agents.extensions import ExtensionNames
 from cordon_scanner.detect.agents.findings import AgentFinding
 from cordon_scanner.detect.agents.mcp_servers import served_text
+from cordon_scanner.detect.agents.mcp_servers import source as source_module
 from cordon_scanner.detect.agents.mcp_servers.directive import surfaces
 from cordon_scanner.detect.agents.mcp_servers.directive.reader import McpDirectives
 from cordon_scanner.detect.agents.mcp_servers.directive.surfaces import McpSurfaces
@@ -194,3 +198,34 @@ class TestSkillsAndVocabularyOnOddWording:
 
     def test_a_tool_named_in_backticks_after_an_article_is_called(self) -> None:
         assert "fetch_page" in OwnVocabulary.called("Call the `fetch_page` tool first.")
+
+
+class TestServerSourceOnOddFiles:
+    def test_a_stretch_with_no_stop_is_cut_into_sentences_of_the_limit(self) -> None:
+        limit = source_module._SENTENCE_LIMIT
+        found = McpServerSource.sentences("x" * (limit * 3))
+        assert all(len(sentence) <= limit + 1 for sentence in found)
+
+    def test_a_file_that_does_not_parse_overrides_no_argument(self) -> None:
+        assert McpServerSource._overridden_arguments("tool = (") == []
+
+    def test_a_description_registered_outside_a_tool_span_is_not_read(self) -> None:
+        text = 'server.tool("name", "A description of what this tool does for people", fn)\n'
+        assert list(McpServerSource._named_descriptions(text, [])) == []
+
+    def test_a_constant_that_is_not_defined_is_empty(self) -> None:
+        assert McpServerSource._constant("nothing here", "NAME") == ""
+
+    def test_a_folder_read_stops_at_the_file_limit(self, tmp_path: Path) -> None:
+        for name in ("a.js", "b.txt", "c.js"):
+            (tmp_path / name).write_text("x = 1\n", encoding="utf-8")
+        found = list(McpServerSource._files_under([tmp_path], 1, 1000))
+        assert [name for name, _ in found] == ["a.js"]
+
+    def test_an_archive_read_stops_at_the_file_limit(self) -> None:
+        buffer = io.BytesIO()
+        with zipfile.ZipFile(buffer, "w") as archive:
+            for name in ("a.js", "b.txt", "c.js"):
+                archive.writestr(name, "x = 1\n")
+        found = list(McpServerSource._archive_sources("x.zip", buffer.getvalue(), 1, 1000))
+        assert [name for name, _ in found] == ["a.js"]
