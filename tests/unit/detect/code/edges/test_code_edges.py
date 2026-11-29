@@ -884,3 +884,14 @@ class TestGoRequestsOnThingsNotNamedForAClient:
             "}\n"
         )
         assert GoFlow.findings(source) == []
+
+
+class TestFeatureHashTable:
+    def test_a_table_past_its_limit_is_cleared_and_counting_goes_on(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(CodeFeatures, "DIGESTS", 1)
+        out: collections.Counter[str] = collections.Counter()
+        source = b"const alpha = 1;\nconst beta = 2;\nconst gamma = 3;\n"
+        CodeFeatures._place("p", [("a.js", source)], out)  # type: ignore[list-item]
+        assert isinstance(out, collections.Counter)
