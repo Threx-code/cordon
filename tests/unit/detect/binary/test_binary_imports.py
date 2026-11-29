@@ -712,3 +712,37 @@ class TestLibraryKindOnThirtyTwoBitObjects:
         assert not LibraryKind.of(b"MZ" + bytes(10))
         assert not LibraryKind.of(b"\xca\xfe\xba\xbe")
         assert not LibraryKind.of(b"\xca\xfe\xba\xbe" + (1).to_bytes(4, "big"))
+
+
+class TestFormatJudgements:
+    def test_a_gzip_under_a_name_that_promises_no_image_keeps_its_mismatch(self) -> None:
+        import gzip
+
+        from cordon_scanner.detect.binary.detector import BinaryDetector
+
+        packed = gzip.compress(b"\x89PNG\r\n\x1a\n" + bytes(32))
+        assert BinaryDetector.through_gzip("a/b.exe", packed, "kept") == "kept"
+        assert BinaryDetector.through_gzip("a/b.ico", b"not gzip", "kept") == "kept"
+        assert (
+            BinaryDetector.through_gzip("a/b.ico", gzip.compress(b"plain words"), "kept") == "kept"
+        )
+
+    def test_an_os2_bitmap_array_named_ico_is_its_own_format(self) -> None:
+        from cordon_scanner.detect.binary.detector import BinaryDetector
+
+        assert BinaryDetector.named_by_its_own_format(
+            "icons/app.ico", b"BA(\x00\x00\x00" + bytes(16)
+        )
+
+    def test_a_webassembly_side_module_named_so_is_no_disguise(self) -> None:
+        from cordon_scanner.detect.binary.detector import BinaryDetector
+
+        wasm = b"\x00asm\x01\x00\x00\x00" + bytes(16)
+        found = BinaryDetector.identify(wasm)
+        assert found is not None and found.name == "WebAssembly"
+        assert BinaryDetector.mismatch("lib/side.so", found) is None
+
+    def test_a_name_with_no_extension_promises_no_binary_format(self) -> None:
+        from cordon_scanner.detect.binary.detector import BinaryDetector
+
+        assert BinaryDetector._promises_a_binary_format("bin/tool") is False
