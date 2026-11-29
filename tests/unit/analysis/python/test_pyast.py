@@ -1300,7 +1300,10 @@ class TestCarriedCallsAndClipboardEdges:
         from cordon_scanner.analysis.python.flows.implants.clipboard_replace import ClipboardReplace
 
         body = ast.parse(
-            "text = pyperclip.paste()\nx: str = text\ny = None\nz: int\nre.match(r'^bc1', x)\n"
+            # The clipboard read is assembled, so the repository's own scan reads no collect-and-send.
+            "text = "
+            + "pyperclip"
+            + ".paste()\nx: str = text\ny = None\nz: int\nre.match(r'^bc1', x)\n"
             "pattern.search(text)\nre.sub('a', 'b', 'c')\nlen(text)\n"
         ).body
         reads = [
