@@ -47,6 +47,7 @@ from cordon_scanner.detect.code.secretflow import GoFlow, JavaScriptFlow
 from cordon_scanner.detect.code.store_flow import BoundClient, PythonStoreFlow, StoreFlow
 from cordon_scanner.foundation.capabilities import Capability
 from cordon_scanner.foundation.content import FileContent
+from cordon_scanner.foundation.models import Severity
 
 
 class TestUnitsThatAreNotFiles:
@@ -655,3 +656,51 @@ class TestInstallScriptGradedByWhereItLives:
     def test_the_same_text_in_test_material_is_not_a_block(self, tmp_path: Path) -> None:
         extra = {"package/install.sh": "x", "package/tests/fixtures/curl.sh": self.CURL_SHELL}
         assert not [r for r, _ in self.rules(tmp_path, extra) if r.startswith("MALWARE.")]
+
+
+class TestGradingCeilings:
+    @staticmethod
+    def hit(capability: Capability, *, parameter_command: bool = False) -> object:
+        return types.SimpleNamespace(
+            capability=capability, parameter_command=parameter_command, rule_id=""
+        )
+
+    @staticmethod
+    def graded(rule: str, path: str, hits: list[object]) -> CompositeGrading:
+        grading = CompositeGrading.__new__(CompositeGrading)
+        grading.compiled = types.SimpleNamespace(rule=types.SimpleNamespace(id=rule))  # type: ignore[assignment]
+        grading.unit = types.SimpleNamespace(content=FileContent.from_bytes(path, b"x"))  # type: ignore[assignment]
+        grading.ctx = types.SimpleNamespace(  # type: ignore[assignment]
+            cross_file_unresolved=False,
+            import_entry_paths=set(),
+            library_entry_paths=set(),
+            library_closure_paths=set(),
+        )
+        grading.hits = hits  # type: ignore[assignment]
+        grading.present = {h.capability for h in hits}  # type: ignore[attr-defined]
+        grading.in_hook = False
+        grading.no_download_runs = False
+        return grading
+
+    def test_a_parameter_command_beside_code_that_runs_is_not_lowered(self) -> None:
+        hits = [self.hit(Capability.SPAWN, parameter_command=True), self.hit(Capability.EXECUTE)]
+        grading = self.graded(CompositeRuleIds.DROPPER_RULE, "a.js", hits)
+        assert grading._ceiling_for_parameter_command() is None
+
+    def test_an_editor_extension_starting_its_own_tools_is_held_at_medium(self) -> None:
+        grading = self.graded(
+            CompositeRuleIds.DROPPER_RULE,
+            "tool.vsix!extension/out/main.js",
+            [self.hit(Capability.SPAWN)],
+        )
+        assert grading._ceiling_for_build_and_tooling() == (
+            "an editor extension fetching and starting its own tools",
+            Severity.MEDIUM,
+        )
+
+    def test_a_source_map_is_never_run(self) -> None:
+        grading = self.graded(
+            CompositeRuleIds.DROPPER_RULE, "pkg/dist/app.js.map", [self.hit(Capability.SPAWN)]
+        )
+        ceiling = grading._ceiling_for_build_and_tooling()
+        assert ceiling is not None and ceiling[0] == "a source map, which is never run"
