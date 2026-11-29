@@ -1,5 +1,4 @@
 {
- "src/cordon_scanner/analysis/javascript/evaluation/expressions.py": 3,
  "src/cordon_scanner/analysis/javascript/flow/bindings.py": 2,
  "src/cordon_scanner/analysis/javascript/flow/calls.py": 2,
  "src/cordon_scanner/analysis/javascript/flow/summaries.py": 1,
@@ -32,11 +31,9 @@
  "src/cordon_scanner/analysis/python/flows/startup_files.py": 2,
  "src/cordon_scanner/analysis/python/flows/swept_sends.py": 5,
  "src/cordon_scanner/analysis/python/measure/flows.py": 1,
- "src/cordon_scanner/analysis/python/py_decoded.py": 3,
  "src/cordon_scanner/analysis/python/py_flow.py": 2,
  "src/cordon_scanner/analysis/python/py_flow_facts.py": 1,
  "src/cordon_scanner/analysis/python/py_identity.py": 1,
- "src/cordon_scanner/analysis/python/py_persist.py": 3,
  "src/cordon_scanner/analysis/python/pyast.py": 1,
  "src/cordon_scanner/analysis/python/pyfacts.py": 3,
  "src/cordon_scanner/analysis/python/python_two_reader.py": 2,

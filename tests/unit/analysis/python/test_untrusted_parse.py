@@ -96,3 +96,45 @@ class TestReadersOnTextThatDoesNotParse:
         monkeypatch.setattr(PythonFlowFacts, "index", lambda self: True)
         with pytest.raises(RecursionError):
             PythonFlowFacts.of("import os\nos.system(input())\n")
+
+
+class TestExcusesThatFailClosed:
+    def test_persistence_with_nothing_indexed_names_no_lines_and_untokenisable_text_excuses_none(
+        self, monkeypatch
+    ) -> None:
+        import ast
+
+        from cordon_scanner.analysis.python.py_persist import PythonPersistence
+
+        monkeypatch.setattr(PythonPersistence, "index", lambda self: False)
+        assert PythonPersistence._written_lines(ast.parse("x = 1")) is None
+        assert PythonPersistence.named_only_lines("x = '''unterminated") == frozenset()
+
+    def test_a_decoded_run_in_text_that_does_not_parse_has_no_positions(self) -> None:
+        from cordon_scanner.analysis.python.py_decoded import PythonDecodedRun
+
+        assert PythonDecodedRun.run_positions("x = (") == frozenset()
+
+    def test_a_formatted_string_ends_where_its_last_piece_ends(self) -> None:
+        import ast
+
+        from cordon_scanner.analysis.python.py_decoded import PythonDecodedRun
+
+        tree = ast.parse("name = 'a'\npath = f'{name}.png'\n")
+        run = PythonDecodedRun(tree)
+        assert isinstance(run._ends_in_image(tree.body[1].value), bool)  # type: ignore[attr-defined]
+
+
+class TestJavaScriptEvaluationEdges:
+    def test_a_boolean_is_not_text_and_an_object_has_no_known_method(self) -> None:
+        from cordon_scanner.analysis.javascript.evaluation.expressions import (
+            UNKNOWN,
+            _BuiltinCalls,
+            _Evaluator,
+        )
+        from cordon_scanner.analysis.javascript.js_eval import JsEval
+
+        assert _BuiltinCalls._as_str(True) is None
+        evaluator = _Evaluator(JsEval.tokens("x"), "x")
+        assert evaluator._method(object(), "trim", [], 0) is UNKNOWN
+        assert evaluator._arrow_at(99) is None
