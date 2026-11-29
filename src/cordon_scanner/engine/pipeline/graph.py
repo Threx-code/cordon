@@ -614,8 +614,7 @@ class Graph:
             if members and project is not None and (project, ecosystem_id) in members:
                 project = members[(project, ecosystem_id)]
             ecosystem = EcosystemRegistry.get(ecosystem_id)
-            if ecosystem is None:
-                continue
+            assert ecosystem is not None  # noqa: S101 - an id the registry gave names an ecosystem
             try:
                 manifest = Graph.manifest_of(ecosystem, unit, contents)
             except Exception:  # noqa: BLE001, S112
