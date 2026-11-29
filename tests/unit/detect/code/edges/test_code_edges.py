@@ -6,6 +6,7 @@ import ast
 import collections
 import io
 import json
+import random
 import re
 import tarfile
 import types
@@ -44,6 +45,8 @@ from cordon_scanner.detect.code.js_runs import JsRuns
 from cordon_scanner.detect.code.keychain_owner import KeychainOwner
 from cordon_scanner.detect.code.obfuscation.concealment import ConcealmentFindings
 from cordon_scanner.detect.code.obfuscation.detector import ObfuscationDetector
+from cordon_scanner.detect.code.obfuscation.encoding import EncodingFindings
+from cordon_scanner.detect.code.obfuscation.packing import PackingFindings
 from cordon_scanner.detect.code.obfuscation.text import ObfuscationText
 from cordon_scanner.detect.code.pack_rules import PackRuleDetector
 from cordon_scanner.detect.code.publish_reach import PublishReach
@@ -895,3 +898,32 @@ class TestFeatureHashTable:
         source = b"const alpha = 1;\nconst beta = 2;\nconst gamma = 3;\n"
         CodeFeatures._place("p", [("a.js", source)], out)  # type: ignore[list-item]
         assert isinstance(out, collections.Counter)
+
+
+class TestEscapesThatHideNothing:
+    @staticmethod
+    def hits(raw: bytes) -> list[object]:
+        return list(EncodingFindings.escapes(FileContent.from_bytes("a.js", raw)))
+
+    def test_a_long_run_of_escapes_that_are_not_text_is_a_table_of_bytes(self) -> None:
+        run = "".join(f"\\x{n:02x}" for n in range(1, 9))
+        assert self.hits(f'var t = "{run}";\n'.encode()) == []
+
+    def test_escapes_spread_over_a_file_that_decode_to_plain_words_hide_nothing(self) -> None:
+        letters = "abcdefghijklmnopqrst"
+        groups = ["".join(f"\\x{ord(c):02x}" for c in letters[i : i + 5]) for i in range(0, 20, 5)]
+        source = " ".join(f'"{group}"' for group in groups)
+        assert self.hits(f"var t = [{source}];\n".encode()) == []
+
+
+class TestLongLinesOfWords:
+    def test_a_long_line_of_separate_words_is_not_a_payload(self) -> None:
+        rng = random.Random(7)
+        alphabet = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
+        words: list[str] = []
+        while sum(len(w) + 1 for w in words) < 2600:
+            words.append("".join(rng.choice(alphabet) for _ in range(rng.randint(3, 9))))
+        line = "// " + " ".join(words)
+        content = FileContent.from_bytes("a.js", (line + "\n").encode())
+        ctx = types.SimpleNamespace(config=types.SimpleNamespace(minified=()))
+        assert list(PackingFindings.long_lines(content, ctx, "javascript")) == []  # type: ignore[arg-type]
