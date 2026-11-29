@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
+import types
+
 import pytest
 
+from cordon_scanner.analysis.javascript.flow.summaries import JsSummaries
 from cordon_scanner.analysis.javascript.front.parser import Parser
 from cordon_scanner.analysis.javascript.front.resolve import CallResolver
-from cordon_scanner.analysis.javascript.js_flow import JsFlow
+from cordon_scanner.analysis.javascript.js_flow import JsFlow, _Analysis
 
 DEFAULTS = (
     'const cp = require("child_process");\n'
@@ -68,3 +71,19 @@ class TestRareJavaScriptShapes:
         self, source: str
     ) -> None:
         Parser(source, typescript=True).program()
+
+
+class TestPrivateStepsCalledDirectly:
+    def test_a_function_with_no_head_runs_as_soon_as_its_scope_does(self) -> None:
+        analysis = _Analysis("function f() {}\n")
+        analysis.fns = [types.SimpleNamespace(fid=1, name=None)]  # type: ignore[list-item]
+        names, own, at_once = analysis._entry_points({}, [])
+        assert (names, own, at_once) == ({}, {}, {1})
+
+    def test_a_call_label_names_the_call_it_belongs_to(self) -> None:
+        assert JsSummaries._call(("x", 5), 0, 0) == "C5"
+
+    def test_a_registry_address_joined_outside_a_call_is_read_to_its_expression_end(self) -> None:
+        analysis = _Analysis('const u = "https://registry.npmjs.org/" + name;\n')
+        start = next(i for i, tok in enumerate(analysis.t) if tok.kind == "str")
+        assert isinstance(analysis._registry_template(start), bool)
