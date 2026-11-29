@@ -196,3 +196,74 @@ class TestImportTablesUnderDamage:
                     assert isinstance(out["number_of_imports"], int)
                     assert isinstance(out["number_of_delayed_imports"], int)
                     assert isinstance(out["number_of_exports"], int)
+
+
+class TestHeadersAndTablesUnderDamage:
+    FIELDS = (
+        "resources",
+        "number_of_resources",
+        "pdb_path",
+        "sections",
+        "rich_signature",
+        "overlay",
+    )
+
+    @staticmethod
+    def regions(file: bytes) -> list[tuple[int, int]]:
+        """(file offset, size) of the resource and debug directories, the section table and the DOS stub."""
+        from cordon_scanner.detect.binary.modules.layout import Cursor, ImageMap
+
+        img = ImageMap.accept(Cursor(file))
+        assert img is not None
+        nt = int.from_bytes(file[0x3C:0x40], "little")
+        optional = int.from_bytes(file[nt + 20 : nt + 22], "little")
+        sections = int.from_bytes(file[nt + 6 : nt + 8], "little")
+        found = [(0x40, nt - 0x40), (nt + 24 + optional, 40 * sections)]
+        for index in (2, 6):
+            directory = img.directory(index)
+            if directory and directory[0]:
+                offset = img.to_offset(directory[0])
+                if offset >= 0:
+                    found.append((offset, min(max(directory[1], 64), 256)))
+        return found
+
+    @pytest.mark.parametrize("name", PE_FIXTURES)
+    def test_every_word_damaged_is_read_without_failing(self, name: str) -> None:
+        original = (DIR / name).read_bytes()
+        for start, size in self.regions(original):
+            for at in range(start, min(start + size, len(original) - 4), 4):
+                for word in (0, 0xFFFFFFFF, 0x80000010, 0x3031424E, 0x434F544D):
+                    damaged = bytearray(original)
+                    damaged[at : at + 4] = word.to_bytes(4, "little")
+                    out = Pe.data(bytes(damaged))
+                    for field in self.FIELDS:
+                        out.get(field)
+
+
+class TestLongSectionNames:
+    @staticmethod
+    def renamed(short: bytes, table: bytes) -> dict[str, Any]:
+        """The first PE fixture with its first section renamed to `short` and a COFF string table appended."""
+        file = bytearray((DIR / PE_FIXTURES[0]).read_bytes())
+        nt = int.from_bytes(file[0x3C:0x40], "little")
+        optional = int.from_bytes(file[nt + 20 : nt + 22], "little")
+        first = nt + 24 + optional
+        file[first : first + 8] = short.ljust(8, b"\x00")
+        file[nt + 12 : nt + 16] = len(file).to_bytes(4, "little")
+        file[nt + 16 : nt + 20] = (0).to_bytes(4, "little")
+        return Pe.data(bytes(file + table))["sections"][0]
+
+    def test_a_slash_name_is_read_from_the_string_table(self) -> None:
+        assert (
+            self.renamed(b"/4", b"\x00\x00\x00\x00.long_section\x00")["full_name"]
+            == b".long_section"
+        )
+
+    def test_digits_stop_at_the_first_other_character(self) -> None:
+        assert self.renamed(b"/4x", b"\x00\x00\x00\x00.long\x00")["full_name"] == b".long"
+
+    @pytest.mark.parametrize(
+        "table", [b"\x00\x00\x00\x00bad\x01name\x00", b"\x00\x00\x00\x00unterminated"]
+    )
+    def test_an_unprintable_or_unterminated_long_name_is_not_given(self, table: bytes) -> None:
+        assert "full_name" not in self.renamed(b"/4", table)
