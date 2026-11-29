@@ -999,3 +999,18 @@ class TestTheParentReadsNoExecutable:
             accumulator.native_paths[path] = digest
             accumulator.facts[path] = {"executable.record": [json.dumps(ExecutableRecord.of(ELF))]}
         assert len(accumulator.executable_records()) == 1
+
+
+class TestSectionTableCutShort:
+    def test_a_section_table_that_runs_past_the_file_stops_there(self) -> None:
+        import struct
+
+        from cordon_scanner.detect.binary.executable_record import ExecutableRecord
+
+        data = bytearray(0x40)
+        data[0:2] = b"MZ"
+        struct.pack_into("<I", data, 0x3C, 0x40)
+        data += b"PE\x00\x00" + struct.pack("<HHIIIHH", 0x8664, 5, 0, 0, 0, 0xF0, 0)
+        data += struct.pack("<H", 0x20B) + bytes(0xEE)  # the optional header, then no sections
+        _machine, ranges, signed = ExecutableRecord._pe(bytes(data))
+        assert (ranges, signed) == ([], False)
