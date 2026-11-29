@@ -544,3 +544,42 @@ class TestCaseFoldedSearches:
         )
         assert self.hits(source, b"no such thing here") == []
         assert self.hits(source, b"key=1234") == [("r", ["$b"])]
+
+
+class TestBuildingConditions:
+    @staticmethod
+    def rules(source: str, data: bytes = b"xx ab xx") -> list[str]:
+        return [m.rule for m in Rules.compile(source).match(data)]
+
+    @pytest.mark.parametrize(
+        ("condition", "reason"),
+        [
+            ("9223372036854775807 + 1 > 0", "integer overflow"),
+            ("1 \\ 0 == 0", "division by zero"),
+            ("$", "undefined string"),
+            ("for any i, j in (1..2) : (true)", "range takes one variable"),
+            ("for any i, j in (1, 2) : (true)", "list takes one variable"),
+            ("nothing_here", "undefined identifier"),
+            ("r0.field", "is a rule, not a structure"),
+            ("pe.machine.low == 1", "is not a field of"),
+            ("pe.machine[0] == 1", "cannot be indexed"),
+            ("pe.machine() == 1", "only a function can be called"),
+        ],
+    )
+    def test_each_mistake_is_named(self, condition: str, reason: str) -> None:
+        source = f'import "pe" rule r0 {{ condition: true }} rule r {{ strings: $a = "ab" condition: ({condition}) and $a }}'
+        with pytest.raises(RuleError, match=reason):
+            Rules.compile(source)
+
+    def test_ranges_with_bounds_known_only_at_scan_time(self) -> None:
+        source = 'rule r { strings: $a = "ab" condition: $a in (0..filesize) and #a in (0..filesize) == 1 }'
+        assert self.rules(source) == ["r"]
+
+    def test_negating_and_inverting_a_scan_time_value(self) -> None:
+        assert self.rules("rule r { condition: -filesize == -8 and ~filesize == -9 }") == ["r"]
+
+    def test_a_loop_over_strings_binds_each_to_the_dollar_sign(self) -> None:
+        source = 'rule r { strings: $a = "ab" $b = "zz" condition: for 1 of ($a, $b) : (# == 1) }'
+        assert self.rules(source) == ["r"]
+        source = 'rule r { strings: $a = "ab" $b = "zz" condition: for all of ($a, $b) : ($) }'
+        assert self.rules(source) == []
