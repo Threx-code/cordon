@@ -234,3 +234,33 @@ class TestSearchGuards:
 
         with pytest.raises(Unbounded):
             self.search("/a[bc]d/").find(b"abd acd abde " * 3000, seen={("budget",): [2]})
+
+    def test_the_hunt_lowers_the_data_itself_for_a_folded_anchor(self, monkeypatch) -> None:
+        from cordon_scanner.detect.binary.rule_engine import scan
+
+        search = self.search('"abcd" wide nocase')
+        data = b"xx a\x00B\x00c\x00D\x00 A\x00b\x00C\x00d\x00"
+        want = search.find(data)
+        monkeypatch.setattr(scan.Streams, "wanted", staticmethod(lambda *args: False))
+        monkeypatch.setattr(scan.TextFind, "usable", staticmethod(lambda *args: False))
+        seen: dict = {}
+        assert search.find(data, seen=seen) == want and len(want) == 2
+        assert seen[("lowered",)] == data.lower()
+
+    def test_the_text_finder_lowers_the_data_itself_for_a_folded_anchor(self, monkeypatch) -> None:
+        from cordon_scanner.detect.binary.rule_engine import scan
+
+        search = self.search('"abcd" nocase')
+        search.find(b"")
+        handed: list = []
+
+        def hits(search, data, owners, fixed, max_hits, deadline):  # type: ignore[no-untyped-def]
+            handed.extend(owners)
+            return []
+
+        monkeypatch.setattr(scan.TextFind, "hits", staticmethod(hits))
+        data = b"xx aBcD yy ABCD"
+        seen: dict = {}
+        assert search._text_find(data, None, seen, None) == []
+        assert seen[("lowered",)] == data.lower()
+        assert sorted(at for found, *_ in handed for at in found) == [3, 11]
