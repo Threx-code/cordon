@@ -4,9 +4,10 @@ sources Cordon cannot pin."""
 
 from __future__ import annotations
 
+import json
 import subprocess
 from pathlib import Path
-from typing import Any
+from typing import Any, ClassVar
 
 import pytest
 
@@ -260,3 +261,70 @@ class TestSmallRemainders:
         target = tmp_path / "r.txt"
         assert HashedRequirements.write("a==1\n", target) == ["--no-deps", "-r", str(target)]
         assert target.read_text(encoding="utf-8") == "a==1\n"
+
+
+class FakeTools:
+    """uv, pip and an interpreter as one runner, answering what a local install asks."""
+
+    EXPORT = "six==1.17.0 \\\n    --hash=sha256:" + "ab" * 32 + "\n"
+    REPORT: ClassVar[dict[str, Any]] = {
+        "install": [
+            {
+                "metadata": {"name": "six", "version": "1.17.0"},
+                "download_info": {
+                    "url": "https://files.pythonhosted.org/packages/s/six-1.17.0-py2.py3-none-any.whl",
+                    "archive_info": {"hashes": {"sha256": "ab" * 32}},
+                },
+            }
+        ]
+    }
+
+    def __call__(self, argv: Any, cwd: Path, env: Any) -> Any:
+        argv = list(argv)
+        if argv[1:3] == ["python", "find"]:
+            out = "/venv/bin/python\n"
+        elif argv[:2] == ["/venv/bin/python", "-I"]:
+            out = json.dumps(["cpython", 3, 11, ""])
+        elif argv[1:] == ["-m", "pip", "--version"]:
+            out = "pip 25"
+        elif "--report" in argv:
+            Path(argv[argv.index("--report") + 1]).write_text(
+                json.dumps(self.REPORT), encoding="utf-8"
+            )
+            out = ""
+        elif argv[1:3] == ["pip", "compile"]:
+            out = self.EXPORT
+        else:
+            out = ""
+        return subprocess.CompletedProcess(argv, 0, out, "")
+
+
+class TestALocalInstall:
+    def test_the_builds_a_local_project_needs_join_the_plan_and_the_project_stays_local(
+        self, tmp_path: Path
+    ) -> None:
+        from cordon_scanner.sources.install.pip import PipHooks
+        from cordon_scanner.sources.install.plan import PackageFile
+
+        (tmp_path / "pkg").mkdir()
+        tool = PackageFile(
+            "pypi",
+            "setuptools",
+            "70",
+            "https://files.pythonhosted.org/s.whl",
+            "sha256",
+            b"\x01" * 32,
+        )
+        scanned: list[Path] = []
+        hooks = PipHooks(
+            lambda n, v: (v, ()),
+            lambda path: scanned.append(path) or ("setuptools",),
+            lambda requires: [tool],
+        )
+        planned = UvPlanner.pip_install(
+            ["./pkg"], FakeTools(), "uv", hooks, InstallRegistries(), tmp_path
+        )
+        assert tool in planned.plan.files
+        assert scanned == [(tmp_path / "pkg").resolve()] and planned.local == [
+            str((tmp_path / "pkg").resolve())
+        ]
