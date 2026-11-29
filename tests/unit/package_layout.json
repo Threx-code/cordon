@@ -1120,6 +1120,7 @@
   "test_code_edges.py": "detect/code/edges",
   "test_code_leftover_edges.py": "detect/code/edges",
   "test_binary_leftover_edges.py": "detect/binary/edges",
+  "test_scan_edges.py": "detect/binary/edges",
   "test_bounds.py": "decide/decision",
   "test_agent_capabilities.py": "decide/decision",
   "test_decider.py": "decide/decision",
