@@ -313,6 +313,27 @@ class TestAPortFolderIsBundledAndEachFileChecked:
             ]
             assert archive.extractfile("ports/zlib/vcpkg.json").read() == files["vcpkg.json"]  # type: ignore[union-attr]
 
+    def test_the_real_zlib_port_listing_bundles_and_every_file_matches_its_blob_id(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        listing = (ANSWERS / "vcpkg.json").read_bytes()
+        folder = ANSWERS / "vcpkg_files"
+        monkeypatch.setattr(
+            ArtefactFetcher,
+            "_get",
+            staticmethod(
+                lambda url, *, accept: (
+                    listing
+                    if "api.github.com" in url
+                    else (folder / url.rsplit("/", 1)[-1]).read_bytes()
+                )
+            ),
+        )
+        got = ArtefactFetcher.fetch("vcpkg", "zlib@2024.11.16")
+        with tarfile.open(fileobj=io.BytesIO(got.data)) as archive:
+            assert "ports/zlib/portfile.cmake" in archive.getnames()
+            assert len(archive.getnames()) == 4
+
     def test_a_file_that_is_not_what_the_listing_named_is_refused(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
