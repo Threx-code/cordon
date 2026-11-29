@@ -216,3 +216,39 @@ class TestRules:
             'import "lnk" rule r { condition: not lnk.is_lnk and not defined lnk.name }'
         )
         assert rules.match(b"MZ plain")
+
+
+class TestUnicodeLinkInfo:
+    @staticmethod
+    def link_info() -> bytes:
+        """A link info with its Unicode offsets (header 0x24), a Unicode volume label and a path suffix."""
+        head = 0x24
+        label = "OS\x00".encode("utf-16-le")
+        volume = struct.pack("<IIIII", 20 + len(label), 3, 0xCAFEBABE, 0x14, 20) + label
+        base_ansi = b"C:\\a\x00"
+        suffix_ansi = b"\x00"
+        base_wide = "C:\\wide.exe\x00".encode("utf-16-le")
+        suffix_wide = "tail\x00".encode("utf-16-le")
+        volume_at = head
+        base_at = volume_at + len(volume)
+        suffix_at = base_at + len(base_ansi)
+        base_unicode = suffix_at + len(suffix_ansi)
+        suffix_unicode = base_unicode + len(base_wide)
+        body = volume + base_ansi + suffix_ansi + base_wide + suffix_wide
+        size = head + len(body)
+        fields = (size, head, 0x3, volume_at, base_at, 0, suffix_at, base_unicode, suffix_unicode)
+        return struct.pack("<9I", *fields) + body
+
+    def test_the_unicode_paths_and_label_are_read(self) -> None:
+        file = (
+            Shortcut.header(Lnk.LINK_INFO | Lnk.UNICODE) + self.link_info() + struct.pack("<I", 0)
+        )
+        out = Lnk.data(file)
+        assert out["volume_label"] == b"OS"
+        assert out["local_base_path"] == b"C:\\wide.exe"
+        assert out["common_path_suffix"] == b"tail"
+
+    def test_a_control_panel_item_names_its_file(self) -> None:
+        cpl = b"\x00" + bytes(10) + bytes(11) + "applet.cpl\x00".encode("utf-16-le")
+        file = Shortcut.header(Lnk.ID_LIST) + Shortcut.id_list(cpl) + struct.pack("<I", 0)
+        assert Lnk.data(file)["target_id_list"][0]["cpl_file_path"] == b"applet.cpl"
