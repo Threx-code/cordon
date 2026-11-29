@@ -494,8 +494,6 @@ class TextPosition:
             return False
         line_number = content.line_of(start)
         line = content.line_text(line_number)
-        if not line:
-            return False
         encoded = line.encode("utf-8", "surrogatepass")
         statement = TextPosition.DIAGNOSTIC_STATEMENT.match(encoded)
         if not statement:
@@ -546,8 +544,6 @@ class TextPosition:
         if content.raw[start : start + 1] != b"`":
             return False
         line = content.line_text(content.line_of(start))
-        if not line:
-            return False
         column = content.column_of(start) - 1
         if column >= len(line) or line[column] != "`":
             return False

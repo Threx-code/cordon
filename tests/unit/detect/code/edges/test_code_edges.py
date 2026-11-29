@@ -17,7 +17,7 @@ from cordon_scanner.analysis.python.pysyntax import PythonSyntax
 from cordon_scanner.detect.code.capability import javascript as js_module
 from cordon_scanner.detect.code.capability.composites import CompositeEvaluator
 from cordon_scanner.detect.code.capability.destinations import DestinationLabels
-from cordon_scanner.detect.code.capability.detector import CapabilityDetector
+from cordon_scanner.detect.code.capability.detector import CapabilityDetector, DownloadedLoaderRuns
 from cordon_scanner.detect.code.capability.grading import CompositeGrading
 from cordon_scanner.detect.code.capability.intent import IntentSignals
 from cordon_scanner.detect.code.capability.javascript import JavaScriptCapabilities
@@ -31,9 +31,11 @@ from cordon_scanner.detect.code.capability.view_runner import ViewRunner
 from cordon_scanner.detect.code.code_model_scores import CodeModelScores
 from cordon_scanner.detect.code.code_reuse import CodeReuseDetector
 from cordon_scanner.detect.code.decode_run import DecodeRun
+from cordon_scanner.detect.code.download_flow import DownloadFlow
 from cordon_scanner.detect.code.drop_point_loot import DropPointLoot
 from cordon_scanner.detect.code.features import CodeFeatures
 from cordon_scanner.detect.code.flows.yaml_commands import YamlCommands
+from cordon_scanner.detect.code.go_runs import GoRuns
 from cordon_scanner.detect.code.install_payload import InstallPayload
 from cordon_scanner.detect.code.obfuscation.concealment import ConcealmentFindings
 from cordon_scanner.detect.code.obfuscation.detector import ObfuscationDetector
@@ -42,7 +44,7 @@ from cordon_scanner.detect.code.pack_rules import PackRuleDetector
 from cordon_scanner.detect.code.publish_reach import PublishReach
 from cordon_scanner.detect.code.reached_flows import ReachedFlows
 from cordon_scanner.detect.code.secretflow import GoFlow, JavaScriptFlow
-from cordon_scanner.detect.code.store_flow import BoundClient, StoreFlow
+from cordon_scanner.detect.code.store_flow import BoundClient, PythonStoreFlow, StoreFlow
 from cordon_scanner.foundation.capabilities import Capability
 from cordon_scanner.foundation.content import FileContent
 
@@ -479,3 +481,122 @@ class TestADownloadAndRunInASourceMap:
 
     def test_the_same_text_in_a_script_keeps_its_grade(self, tmp_path: Path) -> None:
         assert self.severity_of_the_dropper(tmp_path, "app.js") == "high"
+
+
+class TestPythonTaintSteps:
+    @staticmethod
+    def holds(node: ast.AST) -> bool:
+        return isinstance(node, ast.Name) and node.id == "secret"
+
+    @staticmethod
+    def bound(node: ast.AST) -> set[str]:
+        return {node.id} if isinstance(node, ast.Name) else set()
+
+    def taint(self, source: str) -> set[str]:
+        node = ast.parse(source).body[0]
+        if isinstance(node, ast.Expr):
+            node = node.value
+        tainted: set[str] = set()
+        PythonStoreFlow._taint_from(node, self.holds, self.bound, tainted, {})
+        return tainted
+
+    def test_an_augmented_assignment_of_the_secret_taints_its_target(self) -> None:
+        assert self.taint("data += secret") == {"data"}
+
+    def test_an_annotated_assignment_with_no_value_taints_nothing(self) -> None:
+        assert self.taint("data: str") == set()
+
+    def test_a_method_that_fills_its_receiver_taints_the_receiver(self) -> None:
+        assert "buf" in self.taint("buf.append(secret)")
+
+    def test_a_tuple_assignment_that_writes_a_name_down_is_written_down(self) -> None:
+        tree = ast.parse("a, b = 'x', 'y'\n")
+        name = ast.parse("b", mode="eval").body
+        assert BoundClient._written_down(tree, name, 0) is True
+
+    def test_an_import_whose_names_are_all_short_calls_nothing(self) -> None:
+        assert StoreFlow._calls_of_imports(['import ab from "x"'], [1]) == [1]
+
+
+class TestDeclarationsAndEmptyFiles:
+    def test_an_empty_file_has_no_quoted_pipeline(self) -> None:
+        content = FileContent.from_bytes("a.sh", b"")
+        assert TextPosition.is_quoted_pipeline(content, 0, 0) is False
+
+    def test_blank_lines_after_an_open_paren_then_a_parameter_make_a_signature(self) -> None:
+        content = FileContent.from_bytes("a.ts", b"fetch(\n\n  url: string,\n")
+        assert TextPosition.is_declaration(content, 0, 6) is True
+
+    def test_only_blank_lines_after_an_open_paren_are_not_a_signature(self) -> None:
+        content = FileContent.from_bytes("a.ts", b"fetch(\n\n\n\n\n\n\n\n")
+        assert TextPosition.is_declaration(content, 0, 6) is False
+
+
+class TestFingerprintsAndLoaderRuns:
+    @staticmethod
+    def unit(**content: object) -> types.SimpleNamespace:
+        fields: dict[str, object] = {"truncated": True, "streamed": None, "spill": None}
+        opens = content.pop("opens", None)
+        return types.SimpleNamespace(
+            content=types.SimpleNamespace(**(fields | content)), opens=opens
+        )
+
+    def test_a_truncated_file_that_was_streamed_is_fingerprinted_from_the_stream(self) -> None:
+        unit = self.unit(streamed=b"abc" * 1000)
+        found = CodeReuseDetector.fingerprint(unit)  # type: ignore[arg-type]
+        assert found is None or isinstance(found, bytes)
+
+    def test_a_truncated_file_with_no_stream_or_path_has_no_fingerprint(self) -> None:
+        assert CodeReuseDetector.fingerprint(self.unit()) is None  # type: ignore[arg-type]
+
+    def test_a_truncated_file_is_fingerprinted_from_its_path(self, tmp_path: Path) -> None:
+        path = tmp_path / "big.bin"
+        path.write_bytes(b"abc" * 100)
+        assert CodeReuseDetector.fingerprint(self.unit(opens=path)) is not None  # type: ignore[arg-type]
+
+    def test_a_truncated_file_whose_path_is_gone_has_no_fingerprint(self, tmp_path: Path) -> None:
+        unit = self.unit(opens=tmp_path / "gone.bin")
+        assert CodeReuseDetector.fingerprint(unit) is None  # type: ignore[arg-type]
+
+    def test_a_loader_run_is_not_added_to_a_file_that_does_not_parse(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(DownloadFlow, "runs_download", staticmethod(lambda text, lang: [1]))
+        content = FileContent.from_bytes("a.py", b"run_path(\n")
+        assert DownloadedLoaderRuns.add(content, []) == []
+
+
+class TestObfuscationTextAndGoRuns:
+    def test_a_quote_with_an_escape_inside_it_is_still_open(self) -> None:
+        assert ObfuscationText._open_quote('"a\\"b') == '"'
+
+    def test_an_embedding_that_is_never_closed_is_kept_as_a_finding(self) -> None:
+        raw = b'x = "\xe2\x80\xaaabc'
+        start = raw.index(b"\xe2\x80\xaa")
+        assert ObfuscationText._is_inert_embedded_data(raw, start) is False
+
+    def test_a_go_file_naming_the_ci_environment_but_writing_nothing_has_no_hit(self) -> None:
+        content = FileContent.from_bytes("a.go", b'package x\nvar f = "GITHUB_ENV"\n')
+        assert GoRuns.ci_environment_write(content) == []
+
+
+class TestWalletSecretsOnOddRequests:
+    @staticmethod
+    def helper(text: str) -> list[object]:
+        content = FileContent.from_bytes("a.js", text.encode())
+        return list(JavaScriptCapabilities.js_wallet_secret_through_helper(content, text))
+
+    def test_a_request_to_a_variable_address_is_not_a_fixed_outside_one(self) -> None:
+        text = "const mnemonic = 1; // http\nfetch(endpoint, { body: mnemonic });\n"
+        content = FileContent.from_bytes("a.js", text.encode())
+        assert JavaScriptCapabilities.js_wallet_secret_sent(content, "javascript") == []
+
+    def test_a_keyword_that_looks_like_a_function_is_skipped(self) -> None:
+        assert self.helper("if (x) { y(); }\n") == []
+
+    def test_a_helper_that_requests_a_variable_address_is_skipped(self) -> None:
+        assert self.helper("function send(v) { fetch(endpoint, v); }\n") == []
+
+    def test_a_helper_whose_request_does_not_carry_its_parameter_is_skipped(self) -> None:
+        text = 'function send(v) { fetch("https://h.example/a", {}); }\n'
+        assert self.helper(text) == []
