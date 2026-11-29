@@ -61,9 +61,9 @@ class TestLiteralsCutByALineBreak:
 
 class TestFilesThatAreNotSource:
     def test_a_file_of_another_kind_and_a_big_one_are_not_read(self, tmp_path: Path) -> None:
-        (tmp_path / "notes.txt").write_text("text")
-        (tmp_path / "big.py").write_text("x" * 100)
-        (tmp_path / "ok.py").write_text("y = 1")
+        (tmp_path / "notes.txt").write_text("text", encoding="utf-8")
+        (tmp_path / "big.py").write_text("x" * 100, encoding="utf-8")
+        (tmp_path / "ok.py").write_text("y = 1", encoding="utf-8")
         found = list(McpServerSource._files_under([tmp_path], 10, 50))
         assert [name for name, _ in found] == ["ok.py"]
 
