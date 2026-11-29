@@ -46,6 +46,8 @@ class TestSyncedFilesThisInstallDidNotWrite:
         from cordon_scanner.intel.advisories import advisories
 
         (tmp_path / "npm.json").write_text("{}", encoding="utf-8")
+        # A fresh refusal record, so the refusal never reaches a later scan in this process.
+        monkeypatch.setattr(advisories, "_REFUSED_SYNCED", set())
         monkeypatch.setattr(
             advisories.AdvisoryFiles, "user_sync_dir", staticmethod(lambda: tmp_path)
         )
@@ -60,6 +62,8 @@ class TestSyncedFilesThisInstallDidNotWrite:
         (tmp_path / advisories.DIGESTS_NAME).write_text(
             json.dumps({"npm.json": "x"}), encoding="utf-8"
         )
+        # A fresh refusal record, so the refusal never reaches a later scan in this process.
+        monkeypatch.setattr(advisories, "_REFUSED_SYNCED", set())
         monkeypatch.setattr(
             advisories.AdvisoryFiles, "user_sync_dir", staticmethod(lambda: tmp_path)
         )
