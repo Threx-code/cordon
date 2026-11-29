@@ -4,14 +4,17 @@ archive that cannot be read, and manifests of ecosystems or files the engine can
 from __future__ import annotations
 
 import socket
+import types
 from dataclasses import replace
 from pathlib import Path
+from typing import Any
 
 import pytest
 
 from cordon_scanner.engine.engine import Engine
 from cordon_scanner.engine.pipeline.accumulator import Accumulator
 from cordon_scanner.foundation.config.settings import Config
+from cordon_scanner.foundation.content import FileContent
 from cordon_scanner.foundation.errors import SourceError
 
 
@@ -60,3 +63,83 @@ class TestManifestsTheEngineCannotLoad:
     def test_a_manifest_that_cannot_be_read_has_no_hooks(self, tmp_path: Path) -> None:
         engine = Built.engine()
         assert engine._manifest_hooks(tmp_path / "package.json", "package.json", "npm") == []
+
+
+class TestHooksOfManifestsReadInTheTree:
+    def test_manifests_are_read_in_place_when_nothing_defers_them(self, tmp_path: Path) -> None:
+        engine = Built.engine()
+        engine._deferring_hooks = False
+        deferred = [(tmp_path / "package.json", "package.json", "npm")]
+        assert engine._tree_hooks([], deferred, frozenset(), set()) == []
+
+
+class TestWhatTheWorkersLabelledAndRaised:
+    @staticmethod
+    def unit(path: str) -> types.SimpleNamespace:
+        return types.SimpleNamespace(path=path, content=types.SimpleNamespace(size=1))
+
+    def test_a_file_whose_labelling_raised_adds_nothing_to_the_profile(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from cordon_scanner.detect.registry import ReachedFlows
+
+        monkeypatch.setattr(ReachedFlows, "of", staticmethod(lambda units, ctx, facts: {}))
+        ctx = types.SimpleNamespace(
+            install_hook_paths=frozenset({"a.py"}),
+            install_entry_paths=frozenset(),
+            import_entry_paths=frozenset(),
+            agent_run_paths=frozenset(),
+        )
+        profile = Built.engine()._capability_profile(
+            [self.unit("a.py")], ctx, {"a.py": {"cap.error": ["boom"]}}
+        )
+        assert profile["install_files"] == 1.0 and profile["install_capabilities"] == 0.0
+
+    def test_a_file_whose_labelling_raised_is_refused_for_the_intent_layer(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from cordon_scanner.decide.intent import IntentObserver
+        from cordon_scanner.detect.base import FileUnit
+
+        unit = FileUnit(
+            content=FileContent.from_bytes("a.py", b"x"), language="python", project="", opens=False
+        )
+        monkeypatch.setattr(IntentObserver, "applies", staticmethod(lambda ctx: True))
+        monkeypatch.setattr(
+            IntentObserver,
+            "observe",
+            staticmethod(lambda files, ctx, file_facts, closure: file_facts(files[0])),
+        )
+        with pytest.raises(ValueError, match=r"labelling raised in its worker"):
+            Built.engine()._intent_observation(
+                [unit], types.SimpleNamespace(), {"a.py": {"cap.error": ["x"]}}
+            )
+
+
+class TestAHostWhosePartsCouldNotBeRead:
+    def test_each_part_not_read_is_a_gap_in_the_scan(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ) -> None:
+        from cordon_scanner.engine.pipeline.images import Images
+        from cordon_scanner.images import host as host_module
+
+        recorded: list[str] = []
+
+        class Stop(Exception):
+            pass
+
+        def stop(inventory: object) -> Any:
+            raise Stop
+
+        monkeypatch.setattr(
+            host_module.HostFilesystem,
+            "inventory",
+            lambda self: types.SimpleNamespace(problems=["the dpkg database"]),
+        )
+        monkeypatch.setattr(
+            Accumulator, "incomplete", lambda self, finding: recorded.append(finding.message)
+        )
+        monkeypatch.setattr(Images, "image_dependencies", staticmethod(stop))
+        with pytest.raises(Stop):
+            Built.engine().scan_host(tmp_path)
+        assert recorded == ["Part of the host was not read: the dpkg database."]
