@@ -223,7 +223,6 @@
  "src/cordon_scanner/intel/malware/reuse_delta.py": 1,
  "src/cordon_scanner/intel/provenance/_ed25519.py": 1,
  "src/cordon_scanner/intel/provenance/_ed25519_signer.py": 2,
- "src/cordon_scanner/intel/provenance/_rsa.py": 8,
  "src/cordon_scanner/intel/provenance/attest.py": 9,
  "src/cordon_scanner/intel/provenance/github_repository.py": 6,
  "src/cordon_scanner/intel/provenance/releases/github_attestations.py": 12,
