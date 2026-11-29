@@ -493,3 +493,41 @@ class TestATreeFromBeforeAPieceWasAdded:
         )
         monkeypatch.setattr(FeatureSchema, "ADDED", (*FeatureSchema.ADDED, *extra))
         assert FeatureSchema.version() == before
+
+
+class TestADumpedFieldLeftOutAsThe312DumpLeavesItOut:
+    def test_an_optional_field_that_is_none_and_defaults_to_none_is_not_written(self) -> None:
+        import ast
+
+        class Optional(ast.AST):
+            _fields = ("name", "kind")
+            kind = None
+
+        node = Optional()
+        node.name = "x"
+        node.kind = None
+        assert FeatureSchema.dump(node) == "Optional(name='x')"
+
+    def test_the_same_field_with_a_value_is_written(self) -> None:
+        import ast
+
+        class Optional(ast.AST):
+            _fields = ("name", "kind")
+            kind = None
+
+        node = Optional()
+        node.name = "x"
+        node.kind = "y"
+        assert FeatureSchema.dump(node) == "Optional(name='x', kind='y')"
+
+
+class TestAFunctionNodeFromAPythonWithoutTypeParams:
+    def test_the_field_3_12_added_is_written_empty_so_the_hash_matches_3_12(self) -> None:
+        import ast
+
+        class FunctionDef(ast.AST):
+            _fields = ("name",)
+
+        node = FunctionDef()
+        node.name = "f"
+        assert FeatureSchema.dump(node) == "FunctionDef(name='f', type_params=[])"
