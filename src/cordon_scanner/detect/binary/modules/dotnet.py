@@ -555,10 +555,7 @@ class Dotnet:
     ) -> Mapping[str, Any]:
         row = typedef.row(idx)
         name = heaps.text(row["name"]) if row is not None else None
-        if (
-            row is None or name is None
-        ):  # the slot was validated when kept, so this is only for the type checker
-            return {}
+        assert row is not None and name is not None  # noqa: S101 - the slot was validated when kept
         tick = name.find(b"`")
         flags = row["flags"]
         c: dict[str, Any] = {
