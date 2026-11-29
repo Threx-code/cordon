@@ -191,3 +191,48 @@ class TestDotnetRegressions:
         assert decoded == [2]
         assert seq.get(99) is None  # absent index: no decode
         assert decoded == [2]
+
+
+class TestSignatureForms:
+    @staticmethod
+    def read(
+        signature: bytes, *, method_gp: list[bytes] | None = None, depth: int = 0
+    ) -> bytes | None:
+        from types import SimpleNamespace
+
+        from cordon_scanner.detect.binary.modules.dotnet_metadata import Blob
+        from cordon_scanner.detect.binary.modules.dotnet_signatures import Signatures
+        from cordon_scanner.detect.binary.modules.layout import Cursor
+
+        cur = Cursor(signature)
+        named = Signatures(SimpleNamespace(cur=cur), None, lambda coded, c, m, d: b"List")  # type: ignore[arg-type]
+        return named.type(Blob(cur, 0, len(signature)), [b"C0"], method_gp, depth)
+
+    @pytest.mark.parametrize(
+        ("signature", "spelled"),
+        [
+            (b"\x14\x08\x02\x01\x03\x01\x04", b"int[2...4,]"),
+            (b"\x14\x08\x00", None),
+            (b"\x14\x08\x01\x02", None),
+            (b"\x14\x08\x01\x00\x02", None),
+            (b"\x14\xff", None),
+            (b"\x15\x12\x05\x02\x08\x0e", b"List<int,string>"),
+            (b"\x15\xff", None),
+            (b"\x15\x12\x05\x83\xe9", None),
+            (b"\x1b\x00\x01\x01\x08", b"FnPtr<void(int)>"),
+            (b"\x1b", None),
+            (b"\x1b\x00\xc0\x00\x0f\xa1", None),
+            (b"\x1b\x00\x00\xff", None),
+            (b"\x1f\x05\x08", b"int"),
+            (b"\x13\x00", b"C0"),
+            (b"\x1e\x00", None),
+        ],
+    )
+    def test_each_compound_form_is_spelled_or_refused(
+        self, signature: bytes, spelled: bytes | None
+    ) -> None:
+        assert self.read(signature) == spelled
+
+    def test_a_method_parameter_and_the_depth_bound(self) -> None:
+        assert self.read(b"\x1e\x00", method_gp=[b"T"]) == b"T"
+        assert self.read(b"\x08", depth=0x11) is None
