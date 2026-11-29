@@ -187,7 +187,14 @@ class ArtefactFetcher:
         found = FetchTable.find(
             ecosystem, package, lambda url: ArtefactFetcher._get(url, accept="application/json")
         )
-        data = ArtefactFetcher._get(found.url, accept="application/octet-stream")
+        if found.members:
+            data = FetchTable.bundle(
+                found,
+                f"ports/{package.partition('@')[0]}",
+                lambda url: ArtefactFetcher._get(url, accept="application/octet-stream"),
+            )
+        else:
+            data = ArtefactFetcher._get(found.url, accept="application/octet-stream")
         if found.digest:
             actual = hashlib.sha512(data) if found.digest_algo == "sha512" else hashlib.sha256(data)
             if found.digest_algo == "sri-sha256":

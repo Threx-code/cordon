@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import io
 import json
+import tarfile
 import urllib.parse
 from typing import ClassVar
 
@@ -159,7 +161,7 @@ CASES = {
 
 class TestEachRegistryAnswerIsRead:
     def test_every_table_ecosystem_has_a_recorded_case(self) -> None:
-        assert set(CASES) | {"gradle", "helm"} == set(FetchTable.SPECS)
+        assert set(CASES) | {"gradle", "helm", "vcpkg"} == set(FetchTable.SPECS)
 
     @pytest.mark.parametrize("ecosystem", sorted(CASES))
     def test_the_url_the_filename_and_the_digest_come_from_the_answer(self, ecosystem: str) -> None:
@@ -263,6 +265,75 @@ class TestARegistryAnswerIsNotTrusted:
     def test_maven_needs_group_and_artifact(self) -> None:
         with pytest.raises(IsolationError, match="group:artifact"):
             FetchTable.find("maven", "gson", lambda _url: b"")
+
+
+class TestAPortFolderIsBundledAndEachFileChecked:
+    @staticmethod
+    def blob_id(data: bytes) -> str:
+        return hashlib.sha1(b"blob %d\0" % len(data) + data, usedforsecurity=False).hexdigest()
+
+    def listing(self, files: dict[str, bytes]) -> bytes:
+        return json.dumps(
+            [
+                {
+                    "name": name,
+                    "type": "file",
+                    "sha": self.blob_id(data),
+                    "download_url": f"https://raw.githubusercontent.com/microsoft/vcpkg/2024.11.16/ports/zlib/{name}",
+                }
+                for name, data in files.items()
+            ]
+        ).encode()
+
+    def serve(
+        self, monkeypatch: pytest.MonkeyPatch, files: dict[str, bytes], served: dict[str, bytes]
+    ) -> None:
+        listing = self.listing(files)
+        monkeypatch.setattr(
+            ArtefactFetcher,
+            "_get",
+            staticmethod(
+                lambda url, *, accept: (
+                    listing if "api.github.com" in url else served[url.rsplit("/", 1)[-1]]
+                )
+            ),
+        )
+
+    def test_the_files_are_one_archive_under_the_port_folder(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        files = {"portfile.cmake": b"message(STATUS x)\n", "vcpkg.json": b'{"name": "zlib"}'}
+        self.serve(monkeypatch, files, files)
+        got = ArtefactFetcher.fetch("vcpkg", "zlib@2024.11.16")
+        assert got.filename == "zlib-2024.11.16.tar.gz"
+        with tarfile.open(fileobj=io.BytesIO(got.data)) as archive:
+            assert sorted(archive.getnames()) == [
+                "ports/zlib/portfile.cmake",
+                "ports/zlib/vcpkg.json",
+            ]
+            assert archive.extractfile("ports/zlib/vcpkg.json").read() == files["vcpkg.json"]  # type: ignore[union-attr]
+
+    def test_a_file_that_is_not_what_the_listing_named_is_refused(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        files = {"portfile.cmake": b"safe"}
+        self.serve(monkeypatch, files, {"portfile.cmake": b"swapped"})
+        with pytest.raises(IsolationError, match="does not match the id"):
+            ArtefactFetcher.fetch("vcpkg", "zlib@2024.11.16")
+
+    def test_a_file_name_that_climbs_out_is_refused(self) -> None:
+        listing = json.dumps(
+            [
+                {
+                    "name": "../x",
+                    "type": "file",
+                    "sha": "0" * 40,
+                    "download_url": "https://raw.githubusercontent.com/a",
+                }
+            ]
+        ).encode()
+        with pytest.raises(IsolationError, match="will not use"):
+            FetchTable.find("vcpkg", "zlib@2024.11.16", lambda _url: listing)
 
 
 class TestTheDownloadIsCheckedAgainstTheDigest:
