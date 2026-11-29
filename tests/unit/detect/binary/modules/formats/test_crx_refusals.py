@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import io
 import zipfile
+from typing import Any
 
 import pytest
 
@@ -155,3 +156,35 @@ class TestACrxHeader:
     def test_keys_that_are_not_rsa_or_p256_do_not_verify(self) -> None:
         assert not Crx._rsa(b"not der", b"d", Crx.SHA256_RSA, b"s")
         assert not Crx._ecdsa(b"not der", b"d", b"s")
+
+
+class TestKeysAndMessages:
+    """A signing key of another kind is refused before any signature is checked, and a manifest's
+    text not written as a locale message is shown as written."""
+
+    @staticmethod
+    def spki(*oids: bytes) -> bytes:
+        from unit.detect.binary.modules.test_signature import Der
+
+        return Der.seal(0x30, Der.seal(0x30, b"".join(oids)) + Der.seal(0x03, b"\x00\x01"))
+
+    RSA = bytes.fromhex("06092a864886f70d010101")
+    EC = bytes.fromhex("06072a8648ce3d0201")
+    P384 = bytes.fromhex("06052b81040022")
+
+    def test_an_ec_key_offered_as_rsa_is_refused(self) -> None:
+        assert Crx._rsa(self.spki(self.EC), b"d" * 32, "sha256", b"s") is False
+
+    def test_an_rsa_key_or_a_curve_other_than_p256_is_refused_as_ecdsa(self) -> None:
+        assert Crx._ecdsa(self.spki(self.RSA), b"d" * 32, b"s") is False
+        assert Crx._ecdsa(self.spki(self.EC, self.P384), b"d" * 32, b"s") is False
+        assert Crx._ecdsa(self.spki(self.EC), b"d" * 32, b"s") is False
+
+    def test_text_that_is_not_a_locale_message_is_shown_as_written(self) -> None:
+        from cordon_scanner.detect.binary.modules.formats.crx import StrictJson
+
+        out: dict[str, Any] = {}
+        manifest: dict[str, Any] = {"name": "Plain", "description": "__MSG_desc__"}
+        manifest.update({name: [] for name in StrictJson.LIST_FIELDS})
+        Crx._manifest(out, manifest, {"desc": "Described"})
+        assert out["name"] == b"Plain" and out["description"] == b"Described"

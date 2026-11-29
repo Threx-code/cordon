@@ -147,7 +147,7 @@
  "src/cordon_scanner/detect/binary/modules/dotnet.py": 1,
  "src/cordon_scanner/detect/binary/modules/dotnet_metadata.py": 4,
  "src/cordon_scanner/detect/binary/modules/formats/axml.py": 5,
- "src/cordon_scanner/detect/binary/modules/formats/crx.py": 8,
+ "src/cordon_scanner/detect/binary/modules/formats/crx.py": 4,
  "src/cordon_scanner/detect/binary/modules/formats/dex.py": 3,
  "src/cordon_scanner/detect/binary/modules/formats/dex_x.py": 3,
  "src/cordon_scanner/detect/binary/modules/formats/lnk.py": 1,
