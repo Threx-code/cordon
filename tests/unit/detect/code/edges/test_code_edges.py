@@ -821,3 +821,54 @@ class TestProgramsWrittenButNotStarted:
         tree = ast.parse('x = "http://localhost:8080/a"\n')
         issuer = KeychainOwner._issuer(tree)
         assert issuer is None or isinstance(issuer, frozenset)
+
+
+class TestDenseWindows:
+    @staticmethod
+    def hit(line: int, byte_start: int) -> types.SimpleNamespace:
+        return types.SimpleNamespace(
+            line=line,
+            byte_start=byte_start,
+            byte_end=byte_start + 1,
+            rule_id="CAP.JS.X",
+            capability=Capability.EXECUTE,
+            fixed=False,
+        )
+
+    @staticmethod
+    def compiled() -> types.SimpleNamespace:
+        return types.SimpleNamespace(match=types.SimpleNamespace(proximity=3))
+
+    def test_a_file_with_more_hits_than_the_pairwise_search_affords_uses_the_dense_window(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(CompositeEvaluator, "MAX_PROXIMITY_HITS", 0)
+        monkeypatch.setattr(CompositeEvaluator, "_dense_window", lambda self, *a: "DENSE")
+        evaluator = CompositeEvaluator.__new__(CompositeEvaluator)
+        found = evaluator.satisfying_window(
+            self.compiled(),
+            [self.hit(1, 0)],
+            "a.js",
+            False,
+            False,  # type: ignore[arg-type]
+        )
+        assert found == "DENSE"  # type: ignore[comparison-overlap]
+
+    def test_hits_whose_lines_fall_in_byte_order_are_read_one_centre_at_a_time(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(CompositeEvaluator, "_dense_window_each", lambda self, *a: "EACH")
+        evaluator = CompositeEvaluator.__new__(CompositeEvaluator)
+        hits = [self.hit(5, 0), self.hit(2, 100)]
+        found = evaluator._dense_window(
+            self.compiled(),
+            hits,
+            "a.js",
+            False,
+            False,
+            False,
+            frozenset(),
+            3,
+            frozenset(),  # type: ignore[arg-type]
+        )
+        assert found == "EACH"  # type: ignore[comparison-overlap]
