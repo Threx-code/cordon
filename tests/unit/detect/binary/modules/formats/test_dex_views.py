@@ -209,3 +209,10 @@ class TestSecondShapeReaders:
         data = (1000).to_bytes(4, "little") + b"\x00" * 8
         assert DexX._type_list(self.Dex(data), 0, {0: b"I"}) == []  # type: ignore[arg-type]
         assert DexX._type_list(self.Dex(data * 2), 12, {0: b"I"}) == []  # type: ignore[arg-type]
+
+
+class TestAVersion41Container:
+    def test_a_version_41_file_reads_its_container_fields(self) -> None:
+        newer = Dex.data(b"dex\n041\x00" + Build.dex()[8:])
+        assert newer["is_dex"] is True and newer["header"]["version"] == 41
+        assert "container_size" in newer["header"] and "header_offset" in newer["header"]

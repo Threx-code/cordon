@@ -693,3 +693,43 @@ class TestDetectorEdges:
                 yield
 
         assert FormatDetector._pickles_from_disk(Changing(), False) is None
+
+
+class TestDetectorsOnUnitsTheyDoNotRead:
+    def test_a_unit_that_is_not_a_file_gives_no_finding(self) -> None:
+        from types import SimpleNamespace
+
+        from cordon_scanner.detect.binary.detector import BinaryDetector
+        from cordon_scanner.detect.binary.formats import FormatDetector
+
+        unit = SimpleNamespace(path="pkg")
+        assert list(FormatDetector().inspect(unit, None)) == []  # type: ignore[arg-type]
+        assert list(BinaryDetector().inspect(unit, None)) == []  # type: ignore[arg-type]
+
+    def test_a_later_strings_part_of_an_image_member_has_an_empty_head(self) -> None:
+        from types import SimpleNamespace
+
+        from cordon_scanner.detect.binary.detector import BinaryDetector
+
+        assert (
+            BinaryDetector.real_head("img!usr/bin/x!strings-2", SimpleNamespace(image=object()))
+            == b""
+        )  # type: ignore[arg-type]
+
+    def test_rules_that_fail_to_place_or_to_build_are_refused_with_the_reason(
+        self, monkeypatch
+    ) -> None:
+        from cordon_scanner.detect.binary.rule_engine import lang
+        from cordon_scanner.detect.binary.rule_engine.lang import RuleError, Rules
+
+        def broken(*args, **kwargs):
+            raise ValueError("broken")
+
+        with monkeypatch.context() as patch:
+            patch.setattr(lang.Builder, "build", broken)
+            with pytest.raises(RuleError, match="do not compile"):
+                Rules.compile('rule r { strings: $a = "abc" condition: $a }')
+        with monkeypatch.context() as patch:
+            patch.setattr(lang.Strings, "place", staticmethod(broken))
+            with pytest.raises(RuleError, match="do not parse"):
+                Rules.compile('rule r { strings: $a = "abc" condition: $a }')

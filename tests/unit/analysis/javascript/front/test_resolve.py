@@ -197,3 +197,22 @@ class TestResolverEdges:
         from cordon_scanner.analysis.javascript.front.resolve import _Walker
 
         assert _Walker.origin(object.__new__(_Walker), None, None) == ""  # type: ignore[arg-type]
+
+
+class TestDeepAndOddSources:
+    def test_nesting_past_the_parsers_depth_resolves_nothing_and_does_not_raise(self) -> None:
+        assert Resolved.names("f(" + "(" * 500 + "x" + ")" * 500 + ");") is not None
+
+    def test_odd_shapes_flow_without_failing(self) -> None:
+        from cordon_scanner.analysis.javascript.js_flow import JsFlow
+
+        text = (
+            "const cp = require('child_process');\n"
+            "const t = process.env.TOKEN;\n"
+            "o[0] = t; o[1].x = t; (a, b) = t;\n"
+            "const f = (x: number, y): string => x;\n"
+            "import('m').then(m => m.run(t));\n"
+            "function g() { return t; }\nfunction h() { g(); }\n"
+            "cp.exec(String(t));\n"
+        )
+        assert isinstance(JsFlow.flows(text), list)

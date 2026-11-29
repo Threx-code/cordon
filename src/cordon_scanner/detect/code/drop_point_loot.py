@@ -138,9 +138,11 @@ class DropPointLoot:
             starts = cls._line_starts(content, tree)
             out: list[TextRange] = []
             for node in PythonSyntax.of(tree, ast.Constant):
-                if not isinstance(node.value, str | bytes) or node.end_lineno is None:
-                    continue
-                if node.end_col_offset is None:
+                if (
+                    not isinstance(node.value, str | bytes)
+                    or node.end_lineno is None
+                    or node.end_col_offset is None
+                ):
                     continue
                 try:
                     first = starts[node.lineno - 1] + node.col_offset

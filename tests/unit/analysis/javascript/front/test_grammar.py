@@ -66,3 +66,15 @@ class TestDeclarations:
         owner = {n: next(p for p in Grammar.parts() if n in vars(p)) for n in Grammar.declared()}
         stale = [n for n in Grammar.declared() if not (Grammar.callers(n) - {owner[n]})]
         assert stale == []
+
+
+class TestNestingPastTheDepth:
+    def test_a_statement_nested_past_the_depth_is_given_up_not_raised(self, monkeypatch) -> None:
+        monkeypatch.setattr(TokenStream, "MAX_DEPTH", 5)
+        for text in (
+            "x = " + "[" * 2000 + "]" * 2000 + ";",
+            "x = " + "-" * 2000 + "y;",
+            "x = " + "!" * 2000 + "y;",
+        ):
+            program = Parser(text).program()
+            assert program.type == "Program"

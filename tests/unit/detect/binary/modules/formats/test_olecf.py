@@ -58,3 +58,17 @@ class TestListing:
         listing = dict(Olecf.listing(compound))
         assert Olecf.stream(compound, listing["dir"]) == b"d" * 10
         assert Olecf.stream(compound, listing["VBA"]) is None
+
+
+class TestStreamsTheReaderRefuses:
+    def test_a_storage_or_a_stream_that_does_not_open_has_no_bytes(self) -> None:
+        from types import SimpleNamespace
+
+        from cordon_scanner.detect.binary.modules.formats.olecf import Olecf
+
+        def refused(entry):
+            raise ValueError("refused")
+
+        compound = SimpleNamespace(open=refused)
+        assert Olecf.stream(compound, SimpleNamespace(kind=1)) is None  # type: ignore[arg-type]
+        assert Olecf.stream(compound, SimpleNamespace(kind=2)) is None  # type: ignore[arg-type]
