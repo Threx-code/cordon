@@ -981,3 +981,21 @@ class TestObfuscationGradedByPlace:
         grading.matched, grading.verified, grading.unexternal = (), False, False  # type: ignore[assignment]
         ceiling = grading._ceiling_for_running_on_request()
         assert ceiling is not None and ceiling[0] != "only when called"
+
+
+class TestLastWindowLeftovers:
+    def test_what_a_window_leaves_over_is_read_again_at_the_end(self) -> None:
+        def cut_of(text: str, last: bool) -> tuple[list[tuple[str, str]], int]:
+            return [("k", "v")], 0
+
+        assert list(CodeFeatures._carried(["abc"], cut_of)) == [("k", "v")] * 2
+
+    def test_a_long_line_whose_place_cannot_be_found_is_not_reported(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(
+            PackingFindings, "_longest_line_index", classmethod(lambda cls, content: (None, 0))
+        )
+        content = FileContent.from_bytes("a.js", b"a" * 2500 + b"\n")
+        ctx = types.SimpleNamespace(config=types.SimpleNamespace(minified=()))
+        assert list(PackingFindings.long_lines(content, ctx, "javascript")) == []  # type: ignore[arg-type]
