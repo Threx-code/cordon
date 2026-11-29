@@ -146,3 +146,29 @@ class TestCompoundExpressions:
             LicenseClassifier.classify("(AGPL-3.0-only OR (GPL-2.0-only AND MIT))")
             is LicenseCategory.COPYLEFT
         )
+
+
+class TestClassifierEdges:
+    def test_nothing_nesting_too_deep_or_only_unknowns_is_unknown(self) -> None:
+        assert LicenseClassifier._classify_atom(None) is LicenseCategory.UNKNOWN
+        assert LicenseClassifier._classify_expression("MIT", depth=9) is LicenseCategory.UNKNOWN
+        assert LicenseClassifier._classify_expression("Foo-1 OR Bar-2") is LicenseCategory.UNKNOWN
+
+
+class TestTheIntelDataFile:
+    def test_a_synced_copy_is_used_when_trusted_and_a_broken_one_is_none(
+        self, tmp_path, monkeypatch
+    ) -> None:
+        from cordon_scanner.intel.advisories.advisories import AdvisoryFiles
+        from cordon_scanner.intel.store.datafile import IntelDataFile
+
+        synced = tmp_path / "x.json"
+        synced.write_text('{"generated": "2099-01-01", "k": 1}', encoding="utf-8")
+        monkeypatch.setattr(AdvisoryFiles, "trusted_user_file", staticmethod(lambda name: synced))
+        IntelDataFile.reset_cache()
+        try:
+            assert IntelDataFile.newest("not-bundled.json") == {"generated": "2099-01-01", "k": 1}
+        finally:
+            IntelDataFile.reset_cache()
+        synced.write_text("{broken", encoding="utf-8")
+        assert IntelDataFile._read(synced) is None
