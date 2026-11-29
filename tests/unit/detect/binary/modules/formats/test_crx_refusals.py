@@ -188,3 +188,46 @@ class TestKeysAndMessages:
         manifest.update({name: [] for name in StrictJson.LIST_FIELDS})
         Crx._manifest(out, manifest, {"desc": "Described"})
         assert out["name"] == b"Plain" and out["description"] == b"Described"
+
+
+class TestV3Proofs:
+    """A CRX3 header whose proof field is not length-delimited is refused; a proof without a key or
+    signature is passed over."""
+
+    @staticmethod
+    def varint(value: int) -> bytes:
+        out = bytearray()
+        while True:
+            byte = value & 0x7F
+            value >>= 7
+            out.append(byte | (0x80 if value else 0))
+            if not value:
+                return bytes(out)
+
+    @classmethod
+    def field(cls, number: int, body: bytes | int) -> bytes:
+        if isinstance(body, int):
+            return cls.varint(number << 3) + cls.varint(body)
+        return cls.varint(number << 3 | 2) + cls.varint(len(body)) + body
+
+    @classmethod
+    def crx(cls, header: bytes) -> bytes:
+        return (
+            b"Cr24"
+            + (3).to_bytes(4, "little")
+            + len(header).to_bytes(4, "little")
+            + header
+            + b"PK\x05\x06"
+            + b"\x00" * 18
+        )
+
+    def test_a_proof_that_is_not_length_delimited_is_refused(self) -> None:
+        header = self.field(10000, self.field(1, b"id")) + self.field(2, 7)
+        with pytest.raises(NotCrx):
+            Crx._v3(Cursor(self.crx(header)), self.crx(header))
+
+    def test_a_proof_without_its_signature_is_passed_over(self) -> None:
+        header = self.field(10000, self.field(1, b"id")) + self.field(2, self.field(1, b"key"))
+        file = self.crx(header)
+        _crx_id, _signed, _verified, signatures = Crx._v3(Cursor(file), file)
+        assert signatures == []
