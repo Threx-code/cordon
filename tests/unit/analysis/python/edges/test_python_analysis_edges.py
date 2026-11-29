@@ -2,8 +2,13 @@
 
 from __future__ import annotations
 
+import ast
+import types
+
 import pytest
 
+from cordon_scanner.analysis.python.flows.carried_calls import CarriedCalls
+from cordon_scanner.analysis.python.flows.implants.cloud_leak import CloudLeak
 from cordon_scanner.analysis.python.pyast import PythonAnalyzer
 
 CHAIN = "\n".join(
@@ -54,6 +59,12 @@ SNIPPETS = {
         "for item in [1, 2]:\n"
         "    stuff = open(item).read()\n"
     ),
+    "identity helper": (
+        "import subprocess\n"
+        'who = subprocess.run(["whoami"], capture_output=True, text=True).stdout\n'
+        "def report():\n"
+        '    return subprocess.check_output("id", shell=True)\n'
+    ),
     "chain": CHAIN,
     "class members": (
         "import os, requests\n"
@@ -89,3 +100,25 @@ class TestRarePythonShapes:
     @pytest.mark.parametrize("name", sorted(SNIPPETS))
     def test_each_shape_is_read_without_failing(self, name: str) -> None:
         assert isinstance(list(PythonAnalyzer.analyse(SNIPPETS[name])), list)
+
+
+class TestPythonHelpersCalledDirectly:
+    @staticmethod
+    def unit(path: str, text: str, *, binary: bool = False) -> types.SimpleNamespace:
+        return types.SimpleNamespace(
+            path=path, content=types.SimpleNamespace(text=text, is_binary=binary)
+        )
+
+    def test_two_python_files_are_read_for_carried_calls(self) -> None:
+        units = [self.unit("a.py", "from b import f\nf()\n"), self.unit("b.py", "def f(): pass\n")]
+        found = CarriedCalls.of_units(units)  # type: ignore[arg-type]
+        assert found is None or isinstance(found, dict)
+
+    def test_a_copy_of_the_environment_is_taken_whole(self) -> None:
+        flow = CloudLeak(ast.parse("import os\nx = os.environ.copy()\n"))
+        assert flow.whole
+
+    def test_a_key_that_is_not_a_string_is_no_machine_key(self) -> None:
+        flow = CloudLeak(ast.parse("x = 1\n"))
+        assert flow._machine_key(None) is False
+        assert flow._machine_key(ast.parse("1", mode="eval").body) is False
