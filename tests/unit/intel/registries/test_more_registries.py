@@ -694,6 +694,14 @@ class TestCocoaPodsTrunk(RegistryFixtures):
         assert facts.deprecated == "deprecated in favour of Alamofire2"
         assert served.asked == [listing, podspec]
 
+    def test_a_podspec_that_is_not_json_still_has_its_checksum_and_no_deprecation(
+        self, serve
+    ) -> None:
+        listing, podspec = self.urls()
+        serve({listing: "Alamofire/5.9.1\n", podspec: b"not json"})
+        facts = PackageRegistries.cocoapods("Alamofire", "5.9.1")
+        assert len(facts.digests) == 1 and facts.deprecated is None
+
     @pytest.mark.conformance("cocoapods", "UNI-16", "UNI-22")
     def test_the_redirect_to_the_specs_mirror_is_followed_and_no_other(self, serve) -> None:
         # Since trunk's CDN answers every podspec with a 301 to jsDelivr, no CocoaPods lock had
@@ -2084,8 +2092,64 @@ class TestRegistryReadersOnStandIns:
         with contextlib.suppress(RegistryError):
             PackageRegistries.nuget("Some.Package", None)
 
+    def test_a_pom_names_its_source_address_without_the_scm_prefix(self, monkeypatch) -> None:
+        from cordon_scanner.intel.registries.package_registries import PackageRegistries
+
+        self.serve(
+            monkeypatch,
+            "<project><scm><connection>scm:git:https://github.com/o/r.git</connection></scm></project>",
+        )
+        found = PackageRegistries.maven_scm("https://repo1.maven.org/x.pom")
+        assert found == "https://github.com/o/r.git"
+
     def test_a_pom_without_a_source_address_declares_none(self, monkeypatch) -> None:
         from cordon_scanner.intel.registries.package_registries import PackageRegistries
 
         self.serve(monkeypatch, "<project><name>x</name></project>")
         assert PackageRegistries.maven_scm("https://repo1.maven.org/x.pom") is None
+
+
+class TestRetractionsThatNameNothing:
+    def test_a_line_that_is_no_version_or_range_retracts_nothing(self) -> None:
+        text = "module m\nretract garbage // not a version\nretract v1.0.0 // oops\n"
+        assert PackageRegistries.retractions(text) == {"v1.0.0": "oops"}
+
+    def test_a_nuget_leaf_with_an_empty_catalog_entry_is_left_out(self, monkeypatch) -> None:
+        monkeypatch.setattr(
+            RegistryHttp,
+            "json",
+            staticmethod(lambda url: {"items": [{"items": [{"catalogEntry": {}}]}]}),
+        )
+        facts = PackageRegistries.nuget("Some.Package", "1.0.0")
+        assert facts.name == "Some.Package"
+
+
+class TestNoVersionAsked:
+    def test_hackage_answers_for_the_package_alone(self, monkeypatch) -> None:
+        monkeypatch.setattr(RegistryHttp, "json", staticmethod(lambda url: {}))
+        facts = PackageRegistries.hackage("some-package", None)
+        assert facts.name == "some-package" and facts.version is None
+
+    def test_a_go_module_with_no_version_has_no_checksum_to_look_up(self, monkeypatch) -> None:
+        asked: list[str] = []
+
+        def text(url: str) -> str:
+            asked.append(url)
+            return "v1.0.0\n"
+
+        monkeypatch.setattr(RegistryHttp, "text", staticmethod(text))
+        monkeypatch.setattr(RegistryHttp, "json", staticmethod(lambda url: {}))
+        facts = PackageRegistries.gomod("example.com/mod", None)
+        assert facts.digests == () and not [u for u in asked if "lookup" in u]
+
+    def test_an_opam_checksum_and_flag_that_are_not_what_they_name_are_not_read(
+        self, monkeypatch
+    ) -> None:
+        text = (
+            'opam-version: "2.0"\n'
+            'url { src: "https://example.test/x.tgz" checksum: ["sha1=abcd" "sha256=" "bogus"] }\n'
+            'flags: [ "text" 7 ]\n'
+        )
+        monkeypatch.setattr(RegistryHttp, "text", staticmethod(lambda url: text))
+        facts = PackageRegistries.opam("lwt", "5.0.0")
+        assert facts.digests == ()
