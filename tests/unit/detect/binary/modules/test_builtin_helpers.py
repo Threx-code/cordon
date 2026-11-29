@@ -108,3 +108,51 @@ class TestStringToInt:
     def test_a_character_that_is_no_digit_is_out_of_every_base(self) -> None:
         assert Integers.digit(ord("!")) == 99
         assert StringModule.values()["length"][0](b"abc") == 3
+
+
+class TestSmallHelpersEdges:
+    """Small helpers on their edges: hit lists compared with plain lists and other things, a match
+    compared with what is not one, a rule node spelled by its kind, where a file runs, a VirusTotal
+    number that is not one, a name with no public suffix, and a read before the start of the file."""
+
+    def test_hits_compare_with_lists_and_refuse_other_things(self) -> None:
+        from cordon_scanner.detect.binary.rule_engine.hits import Hits, Match
+
+        hits = Hits([(1, 2), (5, 1)])
+        assert hits == [(1, 2), (5, 1)]
+        assert hits.__eq__("x") is NotImplemented
+        assert repr(hits) == "Hits([(1, 2), (5, 1)])"
+        assert Match("r", [], {}).__eq__("x") is NotImplemented
+
+    def test_a_node_that_is_not_a_path_is_spelled_by_its_kind(self) -> None:
+        from cordon_scanner.detect.binary.rule_engine.shapes import Shapes
+        from cordon_scanner.detect.binary.rule_engine.syntax import Literal
+
+        assert Shapes.spell(Literal(b"x")) == "literal"
+
+    def test_an_install_hooks_file_runs_at_install(self) -> None:
+        from types import SimpleNamespace
+
+        from cordon_scanner.detect.binary.modules.scanner_facts.facts import ScanFacts
+
+        ctx = SimpleNamespace(
+            agent_run_paths=set(), install_hook_paths={"setup.py"}, install_entry_paths=set()
+        )
+        assert ScanFacts.place("setup.py", ctx) == "install"  # type: ignore[arg-type]
+
+    def test_a_virustotal_number_given_as_a_boolean_or_a_list_is_no_value(self) -> None:
+        from cordon_scanner.detect.binary.modules.reports.vt import VtData
+
+        assert VtData.read("int64", True) is None
+        assert VtData.read("int64", [1]) is None
+        assert VtData.read("int64", "12") == 12
+
+    def test_a_name_under_no_public_suffix_has_no_parts(self) -> None:
+        from cordon_scanner.detect.binary.modules.reports.vt_net import VtNet
+
+        assert VtNet.parse_domain(b"") is None
+
+    def test_a_read_before_the_start_of_the_file_is_absent(self) -> None:
+        from cordon_scanner.detect.binary.modules.layout import ABSENT, Cursor
+
+        assert Cursor(b"abc").blob(-1, 2) is ABSENT
