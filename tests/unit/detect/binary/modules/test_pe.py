@@ -325,3 +325,26 @@ class TestPeReadersOnStandIns:
         out: dict[str, Any] = {}
         Pe._read_rich(out, Cursor(data))
         assert out == {}
+
+    def test_a_library_whose_lookup_and_address_tables_do_not_map_is_passed_over(self) -> None:
+        import struct
+
+        from cordon_scanner.detect.binary.modules.layout import Cursor
+        from cordon_scanner.detect.binary.modules.pe_imports import PeImports
+
+        data = bytearray(80)
+        struct.pack_into(
+            "<IIIII", data, 0, 0x300, 0, 0, 0x200, 0x400
+        )  # a descriptor; the next is empty
+        data[40:52] = b"kernel32.dll"
+
+        class Img:
+            @staticmethod
+            def directory(n: int) -> tuple[int, int]:
+                return (0x100, 40)
+
+            @staticmethod
+            def to_offset(rva: int) -> int:
+                return {0x100: 0, 0x200: 40}.get(rva, -1)
+
+        assert list(PeImports._standard_imports(Cursor(bytes(data)), Img(), False) or []) == []  # type: ignore[arg-type]
