@@ -109,7 +109,7 @@
  "src/cordon_scanner/detect/code/capability/detector.py": 2,
  "src/cordon_scanner/detect/code/capability/grading.py": 13,
  "src/cordon_scanner/detect/code/capability/javascript.py": 6,
- "src/cordon_scanner/detect/code/capability/labelling.py": 7,
+ "src/cordon_scanner/detect/code/capability/labelling.py": 3,
  "src/cordon_scanner/detect/code/capability/legitimate_use.py": 6,
  "src/cordon_scanner/detect/code/capability/text_position.py": 7,
  "src/cordon_scanner/detect/code/code_reuse.py": 6,
