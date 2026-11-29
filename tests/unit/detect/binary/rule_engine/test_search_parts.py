@@ -192,3 +192,45 @@ class TestLinkedParts:
         marked: list[Any] = [10, 1, 1]
         hunt._lengthen(0, marked, 1)
         assert marked == [10, 1, 1]
+
+
+class TestSearchGuards:
+    """A search called on its own, past the prefilter that usually answers first."""
+
+    @staticmethod
+    def search(definition: str):  # type: ignore[no-untyped-def]
+        from cordon_scanner.detect.binary.rule_engine.lang import Rules
+
+        return (
+            Rules.compile(f"rule r {{ strings: $a = {definition} condition: $a }}")
+            .rules[0]
+            .strings[0]
+            .search
+        )
+
+    @pytest.mark.parametrize("definition", ["/abc[0-9]+defg/", "/abc[0-9]+defg/ nocase"])
+    def test_data_without_a_required_run_holds_no_match(self, definition: str) -> None:
+        search = self.search(definition)
+        assert search.find(b"abc123 nothing here") == []
+        assert search.find(b"xx abc123defg yy") == [(3, 10)]
+
+    def test_an_empty_base64_text_is_too_short_to_search_for(self) -> None:
+        from cordon_scanner.detect.binary.rule_engine.pattern import PatternError
+        from cordon_scanner.detect.binary.rule_engine.scan import Search
+
+        alphabet = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+        with pytest.raises(PatternError, match="too short"):
+            Search._encodings(b"", alphabet, widened=False)
+
+    def test_kept_places_past_the_files_budget_refuse_the_file(self) -> None:
+        from cordon_scanner.detect.binary.rule_engine.pattern import Unbounded
+        from cordon_scanner.detect.binary.rule_engine.scan import Search
+
+        with pytest.raises(Unbounded):
+            Search.kept({("kept", False, b"x"): [1, 2, 3], ("budget",): [1]}, False, b"x")
+
+    def test_gated_places_past_the_files_budget_refuse_the_file(self) -> None:
+        from cordon_scanner.detect.binary.rule_engine.pattern import Unbounded
+
+        with pytest.raises(Unbounded):
+            self.search("/a[bc]d/").find(b"abd acd abde " * 3000, seen={("budget",): [2]})
