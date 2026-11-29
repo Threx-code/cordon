@@ -674,3 +674,75 @@ class TestRenamedNames:
             explanation=Explanation(summary="s", matched_rule=rule_id),
             detector="rule-file",
         )
+
+
+class TestLibraryKindOnThirtyTwoBitObjects:
+    @staticmethod
+    def shared(*, soname: bool, defines: bool, dynsym_cut: bool = False) -> bytes:
+        """A 32-bit little-endian ELF shared object: one PT_DYNAMIC, a dynamic array, one SHT_DYNSYM section."""
+        import struct
+
+        dyn_at, sym_at, sh_at = 84, 108, 140
+        dynamic = (struct.pack("<iI", 14, 1) if soname else b"") + struct.pack("<iI", 0, 0)
+        dynamic = dynamic.ljust(sym_at - dyn_at, b"\x00")
+        symbols = bytes(16) + struct.pack("<IIIBBH", 1, 0, 0, 0, 0, 5 if defines else 0)
+        head = bytearray(52)
+        head[:16] = b"\x7fELF\x01\x01\x01" + bytes(9)
+        struct.pack_into("<HHIIIIIHHHHHH", head, 16, 3, 3, 1, 0, 52, sh_at, 0, 52, 32, 1, 40, 1, 0)
+        program = struct.pack("<IIIIIIII", 2, dyn_at, 0, 0, len(dynamic), len(dynamic), 6, 4)
+        length = 4096 if dynsym_cut else 32
+        section = struct.pack("<IIIIIIIIII", 0, 11, 0, 0, sym_at, length, 0, 0, 4, 16)
+        return bytes(head) + program + dynamic + symbols + section
+
+    def test_a_named_library_and_one_that_defines_a_symbol(self) -> None:
+        from cordon_scanner.detect.binary.library_kind import LibraryKind
+
+        assert LibraryKind.of(self.shared(soname=True, defines=False))
+        assert LibraryKind.of(self.shared(soname=False, defines=True))
+
+    def test_one_that_names_and_defines_nothing_or_whose_symbols_run_past_the_end(self) -> None:
+        from cordon_scanner.detect.binary.library_kind import LibraryKind
+
+        assert not LibraryKind.of(self.shared(soname=False, defines=False))
+        assert not LibraryKind.of(self.shared(soname=False, defines=True, dynsym_cut=True))
+
+    def test_short_headers_of_each_kind_are_not_libraries(self) -> None:
+        from cordon_scanner.detect.binary.library_kind import LibraryKind
+
+        assert not LibraryKind.of(b"MZ" + bytes(10))
+        assert not LibraryKind.of(b"\xca\xfe\xba\xbe")
+        assert not LibraryKind.of(b"\xca\xfe\xba\xbe" + (1).to_bytes(4, "big"))
+
+
+class TestFormatJudgements:
+    def test_a_gzip_under_a_name_that_promises_no_image_keeps_its_mismatch(self) -> None:
+        import gzip
+
+        from cordon_scanner.detect.binary.detector import BinaryDetector
+
+        packed = gzip.compress(b"\x89PNG\r\n\x1a\n" + bytes(32))
+        assert BinaryDetector.through_gzip("a/b.exe", packed, "kept") == "kept"
+        assert BinaryDetector.through_gzip("a/b.ico", b"not gzip", "kept") == "kept"
+        assert (
+            BinaryDetector.through_gzip("a/b.ico", gzip.compress(b"plain words"), "kept") == "kept"
+        )
+
+    def test_an_os2_bitmap_array_named_ico_is_its_own_format(self) -> None:
+        from cordon_scanner.detect.binary.detector import BinaryDetector
+
+        assert BinaryDetector.named_by_its_own_format(
+            "icons/app.ico", b"BA(\x00\x00\x00" + bytes(16)
+        )
+
+    def test_a_webassembly_side_module_named_so_is_no_disguise(self) -> None:
+        from cordon_scanner.detect.binary.detector import BinaryDetector
+
+        wasm = b"\x00asm\x01\x00\x00\x00" + bytes(16)
+        found = BinaryDetector.identify(wasm)
+        assert found is not None and found.name == "WebAssembly"
+        assert BinaryDetector.mismatch("lib/side.so", found) is None
+
+    def test_a_name_with_no_extension_promises_no_binary_format(self) -> None:
+        from cordon_scanner.detect.binary.detector import BinaryDetector
+
+        assert BinaryDetector._promises_a_binary_format("bin/tool") is False
