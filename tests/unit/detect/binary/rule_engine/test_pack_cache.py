@@ -251,3 +251,17 @@ class TestWhoMadeAnEntry:
         monkeypatch.setattr(PackCache, "_mac", lambda self, signed: None)
         cache.put("k", b"body", [])
         assert not (tmp_path / "k").exists()
+
+
+class TestAnEntryAnotherEngineMade:
+    def test_it_is_a_miss(self, tmp_path: Path) -> None:
+        PackCache(tmp_path, made_by="one").put("k", b"body", [])
+        assert PackCache(tmp_path, made_by="another").get("k") is None
+
+    def test_a_cache_that_cannot_sign_keeps_nothing(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        cache = PackCache(tmp_path)
+        monkeypatch.setattr(PackCache, "_mac", lambda self, data: None)
+        cache.put("k", b"body", [])
+        assert not (tmp_path / "k").exists()
