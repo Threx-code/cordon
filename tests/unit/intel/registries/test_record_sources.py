@@ -385,3 +385,100 @@ class TestADocumentServedFromAMirror:
         with pytest.raises(Redirected):
             RecordFetch._fetch_into((self.document(),), {}, None)
         assert asked == [self.URL]
+
+
+class TestEntriesARecordPassesOver:
+    """An entry without a date or a version string is passed over; the rest of the list is still read."""
+
+    GOOD_TIME = "2024-01-02T03:04:05Z"
+
+    def test_pub(self) -> None:
+        from cordon_scanner.intel.registries.record_sources.pub import PubSource
+
+        listed = [{"version": "1.0.0"}, {"version": "1.0.1", "published": self.GOOD_TIME}]
+        record = PubSource().record("p", "1.0.1", {"a": {"versions": listed}})
+        assert record is not None and record.published and record.prior_versions == 0
+
+    def test_nuget(self) -> None:
+        from cordon_scanner.intel.registries.record_sources.nuget import NugetSource
+
+        items = [
+            {
+                "items": [
+                    {"catalogEntry": {"published": self.GOOD_TIME}},
+                    {"catalogEntry": {"version": "1.0.0", "published": self.GOOD_TIME}},
+                ]
+            }
+        ]
+        record = NugetSource().record("p", "1.0.0", {"a": {"items": items}})
+        assert record is not None and record.published and record.prior_versions == 0
+
+    def test_cargo(self) -> None:
+        from cordon_scanner.intel.registries.record_sources.cargo import CargoSource
+
+        listed = [{"num": "1.0.0"}, {"num": "1.0.1", "created_at": self.GOOD_TIME}]
+        record = CargoSource().record("p", "1.0.1", {"a": {"crate": {}, "versions": listed}})
+        assert record is not None and record.published and record.prior_versions == 0
+
+    def test_composer(self) -> None:
+        from cordon_scanner.intel.registries.record_sources.composer import ComposerSource
+
+        listed = [
+            "not an entry",
+            {"version": "1.0.0"},
+            {"version": "1.0.1", "time": self.GOOD_TIME},
+        ]
+        record = ComposerSource().record("v/p", "1.0.1", {"a": {"packages": {"v/p": listed}}})
+        assert record is not None and record.published and record.prior_versions == 0
+
+    @pytest.mark.parametrize("value", [5, "not a date"])
+    def test_cocoapods_reads_no_time_from_what_is_not_trunks(self, value: Any) -> None:
+        from cordon_scanner.intel.registries.record_sources.cocoapods import CocoapodsSource
+
+        assert CocoapodsSource.when(value) is None
+
+    def test_a_helm_package_without_versions_and_a_terraform_name_that_is_no_address_are_none(
+        self,
+    ) -> None:
+        from cordon_scanner.intel.registries.record_sources.catalogs.helm import HelmSource
+        from cordon_scanner.intel.registries.record_sources.catalogs.terraform import (
+            TerraformSource,
+        )
+
+        assert HelmSource().record("r/c", "1.0.0", {"a": {"name": "c"}}) is None
+        assert TerraformSource().record("not-an-address", "1.0.0", {"a": {}}) is None
+
+
+class TestReaderRefusals:
+    @pytest.mark.parametrize(("name", "version"), [("scope._bad", None), ("scope.name", "1 0")])
+    def test_swift(self, name: str, version: str | None) -> None:
+        from cordon_scanner.intel.registries.readers.swift import SwiftRegistries
+        from cordon_scanner.intel.registries.registry_request import RegistryError
+
+        with pytest.raises(RegistryError):
+            SwiftRegistries.swift(name, version)
+
+    def test_open_vsx(self) -> None:
+        from cordon_scanner.intel.registries.readers.open_vsx import ExtensionRegistries
+        from cordon_scanner.intel.registries.registry_request import RegistryError
+
+        with pytest.raises(RegistryError, match="not an extension version"):
+            ExtensionRegistries.vscode("pub.ext", "1 0")
+
+    def test_a_key_with_its_value_on_its_own_line_is_one_item(self) -> None:
+        from cordon_scanner.intel.registries.archive_sources.readers import Lines
+
+        assert Lines.items(["name: x", "urls: 'https://a.test'"], "urls") == ["https://a.test"]
+
+    def test_a_removed_list_without_its_refresh_header_has_no_date(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path
+    ) -> None:
+        from cordon_scanner.intel.registries import removed
+
+        (tmp_path / "npm.removed.txt").write_text("# a list\nleft-pad\n", encoding="utf-8")
+        monkeypatch.setattr(removed, "DATA_DIR", tmp_path)
+        removed.RemovedNames.checked.cache_clear()
+        try:
+            assert removed.RemovedNames.checked("npm") == ""
+        finally:
+            removed.RemovedNames.checked.cache_clear()
