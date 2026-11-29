@@ -173,3 +173,45 @@ class TestAskingOpenVsx:
     @pytest.mark.parametrize(("name", "version"), [("", "1"), ("a.b", "")])
     def test_no_name_or_version_is_absent(self, name: str, version: str) -> None:
         assert OpenVsxSignature.check(name, version, None).outcome == "absent"
+
+
+class TestRefusals:
+    def test_a_pinned_key_that_is_not_ed25519_is_refused(self, monkeypatch, tmp_path) -> None:
+        import base64
+
+        from cordon_scanner.intel.provenance.sigstore_bundle import TrustRoot
+
+        (tmp_path / "openvsx-keys.json").write_text(
+            json.dumps({"keys": [{"id": "k", "spki": base64.b64encode(b"\x00" * 44).decode()}]}),
+            encoding="utf-8",
+        )
+        monkeypatch.setattr(TrustRoot, "DATA", tmp_path)
+        monkeypatch.setattr(OpenVsxSignature, "_keys", None)
+        with pytest.raises(ValueError, match="not an Ed25519"):
+            OpenVsxSignature.keys()
+
+    def test_a_package_with_more_files_than_any_extension_is_refused(self, monkeypatch) -> None:
+        out = io.BytesIO()
+        with zipfile.ZipFile(out, "w") as archive:
+            archive.writestr("extension/a.js", b"a")
+        monkeypatch.setattr(OpenVsxSignature, "MAX_ENTRIES", 0)
+        with pytest.raises(ValueError, match="larger than any extension"):
+            OpenVsxSignature.signed_members(out.getvalue())
+
+    def test_a_verified_package_that_cannot_be_read_is_unverifiable(self, monkeypatch) -> None:
+        from cordon_scanner.intel.provenance.bazel_provenance import ModuleCheck
+
+        monkeypatch.setattr(
+            OpenVsxSignature, "_fetched", classmethod(lambda cls, n, v: (b"not a zip", b"", None))
+        )
+        monkeypatch.setattr(
+            OpenVsxSignature,
+            "verify",
+            classmethod(lambda cls, p, s, k: ModuleCheck("verified", "")),
+        )
+        check = OpenVsxSignature.signed_package("p.e", "1.0.0")
+        assert (
+            isinstance(check, ModuleCheck)
+            and check.outcome == "unverifiable"
+            and "could not be read" in check.detail
+        )
