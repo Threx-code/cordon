@@ -109,3 +109,46 @@ class TestWhatAFileRulesetMayRead:
     def test_a_field_its_access_list_keeps_from_files_is_refused(self, path: str) -> None:
         with pytest.raises(RuleError):
             Rules.compile(f'import "vt" rule r {{ condition: defined {path} }}')
+
+
+class TestReadingValuesAtTheirEdges:
+    @pytest.mark.parametrize(
+        ("target", "value", "read"),
+        [
+            ("int64", None, None),
+            ("int64", "not a number", None),
+            ("bool", "true", None),
+            ("bool", True, True),
+            ("string", 7, None),
+            ("google.protobuf.Timestamp", {"seconds": "5", "nanos": 1}, {"seconds": 5, "nanos": 1}),
+            ("google.protobuf.Timestamp", 12, None),
+            ("google.protobuf.Timestamp", "not a time", None),
+            (
+                "google.protobuf.Timestamp",
+                "1970-01-01T00:00:01.5Z",
+                {"seconds": 1, "nanos": 500_000_000},
+            ),
+            ("google.protobuf.Duration", "3.25s", {"seconds": 3, "nanos": 250_000_000}),
+            ("google.protobuf.Duration", "soon", None),
+        ],
+    )
+    def test_each_value_is_read_or_refused_as_yara_x_does(
+        self, target: str, value: object, read: object
+    ) -> None:
+        assert VtData.read(target, value) == read
+
+    def test_an_enum_given_neither_a_name_nor_a_number_is_none(self) -> None:
+        enum = next(iter(VtSchema.ENUMS))
+        assert VtData.read(enum, 1.5) is None
+
+    def test_a_message_given_something_else_and_metadata_that_is_not_json(self) -> None:
+        message = next(iter(VtSchema.MESSAGES))
+        assert VtData.message(message, ["not", "an", "object"]) is None
+        with pytest.raises(ValueError, match="not JSON"):
+            Vt.module(b"{not json")
+
+    def test_a_type_nested_past_its_bound_is_refused(self) -> None:
+        message = next(iter(VtSchema.MESSAGES))
+        with pytest.raises(ValueError, match="nested past 32"):
+            VtSchema.decl(message, depth=33)
+        assert VtData.defaults(message, depth=33) == {}
