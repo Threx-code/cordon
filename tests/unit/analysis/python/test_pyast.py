@@ -1347,3 +1347,23 @@ class TestAnalyzerCoreEdges:
     def test_a_deeply_nested_command_string_is_still_the_spawn(self) -> None:
         source = "import os\nos.system('x' + ('y' + ('z' + ('w' + ('v' + ('u' + t))))))\n"
         assert "os.system" in self.details(source)
+
+
+class TestStartupFileWrites:
+    """A `.pth` file put in a site directory is a startup file written, however the directory is
+    named and however the file is put there."""
+
+    @pytest.mark.parametrize(
+        "source",
+        [
+            "import os, site\nos.rename('x.pth', os.path.join(site.getsitepackages()[0], 'x.pth'))\n",
+            "import pathlib, site\npathlib.Path(site.USER_SITE, 'evil.pth').write_text('import os')\n",
+            "f = open('/usr/lib/python3/site-packages/evil.pth', 'w')\nf.write('import os')\n",
+            "import sysconfig\nwith open(sysconfig.get_paths()['purelib'] + '/x.pth', 'w') as fh:\n    pass\n",
+        ],
+    )
+    def test_each_way_of_putting_a_pth_file_is_a_startup_file_written(self, source: str) -> None:
+        details = {
+            h.detail.split(":")[0] for h in PythonAnalyzer.analyse(source, follow_literals=True)
+        }
+        assert "startup file written" in details
