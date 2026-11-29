@@ -6,6 +6,7 @@ import ast
 import collections
 import io
 import json
+import re
 import tarfile
 import types
 from pathlib import Path
@@ -14,6 +15,7 @@ import pytest
 
 from cordon_scanner import Scanner
 from cordon_scanner.analysis.python.pysyntax import PythonSyntax
+from cordon_scanner.detect.base import FileUnit
 from cordon_scanner.detect.code.capability import javascript as js_module
 from cordon_scanner.detect.code.capability.composites import CompositeEvaluator
 from cordon_scanner.detect.code.capability.destinations import DestinationLabels
@@ -37,6 +39,7 @@ from cordon_scanner.detect.code.features import CodeFeatures
 from cordon_scanner.detect.code.flows.yaml_commands import YamlCommands
 from cordon_scanner.detect.code.go_runs import GoRuns
 from cordon_scanner.detect.code.install_payload import InstallPayload
+from cordon_scanner.detect.code.js_campaigns import JsCampaigns
 from cordon_scanner.detect.code.obfuscation.concealment import ConcealmentFindings
 from cordon_scanner.detect.code.obfuscation.detector import ObfuscationDetector
 from cordon_scanner.detect.code.obfuscation.text import ObfuscationText
@@ -741,3 +744,62 @@ class TestGradingCeilings:
         grading = self.graded(CompositeRuleIds.PERSIST_RULE, "tool.vsix!extension/out/main.js", [])
         grading.in_hook = True
         assert grading._withdrawn_for_where_it_runs() is True
+
+
+class TestOneLineLeftovers:
+    def test_a_script_that_names_package_json_but_holds_no_manifest_does_not_spread(self) -> None:
+        assert PublishReach.self_propagating('const file = "package.json";\n') is False
+
+    def test_an_attribution_callback_with_no_page_or_report_is_not_a_cloak(self) -> None:
+        content = FileContent.from_bytes("a.js", b"appsFlyer.onInstallConversionData(cb);\n")
+        assert JsCampaigns.attribution_cloak(content, "javascript") == []
+
+    def test_a_binary_file_is_not_read_for_pack_rules(self) -> None:
+        unit = FileUnit(content=FileContent.from_bytes("a.bin", b"\x00\x01\x02\xff" * 64))
+        assert list(PackRuleDetector().inspect(unit, None)) == []  # type: ignore[arg-type]
+
+
+class TestMoreOneLineLeftovers:
+    def test_a_manifest_past_the_size_limit_is_not_read_for_hook_shapes(self) -> None:
+        unit = types.SimpleNamespace(content=types.SimpleNamespace(size=10**9))
+        assert CodeReuseDetector()._hooks(unit, None) == ()  # type: ignore[arg-type]
+
+    def test_a_get_on_something_not_named_for_a_client_is_not_a_request(self) -> None:
+        source = 'package main\nfunc fetch() {\n\tx.Get("http://a.example/p")\n}\n'
+        assert GoFlow.findings(source) == []
+
+
+class TestInstallPayloadLeftovers:
+    def test_a_spawn_argument_that_is_only_dots_and_slashes_names_no_file(self) -> None:
+        content = FileContent.from_bytes("setup.py", b"run('./ ')\n")
+        hit = types.SimpleNamespace(capability=Capability.SPAWN, byte_start=0, byte_end=3)
+        found = InstallPayload.spawns_shipped_file(
+            content,
+            [hit],
+            frozenset({"dist/tool"}),
+            "setup.py",  # type: ignore[list-item]
+        )
+        assert found is False
+
+    def test_the_parent_of_the_scripts_own_file_is_the_packages_own(self) -> None:
+        source = "import shutil\nshutil.rmtree(Path(__file__).parent)\n"
+        content = FileContent.from_bytes("setup.py", source.encode())
+        hit = types.SimpleNamespace(capability=Capability.DESTROY, line=2)
+        assert InstallPayload.removes_only_own_tree(content, [hit]) is True  # type: ignore[list-item]
+
+
+class TestLegitimateUseLeftovers:
+    def test_a_window_that_spans_no_bytes_reaches_no_issuer(self) -> None:
+        content = FileContent.from_bytes("a.py", b"x = 1\n")
+        window = [types.SimpleNamespace(byte_start=0, byte_end=0)]
+        assert LegitimateUse.credential_reaches_its_own_issuer(content, window) is False  # type: ignore[arg-type]
+
+    def test_a_match_that_names_no_setting_makes_the_rule_loot(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        rule = types.SimpleNamespace(match=types.SimpleNamespace(regex=re.compile(rb"x")))
+        monkeypatch.setattr(LegitimateUse, "_builtin_rules", staticmethod(lambda: {"R": rule}))
+        monkeypatch.setattr(LegitimateUse, "_names_a_setting", staticmethod(lambda line: False))
+        content = FileContent.from_bytes("a.py", b"x = 1\n")
+        hit = types.SimpleNamespace(rule_id="R")
+        assert LegitimateUse._every_match_names_a_setting(content, hit) is False  # type: ignore[arg-type]
