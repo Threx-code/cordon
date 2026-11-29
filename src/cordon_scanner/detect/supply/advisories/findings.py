@@ -267,11 +267,9 @@ class AdvisoryFinding:
         malicious = advisory.malicious
         rule_id = MALICIOUS_RULE if malicious else VULNERABLE_RULE
         confidence = Confidence.HIGH if advisory.is_range else Confidence.CONFIRMED
-        if advisory.matched_through == "upstream":
+        if advisory.matched_through in ("upstream", "nvd"):
             # The record names the package's upstream, which its ecosystem names exactly: one
-            # step from the package, and a build may carry a patch the upstream did not.
-            confidence = Confidence.HIGH
-        elif advisory.matched_through == "nvd":
+            # step from the package, and a build may carry a patch the upstream did not. Or it is
             # NVD's record for the CPE product a curated mapping names, by NVD's own range.
             confidence = Confidence.HIGH
         elif advisory.matched_through in ("inferred", "nvd-inferred"):
