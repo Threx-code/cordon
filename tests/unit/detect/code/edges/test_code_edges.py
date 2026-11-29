@@ -6,7 +6,6 @@ import ast
 import collections
 import io
 import json
-import random
 import re
 import tarfile
 import types
@@ -918,11 +917,16 @@ class TestEscapesThatHideNothing:
 
 class TestLongLinesOfWords:
     def test_a_long_line_of_separate_words_is_not_a_payload(self) -> None:
-        rng = random.Random(7)
         alphabet = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
         words: list[str] = []
+        state = 12345
         while sum(len(w) + 1 for w in words) < 2600:
-            words.append("".join(rng.choice(alphabet) for _ in range(rng.randint(3, 9))))
+            word = ""
+            for _ in range(3 + state % 7):
+                state = (state * 1103515245 + 12345) % 2**31
+                word += alphabet[state % len(alphabet)]
+            state = (state * 1103515245 + 12345) % 2**31
+            words.append(word)
         line = "// " + " ".join(words)
         content = FileContent.from_bytes("a.js", (line + "\n").encode())
         ctx = types.SimpleNamespace(config=types.SimpleNamespace(minified=()))
