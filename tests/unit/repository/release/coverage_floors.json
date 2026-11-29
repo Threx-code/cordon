@@ -74,7 +74,6 @@
  "src/cordon_scanner/detect/binary/modules/dotnet_metadata.py": 2,
  "src/cordon_scanner/detect/binary/modules/formats/crx.py": 2,
  "src/cordon_scanner/detect/binary/modules/formats/dex.py": 2,
- "src/cordon_scanner/detect/binary/modules/formats/dex_x.py": 3,
  "src/cordon_scanner/detect/binary/modules/formats/lnk.py": 1,
  "src/cordon_scanner/detect/binary/modules/formats/macho.py": 1,
  "src/cordon_scanner/detect/binary/modules/formats/olecf.py": 1,
