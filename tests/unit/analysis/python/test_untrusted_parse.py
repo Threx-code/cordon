@@ -8,6 +8,8 @@ from __future__ import annotations
 import re
 import warnings
 
+import pytest
+
 from cordon_scanner.analysis.python.py_flow_facts import PythonFlowFacts
 from cordon_scanner.analysis.python.pysyntax import PythonSyntax
 from support import ROOT
@@ -33,3 +35,64 @@ class TestUntrustedParse:
             warnings.simplefilter("error")
             assert PythonSyntax.parse(source) is not None
             assert PythonFlowFacts.of(source) is not None
+
+
+class TestReadersOnTextThatDoesNotParse:
+    def test_text_python_refuses_to_read_is_a_gap(self) -> None:
+        from cordon_scanner.analysis.python.pysyntax import PythonSyntax
+        from cordon_scanner.analysis.python.unparsed_source import UnparsedSource
+
+        def refused(text):
+            raise ValueError("refused")
+
+        with pytest.MonkeyPatch.context() as patch:
+            patch.setattr(PythonSyntax, "parse", staticmethod(refused))
+            assert UnparsedSource.decide("x = 1").kind == "gap"
+        assert UnparsedSource.blocks("x", "x", None) is True
+
+    def test_bytes_that_are_not_utf8_are_not_rewritten(self) -> None:
+        from cordon_scanner.analysis.python.pysyntax import PythonSyntax
+
+        assert PythonSyntax._unparenthesised_excepts(b"\xff except", "f.py", "exec") is None
+
+    def test_a_key_read_without_its_tree_is_not_known_to_be_data(self) -> None:
+        import ast
+
+        from cordon_scanner.analysis.python.pysyntax import PythonSyntax
+
+        node = ast.parse("x['eval']").body[0].value  # type: ignore[attr-defined]
+        assert PythonSyntax.keyed_value_not_function(node, None) is False
+
+    def test_a_statement_that_does_not_parse_alone_falls_back_to_the_whole_module(
+        self, monkeypatch
+    ) -> None:
+        from cordon_scanner.analysis.python import module_facts
+
+        def unparsed(text, pieces):
+            raise SyntaxError("a cut inside a statement")
+            yield
+
+        monkeypatch.setattr(module_facts.StatementTrees, "each", staticmethod(unparsed))
+        assert module_facts.ModuleFacts.build("import os\nos.system('x')\n" * 50) is not None
+
+    def test_a_blank_piece_yields_no_tree(self) -> None:
+        from cordon_scanner.analysis.python.module_facts import StatementTrees
+
+        assert list(StatementTrees.each("   \n", [(0, 4)])) == []
+
+    def test_flows_too_deep_to_read_are_raised_and_a_file_with_nothing_indexed_has_none(
+        self, monkeypatch
+    ) -> None:
+        from cordon_scanner.analysis.python.py_flow_facts import PythonFlowFacts
+
+        with pytest.MonkeyPatch.context() as patch:
+            patch.setattr(PythonFlowFacts, "index", lambda self: False)
+            assert PythonFlowFacts.of("x = 1\n") == set()
+
+        def too_deep(self):
+            raise RecursionError
+
+        monkeypatch.setattr(PythonFlowFacts, "flow", too_deep)
+        monkeypatch.setattr(PythonFlowFacts, "index", lambda self: True)
+        with pytest.raises(RecursionError):
+            PythonFlowFacts.of("import os\nos.system(input())\n")
