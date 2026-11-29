@@ -148,3 +148,17 @@ class TestReadingTheMembersOfAnArchive:
             self.members(), float("inf"), acc, Path("a.zip"), 0, units, [], None
         )
         assert units == [] and acc.complete is False
+
+
+class TestAPluginThatTriedToShadowABuiltIn:
+    def test_it_is_a_high_policy_finding_naming_the_package(self) -> None:
+        config = Config.default().with_overrides(use_cache=False, offline=True)
+        engine = Engine(config)
+        engine.shadowed = [("detectors", "capability", "evil-plugin")]
+        acc = Accumulator()
+        walker = types.SimpleNamespace(stats=WalkStats(), pruned=[])
+        Units(engine).exclusions(acc, walker)  # type: ignore[arg-type]
+        assert any(
+            f.rule_id == "POLICY.PLUGIN.SHADOWED" and "evil-plugin" in f.message
+            for f in acc.findings
+        )

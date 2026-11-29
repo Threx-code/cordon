@@ -6,6 +6,8 @@ from __future__ import annotations
 import gzip
 import types
 
+import pytest
+
 from cordon_scanner.engine.engine import Engine
 from cordon_scanner.engine.pipeline.releases import ReleaseChecks
 from cordon_scanner.foundation.config.settings import Config
@@ -18,7 +20,13 @@ class Built:
         return types.SimpleNamespace(
             path=path,
             content=types.SimpleNamespace(
-                raw=raw, text=raw.decode("utf-8", "replace"), truncated=False, is_binary=False
+                raw=raw,
+                text=raw.decode("utf-8", "replace"),
+                text_head=lambda limit: raw.decode("utf-8", "replace"),
+                shebang="",
+                size=len(raw),
+                truncated=False,
+                is_binary=False,
             ),
         )
 
@@ -78,3 +86,53 @@ class TestAPythonFileThatDoesNotParse:
             Built.unit("pkg-1.0/pkg/mod.py", b"x = 1\x00\n"),
         ]
         assert ReleaseChecks.native_program_in_a_pure_wheel(units, Built.context()) == []  # type: ignore[arg-type]
+
+
+class TestARubyGemWithBrokenMetadata:
+    def test_metadata_that_is_not_gzip_is_not_a_placeholder(self) -> None:
+        unit = Built.unit("x.gem!metadata.gz", b"not gzip")
+        assert ReleaseChecks.placeholder_release([unit], Built.context()) == []  # type: ignore[list-item,arg-type]
+
+
+class TestAVendoredExtension:
+    MANIFEST = (
+        b'{"publisher": "pub", "name": "ext", "version": "1.0.0", "engines": {"vscode": "^1.0.0"}}'
+    )
+
+    @staticmethod
+    def online() -> object:
+        engine = Engine(Config.default().with_overrides(use_cache=False, offline=False))
+        return engine._context(Repository(root="."))
+
+    def test_one_with_a_cut_member_is_not_compared_with_what_was_signed(self) -> None:
+        manifest = Built.unit("p.vsix!extension/package.json", self.MANIFEST)
+        manifest.content.truncated = True
+        assert ReleaseChecks.extension_not_as_signed([manifest], self.online()) == []  # type: ignore[list-item,arg-type]
+
+
+class TestNpmsPlaceholderForARemovedRelease:
+    MANIFEST = b'{"name": "evil-pkg", "version": "0.0.1-security", "description": "security holding package"}'
+
+    def test_it_is_a_note_with_the_recorded_incident_not_a_malicious_release(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from cordon_scanner.intel.registry import BundledAdvisories
+
+        record = types.SimpleNamespace(
+            malicious=True, identifier="MAL-1", summary="removed", reference=None
+        )
+        database = types.SimpleNamespace(matching=lambda ecosystem, name, version: [record])
+        monkeypatch.setattr(BundledAdvisories, "database", staticmethod(lambda: database))
+        unit = Built.unit("package/package.json", self.MANIFEST)
+        found = ReleaseChecks.known_malicious_release([unit], Built.context())  # type: ignore[list-item,arg-type]
+        assert [f.severity.name for f in found] == ["MEDIUM"]
+        assert "placeholder" in found[0].message
+
+
+class TestAServerWhosePackageNamesNothing:
+    def test_a_project_file_with_no_name_is_not_a_borrowed_name(self) -> None:
+        units = [
+            Built.unit("server.py", b"from mcp.server import Server\n"),
+            Built.unit("pyproject.toml", b"[tool.x]\nvalue = 1\n"),
+        ]
+        assert ReleaseChecks.borrowed_server_name(units, Built.context()) == []  # type: ignore[arg-type]
