@@ -9,6 +9,7 @@ CertificateChoices) does not.
 
 from __future__ import annotations
 
+import hashlib
 import json
 from typing import Any
 
@@ -417,3 +418,423 @@ class TestPkcs9Countersignatures:
         certs, parent = self.certificates()
         out = rs.Countersign.from_pkcs9(self.signer(certs[0]), certs, parent, 0)
         assert out.digest == b"\x11" * 32 and not out.verified
+
+
+class Der:
+    """Hand-built SignedData pieces: a ContentInfo, its SignedData and a signer info, each field given."""
+
+    SIGNED = bytes.fromhex("06092a864886f70d010702")
+    DATA = bytes.fromhex("06092a864886f70d010701")
+    TST_INFO = bytes.fromhex("060b2a864886f70d0109100104")
+    SPC_INDIRECT = bytes.fromhex("060a2b060104018237020104")
+    SPC_NESTED = bytes.fromhex("060a2b060104018237020401")
+    PKCS9_COUNTERSIG = bytes.fromhex("06092a864886f70d010906")
+    MS_TIMESTAMP = bytes.fromhex("060a2b060104018237030301")
+    SHA256 = TestPkcs9Countersignatures.SHA256
+    RSA = TestPkcs9Countersignatures.RSA
+    MESSAGE_DIGEST = TestPkcs9Countersignatures.MESSAGE_DIGEST
+
+    @staticmethod
+    def seal(tag: int, body: bytes) -> bytes:
+        return TestCountersignCertSetOpacity._reseal(tag, body)
+
+    @staticmethod
+    def attribute(oid: bytes, value: bytes) -> bytes:
+        return Der.seal(0x30, oid + Der.seal(0x31, value))
+
+    @staticmethod
+    def by_name(cert: Any) -> bytes:
+        return Der.seal(0x30, cert.issuer.raw + Der.seal(0x02, cert.serial_bytes))
+
+    @staticmethod
+    def signer_info(*fields: bytes) -> bytes:
+        return Der.seal(0x30, b"".join(fields))
+
+    @staticmethod
+    def plain_signer(
+        sid: bytes, *, signed: bytes | None = None, unsigned: bytes | None = None
+    ) -> bytes:
+        seal = Der.seal
+        fields = [seal(0x02, b"\x01"), sid, seal(0x30, Der.SHA256)]
+        if signed is not None:
+            fields.append(seal(0xA0, signed))
+        fields += [seal(0x30, Der.RSA), seal(0x04, b"\x01" * 16)]
+        if unsigned is not None:
+            fields.append(seal(0xA1, unsigned))
+        return Der.signer_info(*fields)
+
+    @staticmethod
+    def signed_data(
+        *,
+        inner: bytes | None = None,
+        certs: bytes = b"",
+        crls: bytes = b"",
+        signers: bytes | None = None,
+        after: bytes = b"",
+    ) -> bytes:
+        seal = Der.seal
+        body = seal(0x02, b"\x01") + seal(0x31, seal(0x30, Der.SHA256))
+        body += inner if inner is not None else seal(0x30, Der.DATA)
+        body += certs + crls
+        body += seal(0x31, signers if signers is not None else b"") + after
+        return seal(0x30, Der.SIGNED + seal(0xA0, seal(0x30, body)))
+
+    @staticmethod
+    def no_name() -> bytes:
+        return Der.seal(0x30, Der.seal(0x30, b"") + Der.seal(0x02, b"\x05"))
+
+
+class TestSignedDataTemplate:
+    """SignedData and its signer infos read field by field: a field missing or out of its place is refused where
+    the template refuses it, and each optional field is taken when it is there."""
+
+    def test_a_plain_signed_data_reads(self) -> None:
+        kind, signed = rs.Pkcs7.parse(Der.signed_data(signers=Der.plain_signer(Der.no_name())))
+        assert kind == rs.Pkcs7.SIGNED and signed is not None
+        assert (signed.version, signed.content_type, signed.content, signed.certs) == (
+            1,
+            "1.2.840.113549.1.7.1",
+            None,
+            [],
+        )
+        assert [s.serial for s in signed.signers] == [5]
+
+    def test_a_revocation_set_is_stepped_over(self) -> None:
+        _, signed = rs.Pkcs7.parse(Der.signed_data(crls=Der.seal(0xA1, b"")))
+        assert signed is not None and signed.signers == []
+
+    def test_a_field_after_the_signers_is_refused(self) -> None:
+        with pytest.raises(BadDer, match="fields out of place"):
+            rs.Pkcs7.parse(Der.signed_data(after=Der.seal(0x02, b"\x01")))
+
+    def test_an_inner_content_without_its_explicit_tag_is_refused(self) -> None:
+        inner = Der.seal(0x30, Der.DATA + Der.seal(0x04, b"x"))
+        with pytest.raises(BadDer, match="inner content that is not"):
+            rs.Pkcs7.parse(Der.signed_data(inner=inner))
+
+    def test_cms_wants_the_encapsulated_content_as_octets(self) -> None:
+        inner = Der.seal(0x30, Der.DATA + Der.seal(0xA0, Der.seal(0x30, b"")))
+        with pytest.raises(BadDer, match="not an OCTET STRING"):
+            rs.Pkcs7.parse(Der.signed_data(inner=inner), cms=True)
+        _, signed = rs.Pkcs7.parse(Der.signed_data(inner=inner))
+        assert signed is not None and signed.content is not None and signed.content.is_tag(16)
+
+    def test_signed_data_whose_content_is_not_tagged_is_refused(self) -> None:
+        with pytest.raises(BadDer, match="content that is not"):
+            rs.Pkcs7.parse(Der.seal(0x30, Der.SIGNED + Der.seal(0x04, b"x")))
+
+    def test_signed_data_without_content_is_nothing_for_pkcs7_and_refused_by_cms(self) -> None:
+        bare = Der.seal(0x30, Der.SIGNED)
+        assert rs.Pkcs7.parse(bare) == (rs.Pkcs7.SIGNED, None)
+        with pytest.raises(BadDer, match="without content"):
+            rs.Pkcs7.parse(bare, cms=True)
+
+    def test_another_content_type_is_named_but_not_read(self) -> None:
+        tagged = Der.seal(0x30, Der.DATA + Der.seal(0xA0, b""))
+        assert rs.Pkcs7.parse(tagged) == ("1.2.840.113549.1.7.1", None)
+        with pytest.raises(BadDer, match="not SignedData"):
+            rs.Pkcs7.parse(tagged, cms=True)
+        with pytest.raises(BadDer, match="content that is not"):
+            rs.Pkcs7.parse(Der.seal(0x30, Der.DATA + Der.seal(0x04, b"x")))
+
+    def test_a_signer_named_by_key_is_cms_only(self) -> None:
+        certs, _ = TestPkcs9Countersignatures().certificates()
+        cert = next(c for c in certs if c.subject_key_id)
+        named = Der.signed_data(signers=Der.plain_signer(Der.seal(0x80, cert.subject_key_id)))
+        _, signed = rs.Pkcs7.parse(named, cms=True)
+        assert signed is not None
+        (signer,) = signed.signers
+        assert (signer.key_id, signer.issuer, signer.serial) == (cert.subject_key_id, None, None)
+        assert signer.locate(certs) is cert
+        other = Der.signed_data(signers=Der.plain_signer(Der.seal(0x80, b"\x00" * 20)))
+        _, unknown = rs.Pkcs7.parse(other, cms=True)
+        assert unknown is not None and unknown.signers[0].locate(certs) is None
+        with pytest.raises(BadDer, match="neither issuer and serial nor key"):
+            rs.Pkcs7.parse(named)
+
+    def test_a_signer_info_short_of_its_signature_is_refused(self) -> None:
+        seal = Der.seal
+        short = Der.signer_info(
+            seal(0x02, b"\x01"),
+            Der.no_name(),
+            seal(0x30, Der.SHA256),
+            seal(0xA0, b""),
+            seal(0x30, Der.RSA),
+        )
+        with pytest.raises(BadDer, match="missing a field"):
+            rs.Signer.parse(Tlv.decode(short), cms=False)
+
+    def test_a_field_after_the_unsigned_attributes_is_refused(self) -> None:
+        seal = Der.seal
+        long = Der.signer_info(
+            seal(0x02, b"\x01"),
+            Der.no_name(),
+            seal(0x30, Der.SHA256),
+            seal(0x30, Der.RSA),
+            seal(0x04, b"\x01"),
+            seal(0xA1, b""),
+            seal(0x02, b"\x01"),
+        )
+        with pytest.raises(BadDer, match="fields out of place"):
+            rs.Signer.parse(Tlv.decode(long), cms=False)
+
+
+class TestContentChecks:
+    """``verifies_content`` when a digest cannot be made: of the content, or of the signed attributes."""
+
+    @staticmethod
+    def fixture() -> tuple[rs.Pkcs7, Any, bytes]:
+        data = (DIR / "cpython-wmi.pyd").read_bytes()
+        at = int.from_bytes(data[0x3C:0x40], "little")
+        is64 = int.from_bytes(data[at + 0x18 : at + 0x1A], "little") == 0x20B
+        table = at + (16 if is64 else 0) + 0x98
+        addr = int.from_bytes(data[table : table + 4], "little")
+        length = int.from_bytes(data[addr : addr + 4], "little")
+        _, signed = rs.Pkcs7.parse(data[addr + 8 : addr + length])
+        assert signed is not None and signed.content is not None
+        cert = signed.signers[0].locate(signed.certs)
+        assert cert is not None
+        return signed, cert, signed.content.body
+
+    def test_the_fixture_signs_its_content(self) -> None:
+        signed, cert, content = self.fixture()
+        assert signed.verifies_content(signed.signers[0], cert, content)
+
+    def test_no_digest_of_the_content_is_not_verified(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        signed, cert, content = self.fixture()
+        monkeypatch.setattr(rs.Hash, "compute", staticmethod(lambda name, data: None))
+        assert not signed.verifies_content(signed.signers[0], cert, content)
+
+    def test_no_digest_of_the_signed_attributes_is_not_verified(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        signed, cert, content = self.fixture()
+        real = rs.Hash.compute
+        calls: list[int] = []
+
+        def first_only(name: str, data: bytes) -> bytes | None:
+            calls.append(1)
+            return real(name, data) if len(calls) == 1 else None
+
+        monkeypatch.setattr(rs.Hash, "compute", staticmethod(first_only))
+        assert not signed.verifies_content(signed.signers[0], cert, content)
+        assert len(calls) == 2
+
+
+class TestPkcs9SignatureRecovery:
+    """The PKCS #9 countersignature's own signature: the recovered block is either the bare digest of the signed
+    attributes or a DigestInfo around it, and only then is the stamped digest held against the parent's."""
+
+    @staticmethod
+    def stamped(
+        recovered: bytes | None, monkeypatch: pytest.MonkeyPatch, *, right: bool
+    ) -> rs.Countersign:
+        maker = TestPkcs9Countersignatures()
+        certs, parent = maker.certificates()
+        node = maker.signer(certs[0])
+        if right:
+            node = Tlv.decode(node.span.replace(b"\x11" * 32, hashlib.sha256(parent).digest()))
+        monkeypatch.setattr(rs.PublicKey, "rsa_recover", staticmethod(lambda *a, **k: recovered))
+        return rs.Countersign.from_pkcs9(node, certs, parent, 0)
+
+    @staticmethod
+    def over_attributes(*, right: bool) -> bytes:
+        maker = TestPkcs9Countersignatures()
+        certs, parent = maker.certificates()
+        node = maker.signer(certs[0])
+        if right:
+            node = Tlv.decode(node.span.replace(b"\x11" * 32, hashlib.sha256(parent).digest()))
+        attrs = rs.Signer.parse(node, cms=False).signed_attrs or []
+        return hashlib.sha256(rs.Encode.signed_attributes(attrs)).digest()
+
+    def test_a_bare_digest_that_matches_verifies(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        out = self.stamped(self.over_attributes(right=True), monkeypatch, right=True)
+        assert out.verified
+
+    def test_a_digest_info_that_matches_verifies(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        wrapped = Der.seal(
+            0x30, Der.seal(0x30, Der.SHA256) + Der.seal(0x04, self.over_attributes(right=True))
+        )
+        assert self.stamped(wrapped, monkeypatch, right=True).verified
+
+    def test_a_stamp_of_another_signature_is_not_verified(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        out = self.stamped(self.over_attributes(right=False), monkeypatch, right=False)
+        assert out.digest == b"\x11" * 32 and not out.verified
+
+    def test_a_recovered_block_that_is_neither_is_not_verified(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        for block in (b"\x30\x01", b"\x00" * 32):
+            out = self.stamped(block, monkeypatch, right=True)
+            assert out.digest is not None and not out.verified
+
+
+class TestTimestampsBuiltHere:
+    """Microsoft timestamps built around a certificate of the signed fixture, each stopping at one step."""
+
+    PARENT = b"the parent signature"
+
+    @staticmethod
+    def tst_info(*, imprint: bytes, algorithm: bytes = Der.SHA256, version: int = 1) -> bytes:
+        seal = Der.seal
+        return seal(
+            0x30,
+            seal(0x02, bytes([version]))
+            + bytes.fromhex("06032a0304")
+            + seal(0x30, seal(0x30, algorithm) + seal(0x04, imprint))
+            + seal(0x02, b"\x07")
+            + seal(0x18, b"20250101000000Z"),
+        )
+
+    def stamp(
+        self,
+        *,
+        imprint: bytes | None = None,
+        algorithm: bytes = Der.SHA256,
+        as_octets: bool = True,
+        signer: bytes | None = None,
+        signers: bool = True,
+    ) -> rs.Countersign:
+        seal = Der.seal
+        certs, _ = TestPkcs9Countersignatures().certificates()
+        cert = next(c for c in certs if c.subject_key_id)
+        if imprint is None:
+            imprint = hashlib.sha256(self.PARENT).digest()
+        tst = self.tst_info(imprint=imprint, algorithm=algorithm)
+        wrapped = seal(0x04, tst) if as_octets else tst
+        inner = seal(0x30, Der.TST_INFO + seal(0xA0, wrapped))
+        who = signer if signer is not None else Der.plain_signer(Der.by_name(cert))
+        value = Der.signed_data(
+            inner=inner, certs=seal(0xA0, cert.raw), signers=who if signers else b""
+        )
+        return rs.Countersign.from_microsoft(Tlv.decode(value), self.PARENT, 0)
+
+    def test_an_empty_imprint_stops_after_the_chain(self) -> None:
+        out = self.stamp(imprint=b"")
+        assert out.chain and out.digest is None and not out.verified
+
+    def test_an_unknown_imprint_hash_stops_after_the_digest(self) -> None:
+        out = self.stamp(algorithm=bytes.fromhex("06032a0304") + b"\x05\x00")
+        assert out.digest is not None and not out.verified
+
+    def test_a_timestamp_not_held_as_octets_is_empty(self) -> None:
+        out = self.stamp(as_octets=False)
+        assert (out.sign_time, out.chain, out.verified) == (0, None, False)
+
+    def test_a_timestamp_with_no_signer_has_no_chain(self) -> None:
+        out = self.stamp(signers=False)
+        assert out.sign_time != 0 and out.chain is None and not out.verified
+
+    def test_a_cms_signer_without_a_message_digest_is_not_verified(self) -> None:
+        certs, _ = TestPkcs9Countersignatures().certificates()
+        cert = next(c for c in certs if c.subject_key_id)
+        other = Der.attribute(
+            bytes.fromhex("06092a864886f70d010903"), Der.seal(0x06, Der.TST_INFO[2:])
+        )
+        signer = Der.plain_signer(Der.seal(0x80, cert.subject_key_id), signed=other)
+        out = self.stamp(signer=signer)
+        assert out.chain and out.digest == hashlib.sha256(self.PARENT).digest()
+        assert not out.verified
+
+
+class TestAuthenticodeBuiltHere:
+    """``Signatures.parse`` on SpcIndirectData built here: each outcome flag where the reading stops."""
+
+    @staticmethod
+    def spc(*, signers: bytes = b"", certs: bytes = b"") -> bytes:
+        seal = Der.seal
+        indirect = seal(
+            0x30,
+            seal(0x30, Der.DATA) + seal(0x30, seal(0x30, Der.SHA256) + seal(0x04, b"\x22" * 32)),
+        )
+        inner = seal(0x30, Der.SPC_INDIRECT + seal(0xA0, indirect))
+        return Der.signed_data(inner=inner, certs=certs, signers=signers)
+
+    def test_no_signer_info_is_flagged_and_not_reported(self) -> None:
+        (sig,) = rs.Signatures.parse(self.spc(), 0)
+        assert sig.flags == rs.Signed.SIGNER_INFO_ABSENT and sig.has_signer
+        assert rs.Signatures.records([sig]) == ({}, 0)
+
+    def test_nested_signatures_and_countersignatures_are_each_read(self) -> None:
+        unsigned = Der.attribute(Der.SPC_NESTED, self.spc()) + Der.attribute(
+            Der.PKCS9_COUNTERSIG, Der.seal(0x02, b"\x01")
+        )
+        found = rs.Signatures.parse(
+            self.spc(signers=Der.plain_signer(Der.no_name(), unsigned=unsigned)), 0
+        )
+        assert [s.flags for s in found] == [rs.Signed.SIGNER_ABSENT, rs.Signed.SIGNER_INFO_ABSENT]
+        assert found[0].countersigs is not None and len(found[0].countersigs) == 1
+        assert not found[0].countersigs[0].verified
+
+    def test_a_signer_without_a_message_digest_is_flagged(self) -> None:
+        certs, _ = TestPkcs9Countersignatures().certificates()
+        cert = certs[0]
+        other = Der.attribute(
+            bytes.fromhex("06092a864886f70d010903"), Der.seal(0x06, Der.SPC_INDIRECT[2:])
+        )
+        signer = Der.plain_signer(Der.by_name(cert), signed=other)
+        (sig,) = rs.Signatures.parse(self.spc(signers=signer, certs=Der.seal(0xA0, cert.raw)), 0)
+        assert sig.flags == rs.Signed.DIGEST_ABSENT and sig.chain
+
+    def test_bundled_timestamp_chains_draw_on_the_signatures_certificates(self) -> None:
+        data = (DIR / "cpython-wmi.pyd").read_bytes()
+        at = int.from_bytes(data[0x3C:0x40], "little")
+        is64 = int.from_bytes(data[at + 0x18 : at + 0x1A], "little") == 0x20B
+        table = at + (16 if is64 else 0) + 0x98
+        addr = int.from_bytes(data[table : table + 4], "little")
+        length = int.from_bytes(data[addr : addr + 4], "little")
+        (sig, *_) = rs.Signatures.parse(data[addr + 8 : addr + length], 0, bundled=True)
+        stamps = [c for c in sig.countersigs or [] if c.chain]
+        assert stamps and all(c.verified for c in stamps)
+
+
+class TestSmallReaders:
+    """The program name, the file digest and the outcome bookkeeping, each read on its own."""
+
+    def test_a_program_name_in_each_string_form(self) -> None:
+        seal = Der.seal
+
+        def program(choice: bytes) -> bytes | None:
+            return rs.Signatures._opus_program(Tlv.decode(seal(0x30, seal(0xA0, choice))))
+
+        assert program(seal(0x80, b"\x00a\x00b")) == b"ab"
+        assert program(seal(0x80, b"\x00a\x00")) is None
+        assert program(seal(0x81, b"tool")) == b"tool"
+        assert program(seal(0x82, b"tool")) is None
+
+    def test_a_certificate_table_before_the_headers_has_no_digest(self) -> None:
+        assert rs.Signatures.authenticode_digest(b"MZ" * 200, "sha256", 0x80, False, 0x10) is None
+
+    def test_headers_too_short_for_the_certificate_table_have_no_signatures(self) -> None:
+        data = bytearray(0x60)
+        data[:2] = b"MZ"
+        data[0x3C:0x40] = (0x40).to_bytes(4, "little")
+        assert rs.Signatures.read(bytes(data), 0) == []
+
+    def test_a_certificate_table_shorter_than_its_header_has_no_signatures(self) -> None:
+        data = bytearray(0x200)
+        data[:2] = b"MZ"
+        data[0x3C:0x40] = (0x40).to_bytes(4, "little")
+        data[0x58:0x5A] = (0x10B).to_bytes(2, "little")
+        data[0xD8:0xE0] = (0x100).to_bytes(4, "little") + (4).to_bytes(4, "little")
+        assert rs.Signatures.read(bytes(data), 0) == []
+
+    def test_digest_checks_flag_an_unknown_algorithm_and_stop_at_an_unreadable_digest(self) -> None:
+        unknown = rs.Signed(digest_alg="no such hash", digest=b"\x01")
+        unreadable = rs.Signed(digest_alg="sha256", digest=b"\x01" * 32)
+        after = rs.Signed(digest_alg="sha256", digest=b"\x01" * 32)
+        rs.Signatures.check_digests([unknown, unreadable, after], lambda name: None)
+        assert (unknown.flags, unreadable.flags, after.flags) == (
+            rs.Signed.ALGORITHM_UNKNOWN,
+            rs.Signed.DIGEST_ERROR,
+            rs.Signed.CLEAN,
+        )
+
+    def test_validity_is_answered_only_with_both_bounds(self) -> None:
+        assert rs.Signatures._validity_call(None, 5)(3) is None
+        assert rs.Signatures._validity_call(1, 5)(3) == 1
+        assert rs.Signatures._validity_call(1, 5)(9) == 0

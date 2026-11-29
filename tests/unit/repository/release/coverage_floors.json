@@ -219,7 +219,6 @@
  "src/cordon_scanner/detect/binary/modules/reports/vt.py": 1,
  "src/cordon_scanner/detect/binary/modules/reports/vt_net.py": 2,
  "src/cordon_scanner/detect/binary/modules/scanner_facts/facts.py": 3,
- "src/cordon_scanner/detect/binary/modules/signature.py": 59,
  "src/cordon_scanner/detect/binary/modules/tlsh.py": 1,
  "src/cordon_scanner/detect/binary/modules/x509.py": 61,
  "src/cordon_scanner/detect/binary/rule_engine/anchoring/automaton.py": 7,

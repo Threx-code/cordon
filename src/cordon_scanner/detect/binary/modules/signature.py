@@ -284,8 +284,7 @@ class Countersign:
                 cms = True
             except (BadDer, ValueError, IndexError):
                 return out
-        if signed is None:
-            return out
+        assert signed is not None  # noqa: S101 - a CMS parse returns SignedData or raises
         stamp = Countersign._timestamp_info(signed)
         if stamp is None:
             return out
