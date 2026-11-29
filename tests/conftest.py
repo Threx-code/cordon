@@ -13,6 +13,10 @@ setting a variable -- the whole point of `key_dir` is that no variable moves it.
 
 from __future__ import annotations
 
+import stat
+from collections.abc import Iterator
+from pathlib import Path
+
 import pytest
 
 from cordon_scanner.foundation.paths import StatePaths
@@ -51,6 +55,23 @@ class SharedFixtures:
         # A test never writes to the machine's own keychain (a developer's login keychain, a CI runner's): a stored
         # credential is a file in the test's own folder, and the keychain tests drive a fake tool.
         monkeypatch.setenv("CORDON_CREDENTIAL_STORE", "file")
+
+    #: The checkout the suite runs from.
+    _CHECKOUT = Path(__file__).resolve().parents[1]
+
+    @pytest.fixture(autouse=True)
+    def _checkout_root_kept(self) -> Iterator[None]:
+        """A test that changes the checkout root's permissions fails, named, and the permissions are put back.
+        A test that handed the working directory to code that makes paths writable before removing them left
+        the root write-only: every later test in that process, and pytest itself, could no longer enter it."""
+        before = SharedFixtures._CHECKOUT.stat().st_mode
+        yield
+        after = SharedFixtures._CHECKOUT.stat().st_mode
+        if after != before:
+            SharedFixtures._CHECKOUT.chmod(stat.S_IMODE(before))
+            pytest.fail(
+                f"this test changed the checkout root's mode from {stat.filemode(before)} to {stat.filemode(after)}"
+            )
 
     @pytest.fixture(autouse=True)
     def _bundled_reuse_index_without_its_age(self, monkeypatch) -> None:
