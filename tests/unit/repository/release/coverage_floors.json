@@ -154,7 +154,7 @@
  "src/cordon_scanner/decide/decision/outcome.py": 1,
  "src/cordon_scanner/decide/export/cedar.py": 1,
  "src/cordon_scanner/decide/feature_schema.py": 1,
- "src/cordon_scanner/decide/intent.py": 11,
+ "src/cordon_scanner/decide/intent.py": 4,
  "src/cordon_scanner/detect/agents/autorun.py": 1,
  "src/cordon_scanner/detect/agents/chain.py": 1,
  "src/cordon_scanner/detect/agents/ci_workflows.py": 1,
