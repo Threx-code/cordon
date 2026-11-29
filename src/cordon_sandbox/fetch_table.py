@@ -44,6 +44,8 @@ class FetchSpec:
     digest_algo: str = "sha256"
     #: Put in front of the URL the registry names (a protocol-relative `//host/..` or a path in a repository).
     url_prefix: str = ""
+    #: For a plain-text answer: a regex whose group 1 is the digest, which `url` may use as `{digest}` and `{d2}` (its first two characters).
+    meta_regex: str = ""
 
 
 @dataclass(frozen=True)
@@ -87,6 +89,14 @@ class FetchTable:
             url_prefix="https://raw.githubusercontent.com/Homebrew/homebrew-core/HEAD/",
             url="",
             filename="{name}.rb",
+        ),
+        "opam": FetchSpec(
+            hosts=frozenset({"raw.githubusercontent.com", "opam.ocaml.org"}),
+            meta_url="https://raw.githubusercontent.com/ocaml/opam-repository/master/packages/{enc}/{enc}.{version}/opam",
+            meta_regex=r'checksum:\s{0,4}\[?\s{0,4}"sha512=([0-9a-f]{128})"',
+            digest_algo="sha512",
+            url="https://opam.ocaml.org/cache/sha512/{d2}/{digest}",
+            filename="{name}-{version}.tar.gz",
         ),
         "helm": FetchSpec(
             hosts=frozenset({"charts.helm.sh"}),
@@ -248,7 +258,13 @@ class FetchTable:
                 f"a version this fetcher will not build a URL from: {values['version']!r}"
             )
         document = None
-        if spec.meta_url:
+        if spec.meta_regex:
+            body = get(cls._fill(spec.meta_url, values)).decode("utf-8", "replace")
+            hit = re.search(spec.meta_regex, body)
+            if hit is None:
+                raise IsolationError("the registry's answer names no checksum")
+            values["digest"], values["d2"] = hit.group(1), hit.group(1)[:2]
+        elif spec.meta_url:
             document = cls._document(get(cls._fill(spec.meta_url, values)))
         url = (
             cls._fill(spec.url, values)
@@ -260,7 +276,13 @@ class FetchTable:
             if spec.name_path
             else cls._fill(spec.filename, values)
         )
-        digest = cls._walk(document, spec.digest, values) if spec.digest else None
+        digest = (
+            values.get("digest")
+            if spec.meta_regex
+            else cls._walk(document, spec.digest, values)
+            if spec.digest
+            else None
+        )
         return Found(url, name, digest if isinstance(digest, str) else None, spec.digest_algo)
 
     @classmethod

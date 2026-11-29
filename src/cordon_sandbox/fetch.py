@@ -174,14 +174,14 @@ class ArtefactFetcher:
         )
         data = ArtefactFetcher._get(found.url, accept="application/octet-stream")
         if found.digest:
-            actual = hashlib.sha256(data)
+            actual = hashlib.sha512(data) if found.digest_algo == "sha512" else hashlib.sha256(data)
             if found.digest_algo == "sri-sha256":
                 matches = "sha256-" + base64.b64encode(actual.digest()).decode() == found.digest
             else:
                 matches = actual.hexdigest() == found.digest.lower()
             if not matches:
                 raise IsolationError(
-                    f"{found.filename} does not match the SHA-256 its registry publishes; nothing was run"
+                    f"{found.filename} does not match the SHA-{512 if found.digest_algo == 'sha512' else 256} its registry publishes; nothing was run"
                 )
         return Artefact(
             filename=ArtefactFetcher.safe_artefact_name(found.filename, "package"),
