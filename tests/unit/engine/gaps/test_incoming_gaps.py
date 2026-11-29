@@ -216,13 +216,13 @@ class TestRemovingAClone(World):
         assert slept == [0.05, 0.1]
 
     def test_a_held_file_is_tried_for_about_ten_seconds_before_it_is_given_up(
-        self, monkeypatch: pytest.MonkeyPatch
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         slept: list[float] = []
         monkeypatch.setattr(incoming_module.time, "sleep", slept.append)
         self.rmtree_calling(monkeypatch, PermissionError("held"))
         with pytest.raises(PermissionError):
-            Incoming._remove(Path(), False)
+            Incoming._remove(tmp_path, False)
         assert len(slept) == 19
         assert 9 < sum(slept) < 10
 

@@ -583,3 +583,93 @@ class TestBuildingConditions:
         assert self.rules(source) == ["r"]
         source = 'rule r { strings: $a = "ab" $b = "zz" condition: for all of ($a, $b) : ($) }'
         assert self.rules(source) == []
+
+
+class TestPatternMistakes:
+    @pytest.mark.parametrize(
+        ("definition", "reason"),
+        [
+            ("/a{1,99999}/", "repeat interval too large"),
+            ("/(a/", "syntax error in a regular expression"),
+            ("/[é]/", "non-ASCII character in a character class"),
+            ("{ 4D /* open }", "unterminated comment"),
+            ("{ 4D ~ }", "~ without a byte"),
+            ("{ 4D ( 5A }", "syntax error in a hex pattern"),
+            ("{ 4D ( 5A [300] 00 | 01 ) }", "not allowed inside alternatives"),
+            ("{ 4D [5-2] 5A }", "invalid jump range"),
+        ],
+    )
+    def test_each_is_refused_with_its_reason(self, definition: str, reason: str) -> None:
+        with pytest.raises(RuleError, match=reason):
+            Rules.compile(f"rule r {{ strings: $a = {definition} condition: $a }}")
+
+    @pytest.mark.parametrize(
+        ("source", "reason"),
+        [
+            (b"", "an empty regular expression"),
+            (b"{2}", "nothing to repeat"),
+            (b"a)", "syntax error in a regular expression"),
+            (b"\\", "illegal escape sequence"),
+            (b"[\\", "illegal escape sequence"),
+        ],
+    )
+    def test_a_regular_expression_the_reader_refuses(self, source: bytes, reason: str) -> None:
+        from cordon_scanner.detect.binary.rule_engine.pattern import PatternError
+        from cordon_scanner.detect.binary.rule_engine.pattern_readers import RegexReader
+
+        with pytest.raises(PatternError, match=reason):
+            RegexReader(source).read()
+
+    @pytest.mark.parametrize(
+        ("source", "reason"),
+        [
+            ("{ 4D GG }", "invalid character in a hex pattern"),
+            ("{ 4D [1-x] 5A }", "invalid character in a hex pattern jump"),
+            ("{ 4D ~ }", "~ without a byte"),
+            ("{ 4D } 5A }", "syntax error in a hex pattern"),
+            ("{ 4D [1 2] 5A }", "syntax error in a hex pattern"),
+            ("4D", "syntax error in a hex pattern"),
+        ],
+    )
+    def test_a_hex_pattern_the_reader_refuses(self, source: str, reason: str) -> None:
+        from cordon_scanner.detect.binary.rule_engine.pattern import PatternError
+        from cordon_scanner.detect.binary.rule_engine.pattern_readers import HexReader
+
+        with pytest.raises(PatternError, match=reason):
+            HexReader(source).read()
+
+    @pytest.mark.parametrize(
+        ("definition", "data", "hit"),
+        [
+            ("{ ~4D 5A }", b"\x00\x4e\x5a", True),
+            ("{ ~4D 5A }", b"\x4d\x5a", False),
+            ("{ ~?D 5A }", b"\x4e\x5a", True),
+            ("{ 4D [-] 5A }", b"\x4d\x00\x00\x00\x5a", True),
+            ("/[^]a]b/", b"xb", True),
+            ("/[\\n]x/", b"\nx", True),
+        ],
+    )
+    def test_negated_masked_and_open_forms_are_read(
+        self, definition: str, data: bytes, hit: bool
+    ) -> None:
+        rules = Rules.compile(f"rule r {{ strings: $a = {definition} condition: $a }}")
+        assert bool(rules.match(data)) is hit
+
+
+class TestByteTestsAfterAJump:
+    @pytest.mark.parametrize(
+        ("hexes", "data", "hit"),
+        [
+            ("4D [1-3] ~00 5A", b"\x4d\x01\x07\x5a", True),
+            ("4D [1-3] ~00 5A", b"\x4d\x01\x00\x5a", False),
+            ("4D [1-3] ?A 5A", b"\x4d\x01\x3a\x5a", True),
+            ("4D [1-3] ~?A 5A", b"\x4d\x01\x3b\x5a", True),
+            ("4D [1-3] ~?A 5A", b"\x4d\x01\x3a\x5a", False),
+            ("4D ( ~00 | 01 ) [1-2] 5A", b"\x4d\x09\x00\x5a", True),
+        ],
+    )
+    def test_each_kind_of_byte_test_is_read_after_a_jump(
+        self, hexes: str, data: bytes, hit: bool
+    ) -> None:
+        rules = Rules.compile(f"rule r {{ strings: $a = {{ {hexes} }} condition: $a }}")
+        assert bool(rules.match(data)) is hit
