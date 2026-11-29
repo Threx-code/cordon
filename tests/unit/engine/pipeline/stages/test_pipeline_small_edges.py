@@ -123,6 +123,17 @@ class TestReadingTheFilesOfATree:
         acc, units = self.read(tmp_path, loaded, max_memory_bytes=4)
         assert units == [] and acc.complete is False
 
+    def test_members_that_carry_the_content_past_the_budget_end_the_read(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        member = types.SimpleNamespace(
+            path="m.txt", content=FileContent.from_bytes("m.txt", b"0123456789")
+        )
+        monkeypatch.setattr(Units, "sort_loaded", lambda self, *args: [member])
+        loaded = FileContent.from_bytes("a.zip", b"x")
+        acc, units = self.read(tmp_path, loaded, max_memory_bytes=5)
+        assert len(units) == 1 and acc.complete is False
+
 
 class TestReadingTheMembersOfAnArchive:
     @staticmethod
@@ -186,3 +197,40 @@ class TestObfuscationOnlyPartlyReversed:
         )
         units = Units(Engine(Config.default().with_overrides(use_cache=False, offline=True)))
         assert units.deobfuscated([unit]) == []
+
+
+class TestProgramsInInstallHooks:
+    MANIFEST = (
+        b'{"name": "acme", "version": "1.0.0", "scripts": '
+        b'{"postinstall": "node -e \\"console.log(1)\\""}}'
+    )
+
+    def test_a_program_a_hook_carries_is_read_as_a_unit_of_its_own_once(self) -> None:
+        from cordon_scanner.detect.base import FileUnit
+
+        engine = Engine(Config.default().with_overrides(use_cache=False, offline=True))
+        manifest = FileUnit(
+            content=FileContent.from_bytes("package.json", self.MANIFEST), language="json"
+        )
+        lifted = Units(engine).inline_hooks([manifest])
+        assert len(lifted) == 1
+        again = Units(engine).inline_hooks([manifest, *lifted])
+        assert again == []
+
+
+class TestARuleFileOnAnArchive:
+    def test_a_scan_that_runs_out_of_time_after_the_flows_does_not_gather_the_facts(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from cordon_scanner.engine.pipeline import facts
+
+        answers = iter([False, True])
+        monkeypatch.setattr(Accumulator, "out_of_time", lambda self, *args: next(answers))
+        monkeypatch.setattr(facts.CrossFileFlows, "regrade", staticmethod(lambda *a, **k: None))
+
+        def gathered(*args: Any, **kwargs: Any) -> None:
+            raise AssertionError("the facts were gathered after the time ran out")
+
+        monkeypatch.setattr(facts.ScanFactsGathering, "deferred", staticmethod(gathered))
+        stages = ArchiveStages(Engine(Config.default().with_overrides(use_cache=False)))
+        stages.deferred([], Accumulator(), Path("a.zip"), [], types.SimpleNamespace())  # type: ignore[arg-type]

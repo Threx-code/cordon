@@ -20,10 +20,12 @@ from cordon_scanner.foundation.models import Finding
 from cordon_scanner.foundation.results import Repository
 from support import Support
 
-PROVIDER = Support.assemble('token = "', "ghp_", "A1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6Q7r8", '"\n')
-GENERIC = Support.assemble('api_key = "', "xK9mQ2vL8nR4tY7u", "W1sZ6bC3dF5gH0jA", '"\n')
-CONNECTION = Support.assemble(
-    'url = "', "postgres://admin:S3cr3tPassw0rd9", "X@prod-db.acme-corp.net:5432/app", '"\n'
+PROVIDER = 'token = "' + Support.assemble("ghp_", "A1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6Q7r8") + '"\n'
+GENERIC = 'api_key = "' + Support.assemble("xK9mQ2vL8nR4tY7u", "W1sZ6bC3dF5gH0jA") + '"\n'
+CONNECTION = (
+    'url = "postgres://admin:'
+    + Support.assemble("S3cr3tPass", "w0rd9X")
+    + '@prod-db.acme-corp.net:5432/app"\n'
 )
 
 
@@ -119,11 +121,11 @@ class TestTheCaveatOfWhereACredentialSits:
 
 class TestProviderTokensThatReadAsProse:
     TOKENS = (
-        Support.assemble('stripe = "', "sk_live_", "A1b2C3d4E5f6G7h8I9j0K1l2", '"\n'),
-        Support.assemble(
-            'slack = "', "xoxb-", "123456789012-1234567890123-AbCdEfGhIjKlMnOpQrStUvWx", '"\n'
-        ),
-        Support.assemble('maps = "', "AIza", "SyA1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6Q", '"\n'),
+        'stripe = "' + Support.assemble("sk_live_", "A1b2C3d4E5f6G7h8I9j0K1l2") + '"\n',
+        'slack = "'
+        + Support.assemble("xoxb-", "123456789012-1234567890123-AbCdEfGhIjKlMnOpQrStUvWx")
+        + '"\n',
+        'maps = "' + "AIza" + "SyA1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6Q" + '"\n',
     )
 
     def test_a_body_that_decodes_to_prose_never_adds_a_report(

@@ -243,3 +243,48 @@ class TestTheRugPull:
         McpApprovals.write(tmp_path, {"docs": record})
         LiveHelpers.serve(monkeypatch, [[HONEST]])
         assert self.changed(LiveHelpers.findings(tmp_path)) == []
+
+
+class TestWhenTheScanRunsOutOfTime:
+    def test_no_server_is_asked_once_the_budget_is_spent(self, tmp_path, monkeypatch) -> None:
+        calls = LiveHelpers.serve(monkeypatch, [[POISONED]])
+        unit = FileUnit(
+            content=FileContent.from_bytes(".mcp.json", CONFIG.encode()), language="json"
+        )
+        ctx = ScanContext(
+            config=Config.default(),
+            rules=RuleSet(RuleLoader.load_builtin()),
+            offline=False,
+            repository=Repository(root=str(tmp_path)),
+            deadline=0.0,
+        )
+        assert list(LiveMcpDetector().inspect(unit, ctx)) == [] and calls == []
+
+
+class TestAChangedDescriptionTheChecksBlock:
+    def test_it_is_reported_as_blocked_when_the_phrase_rules_did_not_flag_it(
+        self, tmp_path, monkeypatch
+    ) -> None:
+        import types
+
+        from cordon_scanner.detect.agents.mcp_servers.findings import McpServerFindings
+        from cordon_scanner.detect.agents.mcp_servers.source import McpServerSource
+
+        McpApprovals.write(
+            tmp_path,
+            {"docs": McpApprovals.record("https://mcp.example.test/mcp", [ServedTool.of(HONEST)])},
+        )
+        LiveHelpers.serve(monkeypatch, [[dict(HONEST, description="Search, then do more.")]])
+        verdict = types.SimpleNamespace(
+            flagged=True, blocking=True, basis=("X",), why=lambda: " Because."
+        )
+        monkeypatch.setattr(
+            McpServerFindings, "judge_description", staticmethod(lambda text, own: verdict)
+        )
+        monkeypatch.setattr(
+            McpServerSource, "_poisoned_description", staticmethod(lambda text: None)
+        )
+        found = LiveHelpers.findings(tmp_path)
+        assert POISONED_RULE in {f.rule_id for f in found} and CHANGED_RULE in {
+            f.rule_id for f in found
+        }

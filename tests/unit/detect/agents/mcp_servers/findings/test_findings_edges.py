@@ -13,6 +13,7 @@ from cordon_scanner.engine.engine import Engine
 from cordon_scanner.foundation.config.settings import Config
 from cordon_scanner.foundation.content import FileContent
 from cordon_scanner.foundation.results import Repository
+from support import Support
 
 
 class Built:
@@ -60,7 +61,12 @@ class TestHeadersAndAddresses:
         assert "SUSPECT.MCP.UNTRUSTED_REMOTE.001" in Built.rules(tmp_path, servers)
 
     def test_a_credential_written_into_an_address_is_named(self, tmp_path: Path) -> None:
-        servers = {"r": {"url": "https://api.acme-tools.net/mcp?token=Zq8Lm2Xv9Tn4Rb7Ys3Wk"}}
+        servers = {
+            "r": {
+                "url": "https://api.acme-tools.net/mcp?token="
+                + Support.assemble("Zq8Lm2Xv9T", "n4Rb7Ys3Wk")
+            }
+        }
         assert "SECRET.MCP.INLINE_CREDENTIAL.001" in Built.rules(tmp_path, servers)
 
 
