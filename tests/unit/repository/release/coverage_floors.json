@@ -128,7 +128,7 @@
  "src/cordon_scanner/detect/binary/modules/formats/olecf.py": 1,
  "src/cordon_scanner/detect/binary/modules/formats/zip.py": 4,
  "src/cordon_scanner/detect/binary/modules/pe.py": 3,
- "src/cordon_scanner/detect/binary/modules/pe_functions.py": 3,
+ "src/cordon_scanner/detect/binary/modules/pe_functions.py": 1,
  "src/cordon_scanner/detect/binary/modules/pe_imports.py": 3,
  "src/cordon_scanner/detect/binary/modules/reports/vt_net.py": 1,
  "src/cordon_scanner/detect/binary/modules/scanner_facts/facts.py": 2,
