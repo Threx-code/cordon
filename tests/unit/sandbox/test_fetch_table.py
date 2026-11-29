@@ -9,10 +9,10 @@ import urllib.parse
 from typing import ClassVar
 
 import pytest
+
 from cordon_sandbox.fetch import ALLOWED_HOSTS, ArtefactFetcher
 from cordon_sandbox.fetch_table import FetchTable
 from cordon_sandbox.isolation import IsolationError
-
 from support import ROOT
 
 ANSWERS = ROOT / "tests" / "unit" / "sandbox" / "fetch_answers"
@@ -124,6 +124,20 @@ CASES = {
         None,
         None,
     ),
+    "conda": (
+        "conda-forge/six",
+        {"https://api.anaconda.org/package/conda-forge/six": "conda.json"},
+        "https://conda.anaconda.org/conda-forge/noarch/six-1.17.0-pyhd8ed1ab_0.conda",
+        "six-1.17.0.conda",
+        "41db0180680cc67c3fa76544ffd48d6a5679d96f4b71d7498a759e94edc9a2db",
+    ),
+    "homebrew": (
+        "jq",
+        {"https://formulae.brew.sh/api/formula/jq.json": "homebrew.json"},
+        "https://raw.githubusercontent.com/Homebrew/homebrew-core/HEAD/Formula/j/jq.rb",
+        "jq.rb",
+        None,
+    ),
     "hackage": (
         "text",
         {"https://hackage.haskell.org/package/text/preferred": "hackage.json"},
@@ -136,7 +150,7 @@ CASES = {
 
 class TestEachRegistryAnswerIsRead:
     def test_every_table_ecosystem_has_a_recorded_case(self) -> None:
-        assert set(CASES) | {"gradle"} == set(FetchTable.SPECS)
+        assert set(CASES) | {"gradle", "helm"} == set(FetchTable.SPECS)
 
     @pytest.mark.parametrize("ecosystem", sorted(CASES))
     def test_the_url_the_filename_and_the_digest_come_from_the_answer(self, ecosystem: str) -> None:
@@ -174,7 +188,31 @@ class TestEachRegistryAnswerIsRead:
         )
 
 
+class TestAGitHubProjectIsFetchedAtItsNewestRelease:
+    @pytest.mark.parametrize("ecosystem", FetchTable.FROM_GITHUB)
+    def test_the_tag_comes_from_the_release_answer(self, ecosystem: str) -> None:
+        recorded = Recorded(
+            {"https://api.github.com/repos/actions/checkout/releases/latest": "github.json"}
+        )
+        found = FetchTable.find(ecosystem, "actions/checkout", recorded.get)
+        assert found.url == "https://codeload.github.com/actions/checkout/tar.gz/refs/tags/v7.0.1"
+        assert found.filename == "checkout-v7.0.1.tar.gz"
+        ArtefactFetcher._check_url(found.url)
+
+    def test_a_named_tag_is_not_looked_up(self) -> None:
+        recorded = Recorded({})
+        found = FetchTable.find("swift", "apple/swift-argument-parser@1.5.0", recorded.get)
+        assert found.url.endswith("/apple/swift-argument-parser/tar.gz/refs/tags/1.5.0")
+        assert recorded.asked == []
+
+
 class TestAVersionNamedIsNotLookedUp:
+    def test_a_helm_chart_needs_its_version_named(self) -> None:
+        found = FetchTable.find("helm", "nginx@1.2.3", Recorded({}).get)
+        assert found.url == "https://charts.helm.sh/stable/packages/nginx-1.2.3.tgz"
+        with pytest.raises(IsolationError, match="needs a version"):
+            FetchTable.find("helm", "nginx", Recorded({}).get)
+
     def test_a_named_version_skips_the_latest_lookup(self) -> None:
         recorded = Recorded({})
         found = FetchTable.find("hex", "jason@1.4.0", recorded.get)

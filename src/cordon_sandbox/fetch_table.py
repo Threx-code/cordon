@@ -42,6 +42,8 @@ class FetchSpec:
     name_path: Path = ()
     digest: Path = ()
     digest_algo: str = "sha256"
+    #: Put in front of the URL the registry names (a protocol-relative `//host/..` or a path in a repository).
+    url_prefix: str = ""
 
 
 @dataclass(frozen=True)
@@ -55,7 +57,42 @@ class Found:
 class FetchTable:
     VERSION: ClassVar[re.Pattern[str]] = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._+~!-]{0,127}$")
 
+    #: A project whose source is a tagged repository on GitHub (`owner/repo[@tag]`): the newest release when no tag is named.
+    GITHUB: ClassVar[FetchSpec] = FetchSpec(
+        hosts=frozenset({"api.github.com", "codeload.github.com"}),
+        latest_url="https://api.github.com/repos/{path}/releases/latest",
+        latest=("tag_name",),
+        url="https://codeload.github.com/{path}/tar.gz/refs/tags/{version}",
+        filename="{last}-{version}.tar.gz",
+    )
+
     SPECS: ClassVar[dict[str, FetchSpec]] = {
+        "conda": FetchSpec(
+            hosts=frozenset({"api.anaconda.org", "conda.anaconda.org"}),
+            latest_url="https://api.anaconda.org/package/{ns}/{nm}",
+            latest=("latest_version",),
+            meta_url="https://api.anaconda.org/package/{ns}/{nm}",
+            url_path=("files", {"version": "{version}"}, "download_url"),
+            url_prefix="https:",
+            digest=("files", {"version": "{version}"}, "sha256"),
+            url="",
+            filename="{nm}-{version}.conda",
+        ),
+        "homebrew": FetchSpec(
+            hosts=frozenset({"formulae.brew.sh", "raw.githubusercontent.com"}),
+            latest_url="https://formulae.brew.sh/api/formula/{enc}.json",
+            latest=("versions", "stable"),
+            meta_url="https://formulae.brew.sh/api/formula/{enc}.json",
+            url_path=("ruby_source_path",),
+            url_prefix="https://raw.githubusercontent.com/Homebrew/homebrew-core/HEAD/",
+            url="",
+            filename="{name}.rb",
+        ),
+        "helm": FetchSpec(
+            hosts=frozenset({"charts.helm.sh"}),
+            url="https://charts.helm.sh/stable/packages/{enc}-{version}.tgz",
+            filename="{name}-{version}.tgz",
+        ),
         "cargo": FetchSpec(
             hosts=frozenset({"crates.io", "static.crates.io"}),
             latest_url="https://crates.io/api/v1/crates/{enc}",
@@ -183,14 +220,24 @@ class FetchTable:
         ),
     }
 
+    #: The ecosystems whose package is a GitHub repository at a tag.
+    FROM_GITHUB: ClassVar[tuple[str, ...]] = (
+        "actions",
+        "swift",
+        "nix",
+        "julia",
+        "conan",
+        "cocoapods",
+    )
+
     @classmethod
     def hosts(cls) -> frozenset[str]:
-        return frozenset(h for spec in cls.SPECS.values() for h in spec.hosts)
+        return frozenset(h for spec in (*cls.SPECS.values(), cls.GITHUB) for h in spec.hosts)
 
     @classmethod
     def find(cls, ecosystem: str, package: str, get: Get) -> Found:
         """What to download for `package`, and the digest the registry published for it."""
-        spec = cls.SPECS.get(ecosystem)
+        spec = cls.GITHUB if ecosystem in cls.FROM_GITHUB else cls.SPECS.get(ecosystem)
         if spec is None:
             raise IsolationError(f"no table fetcher is defined for {ecosystem!r}")
         values = cls._names(spec, package)
@@ -206,7 +253,7 @@ class FetchTable:
         url = (
             cls._fill(spec.url, values)
             if spec.url
-            else cls._text(cls._walk(document, spec.url_path, values))
+            else spec.url_prefix + cls._text(cls._walk(document, spec.url_path, values))
         )
         name = (
             cls._text(cls._walk(document, spec.name_path, values))
@@ -244,6 +291,7 @@ class FetchTable:
             "enc": urllib.parse.quote(name, safe=""),
             "lower": name.lower(),
             "bang": urllib.parse.quote(bang, safe="/!"),
+            "path": urllib.parse.quote(name, safe="/"),
             "last": name.rsplit("/", 1)[-1],
             "flat": name.replace("/", "-"),
             "ns": urllib.parse.quote(namespace, safe=""),
