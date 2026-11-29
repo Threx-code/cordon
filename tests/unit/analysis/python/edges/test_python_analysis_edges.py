@@ -8,14 +8,20 @@ import types
 import pytest
 
 from cordon_scanner.analysis.python.flows.carried_calls import CarriedCalls
+from cordon_scanner.analysis.python.flows.free_host_credentials import FreeHostCredentials
+from cordon_scanner.analysis.python.flows.implants.backdoor_writes import ContentOrigin
+from cordon_scanner.analysis.python.flows.implants.clipboard_replace import ClipboardReplace
 from cordon_scanner.analysis.python.flows.implants.cloud_leak import CloudLeak
+from cordon_scanner.analysis.python.flows.secret_sources import SecretSources
 from cordon_scanner.analysis.python.flows.staged.computed_commands import ComputedCommands
 from cordon_scanner.analysis.python.flows.staged.literal_program import (
     LiteralExpressions,
     _Unknown,
 )
 from cordon_scanner.analysis.python.flows.staged.machine_collectors import MachineCollectors
+from cordon_scanner.analysis.python.flows.startup_files import StartupFiles
 from cordon_scanner.analysis.python.pyast import PythonAnalyzer
+from cordon_scanner.analysis.python.sourced_flows import SourcedFlows
 
 CHAIN = "\n".join(
     ["import os, requests", 'a0 = "http://h.invalid/x"']
@@ -156,3 +162,45 @@ class TestStagedHelpersCalledDirectly:
         tree = ast.parse("x = 1\n")
         analysis._computed_commands(tree)
         assert analysis._hidden_piece(tree, {}) is None
+
+
+class TestMoreDirectPythonSteps:
+    def test_a_destination_the_file_kept_hidden_is_a_hidden_store_outside(self) -> None:
+        assert SecretSources._store_outside("aws:key", None, None, True) == "hidden"
+
+    def test_a_raw_address_is_an_outside_store(self) -> None:
+        found = SecretSources._store_outside(
+            "aws:key", "203.0.113.9", "http://203.0.113.9/x", False
+        )
+        assert found == "ip"
+
+    def test_what_an_open_call_writes_is_the_first_argument_of_the_write(self) -> None:
+        tree = ast.parse('open("p").write("x")\n')
+        write = tree.body[0].value  # type: ignore[attr-defined]
+        analysis = StartupFiles.__new__(StartupFiles)
+        written = analysis._content_written_through(write.func.value, tree)
+        assert isinstance(written, ast.Constant)
+        assert written.value == "x"
+
+    def test_a_node_that_is_not_a_call_is_no_fetching_process(self) -> None:
+        analysis = SourcedFlows.__new__(SourcedFlows)
+        assert analysis._fetching_process(ast.parse("x", mode="eval").body) is False
+
+
+class TestSearchLimitsAndCallShapes:
+    def test_a_chain_of_names_longer_than_the_search_limit_stops_without_a_password(self) -> None:
+        analysis = FreeHostCredentials.__new__(FreeHostCredentials)
+        bound = {f"n{i}": [ast.Name(id=f"n{i + 1}")] for i in range(100)}
+        assert analysis._carries_password([ast.Name(id="n0")], bound) is False
+
+    def test_a_regex_call_on_a_tainted_receiver_tests_what_was_read(self) -> None:
+        call = ast.parse('rx.sub("a", "b")', mode="eval").body
+        assert ClipboardReplace._tests(call, {"rx"}, []) is True  # type: ignore[arg-type]
+
+    def test_a_keyword_only_parameter_is_not_a_positional_one_supplied_by_a_caller(self) -> None:
+        scope = ast.parse("def f(*, a):\n    pass\n").body[0]
+        origin = ContentOrigin.__new__(ContentOrigin)
+        origin.params = {id(scope): {"a"}}
+        origin.calls = {}
+        origin.parent = {}
+        assert origin._unsupplied(ast.Name(id="a"), scope) is False
