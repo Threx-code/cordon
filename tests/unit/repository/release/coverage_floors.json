@@ -582,7 +582,7 @@
  "src/cordon_scanner/rules/loader.py": 9,
  "src/cordon_scanner/rules/pack.py": 1,
  "src/cordon_scanner/rules/patterns.py": 5,
- "src/cordon_scanner/rules/tester.py": 4,
+ "src/cordon_scanner/rules/tester.py": 1,
  "src/cordon_scanner/sources/ar_reader.py": 4,
  "src/cordon_scanner/sources/archive.py": 20,
  "src/cordon_scanner/sources/archive_names.py": 4,

@@ -784,3 +784,26 @@ class TestAPackSignatureStatement:
             PackSignatures.warn_problem({"warn": "bogus"}, {"warn": "bogus"})
             == "the warning list is not of the form"
         )
+
+
+class TestTheSampleRunnerAtItsEdges:
+    def test_a_literal_rules_samples_are_checked_as_literals(self) -> None:
+        text = MINIMAL_PACK.replace(
+            TestEveryPackMistakeIsNamed.MATCH,
+            "    match:\n      kind: literal\n      literal: dangerous_call\n",
+        )
+        pack = RulesHelpers.load(text)
+        assert RuleTester.run(pack) == ()
+        [compiled] = pack.rules
+        assert RuleTester._sample_matches(compiled, "dangerous_call(x)") is True
+        assert RuleTester._sample_matches(compiled, "safe_call(x)") is False
+
+    def test_an_ast_rule_in_a_language_with_no_reader_is_skipped(self, monkeypatch) -> None:
+        from cordon_scanner.analysis.shared.ast_providers import AstProviders
+
+        text = MINIMAL_PACK.replace(
+            TestEveryPackMistakeIsNamed.MATCH, "    match:\n      kind: ast\n      calls: [eval]\n"
+        ).replace('        - "dangerous_call(x)"', '        - "eval(x)"')
+        pack = RulesHelpers.load(text)
+        monkeypatch.setattr(AstProviders, "ast_provider_for", staticmethod(lambda language: None))
+        assert RuleTester._sample_matches(pack.rules[0], "eval(x)") is None
