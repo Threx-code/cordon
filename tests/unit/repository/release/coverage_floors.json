@@ -396,7 +396,6 @@
  "src/cordon_scanner/engine/sbom_ingest.py": 10,
  "src/cordon_scanner/engine/window_pass.py": 5,
  "src/cordon_scanner/foundation/collector.py": 3,
- "src/cordon_scanner/foundation/config/parser.py": 6,
  "src/cordon_scanner/foundation/config/policy.py": 6,
  "src/cordon_scanner/foundation/config/provenance.py": 2,
  "src/cordon_scanner/foundation/config/resolver.py": 6,

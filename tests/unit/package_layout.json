@@ -1275,6 +1275,7 @@
   "test_cloud_transport_auth_boundaries.py": "cloud/boundaries",
   "test_keyless_boundaries.py": "cloud/boundaries",
   "test_config_boundaries.py": "foundation/config",
+  "test_policy_parser_edges.py": "foundation/config",
   "test_content_boundaries.py": "foundation",
   "test_dependencies_distribution_boundaries.py": "foundation",
   "test_walk_locks_boundaries.py": "foundation/files",
