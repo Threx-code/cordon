@@ -8,12 +8,19 @@ import types
 import pytest
 
 from cordon_scanner.analysis.python.pysyntax import PythonSyntax
+from cordon_scanner.detect.code.capability import javascript as js_module
 from cordon_scanner.detect.code.capability.composites import CompositeEvaluator
 from cordon_scanner.detect.code.capability.destinations import DestinationLabels
 from cordon_scanner.detect.code.capability.detector import CapabilityDetector
+from cordon_scanner.detect.code.capability.grading import CompositeGrading
 from cordon_scanner.detect.code.capability.intent import IntentSignals
+from cordon_scanner.detect.code.capability.javascript import JavaScriptCapabilities
+from cordon_scanner.detect.code.capability.labelling import Labelling
+from cordon_scanner.detect.code.capability.legitimate_use import LegitimateUse
 from cordon_scanner.detect.code.capability.load_path import LoadPath
+from cordon_scanner.detect.code.capability.rule_ids import CompositeRuleIds
 from cordon_scanner.detect.code.capability.startup_hooks import StartupHooks
+from cordon_scanner.detect.code.capability.text_position import TextPosition
 from cordon_scanner.detect.code.capability.view_runner import ViewRunner
 from cordon_scanner.detect.code.code_model_scores import CodeModelScores
 from cordon_scanner.detect.code.code_reuse import CodeReuseDetector
@@ -22,6 +29,7 @@ from cordon_scanner.detect.code.drop_point_loot import DropPointLoot
 from cordon_scanner.detect.code.features import CodeFeatures
 from cordon_scanner.detect.code.flows.yaml_commands import YamlCommands
 from cordon_scanner.detect.code.install_payload import InstallPayload
+from cordon_scanner.detect.code.obfuscation.concealment import ConcealmentFindings
 from cordon_scanner.detect.code.obfuscation.detector import ObfuscationDetector
 from cordon_scanner.detect.code.obfuscation.text import ObfuscationText
 from cordon_scanner.detect.code.pack_rules import PackRuleDetector
@@ -265,3 +273,98 @@ class TestReachedExecutables:
         )
         found = list(ReachedFlows.executables([unit]))  # type: ignore[list-item]
         assert [size for size, _ in found] == [104]
+
+
+class TestLabellingAndPositionsOnOddInput:
+    def test_a_python_file_that_does_not_parse_has_no_load_time_lines(self) -> None:
+        assert Labelling._loaded("def (") == frozenset()
+
+    def test_a_line_before_the_first_has_no_span(self) -> None:
+        content = FileContent.from_bytes("a.py", b"x = 1\n")
+        assert Labelling._span_of_line(content, 0) == (0, 0)
+
+    def test_a_shell_command_already_in_the_file_is_not_read_twice(self) -> None:
+        content = FileContent.from_bytes("a.sh", b"echo hi\n")
+        ctx = types.SimpleNamespace(rules=types.SimpleNamespace(for_language=lambda lang: []))
+        commands = [types.SimpleNamespace(text="echo hi")]
+        assert Labelling.embedded_capabilities(ctx, content, commands) == []  # type: ignore[arg-type]
+
+    def test_a_command_with_no_shell_rules_to_read_it_finds_nothing(self) -> None:
+        content = FileContent.from_bytes("a.py", b"x = 1\n")
+        ctx = types.SimpleNamespace(rules=types.SimpleNamespace(for_language=lambda lang: []))
+        commands = [types.SimpleNamespace(text="curl z")]
+        assert Labelling.embedded_capabilities(ctx, content, commands) == []  # type: ignore[arg-type]
+
+    def test_a_blank_line_is_not_printed_text_or_a_quoted_pipeline(self) -> None:
+        content = FileContent.from_bytes("a.py", b"\n\nprint(1)\n")
+        assert TextPosition.is_printed_text(content, 0, 1) is False
+        assert TextPosition.is_quoted_pipeline(content, 0, 1) is False
+
+
+class TestLegitimateUseOnOddHits:
+    def test_a_hit_that_is_not_a_credential_read_is_not_a_setting(self) -> None:
+        content = FileContent.from_bytes("a.py", b"x = 1\n")
+        hit = types.SimpleNamespace(capability=Capability.EXECUTE, rule_id="X")
+        assert LegitimateUse.a_setting(content, hit) is False  # type: ignore[arg-type]
+
+    def test_a_rule_that_is_not_a_bundled_one_is_loot(self) -> None:
+        content = FileContent.from_bytes("a.py", b"x = 1\n")
+        hit = types.SimpleNamespace(rule_id="NO.SUCH.RULE")
+        assert LegitimateUse._every_match_names_a_setting(content, hit) is False  # type: ignore[arg-type]
+
+    def test_no_hits_in_the_window_means_no_issuer_is_reached(self) -> None:
+        content = FileContent.from_bytes("a.py", b"x = 1\n")
+        assert LegitimateUse.credential_reaches_its_own_issuer(content, []) is False
+
+
+class TestConcealmentAndScriptsOnOddText:
+    def test_code_after_hundreds_of_blank_lines_is_a_hit(self) -> None:
+        blank = ConcealmentFindings.BELOW_SCREEN_LINES + 1
+        raw = b"x = 1\n" + b"\n" * blank + b"y = 2\n"
+        content = FileContent.from_bytes("a.py", raw)
+        hits = list(ConcealmentFindings.below_screen_code(content, "python"))
+        assert [h.rule_id for h in hits] == ["SUSPECT.OBFUSCATION.LONGLINE.001"]
+
+    def test_a_bidi_control_after_a_closed_string_in_a_bundle_is_not_inside_one(self) -> None:
+        raw = b'var s = "a\\"b" + 1; '
+        content = FileContent.from_bytes("dist/app.js", raw)
+        assert ConcealmentFindings._bundled_string(content, len(raw)) is False
+
+    def test_a_flow_read_that_is_too_deep_gives_no_flows(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from cordon_scanner.analysis.javascript.js_flow import JsFlow
+
+        def refuse(text: str) -> list[object]:
+            raise ValueError("too deep")
+
+        monkeypatch.setattr(js_module.TextGate, "may_hold", staticmethod(lambda *a, **k: True))
+        monkeypatch.setattr(JsFlow, "flows", staticmethod(refuse))
+        content = FileContent.from_bytes("a.js", b"fetch(process.env.X)\n")
+        assert JavaScriptCapabilities.js_flows(content, "javascript") == []
+
+
+class TestGradingWithdrawals:
+    @staticmethod
+    def grading(rule: str, path: str, raw: bytes, *, in_hook: bool = False) -> CompositeGrading:
+        grading = CompositeGrading.__new__(CompositeGrading)
+        grading.hits = [  # type: ignore[assignment]
+            types.SimpleNamespace(
+                byte_start=0, byte_end=len(raw), capability=Capability.PERSIST, line=1
+            )
+        ]
+        grading.compiled = types.SimpleNamespace(rule=types.SimpleNamespace(id=rule))  # type: ignore[assignment]
+        grading.unit = types.SimpleNamespace(content=FileContent.from_bytes(path, raw))  # type: ignore[assignment]
+        grading.in_hook = in_hook
+        return grading
+
+    def test_a_health_check_on_the_loopback_address_is_withdrawn(self) -> None:
+        raw = b'requests.get("http://127.0.0.1:8080/health")\n'
+        grading = self.grading("MALWARE.EXFIL.BEACON.001", "a.py", raw)
+        assert grading._withdrawn_for_where_it_runs() is True
+
+    def test_a_formula_that_persists_nothing_in_its_install_is_withdrawn(self) -> None:
+        raw = b"class Tool < Formula\n  def install\n    bin.install 'tool'\n  end\nend\n"
+        rule = CompositeRuleIds.PERSIST_RULE
+        grading = self.grading(rule, "Formula/tool.rb", raw, in_hook=True)
+        assert grading._withdrawn_for_where_it_runs() is True
