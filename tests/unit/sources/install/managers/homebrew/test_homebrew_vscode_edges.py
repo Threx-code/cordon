@@ -81,13 +81,18 @@ class TestHomebrewBottles:
         assert isinstance(client, RegistryImage) and client.repository == "homebrew/core/a"
 
 
-def vsix(manifest: dict[str, Any] | None = None, raw: bytes | None = None) -> bytes:
-    buffer = io.BytesIO()
-    with zipfile.ZipFile(buffer, "w") as archive:
-        archive.writestr(
-            "extension/package.json", raw if raw is not None else json.dumps(manifest or {})
-        )
-    return buffer.getvalue()
+class Packages:
+    @staticmethod
+    def vsix(manifest: dict[str, Any] | None = None, raw: bytes | None = None) -> bytes:
+        buffer = io.BytesIO()
+        with zipfile.ZipFile(buffer, "w") as archive:
+            archive.writestr(
+                "extension/package.json", raw if raw is not None else json.dumps(manifest or {})
+            )
+        return buffer.getvalue()
+
+
+vsix = Packages.vsix
 
 
 class TestOpenVsxLookups:
