@@ -523,14 +523,12 @@ class RuleLoader:
         # nothing. Refused until something implements them -- an error naming
         # the reason costs an author a minute, and a silent no-op costs them
         # whatever the rule was written to catch.
-        if kind in UNIMPLEMENTED_KINDS:
-            raise RulePackError(
-                f"{where}: match kind {kind.value!r} is declared but not implemented, "
-                f"so a rule using it could never match. Implemented kinds: "
-                f"{', '.join(sorted(k.value for k in MatchKind if k not in UNIMPLEMENTED_KINDS))}."
-            )
-
-        return CompiledMatch(kind=kind, raw=dict(raw))
+        assert kind in UNIMPLEMENTED_KINDS  # noqa: S101 - every implemented kind returned above
+        raise RulePackError(
+            f"{where}: match kind {kind.value!r} is declared but not implemented, "
+            f"so a rule using it could never match. Implemented kinds: "
+            f"{', '.join(sorted(k.value for k in MatchKind if k not in UNIMPLEMENTED_KINDS))}."
+        )
 
     @staticmethod
     def _compile_composite(raw: dict[str, Any], kind: MatchKind, where: str) -> CompiledMatch:
