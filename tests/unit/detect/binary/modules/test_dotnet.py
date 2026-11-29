@@ -236,3 +236,47 @@ class TestSignatureForms:
     def test_a_method_parameter_and_the_depth_bound(self) -> None:
         assert self.read(b"\x1e\x00", method_gp=[b"T"]) == b"T"
         assert self.read(b"\x08", depth=0x11) is None
+
+
+class TestCompressedIntegers:
+    @staticmethod
+    def blob(data: bytes):
+        from cordon_scanner.detect.binary.modules.dotnet_metadata import Blob
+        from cordon_scanner.detect.binary.modules.layout import Cursor
+
+        return Blob(Cursor(data), 0, len(data))
+
+    @pytest.mark.parametrize(
+        ("data", "value"),
+        [
+            (b"\x03", 3),
+            (b"\x80\x80", 0x80),
+            (b"\xc0\x00\x40\x00", 0x4000),
+            (b"\xe0", 0),
+            (b"\x80", 0),
+            (b"", 0),
+        ],
+    )
+    def test_unsigned_in_each_width(self, data: bytes, value: int) -> None:
+        assert self.blob(data).uvint() == value
+
+    @pytest.mark.parametrize(
+        ("data", "value"),
+        [
+            (b"\x06", 3),
+            (b"\x7b", -3),
+            (b"\x80\x80", 64),
+            (b"\xbf\xff", -1),
+            (b"\xc0\x00\x40\x00", 0x2000),
+            (b"\xdf\xff\xff\xff", -1),
+            (b"\xe0", 0),
+            (b"", 0),
+        ],
+    )
+    def test_signed_in_each_width(self, data: bytes, value: int) -> None:
+        assert self.blob(data).svint() == value
+
+    def test_a_32_bit_value_with_its_top_bit_is_negative(self) -> None:
+        from cordon_scanner.detect.binary.modules.dotnet_metadata import Spec
+
+        assert Spec.i32(0xFFFFFFFF) == -1 and Spec.i32(5) == 5
