@@ -203,7 +203,6 @@
  "src/cordon_scanner/detect/binary/modules/dotnet_metadata.py": 39,
  "src/cordon_scanner/detect/binary/modules/dotnet_signatures.py": 70,
  "src/cordon_scanner/detect/binary/modules/elf.py": 37,
- "src/cordon_scanner/detect/binary/modules/file_type.py": 20,
  "src/cordon_scanner/detect/binary/modules/formats/apk.py": 26,
  "src/cordon_scanner/detect/binary/modules/formats/axml.py": 33,
  "src/cordon_scanner/detect/binary/modules/formats/crx.py": 10,
