@@ -386,6 +386,38 @@ class TestTheDocumentIsChecked:
         assert accepted is not None, why
         assert accepted.context["install_hook_paths"] == frozenset({"a.js"})
 
+    def test_a_hook_in_a_file_the_scan_excludes_leaves_the_walks_paths_accepted(self) -> None:
+        """An install hook can name a file the walk found but the scan did not read (an excluded
+        path); the walk's paths are still exactly the scan's units, and the context is accepted."""
+        from cordon_scanner.foundation.models import Hook
+
+        hook = Hook(kind="install", path="excluded/package.json", name="postinstall", command="node a.js")
+        accepted, why = ContextFacts.accept(
+            self.document(
+                context={"tree_paths": ["a.js"], "install_hook_paths": ["excluded/package.json"]},
+                inventory_hooks=[Codec.encode(hook)],
+            ),
+            self.units(),
+            self.ctx(),
+        )
+        assert accepted is not None, why
+        assert accepted.context["tree_paths"] == frozenset({"a.js"})
+        assert accepted.context["install_hook_paths"] == frozenset({"excluded/package.json"})
+
+    def test_walk_paths_that_name_a_hook_file_the_scan_did_not_read_are_refused(self) -> None:
+        from cordon_scanner.foundation.models import Hook
+
+        hook = Hook(kind="install", path="excluded/package.json", name="postinstall")
+        accepted, why = ContextFacts.accept(
+            self.document(
+                context={"tree_paths": ["a.js", "excluded/package.json"]},
+                inventory_hooks=[Codec.encode(hook)],
+            ),
+            self.units(),
+            self.ctx(),
+        )
+        assert accepted is None and "tree_paths" in why
+
     def test_imported_clients_cross_as_triples(self) -> None:
         accepted, why = ContextFacts.accept(
             self.document(

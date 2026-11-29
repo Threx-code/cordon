@@ -453,6 +453,16 @@ class TestSelfScan(CorpusFixtures):
             # source, an install script. `tests/conformance/test_cases.py` asserts those
             # findings; here they are not this project's own.
             and not f.location.path.startswith("tests/conformance/cases/")
+            # The same for the captured lock files and the bottle the installer and fix-writer tests read: other
+            # projects' dependency files as their package managers wrote them, old pins and git sources included,
+            # each listed with its source in the folder's CAPTURES.md.
+            and f.location.path
+            not in {
+                "tests/unit/cloud/fixes/fix_captures/Manifest.toml",
+                "tests/unit/sources/install/julia_captures/Manifest.toml",
+                "tests/unit/sources/install/managers/hackage_captures/cabal.project.freeze",
+                "tests/unit/sources/install/homebrew_captures/cowsay.bottle.tar.gz!cowsay/3.8.4/sbom.spdx.json",
+            }
         ]
         assert not offending, "Cordon does not pass its own scan:\n" + "\n".join(
             f"  {f.severity} {f.rule_id} at {f.location}" for f in offending

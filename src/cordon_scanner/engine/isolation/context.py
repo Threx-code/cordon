@@ -485,7 +485,7 @@ class ContextFacts:
             # A hook names a path the walk found, which need not be a unit read (an excluded file):
             # the hook sets are believed for the paths the inventory's hooks give, as `_context` does.
             context, why = ContextFacts._context(
-                doc["context"], known | {h.path for h in hooks or ()}, before
+                doc["context"], known | {h.path for h in hooks or ()}, before, frozenset(known)
             )
             if context is None:
                 raise Refused(why)
@@ -682,8 +682,11 @@ class ContextFacts:
 
     @staticmethod
     def _context(
-        data: Any, known: set[str], before: ScanContext
+        data: Any, known: set[str], before: ScanContext, walked: frozenset[str]
     ) -> tuple[dict[str, Any] | None, str]:
+        """The context fields, each checked. `known` is every path a field may name: the units, the
+        derived units and the files the inventory's hooks name. `walked` is the units and derived
+        units alone, which `tree_paths` must equal: a hook's file the scan excluded is not a unit."""
         if not isinstance(data, dict) or not set(data) <= set(CONTEXT_FIELDS):
             return None, "a context field no context worker may set"
         out: dict[str, Any] = {}
@@ -748,7 +751,7 @@ class ContextFacts:
                 if name in PATH_SETS and not all(x in known or x in held for x in value):
                     return None, f"{name} names a path the scan does not hold"
                 out[name] = frozenset(value)
-        if "tree_paths" in out and out["tree_paths"] != frozenset(known):
+        if "tree_paths" in out and out["tree_paths"] != walked:
             return None, "tree_paths that are not the scan's units"
         return out, ""
 
