@@ -45,8 +45,6 @@ class ForeignIndex:
     def lines(cls, tree: ast.AST) -> list[int]:
         out: set[int] = set()
         for node in PythonSyntax.walked_of(tree, ast.Call):
-            if not isinstance(node, ast.Call):
-                continue
             name = PythonValueFlow.dotted(node.func) or ""
             if any(
                 k.arg in TRUST_KEYWORDS
