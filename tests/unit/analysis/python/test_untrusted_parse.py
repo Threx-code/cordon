@@ -225,3 +225,25 @@ class TestReachabilityEdges:
         module = SimpleNamespace(bindings={"x": ("star", "pkg", "x")}, functions={})
         assert reach._symbol(module, "x", depth=9) == []  # type: ignore[arg-type]
         assert reach._bound_module(module, "x") is None  # type: ignore[arg-type]
+
+
+class TestEnvironmentUses:
+    def test_a_copy_kept_as_a_child_environment_is_harmless(self) -> None:
+        import ast
+
+        from cordon_scanner.analysis.python.data_flows import DataFlows
+
+        tree = ast.parse(
+            "env = dict(os.environ)\nopts['env'] = env\nkw = {'env': env, 'x': env}\nother = env\n"
+        )
+        parents = {
+            id(child): node for node in ast.walk(tree) for child in ast.iter_child_nodes(node)
+        }
+        uses = [
+            n
+            for n in ast.walk(tree)
+            if isinstance(n, ast.Name) and n.id == "env" and isinstance(n.ctx, ast.Load)
+        ]
+        carry = object.__new__(DataFlows)
+        verdicts = [carry._harmless_use(use, parents) for use in uses]
+        assert verdicts.count(True) == 2 and verdicts.count(False) == 2
