@@ -600,3 +600,15 @@ class TestWalletSecretsOnOddRequests:
     def test_a_helper_whose_request_does_not_carry_its_parameter_is_skipped(self) -> None:
         text = 'function send(v) { fetch("https://h.example/a", {}); }\n'
         assert self.helper(text) == []
+
+
+class TestDropPointStrings:
+    def test_a_text_constant_on_a_line_the_scan_cannot_place_is_left_out(self) -> None:
+        raw = b'x = 1\ry = "a"\r'
+        content = FileContent.from_bytes("a.py", raw)
+        tree = ast.parse(raw.decode())
+        assert DropPointLoot._strings(content, tree)[1] == []
+
+    def test_no_text_constant_holds_a_span_of_a_file_with_none(self) -> None:
+        content = FileContent.from_bytes("a.py", b"x = 1\n")
+        assert DropPointLoot._string_holding(content, ast.parse("x = 1\n"), 0, 1) is None
