@@ -7,6 +7,7 @@ import types
 import pytest
 
 from cordon_scanner.analysis.javascript.flow.summaries import JsSummaries
+from cordon_scanner.analysis.javascript.front.grammar.stream import ParseError
 from cordon_scanner.analysis.javascript.front.parser import Parser
 from cordon_scanner.analysis.javascript.front.resolve import CallResolver
 from cordon_scanner.analysis.javascript.js_flow import JsFlow, _Analysis
@@ -129,3 +130,22 @@ class TestIdentityAsItWasRead:
         analysis.run()
         call = next(i for i, tok in enumerate(analysis.t) if tok.value == "foo")
         assert isinstance(analysis._as_it_stands(call + 2, call + 3, 0), bool)
+
+
+class TestCoverAndSummaryOnOddInput:
+    def test_a_return_type_that_does_not_parse_is_given_back_to_the_stream(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        def refuse(self: Parser, *args: object, **kwargs: object) -> None:
+            raise ParseError("no type here")
+
+        monkeypatch.setattr(Parser, "skip_type", refuse)
+        Parser("const v = c ? (a) : b;\n", typescript=True).program()
+
+    def test_a_call_into_a_module_by_no_name_makes_no_edge(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        analysis = _Analysis("foo(1);\n")
+        analysis.run()
+        monkeypatch.setattr(_Analysis, "local_callee", lambda self, k: ("", "x"))
+        assert isinstance(JsSummaries.of_analysis(analysis), dict)

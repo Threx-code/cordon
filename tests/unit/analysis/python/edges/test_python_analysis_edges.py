@@ -12,6 +12,7 @@ from cordon_scanner.analysis.python.flows.free_host_credentials import FreeHostC
 from cordon_scanner.analysis.python.flows.implants.backdoor_writes import ContentOrigin
 from cordon_scanner.analysis.python.flows.implants.clipboard_replace import ClipboardReplace
 from cordon_scanner.analysis.python.flows.implants.cloud_leak import CloudLeak
+from cordon_scanner.analysis.python.flows.implants.persist_runs import PersistRuns
 from cordon_scanner.analysis.python.flows.secret_sources import SecretSources
 from cordon_scanner.analysis.python.flows.staged.computed_commands import ComputedCommands
 from cordon_scanner.analysis.python.flows.staged.literal_program import (
@@ -204,3 +205,14 @@ class TestSearchLimitsAndCallShapes:
         origin.calls = {}
         origin.parent = {}
         assert origin._unsupplied(ast.Name(id="a"), scope) is False
+
+
+class TestCachedAndWholeFileScopes:
+    def test_wallet_names_read_once_are_returned_as_they_were(self) -> None:
+        sources = SecretSources.__new__(SecretSources)
+        sources.__dict__["_wallet_names"] = {"wallet"}
+        assert sources._wallets() == {"wallet"}
+
+    def test_a_line_outside_every_definition_is_read_with_the_whole_source(self) -> None:
+        source = "x = 1\n"
+        assert PersistRuns._scope_text(ast.parse(source), source, 1) == source
