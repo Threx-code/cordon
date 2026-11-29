@@ -181,3 +181,19 @@ class TestDestructuringWithADefault:
     def test_a_destructured_name_with_a_default_still_reaches_the_module(self) -> None:
         names = Resolved.names("const { exec = other } = require('child_process'); exec(c);")
         assert "child_process.exec" in names
+
+
+class TestResolverEdges:
+    def test_a_destructured_default_and_a_computed_member_are_read(self) -> None:
+        names = Resolved.names(
+            'const { exec = null } = require("child_process"); exec(c);\n'
+            "const m = { a: {} }; m[k].run(x); m[`t`].run(x); m[1 + 2].run(x);\n"
+            'const [first = require("os")] = list; first.hostname();\n'
+            'function f(opts = require("os")) { opts.cpus(); }\n'
+        )
+        assert "child_process.exec" in names
+
+    def test_no_value_has_no_origin(self) -> None:
+        from cordon_scanner.analysis.javascript.front.resolve import _Walker
+
+        assert _Walker.origin(object.__new__(_Walker), None, None) == ""  # type: ignore[arg-type]

