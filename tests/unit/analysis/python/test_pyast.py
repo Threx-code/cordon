@@ -1367,3 +1367,24 @@ class TestStartupFileWrites:
             h.detail.split(":")[0] for h in PythonAnalyzer.analyse(source, follow_literals=True)
         }
         assert "startup file written" in details
+
+
+class TestClientsAndNames:
+    def test_a_client_kept_on_self_is_known_where_it_is_used(self) -> None:
+        source = (
+            "import requests\nclass C:\n    def __init__(self):\n        self.s = requests.Session()\n"
+            "    def go(self):\n        self.s.post('https://x.test', data='a')\n"
+        )
+        assert "requests.Session.post" in {h.detail for h in PythonAnalyzer.analyse(source)}
+
+    def test_getattr_with_a_name_held_as_a_plain_literal_is_not_a_dynamic_dispatch(self) -> None:
+        source = "import os\nname = 'system'\ngetattr(os, name)('id')\n"
+        assert list(PythonAnalyzer.analyse(source, follow_literals=True)) == []
+
+    def test_resolve_is_the_analysis_of_the_source(self) -> None:
+        from cordon_scanner.analysis.python.pyast import PythonSource
+
+        source = "import subprocess\nsubprocess.run(['id'])\n"
+        assert [h.detail for h in PythonSource.resolve(source)] == [
+            h.detail for h in PythonAnalyzer.analyse(source)
+        ]
