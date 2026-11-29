@@ -157,3 +157,10 @@ class TestTheRecordIsPartOfTheContract:
     def test_a_relaxation_names_a_registered_reason_code(self) -> None:
         with pytest.raises(DecisionError):
             Relaxation("R999", "unresolved", "warn", "dev")
+
+
+class TestAnEmptyRelaxationList:
+    def test_is_refused_since_none_is_written_as_absent(self) -> None:
+        decision = Kit.decide({"unresolved": "warn"}, EvidenceSet(unresolved=True))
+        with pytest.raises(DecisionError, match="absent when there is none, never empty"):
+            replace(decision, relaxations=[])

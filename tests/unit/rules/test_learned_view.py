@@ -104,3 +104,14 @@ class TestTheLearnedViewIsReadFromTheBundle(Isolated):
         Kit.block_network(monkeypatch)
         code = RulesCommand.run(argparse.Namespace(rules_command="learned"))
         assert code == 0 and "LEARNED.EDGE.001" in capsys.readouterr().out
+
+
+class TestEntriesTheBundleCannotVouchFor(Isolated):
+    def test_an_entry_without_a_trusted_file_is_passed_over(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        index = {"packs": [{"file": 5}, "not an entry", {"file": "not-in-the-bundle.yaml"}]}
+        monkeypatch.setattr(FeedRules, "index", staticmethod(lambda: index))
+        lines = LearnedView.lines(date(2026, 11, 24))
+        assert "date unknown" in lines[0]
+        assert not any("LEARNED." in line for line in lines)

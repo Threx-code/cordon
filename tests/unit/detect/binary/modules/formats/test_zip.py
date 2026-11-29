@@ -179,3 +179,37 @@ class TestZip64AndDamage:
                 damaged[at] ^= flip
                 out = Zip.data(bytes(damaged))
                 assert isinstance(out["is_zip"], bool)  # read, never raised
+
+
+class TestAZip64EndRecord:
+    @staticmethod
+    def zip64(members: dict[str, bytes]) -> bytes:
+        """A small archive whose end record defers to a ZIP64 end record and its locator, as a writer
+        does past 65,535 entries or 4 GiB."""
+        plain = Archive.of(members, method=zipfile.ZIP_STORED)
+        eocd = plain.rindex(b"PK\x05\x06")
+        count, cd_size, cd_offset = struct.unpack_from("<HII", plain, eocd + 10)
+        record = struct.pack(
+            "<IQHHIIQQQQ", 0x06064B50, 44, 45, 45, 0, 0, count, count, cd_size, cd_offset
+        )
+        locator = struct.pack("<IIQI", 0x07064B50, 0, eocd, 1)
+        end = struct.pack("<IHHHHIIH", 0x06054B50, 0, 0, 0xFFFF, 0xFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0)
+        return plain[:eocd] + record + locator + end
+
+    def test_its_entries_are_read_through_the_zip64_record(self) -> None:
+        assert Archive.paths(self.zip64({"a": b"1", "b": b"2"})) == [b"a", b"b"]
+
+    def test_a_locator_pointing_away_from_the_record_finds_it_nearby(self) -> None:
+        file = bytearray(self.zip64({"a": b"1"}))
+        locator = file.rindex(b"PK\x06\x07")
+        struct.pack_into("<Q", file, locator + 8, 0)
+        assert Archive.paths(bytes(file)) == [b"a"]
+
+    def test_every_word_of_the_record_and_locator_damaged_is_read_without_failing(self) -> None:
+        original = self.zip64({"a": b"1", "b": b"2"})
+        start = original.rindex(b"PK\x06\x06")
+        for at in range(start, len(original) - 4, 2):
+            for word in (0, 1, 0xFFFF):
+                damaged = bytearray(original)
+                damaged[at : at + 2] = struct.pack("<H", word)
+                assert isinstance(Zip.data(bytes(damaged))["is_zip"], bool)

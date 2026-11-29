@@ -638,3 +638,42 @@ class TestWhatACommandLoads:
         )
         result = Kit.scan(pkg, Kit.model())
         assert result.verdict["intent"].get("decision") != "unknown"
+
+
+class TestIntentEdges:
+    def test_flags_and_texts_are_not_package_counts(self) -> None:
+        assert IntentFacts.base({"hook": True, "purpose_text": "a tool", "n_files": 2.0}) == {
+            "n_files<=3",
+            "n_files<=10",
+        }
+
+    def test_with_no_purpose_measured_and_no_envelope_for_all_nothing_is_a_mismatch(self) -> None:
+        envelopes = {"time": {"n": 10, "zero": 0.3, "upper": {}}}
+        assert (
+            IntentFacts.mismatched({"purpose_time", "t:import:egress"}, envelopes, 0.01, 50)
+            == set()
+        )
+
+    @staticmethod
+    def observed(file_facts, monkeypatch, *, limit: int | None = None):
+        from types import SimpleNamespace
+
+        from cordon_scanner.detect.base import FileUnit
+        from cordon_scanner.foundation.content import FileContent
+
+        if limit is not None:
+            monkeypatch.setattr(IntentObserver, "MAX_FILES", limit)
+        unit = FileUnit(content=FileContent.from_bytes("pkg/install.js", b"require('x')\n"))
+        ctx = SimpleNamespace(install_hook_paths={unit.path}, install_entry_paths=set())
+        return IntentObserver.observe([unit], ctx, file_facts, lambda seeds: set())  # type: ignore[arg-type]
+
+    def test_a_running_file_past_the_file_limit_is_said_unexamined(self, monkeypatch) -> None:
+        observation = self.observed(lambda unit: ([], set()), monkeypatch, limit=0)
+        assert observation.unexamined == ["pkg/install.js: past the 0-file limit"]
+
+    def test_a_running_file_whose_reading_failed_is_said_unexamined(self, monkeypatch) -> None:
+        def fails(unit):
+            raise ValueError("labelling raised")
+
+        observation = self.observed(fails, monkeypatch)
+        assert observation.unexamined == ["pkg/install.js: could not be analysed"]
