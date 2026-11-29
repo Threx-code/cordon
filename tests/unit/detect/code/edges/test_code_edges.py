@@ -956,3 +956,28 @@ class TestObfuscationGradedByPlace:
         unit = types.SimpleNamespace(language="python")
         severity = ObfuscationFinding._escalated(content, ctx, hit, Severity.LOW, unit)  # type: ignore[arg-type]
         assert severity is Severity.HIGH
+
+    def test_an_extensions_code_is_never_lowered_for_running_only_when_called(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from cordon_scanner.detect.code.capability.load_path import LoadPath
+        from cordon_scanner.detect.code.publish_reach import PublishReach
+
+        rule = next(
+            r
+            for r in sorted(CompositeRuleIds.ON_REQUEST_RULES)
+            if r not in (CompositeRuleIds.DROPPER_RULE, PublishReach.RULE, "SUSPECT.PERSIST.001")
+        )
+        monkeypatch.setattr(
+            PublishReach, "unreached", staticmethod(lambda rule_id, path, ctx: False)
+        )
+        monkeypatch.setattr(
+            LoadPath, "run_on_request", staticmethod(lambda *args: "only when called")
+        )
+        grading = TestGradingCeilings.graded(rule, "tool.vsix!extension/out/main.js", [])
+        grading.ctx.in_ci_hook = lambda path: False  # type: ignore[attr-defined]
+        grading.ctx.package_distribution = True  # type: ignore[attr-defined]
+        grading.unit.language = "javascript"  # type: ignore[attr-defined]
+        grading.matched, grading.verified, grading.unexternal = (), False, False  # type: ignore[assignment]
+        ceiling = grading._ceiling_for_running_on_request()
+        assert ceiling is not None and ceiling[0] != "only when called"

@@ -31,7 +31,6 @@
  "src/cordon_scanner/detect/binary/rule_engine/shapes.py": 1,
  "src/cordon_scanner/detect/binary/rule_files.py": 3,
  "src/cordon_scanner/detect/binary/rule_layers.py": 1,
- "src/cordon_scanner/detect/code/capability/grading.py": 1,
  "src/cordon_scanner/detect/code/features.py": 1,
  "src/cordon_scanner/detect/code/obfuscation/packing.py": 1,
  "src/cordon_scanner/detect/supply/advisories/detector.py": 1,
