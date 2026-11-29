@@ -225,3 +225,64 @@ class TestThePaddingTheFormatPutsThere:
     ) -> None:
         found = Declared("NIfTI-1", 10, ((0, 4, 0),))
         assert DeclaredSize.slack_is_zero(Spilled(str(tmp_path / "none"), 11), found) is False  # type: ignore[arg-type]
+
+
+class TestEveryValueTheFormatsAllow:
+    @pytest.mark.parametrize("bitpix", ["8", "16", "32", "64", "-32", "-64"])
+    def test_each_fits_pixel_width_is_read(self, bitpix: str) -> None:
+        header = Formats.fits_header(bitpix=bitpix, axes=("100",))
+        found = DeclaredSize.of(
+            packed(Formats.fits(header, data=abs(int(bitpix)) // 8 * 100)), LIMITS
+        )
+        assert found is not None and found.format == "FITS"
+
+    def test_a_fits_image_with_many_axes_is_read_and_a_count_past_999_is_not(self) -> None:
+        many = tuple("1" for _ in range(600))
+        header = Formats.fits_header(naxis="600", axes=many)
+        assert DeclaredSize.of(packed(Formats.fits(header, data=1)), LIMITS) is not None
+        past = Formats.fits_header(naxis="1000", axes=("1", "1", "1"))
+        assert DeclaredSize.of(packed(Formats.fits(past, data=1)), LIMITS) is None
+
+    def test_a_fits_image_with_one_axis_is_read(self) -> None:
+        assert DeclaredSize.of(packed(Formats.fits()), LIMITS) is not None
+
+    def test_the_simple_flag_is_read_from_the_value_field_only(self) -> None:
+        header = bytearray(Formats.fits_header())
+        header[10:30] = b" " * 20
+        header[40] = ord("T")
+        assert DeclaredSize.of(packed(Formats.fits(bytes(header))), LIMITS) is None
+
+    def test_a_fits_comment_after_a_value_is_ignored(self) -> None:
+        cards = [
+            Formats.card("SIMPLE  =                    T / conforms"),
+            Formats.card("BITPIX  =                    8 / bytes"),
+            Formats.card("NAXIS   =                    1"),
+            Formats.card("NAXIS1  =                   10 / length"),
+            Formats.card("END"),
+        ]
+        assert DeclaredSize.of(packed(Formats.fits(b"".join(cards))), LIMITS) is not None
+
+    @pytest.mark.parametrize("bitpix", [8, 16, 32, 64, 128])
+    def test_each_nifti_pixel_width_is_read(self, bitpix: int) -> None:
+        found = DeclaredSize.of(packed(Formats.nifti(bitpix=bitpix)), LIMITS)
+        assert found is not None and found.size == 352 + bitpix // 8 * 4 * 5
+
+    @pytest.mark.parametrize("dims", [(1, 9), (7, 2, 2, 2, 1, 1, 1, 1)])
+    def test_a_nifti_volume_of_the_fewest_and_the_most_dimensions_is_read(
+        self, dims: tuple[int, ...]
+    ) -> None:
+        assert DeclaredSize.of(packed(Formats.nifti(dims=dims)), LIMITS) is not None
+
+    def test_a_nifti_volume_with_a_dimension_of_one_is_a_volume(self) -> None:
+        found = DeclaredSize.of(packed(Formats.nifti(dims=(2, 1, 1))), LIMITS)
+        assert found is not None and found.size == 352 + 2
+
+    def test_the_padding_is_checked_in_pieces_of_a_mebibyte(self, tmp_path: Path) -> None:
+        declared = Declared("NIfTI-1", (3 << 20) + 10, ((0, 3 << 20, 0),))
+        path = tmp_path / "spilled"
+        path.write_bytes(bytes(declared.size))
+        assert DeclaredSize.slack_is_zero(Spilled(str(path), declared.size), declared) is True  # type: ignore[arg-type]
+        data = bytearray(declared.size)
+        data[(2 << 20) + 5] = 1
+        path.write_bytes(bytes(data))
+        assert DeclaredSize.slack_is_zero(Spilled(str(path), declared.size), declared) is False  # type: ignore[arg-type]
