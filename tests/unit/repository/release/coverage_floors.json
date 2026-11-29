@@ -525,7 +525,6 @@
  "src/cordon_scanner/intel/registries/registry_image.py": 25,
  "src/cordon_scanner/intel/registries/registry_record.py": 9,
  "src/cordon_scanner/intel/registries/registry_request.py": 8,
- "src/cordon_scanner/intel/registries/release_history.py": 19,
  "src/cordon_scanner/intel/registries/removed.py": 1,
  "src/cordon_scanner/intel/store/dbsync.py": 3,
  "src/cordon_scanner/intel/store/zstd.py": 19,
