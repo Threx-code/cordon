@@ -170,3 +170,24 @@ class TestScriptedInstalls:
         assert self.rules(tmp_path, "node scripts/setup.js", {"scripts/setup.js": program}) == {
             BUNDLED_RULE
         }
+
+
+class TestScriptReadingEdges:
+    def test_an_unbalanced_quote_is_split_on_blanks(self) -> None:
+        from cordon_scanner.engine.pipeline.install_scripts import InstallScripts
+
+        assert InstallScripts._commands("cd app && echo 'unbalanced") == [
+            ["cd", "app"],
+            ["echo", "'unbalanced"],
+        ]
+
+    def test_flags_before_the_verb_are_passed_over(self) -> None:
+        from cordon_scanner.engine.pipeline.install_scripts import InstallScripts
+
+        assert InstallScripts._install_directory(["npm", "--silent", "install"]) == "."
+
+    def test_a_certificate_block_that_does_not_decode_names_nothing(self) -> None:
+        from cordon_scanner.engine.pipeline.publisher import Publisher
+
+        block = b"-----BEGIN CERTIFICATE-----" + b"A" * 41 + b"-----END CERTIFICATE-----"
+        assert Publisher._certificate_names(block) == b""
