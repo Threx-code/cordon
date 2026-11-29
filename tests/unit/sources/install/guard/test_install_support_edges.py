@@ -5,6 +5,7 @@ which registries are trusted or hold a token."""
 from __future__ import annotations
 
 import hashlib
+import os
 import subprocess
 import types
 from pathlib import Path
@@ -12,12 +13,19 @@ from typing import Any
 
 import pytest
 
+from cordon_scanner.foundation.errors import ConfigError
 from cordon_scanner.intel.registries.private_registries import PrivateRegistries
 from cordon_scanner.sources.install.cache import VerdictCache
 from cordon_scanner.sources.install.gomod import GoPlanner
 from cordon_scanner.sources.install.guard import InstallGuard
-from cordon_scanner.sources.install.plan import InstallPlan, InstallRefused, PackageFile
+from cordon_scanner.sources.install.plan import (
+    InstallPlan,
+    InstallRefused,
+    PackageFile,
+    Subprocesses,
+)
 from cordon_scanner.sources.install.registries import InstallRegistries
+from cordon_scanner.sources.install.shims import Shims
 
 
 class Built:
@@ -193,3 +201,42 @@ class TestGoRestoresOnlyWhatItSaved:
         with pytest.raises(InstallRefused, match=r"could not resolve"):
             GoPlanner.module("get", [], TestTheGoPlanner.runner(code=1), "go", tmp_path)
         assert not (tmp_path / "go.sum").exists()
+
+
+class TestRunningTheRealTool:
+    def test_the_command_runs_as_typed_and_its_output_is_returned(self, tmp_path: Path) -> None:
+        import sys
+
+        done = Subprocesses.run([sys.executable, "-c", "print('hi')"], tmp_path, dict(os.environ))
+        assert (done.returncode, done.stdout.strip()) == (0, "hi")
+
+    def test_a_tool_that_is_not_on_the_path_is_refused_with_a_hint(self, tmp_path: Path) -> None:
+        with pytest.raises(ConfigError, match=r"nope-tool is not on PATH"):
+            Subprocesses.executable("nope-tool", str(tmp_path))
+
+    def test_a_file_that_cannot_be_read_is_no_shim(self, tmp_path: Path) -> None:
+        assert Subprocesses.is_shim(tmp_path / "missing") is False
+
+
+class TestWhereTheShimsLive:
+    def test_the_variable_names_the_directory_and_the_home_is_the_default(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ) -> None:
+        monkeypatch.setenv("CORDON_SHIM_DIR", str(tmp_path / "shims"))
+        assert Shims.default_directory() == tmp_path / "shims"
+        monkeypatch.delenv("CORDON_SHIM_DIR")
+        monkeypatch.setenv("HOME", str(tmp_path))
+        assert Shims.default_directory() == tmp_path / ".cordon" / "shims"
+
+
+class TestWhetherAShimDirectoryComesFirst:
+    def test_it_does_when_it_is_the_first_entry_of_the_path_and_not_otherwise(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ) -> None:
+        (tmp_path / "a").mkdir()
+        (tmp_path / "b").mkdir()
+        monkeypatch.setenv("PATH", f"{tmp_path / 'a'}{os.pathsep}{tmp_path / 'b'}")
+        assert Shims.on_path(tmp_path / "a") is True
+        assert Shims.on_path(tmp_path / "b") is False
+        monkeypatch.setenv("PATH", "")
+        assert Shims.on_path(tmp_path / "a") is False
