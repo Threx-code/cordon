@@ -248,3 +248,54 @@ class TestConnectionEdges:
             right.sendall(b"stream: OK")
             right.close()
             assert clamav.Clamd._reply(left) == "stream: OK"
+
+
+class TestClamdEdges:
+    """An answer clamd gives that is neither a match nor clean is an error; with no Unix sockets
+    here, a socket path is refused with what to use instead."""
+
+    class Connection:
+        def __init__(self, answer: bytes) -> None:
+            self.answer = answer
+
+        def __enter__(self) -> TestClamdEdges.Connection:
+            return self
+
+        def __exit__(self, *exc: object) -> None:
+            return None
+
+        def sendall(self, data: bytes) -> None:
+            return None
+
+    def test_an_answer_that_is_neither_found_nor_ok_is_an_error(self, monkeypatch) -> None:
+        from cordon_scanner.detect.binary.clamav import Clamd, ClamdError
+
+        monkeypatch.setattr(Clamd, "connect", staticmethod(lambda address: self.Connection(b"")))
+        monkeypatch.setattr(
+            Clamd, "_reply", staticmethod(lambda connection: "stream: Size limit exceeded ERROR")
+        )
+        with pytest.raises(ClamdError, match="clamd answered: stream: Size limit exceeded ERROR"):
+            Clamd.scan_bytes("tcp://127.0.0.1:3310", b"data")
+        monkeypatch.setattr(Clamd, "_reply", staticmethod(lambda connection: "stream: OK"))
+        assert Clamd.scan_bytes("tcp://127.0.0.1:3310", b"data") is None
+
+    def test_without_unix_sockets_a_socket_path_is_refused(self, monkeypatch) -> None:
+        import socket
+
+        from cordon_scanner.detect.binary.clamav import Clamd, ClamdError
+
+        monkeypatch.delattr(socket, "AF_UNIX", raising=False)
+        with pytest.raises(ClamdError, match="Unix sockets are not available here"):
+            Clamd.connect("/run/clamd.sock")
+
+    def test_once_clamd_was_found_gone_the_repository_pass_reports_nothing_more(self) -> None:
+        from types import SimpleNamespace
+
+        from cordon_scanner.detect.base import RepositoryUnit
+        from cordon_scanner.detect.binary.clamav import ClamavDetector
+        from cordon_scanner.foundation.results import Repository
+
+        detector = ClamavDetector()
+        detector._failed = True
+        ctx = SimpleNamespace(config=SimpleNamespace(clamav="tcp://127.0.0.1:3310"))
+        assert tuple(detector.inspect(RepositoryUnit(Repository(root=".")), ctx)) == ()  # type: ignore[arg-type]
