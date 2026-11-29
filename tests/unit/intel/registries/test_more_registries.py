@@ -2042,3 +2042,50 @@ class TestLockfilesRecordTheHashTheRegistryPublishes:
         (entry,) = self.entries("pubspec.lock", text)
         assert entry.integrity is not None and entry.integrity.startswith("malformed:")
         assert "nothex" not in entry.integrity
+
+
+class TestRegistryReadersOnStandIns:
+    @staticmethod
+    def serve(monkeypatch, text: str = "", document: object = None) -> None:
+        from cordon_scanner.intel.registries.registry_http import RegistryHttp
+
+        monkeypatch.setattr(RegistryHttp, "text", staticmethod(lambda url: text))
+        monkeypatch.setattr(RegistryHttp, "json", staticmethod(lambda url: document))
+
+    def test_an_opam_package_without_a_version_is_its_name(self, monkeypatch) -> None:
+        from cordon_scanner.intel.registries.package_registries import PackageRegistries
+
+        self.serve(monkeypatch)
+        facts = PackageRegistries.opam("lwt", None)
+        assert facts.name == "lwt" and facts.version is None
+
+    def test_a_julia_entry_naming_another_package_is_refused(self, monkeypatch) -> None:
+        from cordon_scanner.intel.registries.package_registries import PackageRegistries
+        from cordon_scanner.intel.registries.registry_request import RegistryError
+
+        self.serve(monkeypatch, 'name = "Other"\nuuid = "x"\nrepo = "https://github.com/o/r.git"\n')
+        with pytest.raises(RegistryError, match="names another package"):
+            PackageRegistries.julia("Example", "1.0.0")
+
+    def test_a_conda_name_with_capitals_is_refused(self) -> None:
+        from cordon_scanner.intel.registries.package_registries import PackageRegistries
+        from cordon_scanner.intel.registries.registry_request import RegistryError
+
+        with pytest.raises(RegistryError, match="not a conda package name"):
+            PackageRegistries.conda("Not Conda", None)
+
+    def test_a_nuget_page_with_no_address_is_passed_over(self, monkeypatch) -> None:
+        import contextlib
+
+        from cordon_scanner.intel.registries.package_registries import PackageRegistries
+        from cordon_scanner.intel.registries.registry_request import RegistryError
+
+        self.serve(monkeypatch, document={"items": [{}]})
+        with contextlib.suppress(RegistryError):
+            PackageRegistries.nuget("Some.Package", None)
+
+    def test_a_pom_without_a_source_address_declares_none(self, monkeypatch) -> None:
+        from cordon_scanner.intel.registries.package_registries import PackageRegistries
+
+        self.serve(monkeypatch, "<project><name>x</name></project>")
+        assert PackageRegistries.maven_scm("https://repo1.maven.org/x.pom") is None

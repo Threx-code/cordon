@@ -164,7 +164,7 @@
  "src/cordon_scanner/intel/malware/feed_rules.py": 3,
  "src/cordon_scanner/intel/malware/hallucinated.py": 2,
  "src/cordon_scanner/intel/malware/reuse_delta.py": 1,
- "src/cordon_scanner/intel/registries/package_registries.py": 8,
+ "src/cordon_scanner/intel/registries/package_registries.py": 2,
  "src/cordon_scanner/intel/registries/record_sources/git_hosted.py": 12,
  "src/cordon_scanner/intel/store/zstd.py": 1,
  "src/cordon_scanner/notify/notifier.py": 1,
