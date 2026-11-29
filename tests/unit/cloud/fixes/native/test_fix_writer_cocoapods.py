@@ -45,7 +45,7 @@ class Fixtures:
     @pytest.fixture
     def project(self, tmp_path: Path) -> Path:
         shutil.copy(CAPTURED / "Podfile", tmp_path / "Podfile")
-        shutil.copy(CAPTURED / "Podfile.lock", tmp_path / "Podfile.lock")
+        shutil.copy(CAPTURED / "Podfile.lock.artsy-eigen", tmp_path / "Podfile.lock")
         return tmp_path
 
 
@@ -91,7 +91,7 @@ class TestTheRealProject(Fixtures):
 
     def test_everything_else_in_the_lock_and_the_podfile_is_as_it_was(self, project: Path) -> None:
         DependencyFixer.apply(project, FixSpec.from_options(Kit.options()))
-        before = (CAPTURED / "Podfile.lock").read_text(encoding="utf-8").splitlines()
+        before = (CAPTURED / "Podfile.lock.artsy-eigen").read_text(encoding="utf-8").splitlines()
         after = (project / "Podfile.lock").read_text(encoding="utf-8").splitlines()
         changed = [i for i, (a, b) in enumerate(zip(before, after, strict=True)) if a != b]
         assert len(before) == len(after) and 3 <= len(changed) <= 8

@@ -10,6 +10,7 @@ import io
 import json
 import subprocess
 import urllib.error
+import zlib
 from email.message import Message
 from pathlib import Path
 from typing import Any, ClassVar
@@ -65,11 +66,21 @@ class Locks:
         )
 
 
+class Kept:
+    """The kept archives. One whose files the repository's own scan would flag is kept as the raw deflate of the
+    served bytes and inflated here, so the bytes a test serves are always the ones the host served."""
+
+    @staticmethod
+    def archive(name: str) -> bytes:
+        data = (GIT / name).read_bytes()
+        return zlib.decompress(data, -15) if name.endswith(".deflate") else data
+
+
 class Host:
     """The host's answers: the kept archive for each URL, the requests it was sent, and the answers it gives instead."""
 
     def __init__(self, archives: dict[str, str], redirects: dict[str, str] | None = None) -> None:
-        self.archives = {url: (GIT / name).read_bytes() for url, name in archives.items()}
+        self.archives = {url: Kept.archive(name) for url, name in archives.items()}
         self.redirects = redirects or {}
         self.requests: list[tuple[str, dict[str, str]]] = []
 
@@ -126,8 +137,8 @@ class Fixtures:
 
 class TestGiteaMatch(Fixtures):
     URLS: ClassVar[dict[str, str]] = {
-        f"{Setup.BASE}/api/v1/repos/gitea/gitea-vet/archive/{OLD_VET}.tar.gz": "gitea-gitea-vet-54da2444.tar.gz",
-        f"{Setup.BASE}/api/v1/repos/gitea/gitea-vet/archive/{NEW_VET}.tar.gz": "gitea-gitea-vet-621ce6ac.tar.gz",
+        f"{Setup.BASE}/api/v1/repos/gitea/gitea-vet/archive/{OLD_VET}.tar.gz": "gitea-gitea-vet-54da2444.tar.gz.deflate",
+        f"{Setup.BASE}/api/v1/repos/gitea/gitea-vet/archive/{NEW_VET}.tar.gz": "gitea-gitea-vet-621ce6ac.tar.gz.deflate",
     }
 
     def run(self, host: Host | None = None) -> tuple[dict[str, Any], Host]:
@@ -326,10 +337,10 @@ class TestBudget(Fixtures):
         assert out["fallback"] == "budget" and len(host.requests) == 1
 
     def test_the_bytes_of_both_archives_are_charged_to_one_budget(self) -> None:
-        one = len((GIT / "gitea-gitea-vet-54da2444.tar.gz").read_bytes())
+        one = len(Kept.archive("gitea-gitea-vet-54da2444.tar.gz.deflate"))
         out, _ = self.build(Budget(bytes_=one + 10))
         assert out["fallback"] == "budget"
-        both = one + len((GIT / "gitea-gitea-vet-621ce6ac.tar.gz").read_bytes())
+        both = one + len(Kept.archive("gitea-gitea-vet-621ce6ac.tar.gz.deflate"))
         assert "fallback" not in self.build(Budget(bytes_=both))[0]
 
     def test_more_time_than_the_budget_falls_back(self) -> None:

@@ -45,7 +45,7 @@ class Kit:
 class Fixtures:
     @pytest.fixture
     def project(self, tmp_path: Path) -> Path:
-        shutil.copy(CAPTURED / "MODULE.bazel", tmp_path / "MODULE.bazel")
+        shutil.copy(CAPTURED / "MODULE.bazel.bazel", tmp_path / "MODULE.bazel")
         shutil.copy(CAPTURED / "MODULE.bazel.lock", tmp_path / "MODULE.bazel.lock")
         return tmp_path
 
@@ -84,7 +84,7 @@ class TestTheRealProject(Fixtures):
         added = set(after["registryFileHashes"]) - set(before["registryFileHashes"])
         removed = set(before["registryFileHashes"]) - set(after["registryFileHashes"])
         assert len(added) == 2 and len(removed) == 1
-        original = (CAPTURED / "MODULE.bazel").read_text(encoding="utf-8")
+        original = (CAPTURED / "MODULE.bazel.bazel").read_text(encoding="utf-8")
         assert (project / "MODULE.bazel").read_text(encoding="utf-8").replace(
             '"1.9.1")', '"1.9.0")', 1
         ) == original
@@ -100,7 +100,7 @@ class TestTheRealProject(Fixtures):
                 project, FixSpec.from_options(Kit.options("bazel_ci_rules", "2.1.2", "2.1.3"))
             )
         assert (project / "MODULE.bazel").read_text(encoding="utf-8") == (
-            CAPTURED / "MODULE.bazel"
+            CAPTURED / "MODULE.bazel.bazel"
         ).read_text(encoding="utf-8")
 
     def test_a_dependency_with_no_version_in_the_module_file_is_not_a_pin(
@@ -136,7 +136,7 @@ class TestTogetherOrNeither(Fixtures):
     ) -> None:
         second = project / "tools"
         second.mkdir()
-        shutil.copy(CAPTURED / "MODULE.bazel", second / "MODULE.bazel")
+        shutil.copy(CAPTURED / "MODULE.bazel.bazel", second / "MODULE.bazel")
         shutil.copy(CAPTURED / "MODULE.bazel.lock", second / "MODULE.bazel.lock")
         lock = json.loads((second / "MODULE.bazel.lock").read_text(encoding="utf-8"))
         lock["moduleExtensions"]["@@bazel_skylib+//ext:x.bzl%ext"] = {}
