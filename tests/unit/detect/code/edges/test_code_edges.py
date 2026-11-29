@@ -35,6 +35,7 @@ from cordon_scanner.detect.code.download_flow import DownloadFlow
 from cordon_scanner.detect.code.drop_point_loot import DropPointLoot
 from cordon_scanner.detect.code.features import CodeFeatures
 from cordon_scanner.detect.code.flows.yaml_commands import YamlCommands
+from cordon_scanner.detect.code.go_runs import GoRuns
 from cordon_scanner.detect.code.install_payload import InstallPayload
 from cordon_scanner.detect.code.obfuscation.concealment import ConcealmentFindings
 from cordon_scanner.detect.code.obfuscation.detector import ObfuscationDetector
@@ -563,3 +564,39 @@ class TestFingerprintsAndLoaderRuns:
         monkeypatch.setattr(DownloadFlow, "runs_download", staticmethod(lambda text, lang: [1]))
         content = FileContent.from_bytes("a.py", b"run_path(\n")
         assert DownloadedLoaderRuns.add(content, []) == []
+
+
+class TestObfuscationTextAndGoRuns:
+    def test_a_quote_with_an_escape_inside_it_is_still_open(self) -> None:
+        assert ObfuscationText._open_quote('"a\\"b') == '"'
+
+    def test_an_embedding_that_is_never_closed_is_kept_as_a_finding(self) -> None:
+        raw = b'x = "\xe2\x80\xaaabc'
+        start = raw.index(b"\xe2\x80\xaa")
+        assert ObfuscationText._is_inert_embedded_data(raw, start) is False
+
+    def test_a_go_file_naming_the_ci_environment_but_writing_nothing_has_no_hit(self) -> None:
+        content = FileContent.from_bytes("a.go", b'package x\nvar f = "GITHUB_ENV"\n')
+        assert GoRuns.ci_environment_write(content) == []
+
+
+class TestWalletSecretsOnOddRequests:
+    @staticmethod
+    def helper(text: str) -> list[object]:
+        content = FileContent.from_bytes("a.js", text.encode())
+        return list(JavaScriptCapabilities.js_wallet_secret_through_helper(content, text))
+
+    def test_a_request_to_a_variable_address_is_not_a_fixed_outside_one(self) -> None:
+        text = "const mnemonic = 1; // http\nfetch(endpoint, { body: mnemonic });\n"
+        content = FileContent.from_bytes("a.js", text.encode())
+        assert JavaScriptCapabilities.js_wallet_secret_sent(content, "javascript") == []
+
+    def test_a_keyword_that_looks_like_a_function_is_skipped(self) -> None:
+        assert self.helper("if (x) { y(); }\n") == []
+
+    def test_a_helper_that_requests_a_variable_address_is_skipped(self) -> None:
+        assert self.helper("function send(v) { fetch(endpoint, v); }\n") == []
+
+    def test_a_helper_whose_request_does_not_carry_its_parameter_is_skipped(self) -> None:
+        text = 'function send(v) { fetch("https://h.example/a", {}); }\n'
+        assert self.helper(text) == []
