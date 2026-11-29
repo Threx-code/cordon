@@ -851,3 +851,20 @@ class TestOfOverRules:
         )
         assert [m.rule for m in rules.match(b"q")] == ["a", "b"]
         assert [m.rule for m in rules.match(b"z")] == ["a"]
+
+
+class TestAutomatonEdges:
+    def test_a_needle_given_twice_is_refused(self) -> None:
+        from cordon_scanner.detect.binary.rule_engine.anchoring.automaton import Automaton
+
+        with pytest.raises(ValueError, match="needle is given twice"):
+            Automaton([b"ab", b"ab"], native=False)
+
+    def test_a_wide_xor_match_that_breaks_partway_is_no_match(self) -> None:
+        from cordon_scanner.detect.binary.rule_engine.anchoring.automaton import Compare
+
+        key = 0x21
+        good = bytes(x for b in b"abc" for x in (b ^ key, key))
+        assert Compare.xored_wide(good, 0, b"abc") == 6
+        broken = good[:2] + bytes([good[2] ^ 1]) + good[3:]
+        assert Compare.xored_wide(broken, 0, b"abc") == 0
