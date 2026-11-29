@@ -106,3 +106,115 @@ class TestElfBasics:
         d = Elf.data((DIR / ELF_FIXTURES[0]).read_bytes())
         got = d["import_md5"][0]()
         assert got is None or (isinstance(got, bytes) and len(got) == 32)
+
+
+class TestBuiltExecutables:
+    @staticmethod
+    def executable(*, dynamic: bytes) -> bytes:
+        """An ELF64 little-endian executable: one PT_LOAD over the whole file at 0x400000, one PT_DYNAMIC."""
+        import struct
+
+        head = bytearray(64)
+        head[:16] = b"\x7fELF\x02\x01\x01" + b"\x00" * 9
+        phoff, count = 64, 2
+        dyn_at = phoff + 56 * count
+        size = dyn_at + len(dynamic)
+        struct.pack_into(
+            "<HHIQQQIHHHHHH",
+            head,
+            16,
+            2,
+            62,
+            1,
+            0x400000 + dyn_at,
+            phoff,
+            0,
+            0,
+            64,
+            56,
+            count,
+            64,
+            0,
+            0,
+        )
+        load = struct.pack("<IIQQQQQQ", 1, 5, 0, 0x400000, 0x400000, size, size, 0x1000)
+        dyn = struct.pack(
+            "<IIQQQQQQ",
+            2,
+            6,
+            dyn_at,
+            0x400000 + dyn_at,
+            0x400000 + dyn_at,
+            len(dynamic),
+            len(dynamic),
+            8,
+        )
+        return bytes(head) + load + dyn + dynamic
+
+    def test_segments_the_dynamic_array_and_the_entry_point_are_read(self) -> None:
+        import struct
+
+        dynamic = struct.pack("<QQ", 1, 7) + struct.pack("<QQ", 0, 0) + struct.pack("<QQ", 5, 5)
+        out = Elf.data(self.executable(dynamic=dynamic))
+        assert out["entry_point"] == 64 + 56 * 2
+        assert out["number_of_segments"] == 2 and out["segments"][1]["type"] == 2
+        assert out["dynamic_section_entries"] == 2
+        assert out["dynamic"][0]["type"] == 1 and out["dynamic"][0]["val"] == 7
+
+    def test_a_dynamic_array_with_no_end_runs_to_the_end_of_the_file(self) -> None:
+        import struct
+
+        out = Elf.data(self.executable(dynamic=struct.pack("<QQ", 1, 7) * 3))
+        assert out["dynamic_section_entries"] == 3
+
+    def test_an_entry_point_outside_every_segment_is_absent(self) -> None:
+        import struct
+
+        file = bytearray(self.executable(dynamic=struct.pack("<QQ", 0, 0)))
+        struct.pack_into("<Q", file, 24, 0x900000)
+        assert "entry_point" not in Elf.data(bytes(file))
+
+    def test_a_relocatable_files_entry_is_found_through_its_sections(self) -> None:
+        import struct
+
+        file = bytearray((DIR / "libffi-raw_api.o").read_bytes())
+        struct.pack_into("<Q", file, 24, 0x10)
+        assert isinstance(Elf.data(bytes(file))["entry_point"], int)
+        struct.pack_into("<Q", file, 24, 0x7FFFFFFF)
+        assert "entry_point" not in Elf.data(bytes(file))
+        struct.pack_into("<Q", file, 40, len(file) + 1)
+        assert "entry_point" not in Elf.data(bytes(file))
+
+    def test_an_executable_with_no_program_headers_has_no_entry_point(self) -> None:
+        import struct
+
+        file = bytearray(self.executable(dynamic=struct.pack("<QQ", 0, 0)))
+        struct.pack_into("<H", file, 56, 0)
+        assert "entry_point" not in Elf.data(bytes(file))
+
+    def test_a_dynamic_symbol_table_is_read_as_dynsym(self) -> None:
+        import struct
+
+        file = bytearray((DIR / "libffi-raw_api.o").read_bytes())
+        shoff, shnum = struct.unpack_from("<Q", file, 40)[0], struct.unpack_from("<H", file, 60)[0]
+        for index in range(shnum):
+            at = shoff + 64 * index + 4
+            if struct.unpack_from("<I", file, at)[0] == 2:
+                struct.pack_into("<I", file, at, 11)
+        out = Elf.data(bytes(file))
+        assert out["dynsym_entries"] == 20 and "symtab_entries" not in out
+
+    def test_every_byte_of_the_section_table_damaged_is_read_without_failing(self) -> None:
+        import struct
+
+        original = (DIR / "libffi-raw_api.o").read_bytes()
+        shoff = struct.unpack_from("<Q", original, 40)[0]
+        for at in range(shoff, len(original)):
+            for flip in (0x01, 0x80, 0xFF):
+                damaged = bytearray(original)
+                damaged[at] ^= flip
+                out = Elf.data(bytes(damaged))
+                for kind in ("symtab", "dynsym", "sections"):
+                    rows = out.get(kind)
+                    for index in range(len(rows) if rows else 0):
+                        assert isinstance(rows[index].get("name"), (bytes, type(None)))
