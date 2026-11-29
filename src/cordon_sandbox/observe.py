@@ -448,7 +448,9 @@ class Observer:
                 "rm /tmp/build-tooling.txt\n"
             )
         # The resolver that records lookups (see DNS_LOGGERS). Base64 so no quoting can break it.
-        encoded = base64.b64encode(DNS_LOGGERS[ecosystem].encode("utf-8")).decode("ascii")
+        encoded = base64.b64encode(DnsRecorder.script_for(ecosystem).encode("utf-8")).decode(
+            "ascii"
+        )
         dockerfile += f"RUN mkdir -p /opt/cordon && echo {encoded} | base64 -d > {DNS_LOGGER}\n"
 
         built = subprocess.run(  # noqa: S603  (fixed argv)
@@ -838,7 +840,7 @@ class Observer:
                     artefact.filename,
                     command,
                     nonce,
-                    DNS_LOGGER_COMMAND.get(ecosystem, ""),
+                    DnsRecorder.command_for(ecosystem),
                     canaries,
                     clock_shift_days,
                 ),

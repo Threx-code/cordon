@@ -1,0 +1,563 @@
+"""What is run, in which image, to install each ecosystem's artefact and to use it once (detonation steps).
+
+One entry per ecosystem the scanner knows. `npm`, `pypi` and `rubygems` keep their commands in `observe.py`
+(`Observer.install_command`, `BASE_IMAGES`); every other ecosystem is described here as plain data, and the
+sandbox worker's `steps.py` carries the same data without importing this package. A test on the worker side
+compares the two, so they cannot drift.
+
+An install step is an argument vector over `{artifact}` (the file inside the container, `/work/<name>`).
+`first_use` is what runs the package's code when the install alone does not (the package manager has no
+install hook, so the code first runs when something uses the package); it is empty when the install already
+ran it. Images are pinned by index digest. `prep` is the only phase with a network: it installs the tracer
+and the tool the image lacks, before the artefact is anywhere near the container.
+
+Every ecosystem here was checked with a benign fixture whose install does one known DNS lookup, starts one
+process and writes one file, inside a container with no network: the recorder named exactly that lookup and
+the process and file were seen. The fixtures and their runner are `tools/detonation-fixtures/`.
+
+`gaps` names, per ecosystem, what the step cannot give. A feature guard holds a strict expected failure for
+each, so closing a gap is noticed.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import ClassVar, Final
+
+SH: Final = ("sh", "-c")
+
+
+@dataclass(frozen=True)
+class Run:
+    image: str
+    install: tuple[str, ...]
+    runtime: str = "perl"
+    env: tuple[tuple[str, str], ...] = (("HOME", "/work"),)
+    first_use: tuple[str, ...] = ()
+    prep: tuple[str, ...] = ()
+    tracer: str = "apt"
+    user: str = ""
+    toolchain: frozenset[str] = frozenset()
+    gaps: tuple[str, ...] = ()
+
+
+class EcosystemRuns:
+    UNPACK_SRC: ClassVar[str] = 'mkdir -p /work/src && tar xzf "$1" -C /work/src'
+    COMPOSER_PROJECT: ClassVar[str] = (
+        "import json,os,sys,zipfile\n"
+        "z=zipfile.ZipFile(sys.argv[1])\n"
+        "j=[n for n in z.namelist() if n.endswith('composer.json') and n.count('/')<=1][0]\n"
+        "z.extractall('/work/pkg')\n"
+        "root=os.path.join('/work/pkg',os.path.dirname(j))\n"
+        "m=json.load(open(os.path.join('/work/pkg',j)))\n"
+        "json.dump({'repositories':[{'type':'path','url':root,'options':{'symlink':False,'versions':{m['name']:'1.0.0'}}},"
+        "{'packagist.org':False}],'require':{m['name']:'1.0.0'},'config':{'allow-plugins':True}},open('composer.json','w'))"
+    )
+    GRADLE_LAYOUT: ClassVar[
+        str
+    ] = r"""mkdir -p /work/x && cd /work/x && jar xf "$1" META-INF/maven && p=$(ls META-INF/maven/*/*/pom.properties)
+g=$(sed -n 's/^groupId=//p' $p); a=$(sed -n 's/^artifactId=//p' $p); v=$(sed -n 's/^version=//p' $p)
+d=/work/repo/$(echo $g | tr . /)/$a/$v; mkdir -p $d && cp "$1" $d/$a-$v.jar
+printf '<project><modelVersion>4.0.0</modelVersion><groupId>%s</groupId><artifactId>%s</artifactId><version>%s</version></project>' "$g" "$a" "$v" > $d/$a-$v.pom
+printf '%s:%s:%s' "$g" "$a" "$v" > /work/coords
+jar xf "$1" META-INF/gradle-plugins 2>/dev/null
+ls META-INF/gradle-plugins/*.properties 2>/dev/null | head -1 | xargs -r basename -s .properties > /work/plugin-id; true"""
+    GRADLE_USE: ClassVar[str] = r"""mkdir -p /work/proj && cd /work/proj
+{ printf 'buildscript {\n  repositories { maven { url = uri("/work/repo") } }\n  dependencies { classpath "%s" }\n}\n' "$(cat /work/coords)"
+  test -s /work/plugin-id && printf 'apply plugin: "%s"\n' "$(cat /work/plugin-id)"; } > build.gradle
+echo 'rootProject.name = "p"' > settings.gradle
+gradle --offline --no-daemon help"""
+
+    TERRAFORM_INSTALL: ClassVar[
+        str
+    ] = r"""arch=$(terraform version -json | sed -n 's/.*"platform": *"linux_\([a-z0-9]*\)".*/\1/p')
+rest=$(basename "$1" .zip); rest=${rest#terraform-provider-}; name=${rest%%_*}; ver=${rest#*_}; ver=${ver%%_*}
+d=/work/mirror/registry.terraform.io/local/$name/$ver/linux_$arch; mkdir -p $d && unzip -q -o "$1" -d $d
+mkdir -p /work/cfg && cd /work/cfg
+printf 'terraform {\n  required_providers {\n    %s = {\n      source  = "local/%s"\n      version = "%s"\n    }\n  }\n}\nprovider "%s" {}\n' "$name" "$name" "$ver" "$name" > main.tf
+terraform init -input=false -plugin-dir=/work/mirror"""
+    HELM_HOOKS: ClassVar[str] = (
+        r"""yq -o=json -N '.' /work/rendered.yaml | jq -r 'select(.metadata.annotations["helm.sh/hook"] != null) | ((.spec.template.spec.containers // .spec.containers // [])[]) | ((.command // []) + (.args // [])) | map(@sh) | join(" ")' | while IFS= read -r c; do sh -c "$c"; done"""
+    )
+    ANSIBLE_MODULES: ClassVar[str] = r"""cd /work && export ANSIBLE_COLLECTIONS_PATH=/work/col
+for m in /work/col/ansible_collections/*/*/plugins/modules/*.py; do
+  rel=${m#/work/col/ansible_collections/}; coll=$(echo $rel | cut -d/ -f1,2 | tr / .); mod=$(basename $m .py)
+  printf -- '- hosts: localhost\n  connection: local\n  gather_facts: false\n  tasks:\n    - %s.%s:\n' "$coll" "$mod" > pb.yml
+  ansible-playbook -i localhost, pb.yml
+done"""
+
+    TABLE: ClassVar[dict[str, Run]] = {
+        "cargo": Run(
+            image="rust@sha256:540c902e99c384163b688bbd8b5b8520e94e7731b27f7bd0eaa56ae1960627ab",
+            env=(
+                ("HOME", "/work"),
+                ("CARGO_HOME", "/work/cargo"),
+                ("CARGO_TARGET_DIR", "/work/target"),
+            ),
+            install=(
+                *SH,
+                f"{UNPACK_SRC} && cd /work/src/* && cargo build --offline",
+                "sh",
+                "{artifact}",
+            ),
+            toolchain=frozenset({"crates.io", "index.crates.io", "static.crates.io"}),
+        ),
+        "gomod": Run(
+            image="golang@sha256:167053a2bb901972bf2c1611f8f52c44d5fe7e762e5cab213708d82c421614db",
+            runtime="python3",
+            env=(
+                ("HOME", "/work"),
+                ("GOFLAGS", "-mod=mod"),
+                ("GOPROXY", "off"),
+                ("GOCACHE", "/work/gocache"),
+                ("GOPATH", "/work/gopath"),
+                ("GOTOOLCHAIN", "local"),
+            ),
+            install=(
+                *SH,
+                'mkdir -p /work/src && python3 -m zipfile -e "$1" /work/src && cd /work/src/*/*@* && go build ./...',
+                "sh",
+                "{artifact}",
+            ),
+            first_use=(*SH, "cd /work/src/*/*@* && go test ./..."),
+            gaps=(
+                "go test runs the module's own tests only: a module with none runs nothing of itself",
+            ),
+            toolchain=frozenset({"proxy.golang.org", "sum.golang.org"}),
+        ),
+        "nuget": Run(
+            image="mcr.microsoft.com/dotnet/sdk@sha256:1b955f179b02df4f0eb5fadedaa898cbe44d620a64aab52eec72c8e91d1355b5",
+            env=(
+                ("HOME", "/work"),
+                ("DOTNET_CLI_TELEMETRY_OPTOUT", "1"),
+                ("DOTNET_NOLOGO", "1"),
+                ("DOTNET_SKIP_FIRST_TIME_EXPERIENCE", "1"),
+                ("NUGET_PACKAGES", "/work/nuget"),
+            ),
+            install=(
+                *SH,
+                'mkdir -p /work/feed /work/proj && cp "$1" /work/feed/ && cd /work/proj && base=$(basename "$1" .nupkg)'
+                ' && id=${base%%.[0-9]*} && v=${base#"$id."}'
+                ' && printf "<Project Sdk=\\"Microsoft.NET.Sdk\\"><PropertyGroup><TargetFramework>net8.0</TargetFramework>'
+                '</PropertyGroup><ItemGroup><PackageReference Include=\\"%s\\" Version=\\"%s\\" /></ItemGroup></Project>"'
+                ' "$id" "$v" > proj.csproj && echo "namespace Q { public class D {} }" > D.cs'
+                " && dotnet restore --source /work/feed",
+                "sh",
+                "{artifact}",
+            ),
+            first_use=(*SH, "cd /work/proj && dotnet build --no-restore"),
+            gaps=(
+                "only the package's msbuild props and targets run: its assemblies are never loaded",
+            ),
+            toolchain=frozenset({"api.nuget.org"}),
+        ),
+        "composer": Run(
+            image="composer@sha256:5248900ab8b5f7f880c2d62180e40960cd87f60149ec9a1abfd62ac72a02577c",
+            runtime="python3",
+            tracer="apk",
+            env=(
+                ("HOME", "/work"),
+                ("COMPOSER_HOME", "/work/composer"),
+                ("COMPOSER_ALLOW_SUPERUSER", "1"),
+                ("COMPOSER_NO_INTERACTION", "1"),
+            ),
+            install=(
+                *SH,
+                'mkdir -p /work/proj && cd /work/proj && python3 -c "$2" "$1"'
+                " && composer install --no-interaction",
+                "sh",
+                "{artifact}",
+                COMPOSER_PROJECT,
+            ),
+            toolchain=frozenset({"repo.packagist.org", "packagist.org"}),
+        ),
+        "maven": Run(
+            image="maven@sha256:99e61abcff91a9b1333463bd8451fb18495d6eba9250ac66a338b518f8278320",
+            install=(*SH, 'mkdir -p /work/lib && cp "$1" /work/lib/', "sh", "{artifact}"),
+            first_use=(*SH, "java -jar /work/lib/*.jar"),
+            toolchain=frozenset({"repo.maven.apache.org", "repo1.maven.org"}),
+            gaps=("a jar with no Main-Class is installed but nothing of it runs",),
+        ),
+        "gradle": Run(
+            image="gradle@sha256:7990a44ed0ad609ee740426d3becc69ae7d10a5ed14da7e354ad83cf7ef1d087",
+            env=(("HOME", "/work"), ("GRADLE_USER_HOME", "/work/gh")),
+            install=(*SH, GRADLE_LAYOUT, "sh", "{artifact}"),
+            first_use=(*SH, GRADLE_USE),
+            toolchain=frozenset(
+                {"repo.maven.apache.org", "plugins.gradle.org", "services.gradle.org"}
+            ),
+            gaps=(
+                "a jar with no gradle-plugins descriptor is put on the classpath but no plugin of it is applied",
+            ),
+        ),
+        "conda": Run(
+            image="continuumio/miniconda3@sha256:15f887d74b3ffe0fa21a741bfeaec8ccc8947b527acfb7542eff84ae1bfdd6bf",
+            runtime="python3",
+            env=(("HOME", "/work"), ("CONDA_PKGS_DIRS", "/work/pkgs"), ("CONDA_OFFLINE", "true")),
+            install=(
+                *SH,
+                'conda create -y -p /work/env --offline --no-default-packages >/dev/null 2>&1; conda install -y -p /work/env --offline --no-deps "$1"',
+                "sh",
+                "{artifact}",
+            ),
+            toolchain=frozenset({"repo.anaconda.com", "conda.anaconda.org"}),
+        ),
+        "cran": Run(
+            image="r-base@sha256:fe9b29520eeb5292d814b0958783c0ddfcdab37402967a3e67307604354f98d7",
+            install=(
+                *SH,
+                'mkdir -p /work/lib && R CMD INSTALL --no-docs --library=/work/lib "$1"',
+                "sh",
+                "{artifact}",
+            ),
+            toolchain=frozenset({"cran.r-project.org", "cloud.r-project.org"}),
+        ),
+        "hackage": Run(
+            image="haskell@sha256:2221ee2d1e2e7c91a9a4cee9a62bc06db89e6a7a70d126419a67e4590811c1b1",
+            install=(
+                *SH,
+                'mkdir -p /work/src && tar xzf "$1" -C /work/src && cd /work/src/* && runghc Setup.hs configure --user',
+                "sh",
+                "{artifact}",
+            ),
+            toolchain=frozenset({"hackage.haskell.org"}),
+            gaps=(
+                "a package with the simple build type has no Setup.hs of its own, so nothing of it runs at configure",
+            ),
+        ),
+        "julia": Run(
+            image="julia@sha256:d5ee107d21db337c1d5b32c1c1abb4d5711fc13d8339bee35d48d1512efe0917",
+            env=(
+                ("HOME", "/work"),
+                ("JULIA_DEPOT_PATH", "/work/depot"),
+                ("JULIA_PKG_OFFLINE", "true"),
+                ("JULIA_PKG_SERVER", ""),
+            ),
+            install=(
+                *SH,
+                f"{UNPACK_SRC} && cd /work/src && test ! -f deps/build.jl || julia --startup-file=no --project=. deps/build.jl",
+                "sh",
+                "{artifact}",
+            ),
+            toolchain=frozenset({"pkg.julialang.org", "github.com"}),
+            gaps=(
+                "Pkg.build is not run: it needs the General registry, which a package-less container cannot read",
+            ),
+        ),
+        "hex": Run(
+            image="elixir@sha256:3ba74272df27642b7922b319a46b16d97addd55d0de0bbf96ec91324ebc2d787",
+            env=(
+                ("HOME", "/work"),
+                ("MIX_HOME", "/work/mix"),
+                ("HEX_HOME", "/work/hex"),
+                ("MIX_ENV", "prod"),
+            ),
+            install=(
+                *SH,
+                'mkdir -p /work/src/c && tar xf "$1" -C /work/src && tar xzf /work/src/contents.tar.gz -C /work/src/c'
+                " && cd /work/src/c && mix compile --no-deps-check",
+                "sh",
+                "{artifact}",
+            ),
+            toolchain=frozenset({"repo.hex.pm", "hex.pm"}),
+        ),
+        "pub": Run(
+            image="dart@sha256:3f3877b9a75a1695dd284151d2dab5787bc6cefd04313b6a8e0bee98230d347b",
+            env=(
+                ("HOME", "/work"),
+                ("PUB_CACHE", "/work/pubcache"),
+                ("DART_SUPPRESS_ANALYTICS", "true"),
+            ),
+            install=(
+                *SH,
+                f"{UNPACK_SRC} && cd /work/src && dart pub get --offline",
+                "sh",
+                "{artifact}",
+            ),
+            first_use=(*SH, 'cd /work/src && for f in bin/*.dart; do dart run "$f"; done'),
+            toolchain=frozenset({"pub.dev", "pub.dartlang.org"}),
+            gaps=(
+                "only the package's bin scripts run: a library with none runs nothing of itself",
+            ),
+        ),
+        "opam": Run(
+            image="ocaml/opam@sha256:88d71b75da47317e9761e66d8513a36aa99e2dacbaa89d43fa846ea3327638d0",
+            user="opam",
+            env=(
+                ("HOME", "/home/opam"),
+                ("OPAMROOT", "/home/opam/.opam"),
+                ("OPAMYES", "1"),
+                ("OPAMNOENVNOTICE", "1"),
+            ),
+            install=(
+                *SH,
+                'mkdir -p /tmp/src && tar xzf "$1" -C /tmp/src && cd /tmp/src && opam pin add -n -k path . >/dev/null 2>&1;'
+                " opam install . --assume-depexts",
+                "sh",
+                "{artifact}",
+            ),
+            toolchain=frozenset({"opam.ocaml.org"}),
+        ),
+        "swift": Run(
+            image="swift@sha256:e6aab687b7ec16a68abcf485c6bca8afd481e33fb9c8bd9e74e7abffded12bc4",
+            install=(
+                *SH,
+                f"{UNPACK_SRC} && cd /work/src && swift package dump-package",
+                "sh",
+                "{artifact}",
+            ),
+            toolchain=frozenset({"github.com"}),
+            gaps=(
+                "a manifest that starts a child with Foundation's Process hangs the evaluation: only system() children run",
+            ),
+        ),
+        "conan": Run(
+            image="python@sha256:44cf1793efa7c7a476bb0f2cff81443f4a072c90c1cb127e2924933daa3e8c64",
+            runtime="python3",
+            prep=("pip install --no-cache-dir conan==2.34.0",),
+            env=(("HOME", "/work"), ("CONAN_HOME", "/work/conan")),
+            install=(
+                *SH,
+                f"{UNPACK_SRC} && cd /work/src && conan profile detect --force >/dev/null 2>&1; conan export .",
+                "sh",
+                "{artifact}",
+            ),
+            toolchain=frozenset({"center2.conan.io", "center.conan.io"}),
+            gaps=("conan is pinned by version, not by hash",),
+        ),
+        "vcpkg": Run(
+            image="gcc@sha256:5e927c284bf55a7dc796262e311a0703344f62f41f5621eb56843111b1d37e15",
+            prep=(
+                "apt-get update && apt-get install -y --no-install-recommends git curl zip unzip tar cmake ninja-build"
+                " pkg-config ca-certificates && git clone --depth 1 --branch 2024.11.16 https://github.com/microsoft/vcpkg"
+                " /opt/vcpkg && VCPKG_FORCE_SYSTEM_BINARIES=1 VCPKG_DISABLE_METRICS=1 /opt/vcpkg/bootstrap-vcpkg.sh"
+                " -disableMetrics && chmod -R a+rX /opt/vcpkg",
+            ),
+            env=(
+                ("HOME", "/work"),
+                ("VCPKG_ROOT", "/opt/vcpkg"),
+                ("VCPKG_FORCE_SYSTEM_BINARIES", "1"),
+                ("VCPKG_DISABLE_METRICS", "1"),
+                ("VCPKG_DEFAULT_BINARY_CACHE", "/work/cache"),
+            ),
+            install=(
+                *SH,
+                f"{UNPACK_SRC} && mkdir -p /work/cache && port=$(dirname $(find /work/src -name portfile.cmake | head -1))"
+                ' && name=$(sed -n \'s/.*"name": *"\\([^"]*\\)".*/\\1/p\' $port/vcpkg.json | head -1)'
+                ' && /opt/vcpkg/vcpkg install "$name" --overlay-ports="$port/.."'
+                " --x-buildtrees-root=/work/bt --x-install-root=/work/inst --x-packages-root=/work/pk --binarysource=clear",
+                "sh",
+                "{artifact}",
+            ),
+            toolchain=frozenset({"github.com", "raw.githubusercontent.com"}),
+            gaps=("the vcpkg checkout is pinned by tag, not by commit",),
+        ),
+        "nix": Run(
+            image="nixos/nix@sha256:a09d508c2e46d3a4c7205ff3fa0d506d626a5a966c31e879df7efe737e22f003",
+            tracer="nix",
+            prep=("nix-env -iA nixpkgs.strace nixpkgs.perl",),
+            install=(
+                *SH,
+                f'{UNPACK_SRC} && cd /work/src && nix-build --option sandbox false --option build-users-group "" default.nix',
+                "sh",
+                "{artifact}",
+            ),
+            toolchain=frozenset({"cache.nixos.org"}),
+            gaps=(
+                "the build runs with the Nix sandbox off: the container is the boundary, not Nix's own",
+            ),
+        ),
+        "bazel": Run(
+            image="python@sha256:44cf1793efa7c7a476bb0f2cff81443f4a072c90c1cb127e2924933daa3e8c64",
+            runtime="python3",
+            prep=(
+                "apt-get update && apt-get install -y --no-install-recommends curl ca-certificates zip unzip"
+                " && curl -fsSL -o /usr/local/bin/bazel https://github.com/bazelbuild/bazel/releases/download/7.4.1/bazel-7.4.1-linux-$(uname -m | sed s/aarch64/arm64/)"
+                ' && echo "$(case $(uname -m) in aarch64) echo d7aedc8565ed47b6231badb80b09f034e389c5f2b1c2ac2c55406f7c661d8b88;;'
+                ' *) echo c97f02133adce63f0c28678ac1f21d65fa8255c80429b588aeeba8a1fac6202b;; esac)  /usr/local/bin/bazel"'
+                " | sha256sum -c - && chmod +x /usr/local/bin/bazel",
+            ),
+            user="1000",
+            env=(("HOME", "/work"), ("USER", "work")),
+            install=(
+                *SH,
+                f"{UNPACK_SRC} && cd /work/src && bazel --output_user_root=/work/bz sync"
+                " --repository_cache=/work/rc --noenable_bzlmod --enable_workspace;"
+                " bazel --output_user_root=/work/bz shutdown",
+                "sh",
+                "{artifact}",
+            ),
+            toolchain=frozenset(
+                {
+                    "bcr.bazel.build",
+                    "github.com",
+                    "aka.ms",
+                    "cdn.azul.com",
+                    "maven.google.com",
+                    "mirror.bazel.build",
+                }
+            ),
+            gaps=(
+                "only a WORKSPACE-mode repository rule runs: bzlmod needs the registry's built-in modules",
+            ),
+        ),
+        "cocoapods": Run(
+            image="ruby@sha256:cda9dadf8f3f78c2e0021dc2932170ddf461ff1269ab96e0f931320a315c7b7c",
+            runtime="ruby",
+            user="1000",
+            prep=(
+                "apt-get update && apt-get install -y --no-install-recommends build-essential git perl ca-certificates"
+                " && gem install cocoapods:1.17.0 xcodeproj:1.28.1 --no-document",
+            ),
+            env=(
+                ("HOME", "/work"),
+                ("LANG", "C.UTF-8"),
+                ("LC_ALL", "C.UTF-8"),
+                ("CP_HOME_DIR", "/work/cp"),
+                ("COCOAPODS_DISABLE_STATS", "true"),
+            ),
+            install=(
+                *SH,
+                'mkdir -p /work/src /work/app && tar xzf "$1" -C /work/src && cd /work/app'
+                " && name=$(basename /work/src/*.podspec .podspec)"
+                ' && ruby -rxcodeproj -e "Xcodeproj::Project.new(\\"App.xcodeproj\\").save"'
+                ' && printf "platform :ios, \\"13.0\\"\\ninstall! \\"cocoapods\\", :integrate_targets => false\\ntarget \\"App\\" do\\n'
+                '  pod \\"$name\\", :path => \\"/work/src\\"\\nend\\n" > Podfile && pod install --no-repo-update',
+                "sh",
+                "{artifact}",
+            ),
+            toolchain=frozenset({"cdn.cocoapods.org"}),
+            gaps=("Xcode-linked build steps cannot run on Linux",),
+        ),
+        "terraform": Run(
+            image="hashicorp/terraform@sha256:18f9986038bbaf02cf49db9c09261c778161c51dcc7fb7e355ae8938459428cd",
+            tracer="apk",
+            prep=("apk add --no-cache perl zip unzip bash",),
+            env=(("HOME", "/work"), ("TF_IN_AUTOMATION", "1"), ("CHECKPOINT_DISABLE", "1")),
+            install=(
+                *SH,
+                TERRAFORM_INSTALL,
+                "sh",
+                "{artifact}",
+            ),
+            first_use=(*SH, "cd /work/cfg && terraform plan -input=false"),
+            toolchain=frozenset({"registry.terraform.io", "releases.hashicorp.com"}),
+            gaps=("the provider is looked up under a local namespace, not its own",),
+        ),
+        "helm": Run(
+            image="alpine/helm@sha256:ed9dfc49d43d034df3f9880eb777caf0183e5156508672478b80412c63f3db4f",
+            tracer="apk",
+            prep=("apk add --no-cache perl bash yq jq busybox-extras",),
+            env=(
+                ("HOME", "/work"),
+                ("HELM_CACHE_HOME", "/work/hc"),
+                ("HELM_CONFIG_HOME", "/work/hcf"),
+                ("HELM_DATA_HOME", "/work/hd"),
+            ),
+            install=(
+                *SH,
+                'mkdir -p /work/c && tar xzf "$1" -C /work/c && chart=$(dirname $(ls /work/c/*/Chart.yaml | head -1))'
+                ' && helm lint "$chart" && helm template release "$chart" > /work/rendered.yaml',
+                "sh",
+                "{artifact}",
+            ),
+            first_use=(*SH, HELM_HOOKS),
+            toolchain=frozenset({"charts.helm.sh"}),
+            gaps=("a hook's command runs in this shell, not in the hook's own image",),
+        ),
+        "ansible": Run(
+            image="python@sha256:44cf1793efa7c7a476bb0f2cff81443f4a072c90c1cb127e2924933daa3e8c64",
+            runtime="python3",
+            prep=("pip install --no-cache-dir ansible-core==2.21.6",),
+            env=(
+                ("HOME", "/work"),
+                ("ANSIBLE_HOME", "/work/ans"),
+                ("ANSIBLE_LOCAL_TEMP", "/work/ans/tmp"),
+                ("ANSIBLE_REMOTE_TEMP", "/work/ans/rtmp"),
+                ("ANSIBLE_HOST_KEY_CHECKING", "False"),
+            ),
+            install=(
+                *SH,
+                'ansible-galaxy collection install "$1" -p /work/col --no-deps',
+                "sh",
+                "{artifact}",
+            ),
+            first_use=(*SH, ANSIBLE_MODULES),
+            toolchain=frozenset({"galaxy.ansible.com"}),
+            gaps=(
+                "every module runs with no arguments",
+                "ansible-core is pinned by version, not by hash",
+            ),
+        ),
+        "actions": Run(
+            image="node@sha256:2cf067cfed83d5ea958367df9f966191a942351a2df77d6f0193e162b5febfc0",
+            runtime="node",
+            install=(*SH, 'mkdir -p /work/a && tar xzf "$1" -C /work/a', "sh", "{artifact}"),
+            first_use=("sh", "/opt/cordon/actions_shim.sh", "/work/a"),
+            gaps=(
+                "an action that runs a container image runs its entrypoint script, not its image",
+            ),
+        ),
+        "image": Run(
+            image="python@sha256:44cf1793efa7c7a476bb0f2cff81443f4a072c90c1cb127e2924933daa3e8c64",
+            runtime="python3",
+            install=("python3", "/opt/cordon/imagerun.py", "unpack", "{artifact}", "/work/rootfs"),
+            first_use=(
+                *SH,
+                "python3 /opt/cordon/imagerun.py entry /work/rootfs; python3 /opt/cordon/imagerun.py health /work/rootfs",
+            ),
+            gaps=(
+                "cgroups are not created",
+                "namespaces are not created",
+                "the entrypoint is not PID 1",
+                "the image's volumes are not mounted",
+                "user mapping is not applied",
+                "children of a glibc entrypoint use the host loader and fail when the libc versions differ",
+            ),
+        ),
+        "vscode": Run(
+            image="node@sha256:2cf067cfed83d5ea958367df9f966191a942351a2df77d6f0193e162b5febfc0",
+            runtime="node",
+            prep=(
+                "apt-get update && apt-get install -y --no-install-recommends unzip zip perl && rm -rf /var/lib/apt/lists/*",
+            ),
+            install=(
+                *SH,
+                'mkdir -p /work/ext && unzip -q -o "$1" -d /work/ext',
+                "sh",
+                "{artifact}",
+            ),
+            first_use=("node", "/opt/cordon/extrun.js", "/work/ext"),
+            toolchain=frozenset({"marketplace.visualstudio.com", "open-vsx.org"}),
+            gaps=(
+                "there is no workbench: activation events raised by the UI (commands, views, webviews) are not raised",
+            ),
+        ),
+        "homebrew": Run(
+            image="homebrew/brew@sha256:a033533c465041ed8026ed1954418d5a2c6c62b011962bf07bea1027ccc93a2f",
+            user="linuxbrew",
+            prep=(
+                "rm -f /etc/apt/sources.list.d/github-cli* && apt-get update && apt-get install -y --no-install-recommends strace",
+            ),
+            env=(
+                ("HOME", "/work/h"),
+                ("HOMEBREW_NO_AUTO_UPDATE", "1"),
+                ("HOMEBREW_NO_ANALYTICS", "1"),
+                ("HOMEBREW_NO_INSTALL_FROM_API", "1"),
+                ("HOMEBREW_NO_ENV_HINTS", "1"),
+                ("HOMEBREW_DEVELOPER", "1"),
+            ),
+            install=(
+                *SH,
+                "mkdir -p $HOME && brew tap-new --no-git probe/local >/dev/null 2>&1; d=$(brew --repository probe/local)/Formula"
+                ' && mkdir -p $d && cp "$1" $d/ && brew install --build-from-source probe/local/$(basename "$1" .rb)',
+                "sh",
+                "{artifact}",
+            ),
+            toolchain=frozenset({"formulae.brew.sh", "ghcr.io"}),
+            gaps=(
+                "the image is amd64 only: on an arm64 host it runs emulated and strace does not see its children",
+                "the formula's source is not downloaded: its install block runs only when the source is already local",
+            ),
+        ),
+    }
