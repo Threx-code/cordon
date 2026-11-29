@@ -7,6 +7,8 @@ import types
 from pathlib import Path
 from typing import Any
 
+import pytest
+
 from cordon_scanner.engine.engine import Engine
 from cordon_scanner.engine.pipeline.accumulator import Accumulator
 from cordon_scanner.engine.pipeline.archive_stages import ArchiveStages
@@ -162,3 +164,25 @@ class TestAPluginThatTriedToShadowABuiltIn:
             f.rule_id == "POLICY.PLUGIN.SHADOWED" and "evil-plugin" in f.message
             for f in acc.findings
         )
+
+
+class TestObfuscationOnlyPartlyReversed:
+    def test_a_file_with_more_left_hidden_than_the_tolerance_is_not_lifted(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from cordon_scanner.analysis.shared.deobfuscator import Deobfuscator
+        from cordon_scanner.detect.base import FileUnit
+
+        monkeypatch.setattr(
+            Deobfuscator,
+            "recover",
+            staticmethod(
+                lambda text, language: types.SimpleNamespace(resolved=1, remaining=10, text="x")
+            ),
+        )
+        unit = FileUnit(
+            content=FileContent.from_bytes("a.js", b"String.fromCharCode(1, 2)"),
+            language="javascript",
+        )
+        units = Units(Engine(Config.default().with_overrides(use_cache=False, offline=True)))
+        assert units.deobfuscated([unit]) == []
