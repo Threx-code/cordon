@@ -356,3 +356,64 @@ class TestDerAtItsEdges:
 
         monkeypatch.setattr(der.hashlib, "new", missing)
         assert Hash.compute("sha256", b"x") is None
+
+
+class TestPkcs9Countersignatures:
+    """The legacy (PKCS #9) countersignature, read step by step: a signer info built here that names a
+    certificate of the signed fixture, with or without each attribute the reader needs."""
+
+    SHA256 = bytes.fromhex("0609608648016503040201") + b"\x05\x00"
+    RSA = bytes.fromhex("06092a864886f70d010101") + b"\x05\x00"
+    SIGNING_TIME = bytes.fromhex("06092a864886f70d010905")
+    MESSAGE_DIGEST = bytes.fromhex("06092a864886f70d010904")
+
+    @staticmethod
+    def seal(tag: int, body: bytes) -> bytes:
+        return TestCountersignCertSetOpacity._reseal(tag, body)
+
+    def certificates(self) -> tuple[list[Any], bytes]:
+        data = (DIR / "cpython-wmi.pyd").read_bytes()
+        at = int.from_bytes(data[0x3C:0x40], "little")
+        is64 = int.from_bytes(data[at + 0x18 : at + 0x1A], "little") == 0x20B
+        table = at + (16 if is64 else 0) + 0x98
+        addr = int.from_bytes(data[table : table + 4], "little")
+        length = int.from_bytes(data[addr : addr + 4], "little")
+        _, signed = rs.Pkcs7.parse(data[addr + 8 : addr + length])
+        assert signed is not None
+        return list(signed.certs), signed.signers[0].signature
+
+    def signer(
+        self, cert: Any, *, time: bool = True, digest: bool = True, algorithm: bytes = SHA256
+    ) -> Tlv:
+        seal = self.seal
+        attrs = b""
+        if time:
+            attrs += seal(0x30, self.SIGNING_TIME + seal(0x31, seal(0x17, b"250101000000Z")))
+        if digest:
+            attrs += seal(0x30, self.MESSAGE_DIGEST + seal(0x31, seal(0x04, b"\x11" * 32)))
+        sid = seal(0x30, cert.issuer.raw + seal(0x02, cert.serial_bytes))
+        body = seal(0x02, b"\x01") + sid + seal(0x30, algorithm) + seal(0xA0, attrs)
+        body += seal(0x30, self.RSA) + seal(0x04, b"\x01" * 256)
+        return Tlv.decode(seal(0x30, body))
+
+    def test_a_value_that_is_no_signer_info_is_an_empty_countersignature(self) -> None:
+        out = rs.Countersign.from_pkcs9(Tlv.decode(b"\x02\x01\x01"), [], b"", 0)
+        assert (out.sign_time, out.digest_alg, out.verified) == (0, None, False)
+
+    def test_each_missing_step_stops_the_reading_there(self) -> None:
+        certs, parent = self.certificates()
+        cert = certs[0]
+        no_time = rs.Countersign.from_pkcs9(self.signer(cert, time=False), certs, parent, 0)
+        assert (no_time.sign_time, no_time.digest_alg, no_time.chain) == (0, "sha256", None)
+        unknown_signer = rs.Countersign.from_pkcs9(self.signer(cert), [], parent, 0)
+        assert unknown_signer.sign_time == 1735689600 and unknown_signer.chain is None
+        no_digest = rs.Countersign.from_pkcs9(self.signer(cert, digest=False), certs, parent, 0)
+        assert no_digest.chain is not None and not no_digest.digest
+        odd = bytes.fromhex("06032a0304") + b"\x05\x00"
+        unknown_hash = rs.Countersign.from_pkcs9(self.signer(cert, algorithm=odd), certs, parent, 0)
+        assert not unknown_hash.digest and not unknown_hash.verified
+
+    def test_a_signature_that_is_not_the_certificates_is_not_verified(self) -> None:
+        certs, parent = self.certificates()
+        out = rs.Countersign.from_pkcs9(self.signer(certs[0]), certs, parent, 0)
+        assert out.digest == b"\x11" * 32 and not out.verified
