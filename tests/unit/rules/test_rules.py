@@ -807,3 +807,23 @@ class TestTheSampleRunnerAtItsEdges:
         pack = RulesHelpers.load(text)
         monkeypatch.setattr(AstProviders, "ast_provider_for", staticmethod(lambda language: None))
         assert RuleTester._sample_matches(pack.rules[0], "eval(x)") is None
+
+
+class TestPatternCompilerEdges:
+    def test_an_atomic_group_gives_its_literal_as_the_prefilter(self) -> None:
+        assert PatternCompiler._extract_prefilter(rb"(?>child_process)\.exec") != ()
+
+    def test_bounded_repeats_nested_past_their_product_are_refused(self) -> None:
+        with pytest.raises(UnsafePatternError, match="nested repeats multiply"):
+            PatternCompiler.validate_pattern("(?:(?:ab){1,900}c){1,900}", rule_id="T.1")
+
+    def test_a_backreference_is_refused_even_when_the_parser_cannot_read_the_pattern(
+        self, monkeypatch
+    ) -> None:
+        monkeypatch.setattr(PatternCompiler, "_parse", staticmethod(lambda pattern, rule_id: None))
+        with pytest.raises(UnsafePatternError, match="backreference"):
+            PatternCompiler.validate_pattern(r"(a)\1", rule_id="T.2")
+
+    def test_a_node_that_is_not_one_opcode_is_no_wildcard(self) -> None:
+        assert PatternCompiler._is_wildcard([1, 2]) is False
+        assert PatternCompiler._is_wildcard([object()]) is False
