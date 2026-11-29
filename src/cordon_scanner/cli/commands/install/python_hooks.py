@@ -173,8 +173,7 @@ class BuildRetry:
             InstallGuard.fetch(
                 InstallPlan("pypi", tools), self.scratch, self.context.registries.fetch
             )
-        if done is None:
-            return 1
+        assert done is not None  # noqa: S101 - ROUNDS is positive, so the loop ran at least once
         for stream, text in ((sys.stdout, done.stdout), (self.context.out, done.stderr)):
             if text:
                 print(text.rstrip()[-4000:], file=stream)

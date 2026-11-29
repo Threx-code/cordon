@@ -118,6 +118,13 @@ class TestTest(_Base):
         assert "X.1 [positive] did not match" in err
         assert "sample: abc" in err
 
+    def test_when_every_sample_passes_the_rules_with_samples_are_counted(
+        self, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        monkeypatch.setattr(tester.RuleTester, "run", staticmethod(lambda pack: []))
+        assert self.run("test") == int(ExitCode.CLEAN)
+        assert "all samples passed (" in capsys.readouterr().out
+
 
 class TestDiff(_Base):
     def test_a_rule_made_weaker_is_named_with_each_way_it_was_weakened_and_does_not_fail_an_unprotected_one(

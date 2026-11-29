@@ -132,6 +132,19 @@ class TestTheReleaseComparison:
         )
         assert out is result
 
+    def test_what_the_comparison_found_is_said_unless_quiet(self, tmp_path, capsys) -> None:
+        root = Enrich.package(tmp_path / "now")
+        result = Enrich.scanned(root)
+        earlier = Enrich.package(tmp_path / "before")
+        ScanEnrichment.add_release_diff(
+            Enrich.flags(compare_with=str(earlier), quiet=False),
+            root,
+            result,
+            Config.default(),
+            None,
+        )
+        assert "compared with before: no new install hooks" in capsys.readouterr().err
+
 
 class TestRegistryAndIssuers:
     def test_the_registrys_description_adds_its_findings(self, tmp_path, monkeypatch) -> None:

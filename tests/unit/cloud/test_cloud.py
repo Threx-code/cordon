@@ -500,6 +500,19 @@ class TestTheCommandLine(CloudFixtures):
         assert CommandLine.main(["logout"]) == 0
         assert not (Path(auth.CloudAuth.config_dir()) / auth.CREDENTIALS_NAME).exists()
 
+    def test_a_sign_in_the_cloud_refuses_is_a_config_error_and_saves_nothing(
+        self, monkeypatch, capsys
+    ) -> None:
+        from cordon_scanner.cloud import CloudError
+
+        def refuse(url):
+            raise CloudError("device sign-in is not enabled for this organisation")
+
+        monkeypatch.setattr(auth.CloudAuth, "start_device_flow", staticmethod(refuse))
+        assert CommandLine.main(["login", "--url", API]) == 3
+        assert "device sign-in is not enabled" in capsys.readouterr().err
+        assert not (Path(auth.CloudAuth.config_dir()) / auth.CREDENTIALS_NAME).exists()
+
 
 class TestSigningOut(CloudFixtures):
     """`cordon logout` ends the sign-in in the cloud (RFC 7009), not only the file on this machine."""
