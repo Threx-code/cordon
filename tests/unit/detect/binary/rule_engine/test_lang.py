@@ -718,6 +718,8 @@ class TestPatternsTooLargeToLayOut:
             "/(" + "b" * 40000 + "|c)d/",
             "/(a{0}){2,3}/",
         ],
+        # short ids: a test id becomes an environment variable, which Windows caps at 32,767 characters
+        ids=["many-optional", "long-alternative", "empty-repeat"],
     )
     def test_each_is_refused_rather_than_laid_out_wrong(self, definition: str) -> None:
         with pytest.raises(RuleError, match=r"too (complex|large) to lay out"):
