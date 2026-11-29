@@ -82,3 +82,74 @@ class TestDescriptions:
 
     def test_the_values_fit_the_declaration(self) -> None:
         assert Data.conforms(FileType.SCHEMA, FileType.data(Headers.elf(64, 1, 3, 62))) == []
+
+
+class TestHeadersAtTheirEdges:
+    @staticmethod
+    def elf(machine: int, flags: int, kind: int = 2, order: int = 2) -> bytes:
+        import struct
+
+        head = bytearray(64)
+        head[:4] = b"\x7fELF"
+        head[4], head[5], head[6] = 1, order, 1
+        fmt = ">" if order == 2 else "<"
+        struct.pack_into(fmt + "HH", head, 16, kind, machine)
+        struct.pack_into(fmt + "I", head, 36, flags)
+        return bytes(head)
+
+    @staticmethod
+    def pe(*, magic: int = 0x10B, clr: bool = False, extra: bytes = b"") -> bytes:
+        import struct
+
+        file = bytearray(0x400)
+        file[:2] = b"MZ"
+        struct.pack_into("<I", file, 0x3C, 0x80)
+        file[0x80:0x84] = b"PE\x00\x00"
+        struct.pack_into("<HHIIIHH", file, 0x84, 0x14C, 1, 0, 0, 0, 0xE0, 0x102)
+        opt = 0x98
+        struct.pack_into("<H", file, opt, magic)
+        struct.pack_into("<H", file, opt + 68, 3)
+        struct.pack_into("<I", file, opt + 92, 16)
+        if clr:
+            struct.pack_into("<II", file, opt + 96 + 14 * 8, 0x2000, 0x48)
+        return bytes(file) + extra
+
+    def test_elf_headers_with_no_byte_order_an_unknown_type_or_sparc_flags(self) -> None:
+        from cordon_scanner.detect.binary.modules.file_type import Elf
+
+        assert Elf.describe(b"\x7fELF\x01\x09")[0] == Elf.describe(b"")[0]
+        assert Elf.describe(self.elf(18, 0, kind=0x7777))[1] == "application/octet-stream"
+        sparc = Elf.describe(self.elf(18, 0x100 | 1))[0]
+        assert "V8+ Required" in sparc and "partial store ordering" in sparc
+
+    def test_pe_headers_dotnet_nullsoft_and_a_bad_optional_header(self) -> None:
+        from cordon_scanner.detect.binary.modules.file_type import Pe
+
+        assert "Mono/.Net assembly" in Pe.describe(self.pe(clr=True))[0]
+        assert (
+            "Nullsoft Installer" in Pe.describe(self.pe(extra=b"\xef\xbe\xad\xdeNullsoftInst"))[0]
+        )
+        assert Pe.describe(self.pe(magic=0x999)) == (
+            "MS-DOS executable",
+            "application/octet-stream",
+        )
+
+    def test_a_dos_stub_with_an_ne_header_and_a_plain_one(self) -> None:
+        import struct
+
+        from cordon_scanner.detect.binary.modules.file_type import Pe
+
+        ne = bytearray(0x200)
+        ne[:2] = b"MZ"
+        struct.pack_into("<I", ne, 0x3C, 0x80)
+        ne[0x80:0x82] = b"NE"
+        ne[0x80 + 0x36] = 2
+        struct.pack_into("<H", ne, 0x80 + 0x0C, 0x8000)
+        ne[0x80 + 0x3F], ne[0x80 + 0x3E] = 3, 10
+        text, mime = Pe.describe(bytes(ne))
+        assert (
+            mime == "application/x-ms-ne-executable" and "Windows" in text and "DLL or font" in text
+        )
+        plain = bytearray(0x100)
+        plain[:2] = b"MZ"
+        assert Pe.describe(bytes(plain)) == ("MS-DOS executable", "application/octet-stream")
