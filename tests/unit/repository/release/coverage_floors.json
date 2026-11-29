@@ -436,7 +436,6 @@
  "src/cordon_scanner/foundation/secrets/keychain.py": 6,
  "src/cordon_scanner/foundation/signatures/der.py": 8,
  "src/cordon_scanner/foundation/signatures/dsa.py": 3,
- "src/cordon_scanner/foundation/signatures/ecdsa.py": 21,
  "src/cordon_scanner/foundation/text/confusion_versions.py": 1,
  "src/cordon_scanner/foundation/text/encoding.py": 5,
  "src/cordon_scanner/foundation/text/match_shape.py": 1,
