@@ -295,3 +295,22 @@ class TestTheDeferredPass:
         assert detector.defers(ctx) is False  # type: ignore[arg-type]
         path.write_text(self.DEFERRED, encoding="utf-8")
         assert RuleFileDetector().defers(ctx) is True  # type: ignore[arg-type]
+
+
+class TestTheRuleFileEnginesFactModules:
+    def test_each_imported_fact_module_is_made_for_the_file(self, tmp_path) -> None:
+        from cordon_scanner.detect.base import FileUnit
+        from cordon_scanner.detect.binary.rule_files import RuleFileEngine
+
+        rules = tmp_path / "r.yar"
+        rules.write_text(
+            'import "package" import "js" import "python" rule r { condition: defined python.flows }',
+            encoding="utf-8",
+        )
+        engine = RuleFileEngine(str(rules), use_cache=False)
+        ctx = Fixture.ctx()
+        ctx.scan_facts = {}
+        unit = FileUnit(
+            content=FileContent.from_bytes("setup.py", b"import os\n"), language="python"
+        )
+        assert set(engine.fact_modules(unit, ctx)) == {"package", "js", "python"}

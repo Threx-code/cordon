@@ -136,7 +136,7 @@
  "src/cordon_scanner/detect/binary/rule_engine/pattern_readers.py": 1,
  "src/cordon_scanner/detect/binary/rule_engine/scan.py": 31,
  "src/cordon_scanner/detect/binary/rule_engine/shapes.py": 1,
- "src/cordon_scanner/detect/binary/rule_files.py": 4,
+ "src/cordon_scanner/detect/binary/rule_files.py": 3,
  "src/cordon_scanner/detect/binary/rule_layers.py": 1,
  "src/cordon_scanner/detect/code/capability/composites.py": 9,
  "src/cordon_scanner/detect/code/capability/destinations.py": 5,
