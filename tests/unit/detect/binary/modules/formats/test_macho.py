@@ -643,3 +643,16 @@ class TestCommandsTooShort:
 
         dex.cur, dex.n = Cursor(b"\x80" * 12), 12
         assert dex.varint(0) is None
+
+
+class TestCommandsTooShortToRead:
+    def test_a_named_main_or_thread_command_shorter_than_its_shape_sets_nothing(self) -> None:
+        from cordon_scanner.detect.binary.modules.formats.macho import Shape
+        from cordon_scanner.detect.binary.modules.layout import Cursor
+
+        cur = Cursor(b"\x00" * 64)
+        out: dict[str, Any] = {"cputype": next(iter(Shape.PROGRAM_COUNTER))}
+        Macho._named(out, cur, Macho.LC_RPATH, 0, 0)
+        Macho._main(out, cur, 0, 0)
+        Macho._unixthread(out, cur, 0, 0, {})
+        assert set(out) == {"cputype"}
