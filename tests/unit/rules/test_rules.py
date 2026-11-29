@@ -827,3 +827,15 @@ class TestPatternCompilerEdges:
     def test_a_node_that_is_not_one_opcode_is_no_wildcard(self) -> None:
         assert PatternCompiler._is_wildcard([1, 2]) is False
         assert PatternCompiler._is_wildcard([object()]) is False
+
+
+class TestARegexWithoutBranches:
+    def test_runs_whole_where_its_prefilter_admits_the_data(self) -> None:
+        import re
+
+        from cordon_scanner.rules.pack import CompiledMatch, MatchKind
+
+        regex = re.compile(rb"dangerous_call\(")
+        compiled = CompiledMatch(kind=MatchKind.REGEX, regex=regex, prefilter=(b"dangerous_call",))
+        assert compiled.regex_for(b"x = dangerous_call(1)") is regex
+        assert compiled.regex_for(b"nothing here") is None
