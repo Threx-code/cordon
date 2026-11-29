@@ -1949,6 +1949,7 @@
   "test_sandbox.py": "sandbox",
   "test_sandbox_canaries.py": "sandbox",
   "test_dns_recorder.py": "sandbox",
+  "test_fetch_oci.py": "sandbox",
   "test_fetch_table.py": "sandbox",
   "test_run_gaps.py": "sandbox",
   "test_runs_table.py": "sandbox",
