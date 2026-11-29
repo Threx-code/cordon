@@ -49,13 +49,20 @@ class EcosystemRuns:
         'json.dump({"repositories":[{"type":"artifact","url":"/work/art"},{"packagist.org":False}],'
         '"require":{m["name"]:m["version"]},"config":{"allow-plugins":True}},open("composer.json","w"))'
     )
-    GRADLE_LAYOUT: ClassVar[str] = (
-        'mkdir -p /work/x && cd /work/x && jar xf "$1" META-INF/maven && p=$(ls META-INF/maven/*/*/pom.properties)'
-        ' && g=$(sed -n "s/^groupId=//p" $p) && a=$(sed -n "s/^artifactId=//p" $p) && v=$(sed -n "s/^version=//p" $p)'
-        ' && d=/work/repo/$(echo $g | tr . /)/$a/$v && mkdir -p $d && cp "$1" $d/$a-$v.jar'
-        ' && printf "<project><modelVersion>4.0.0</modelVersion><groupId>$g</groupId><artifactId>$a</artifactId>'
-        '<version>$v</version></project>" > $d/$a-$v.pom && printf "$g:$a:$v" > /work/coords'
-    )
+    GRADLE_LAYOUT: ClassVar[
+        str
+    ] = r"""mkdir -p /work/x && cd /work/x && jar xf "$1" META-INF/maven && p=$(ls META-INF/maven/*/*/pom.properties)
+g=$(sed -n 's/^groupId=//p' $p); a=$(sed -n 's/^artifactId=//p' $p); v=$(sed -n 's/^version=//p' $p)
+d=/work/repo/$(echo $g | tr . /)/$a/$v; mkdir -p $d && cp "$1" $d/$a-$v.jar
+printf '<project><modelVersion>4.0.0</modelVersion><groupId>%s</groupId><artifactId>%s</artifactId><version>%s</version></project>' "$g" "$a" "$v" > $d/$a-$v.pom
+printf '%s:%s:%s' "$g" "$a" "$v" > /work/coords
+jar xf "$1" META-INF/gradle-plugins 2>/dev/null
+ls META-INF/gradle-plugins/*.properties 2>/dev/null | head -1 | xargs -r basename -s .properties > /work/plugin-id; true"""
+    GRADLE_USE: ClassVar[str] = r"""mkdir -p /work/proj && cd /work/proj
+{ printf 'buildscript {\n  repositories { maven { url = uri("/work/repo") } }\n  dependencies { classpath "%s" }\n}\n' "$(cat /work/coords)"
+  test -s /work/plugin-id && printf 'apply plugin: "%s"\n' "$(cat /work/plugin-id)"; } > build.gradle
+echo 'rootProject.name = "p"' > settings.gradle
+gradle --offline --no-daemon help"""
 
     TERRAFORM_INSTALL: ClassVar[
         str
@@ -109,6 +116,9 @@ done"""
                 "{artifact}",
             ),
             first_use=(*SH, "cd /work/src/*/*@* && go test ./..."),
+            gaps=(
+                "go test runs the module's own tests only: a module with none runs nothing of itself",
+            ),
             toolchain=frozenset({"proxy.golang.org", "sum.golang.org"}),
         ),
         "nuget": Run(
@@ -132,6 +142,9 @@ done"""
                 "{artifact}",
             ),
             first_use=(*SH, "cd /work/proj && dotnet build --no-restore"),
+            gaps=(
+                "only the package's msbuild props and targets run: its assemblies are never loaded",
+            ),
             toolchain=frozenset({"api.nuget.org"}),
         ),
         "composer": Run(
@@ -159,22 +172,18 @@ done"""
             install=(*SH, 'mkdir -p /work/lib && cp "$1" /work/lib/', "sh", "{artifact}"),
             first_use=(*SH, "java -jar /work/lib/*.jar"),
             toolchain=frozenset({"repo.maven.apache.org", "repo1.maven.org"}),
+            gaps=("a jar with no Main-Class is installed but nothing of it runs",),
         ),
         "gradle": Run(
             image="gradle@sha256:7990a44ed0ad609ee740426d3becc69ae7d10a5ed14da7e354ad83cf7ef1d087",
             env=(("HOME", "/work"), ("GRADLE_USER_HOME", "/work/gh")),
             install=(*SH, GRADLE_LAYOUT, "sh", "{artifact}"),
-            first_use=(
-                *SH,
-                'mkdir -p /work/proj && cd /work/proj && printf "buildscript { repositories { maven { url = uri(\\"/work/repo\\") } }'
-                '\\n dependencies { classpath \\"$(cat /work/coords)\\" } }\\napply plugin: \\"probe\\"\\n" > build.gradle'
-                ' && echo "rootProject.name=\\"p\\"" > settings.gradle && gradle --offline --no-daemon help',
-            ),
+            first_use=(*SH, GRADLE_USE),
             toolchain=frozenset(
                 {"repo.maven.apache.org", "plugins.gradle.org", "services.gradle.org"}
             ),
             gaps=(
-                "the plugin id is read from the jar's own gradle-plugins descriptor only when it has one",
+                "a jar with no gradle-plugins descriptor is put on the classpath but no plugin of it is applied",
             ),
         ),
         "conda": Run(
