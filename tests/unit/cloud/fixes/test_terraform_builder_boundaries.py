@@ -27,7 +27,8 @@ class Zips:
         buffer = io.BytesIO()
         with zipfile.ZipFile(buffer, "w") as zipped:
             for name, content in members.items():
-                zipped.writestr(name, content)
+                # A fixed time keeps the archive the same bytes on every run and every test worker.
+                zipped.writestr(zipfile.ZipInfo(name, date_time=(2024, 1, 1, 0, 0, 0)), content)
         return buffer.getvalue()
 
     @staticmethod
