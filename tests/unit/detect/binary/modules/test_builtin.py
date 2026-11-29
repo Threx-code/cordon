@@ -102,3 +102,35 @@ class TestRealFiles:
             literal = value if value.lstrip("-").isdigit() else '"' + value + '"'
             rule = f'import "pe"\nimport "elf"\nrule r {{ condition: {call} == {literal} }}'
             assert Rules.compile(rule).match(data), call
+
+
+class TestDeclaredShapes:
+    def test_a_scalar_names_itself_and_a_nan_reads_as_undefined(self) -> None:
+        import math
+
+        from cordon_scanner.detect.binary.modules.values import Data, Scalar
+
+        assert repr(Scalar.INT) == "Scalar.INT"
+        assert Data.signed(math.nan) is None
+
+    def test_each_wrong_shape_is_named(self) -> None:
+        from cordon_scanner.detect.binary.modules.values import (
+            Data,
+            Dual,
+            Keyed,
+            Record,
+            Scalar,
+            Seq,
+        )
+
+        assert Data.conforms(Record({"a": Scalar.INT}), 5) == [".: not a record"]
+        assert Data.conforms(Seq(Scalar.INT), "x") == [".: not a table"]
+        assert Data.conforms(Seq(Scalar.INT), {-1: 1, "k": 2}) == [
+            "[-1]: a key of the wrong kind",
+            "['k']: a key of the wrong kind",
+        ]
+        assert Data.conforms(Keyed(Scalar.INT), {1: 1}) == ["[1]: a key of the wrong kind"]
+        assert Data.conforms(Dual(Scalar.INT, Scalar.TEXT, ("yara", "yara-x")), 5) == [
+            ".: not a pair of shapes"
+        ]
+        assert Data.conforms(object(), 5) == [".: an unknown declaration"]
