@@ -281,7 +281,6 @@
  "src/cordon_scanner/detect/infra/iac_model.py": 2,
  "src/cordon_scanner/detect/secrets/assembly.py": 6,
  "src/cordon_scanner/detect/secrets/detector.py": 11,
- "src/cordon_scanner/detect/secrets/history.py": 29,
  "src/cordon_scanner/detect/secrets/names.py": 1,
  "src/cordon_scanner/detect/secrets/secrets.py": 8,
  "src/cordon_scanner/detect/secrets/values.py": 1,

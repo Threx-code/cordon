@@ -1966,6 +1966,7 @@
   "test_fail_closed_incomplete.py": "decide",
   "test_script_language_packs.py": "analysis/shared",
   "test_secret_history.py": "detect/secrets",
+  "test_secret_history_edges.py": "detect/secrets",
   "test_secret_transcripts.py": "detect/secrets",
   "test_secrets_assembled.py": "detect/secrets",
   "test_secret_policy.py": "detect/secrets",
