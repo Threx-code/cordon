@@ -1254,6 +1254,7 @@
   "test_sevenzip.py": "sources",
   "test_sevenzip_headers.py": "sources/archives",
   "test_rar_decoder.py": "sources/archives",
+  "test_declared_size_formats.py": "sources/archives",
   "test_zip_entries.py": "sources",
   "test_archive_typed_by_bytes.py": "sources",
   "test_unopenable_archives.py": "sources",
