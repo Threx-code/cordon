@@ -38,10 +38,10 @@ class TestWhatAPolicyMaySay:
         self,
     ) -> None:
         with pytest.raises(
-            ConfigError, match="policy.fail_on is empty, which would fail on nothing"
+            ConfigError, match=r"policy\.fail_on is empty, which would fail on nothing"
         ):
             ConfigParser._parse_policy({"fail_on": []}, source="cfg")
 
     def test_what_to_fail_on_must_be_a_list(self) -> None:
-        with pytest.raises(ConfigError, match="policy.fail_on must be a list"):
+        with pytest.raises(ConfigError, match=r"policy\.fail_on must be a list"):
             ConfigParser._parse_policy({"fail_on": "high"}, source="cfg")
