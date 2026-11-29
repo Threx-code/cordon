@@ -1,0 +1,267 @@
+"""The table fetchers (`fetch_table.py`), run against registry answers recorded from the real registries (trimmed)."""
+
+from __future__ import annotations
+
+import base64
+import hashlib
+import json
+import urllib.parse
+from pathlib import Path
+from typing import ClassVar
+
+import pytest
+
+from cordon_sandbox.fetch import ALLOWED_HOSTS, ArtefactFetcher
+from cordon_sandbox.fetch_table import FetchTable
+from cordon_sandbox.isolation import IsolationError
+
+ANSWERS = Path(__file__).parent / "fetch_answers"
+
+
+class Recorded:
+    """The recorded answers by URL, and the URLs a fetch asked for."""
+
+    def __init__(self, answers: dict[str, str]) -> None:
+        self.answers = {url: (ANSWERS / name).read_bytes() for url, name in answers.items()}
+        self.asked: list[str] = []
+
+    def get(self, url: str) -> bytes:
+        self.asked.append(url)
+        if url not in self.answers:
+            raise AssertionError(f"asked for a URL that was not recorded: {url}")
+        return self.answers[url]
+
+
+CASES = {
+    "cargo": (
+        "itoa",
+        {"https://crates.io/api/v1/crates/itoa": "cargo.json"},
+        "https://static.crates.io/crates/itoa/itoa-1.0.19.crate",
+        "itoa-1.0.19.crate",
+        "3bd1574e617a9a6c1f8f8181bd7e841e1f20e4277607ef28945765188d6284d4",
+    ),
+    "gomod": (
+        "github.com/pkg/errors",
+        {"https://proxy.golang.org/github.com/pkg/errors/@latest": "gomod.json"},
+        "https://proxy.golang.org/github.com/pkg/errors/@v/v0.9.1.zip",
+        "errors-v0.9.1.zip",
+        None,
+    ),
+    "nuget": (
+        "Newtonsoft.Json",
+        {"https://api.nuget.org/v3-flatcontainer/newtonsoft.json/index.json": "nuget.json"},
+        "https://api.nuget.org/v3-flatcontainer/newtonsoft.json/13.0.4/newtonsoft.json.13.0.4.nupkg",
+        "newtonsoft.json.13.0.4.nupkg",
+        None,
+    ),
+    "cran": (
+        "jsonlite",
+        {"https://crandb.r-pkg.org/jsonlite": "cran.json"},
+        "https://cran.r-project.org/src/contrib/jsonlite_2.0.0.tar.gz",
+        "jsonlite_2.0.0.tar.gz",
+        None,
+    ),
+    "hex": (
+        "jason",
+        {"https://hex.pm/api/packages/jason": "hex.json"},
+        "https://repo.hex.pm/tarballs/jason-1.4.5.tar",
+        "jason-1.4.5.tar",
+        None,
+    ),
+    "pub": (
+        "path",
+        {"https://pub.dev/api/packages/path": "pub.json"},
+        "https://pub.dev/api/archives/path-1.9.1.tar.gz",
+        "path-1.9.1.tar.gz",
+        "75cca69d1490965be98c73ceaea117e8a04dd21217b37b292c9ddbec0d955bc5",
+    ),
+    "composer": (
+        "psr/log",
+        {"https://repo.packagist.org/p2/psr/log.json": "composer.json"},
+        "https://api.github.com/repos/php-fig/log/zipball/f16e1d5863e37f8d8c2a01719f5b34baa2b714d3",
+        "psr-log-3.0.2.zip",
+        None,
+    ),
+    "terraform": (
+        "hashicorp/random@3.6.0",
+        {
+            "https://registry.terraform.io/v1/providers/hashicorp/random/3.6.0/download/linux/amd64": "terraform.json"
+        },
+        "https://releases.hashicorp.com/terraform-provider-random/3.6.0/terraform-provider-random_3.6.0_linux_amd64.zip",
+        "terraform-provider-random_3.6.0_linux_amd64.zip",
+        "aa57384b85622a9f7bfb5d4512ca88e61f22a9cea9f30febaa4c98c68ff0dc21",
+    ),
+    "ansible": (
+        "community.general",
+        {
+            "https://galaxy.ansible.com/api/v3/plugin/ansible/content/published/collections/index/community/general/": "ansible.json",
+            "https://galaxy.ansible.com/api/v3/plugin/ansible/content/published/collections/index/community/general/versions/14.0.1/": "ansible_v.json",
+        },
+        "https://galaxy.ansible.com/api/v3/plugin/ansible/content/published/collections/artifacts/community-general-14.0.1.tar.gz",
+        "community-general-14.0.1.tar.gz",
+        "816291784a3369a888119a6a5d00593beec44d919605ac6553b0a54274470beb",
+    ),
+    "vscode": (
+        "redhat.vscode-yaml@1.14.0",
+        {"https://open-vsx.org/api/redhat/vscode-yaml/1.14.0": "vscode.json"},
+        "https://open-vsx.org/api/redhat/vscode-yaml/1.14.0/file/redhat.vscode-yaml-1.14.0.vsix",
+        "redhat.vscode-yaml-1.14.0.vsix",
+        None,
+    ),
+    "bazel": (
+        "rules_cc@0.0.9",
+        {"https://bcr.bazel.build/modules/rules_cc/0.0.9/source.json": "bazel.json"},
+        "https://github.com/bazelbuild/rules_cc/releases/download/0.0.9/rules_cc-0.0.9.tar.gz",
+        "rules_cc-0.0.9.tar.gz",
+        "sha256-IDeHW5pEVtzkp50RKorohbvEqtlo5lh9ym5k86CQDN8=",
+    ),
+    "maven": (
+        "com.google.code.gson:gson",
+        {
+            "https://repo1.maven.org/maven2/com/google/code/gson/gson/maven-metadata.xml": "maven.xml"
+        },
+        None,
+        None,
+        None,
+    ),
+    "hackage": (
+        "text",
+        {"https://hackage.haskell.org/package/text/preferred": "hackage.json"},
+        "https://hackage.haskell.org/package/text-2.1.5/text-2.1.5.tar.gz",
+        "text-2.1.5.tar.gz",
+        None,
+    ),
+}
+
+
+class TestEachRegistryAnswerIsRead:
+    def test_every_table_ecosystem_has_a_recorded_case(self) -> None:
+        assert set(CASES) | {"gradle"} == set(FetchTable.SPECS)
+
+    @pytest.mark.parametrize("ecosystem", sorted(CASES))
+    def test_the_url_the_filename_and_the_digest_come_from_the_answer(self, ecosystem: str) -> None:
+        package, answers, url, filename, digest = CASES[ecosystem]
+        recorded = Recorded(answers)
+        found = FetchTable.find(ecosystem, package, recorded.get)
+        if url is not None:
+            assert found.url == url
+            assert found.filename == filename
+            assert found.digest == digest
+        else:
+            assert found.url.startswith("https://repo1.maven.org/maven2/com/google/code/gson/gson/")
+            assert found.filename.startswith("gson-") and found.filename.endswith(".jar")
+        assert set(recorded.asked) <= set(recorded.answers), "it asked for something not recorded"
+
+    @pytest.mark.parametrize("ecosystem", sorted(CASES))
+    def test_every_url_it_builds_is_https_on_the_allowlist(self, ecosystem: str) -> None:
+        package, answers, *_ = CASES[ecosystem]
+        recorded = Recorded(answers)
+        found = FetchTable.find(ecosystem, package, recorded.get)
+        for url in [*recorded.asked, found.url]:
+            parts = urllib.parse.urlsplit(url)
+            assert parts.scheme == "https"
+            assert parts.hostname in ALLOWED_HOSTS, url
+            ArtefactFetcher._check_url(url)
+
+    def test_gradle_reads_maven_central_the_same_way(self) -> None:
+        recorded = Recorded(
+            {
+                "https://repo1.maven.org/maven2/com/google/code/gson/gson/maven-metadata.xml": "maven.xml"
+            }
+        )
+        assert FetchTable.find("gradle", "com.google.code.gson:gson", recorded.get).url.endswith(
+            ".jar"
+        )
+
+
+class TestAVersionNamedIsNotLookedUp:
+    def test_a_named_version_skips_the_latest_lookup(self) -> None:
+        recorded = Recorded({})
+        found = FetchTable.find("hex", "jason@1.4.0", recorded.get)
+        assert found.url == "https://repo.hex.pm/tarballs/jason-1.4.0.tar"
+        assert recorded.asked == []
+
+    def test_maven_takes_a_named_version(self) -> None:
+        found = FetchTable.find("maven", "org.example:lib:2.0", Recorded({}).get)
+        assert found.url == "https://repo1.maven.org/maven2/org/example/lib/2.0/lib-2.0.jar"
+
+    def test_a_go_module_with_capitals_is_bang_encoded(self) -> None:
+        found = FetchTable.find("gomod", "github.com/Azure/azure-sdk@v1.0.0", Recorded({}).get)
+        assert found.url == "https://proxy.golang.org/github.com/!azure/azure-sdk/@v/v1.0.0.zip"
+
+
+class TestARegistryAnswerIsNotTrusted:
+    BAD: ClassVar[list[tuple[str, str, bytes]]] = [
+        ("hex", "jason", b"not json"),
+        ("hex", "jason", b'{"latest_stable_version": 7}'),
+        ("pub", "path", b'{"latest": {"version": "9.9.9"}, "versions": []}'),
+        ("cargo", "itoa", b'{"crate": {}}'),
+    ]
+
+    @pytest.mark.parametrize(("ecosystem", "package", "body"), BAD)
+    def test_a_malformed_answer_is_refused_not_guessed(
+        self, ecosystem: str, package: str, body: bytes
+    ) -> None:
+        with pytest.raises(IsolationError):
+            FetchTable.find(ecosystem, package, lambda _url: body)
+
+    def test_a_version_that_could_change_the_url_is_refused(self) -> None:
+        with pytest.raises(IsolationError, match="will not build a URL"):
+            FetchTable.find("hex", "jason@../../x", lambda _url: b"{}")
+
+    def test_an_ecosystem_with_no_table_entry_is_refused(self) -> None:
+        with pytest.raises(IsolationError, match="no table fetcher"):
+            FetchTable.find("npm", "x", lambda _url: b"{}")
+
+    def test_maven_needs_group_and_artifact(self) -> None:
+        with pytest.raises(IsolationError, match="group:artifact"):
+            FetchTable.find("maven", "gson", lambda _url: b"")
+
+
+class TestTheDownloadIsCheckedAgainstTheDigest:
+    @staticmethod
+    def served(monkeypatch: pytest.MonkeyPatch, document: bytes, artefact: bytes) -> None:
+        monkeypatch.setattr(
+            ArtefactFetcher,
+            "_get",
+            staticmethod(
+                lambda url, *, accept: document if accept == "application/json" else artefact
+            ),
+        )
+
+    def test_a_matching_digest_is_accepted(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        artefact = b"crate bytes"
+        digest = hashlib.sha256(artefact).hexdigest()
+        document = (
+            b'{"crate": {"max_stable_version": "1.0.0"}, "versions": [{"num": "1.0.0", "checksum": "%s"}]}'
+            % digest.encode()
+        )
+        self.served(monkeypatch, document, artefact)
+        got = ArtefactFetcher.fetch("cargo", "itoa")
+        assert got.data == artefact
+        assert got.filename == "itoa-1.0.0.crate"
+        assert got.source_url == "https://static.crates.io/crates/itoa/itoa-1.0.0.crate"
+
+    def test_a_different_digest_refuses_the_artefact(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        document = (
+            b'{"crate": {"max_stable_version": "1.0.0"}, "versions": [{"num": "1.0.0", "checksum": "%s"}]}'
+            % (b"0" * 64)
+        )
+        self.served(monkeypatch, document, b"swapped bytes")
+        with pytest.raises(IsolationError, match="does not match the SHA-256"):
+            ArtefactFetcher.fetch("cargo", "itoa")
+
+    def test_an_integrity_string_is_read_as_base64_sha256(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        artefact = b"module archive"
+        integrity = "sha256-" + base64.b64encode(hashlib.sha256(artefact).digest()).decode()
+        document = json.dumps(
+            {"url": "https://github.com/x/y/archive.tar.gz", "integrity": integrity}
+        ).encode()
+        self.served(monkeypatch, document, artefact)
+        assert ArtefactFetcher.fetch("bazel", "rules_cc@0.0.9").data == artefact
+
+    def test_a_download_host_off_the_allowlist_is_refused_before_any_fetch(self) -> None:
+        with pytest.raises(IsolationError, match="outside the fixed allowlist"):
+            ArtefactFetcher._check_url("https://crates.io@attacker.invalid/x.crate")
