@@ -391,7 +391,9 @@ class TestTheDocumentIsChecked:
         path); the walk's paths are still exactly the scan's units, and the context is accepted."""
         from cordon_scanner.foundation.models import Hook
 
-        hook = Hook(kind="install", path="excluded/package.json", name="postinstall", command="node a.js")
+        hook = Hook(
+            kind="install", path="excluded/package.json", name="postinstall", command="node a.js"
+        )
         accepted, why = ContextFacts.accept(
             self.document(
                 context={"tree_paths": ["a.js"], "install_hook_paths": ["excluded/package.json"]},
