@@ -64,6 +64,15 @@ class StandIn:
         return module
 
     @staticmethod
+    def installed(monkeypatch: pytest.MonkeyPatch, module: types.ModuleType) -> None:
+        """`module` as the built extension: in `sys.modules`, and as the package's attribute, which
+        `from cordon_scanner._native import _anchors` reads first once a real build was imported."""
+        import cordon_scanner._native as package
+
+        monkeypatch.setitem(sys.modules, MODULE, module)
+        monkeypatch.setattr(package, "_anchors", module, raising=False)
+
+    @staticmethod
     def use(monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.setattr(Automaton, "MODULE", StandIn.module())
         monkeypatch.setattr(Automaton, "NATIVE", True)
@@ -76,7 +85,7 @@ class TestWhichMatcherRuns:
 
     def test_an_extension_from_another_build_is_not_used(self, monkeypatch) -> None:
         monkeypatch.delenv("CORDON_NO_NATIVE", raising=False)
-        monkeypatch.setitem(sys.modules, MODULE, StandIn.module(ABI=Native.ABI + 1))
+        StandIn.installed(monkeypatch, StandIn.module(ABI=Native.ABI + 1))
         module, why, case = Native.load()
         assert module is None and case == "stale" and "ABI" in why
 
@@ -84,14 +93,14 @@ class TestWhichMatcherRuns:
         monkeypatch.delenv("CORDON_NO_NATIVE", raising=False)
         broken = StandIn.module()
         del broken.hex_hits
-        monkeypatch.setitem(sys.modules, MODULE, broken)
+        StandIn.installed(monkeypatch, broken)
         module, why, case = Native.load()
         assert module is None and case == "stale" and "hex_hits" in why
 
     def test_a_current_extension_is_used(self, monkeypatch) -> None:
         monkeypatch.delenv("CORDON_NO_NATIVE", raising=False)
         current = StandIn.module()
-        monkeypatch.setitem(sys.modules, MODULE, current)
+        StandIn.installed(monkeypatch, current)
         assert Native.load() == (current, "native", "native")
 
     def test_the_status_names_the_native_binary_by_its_digest(self, monkeypatch, tmp_path) -> None:
