@@ -131,10 +131,12 @@ class TestTheGeneratedSetsManifest:
     def _caches(self):
         GeneratedPolicies.generated_rows.cache_clear()
         GeneratedPolicies.generated_meta.cache_clear()
+        GeneratedPolicies.all_policies.cache_clear()
         generated_policies._REFUSED.clear()
         yield
         GeneratedPolicies.generated_rows.cache_clear()
         GeneratedPolicies.generated_meta.cache_clear()
+        GeneratedPolicies.all_policies.cache_clear()
         generated_policies._REFUSED.clear()
 
     @staticmethod
@@ -194,9 +196,13 @@ class TestTheGeneratedSetsManifest:
 class TestCoverageNotesOfTheInfrastructureDetector:
     @pytest.fixture(autouse=True)
     def _caches(self):
+        GeneratedPolicies.generated_rows.cache_clear()
         GeneratedPolicies.generated_meta.cache_clear()
+        GeneratedPolicies.all_policies.cache_clear()
         yield
+        GeneratedPolicies.generated_rows.cache_clear()
         GeneratedPolicies.generated_meta.cache_clear()
+        GeneratedPolicies.all_policies.cache_clear()
 
     @staticmethod
     def _notes(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, meta: dict[str, Any]) -> list[Any]:

@@ -36,10 +36,12 @@ class IacIntegrityFixtures:
         """The loaders are process-cached, which these tests deliberately defeat."""
         generated_policies.GeneratedPolicies.generated_rows.cache_clear()
         generated_policies.GeneratedPolicies.generated_meta.cache_clear()
+        generated_policies.GeneratedPolicies.all_policies.cache_clear()
         generated_policies._REFUSED.clear()
         yield
         generated_policies.GeneratedPolicies.generated_rows.cache_clear()
         generated_policies.GeneratedPolicies.generated_meta.cache_clear()
+        generated_policies.GeneratedPolicies.all_policies.cache_clear()
         generated_policies._REFUSED.clear()
 
 
