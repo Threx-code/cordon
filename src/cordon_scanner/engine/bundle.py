@@ -214,9 +214,7 @@ class Bundle:
                         problems.append(f"member too large: {safe}")
                         continue
                     handle = archive.extractfile(member)
-                    if handle is None:
-                        problems.append(f"member could not be read: {safe}")
-                        continue
+                    assert handle is not None  # noqa: S101 - a regular file always has a handle
                     contents[safe] = handle.read(MAX_MEMBER_BYTES + 1)
         except (tarfile.TarError, OSError) as exc:
             return BundleReport(ok=False, problems=[f"{path} is not a readable bundle: {exc}"]), {}
