@@ -67,8 +67,6 @@ class PublicSuffix:
         if fqdn:
             labels.pop()
         labels.reverse()
-        if not labels:
-            return None
         node = PublicSuffix._trie()
         matched = 0  # labels the prevailing rule covers
         for depth, label in enumerate(labels, 1):

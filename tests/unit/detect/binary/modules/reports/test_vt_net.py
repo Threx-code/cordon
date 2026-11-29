@@ -104,3 +104,32 @@ class TestParseDomain:
     )
     def test_the_suffix_rules(self, name: bytes, size: int | None) -> None:
         assert PublicSuffix.length(name) == size
+
+
+class TestNamesAndRangesThatDoNotRead:
+    @pytest.mark.parametrize(
+        ("raw", "cidr"),
+        [
+            (b"10.0.0.1", b"10.0.0.0"),
+            (b"fe80::1", b"fe80::%eth0/64"),
+            (b"fe80::1%eth0", b"fe80::/64"),
+            (b"\xff", b"10.0.0.0/8"),
+        ],
+    )
+    def test_an_address_or_range_that_does_not_read_is_not_in_range(
+        self, raw: bytes, cidr: bytes
+    ) -> None:
+        from cordon_scanner.detect.binary.modules.reports.vt_net import VtNet
+
+        assert VtNet.in_range(raw, cidr) is False
+
+    def test_names_that_are_not_text_have_no_parts(self) -> None:
+        from cordon_scanner.detect.binary.modules.reports.vt_net import VtNet
+
+        assert VtNet.parse_domain(b"\xffexample.com") is None
+        assert VtNet.parse_domain(b"example.\xff") is None
+
+    def test_a_bare_suffix_is_no_permutation(self) -> None:
+        from cordon_scanner.detect.binary.modules.reports.vt_net import VtNet
+
+        assert VtNet.permutation_of(b"com", b"example.com") is False
