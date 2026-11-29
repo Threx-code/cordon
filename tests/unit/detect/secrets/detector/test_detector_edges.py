@@ -19,7 +19,7 @@ from cordon_scanner.foundation.content import FileContent
 from cordon_scanner.foundation.models import Finding
 from cordon_scanner.foundation.results import Repository
 
-PROVIDER = 'token = "ghp_A1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6Q7r8"\n'
+PROVIDER = 'token = "' + "ghp_" + "A1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6Q7r8" + '"\n'
 GENERIC = 'api_key = "xK9mQ2vL8nR4tY7uW1sZ6bC3dF5gH0jA"\n'
 CONNECTION = 'url = "postgres://admin:S3cr3tPassw0rd9X@prod-db.acme-corp.net:5432/app"\n'
 
