@@ -252,3 +252,12 @@ class TestUnicodeLinkInfo:
         cpl = b"\x00" + bytes(10) + bytes(11) + "applet.cpl\x00".encode("utf-16-le")
         file = Shortcut.header(Lnk.ID_LIST) + Shortcut.id_list(cpl) + struct.pack("<I", 0)
         assert Lnk.data(file)["target_id_list"][0]["cpl_file_path"] == b"applet.cpl"
+
+
+class TestAStreamPastTheData:
+    def test_a_read_within_the_part_but_past_the_data_is_short(self) -> None:
+        from cordon_scanner.detect.binary.modules.formats.lnk import Short, Stream
+        from cordon_scanner.detect.binary.modules.layout import Cursor
+
+        with pytest.raises(Short):
+            Stream(Cursor(b"\x00\x00"), 0, 8).uint(4)
