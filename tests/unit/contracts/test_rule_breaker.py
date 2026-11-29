@@ -73,6 +73,17 @@ class TestTheRate(Isolated):
         ]
 
 
+class TestADamagedRecord(Isolated):
+    def test_a_record_that_is_not_json_or_not_an_object_is_read_as_empty(
+        self, tmp_path: Path
+    ) -> None:
+        store = LocalStore(tmp_path)
+        breaker = RuleBreaker(store)
+        for damaged in (b"{not json", b"[1, 2]"):
+            store.put_blob(KIND, "buckets", damaged, T0.isoformat())
+            assert breaker._read("buckets") == {}
+
+
 class TestTheRuleRunsAsAWarning(Isolated):
     def test_the_demotion_reaches_the_loaded_rule(self, tmp_path: Path) -> None:
         name = "rulepack-zgood.yaml"

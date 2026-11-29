@@ -408,6 +408,16 @@ class TestPolicyBundle(CloudFixtures):
         with pytest.raises(policy.PolicyRejected):
             policy.CloudPolicy.fetch(CloudHelpers.signed_in(cloud), clock=lambda: NOW)
 
+    def test_a_signed_document_of_another_type_is_not_applied(self, cloud) -> None:
+        cloud.bundle = CloudHelpers.bundle(type="cordon.other/v1")
+        with pytest.raises(CloudError, match=r"not a cordon\.policy-bundle/v1 document"):
+            policy.CloudPolicy.fetch(CloudHelpers.signed_in(cloud), clock=lambda: NOW)
+
+    def test_an_expired_bundle_is_said_to_be_expired(self, cloud) -> None:
+        cloud.bundle = CloudHelpers.bundle(expires=NOW - 10)
+        with pytest.raises(CloudError, match="expired policy bundle"):
+            policy.CloudPolicy.fetch(CloudHelpers.signed_in(cloud), clock=lambda: NOW)
+
     def test_offline_uses_the_cache_until_it_expires(self, cloud) -> None:
         cloud.bundle = CloudHelpers.bundle(expires=NOW + 100)
         policy.CloudPolicy.fetch(CloudHelpers.signed_in(cloud), clock=lambda: NOW)

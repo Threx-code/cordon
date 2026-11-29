@@ -237,6 +237,18 @@ class TestProvenance:
         assert "R200" in outcome.decision.reason_codes and outcome.decision.state == "BLOCK"
 
 
+class TestAPointWithNoVerificationSource:
+    def test_it_has_missing_evidence_and_asks_nothing_to_verify(self, tmp_path: Path) -> None:
+        class WithoutProvenance(Calls):
+            def sources(self) -> Sources:
+                return replace(super().sources(), provenance=None)
+
+        calls = WithoutProvenance()
+        outcome = World.run(World.build(tmp_path, calls, rules=SLSA))
+        assert "R200" in outcome.decision.reason_codes and outcome.decision.state == "BLOCK"
+        assert "provenance" not in calls.asked
+
+
 class TestResolveAndAct:
     def test_an_unresolved_name_is_r203_and_the_cloud_is_not_asked(self, tmp_path: Path) -> None:
         calls = Calls()
