@@ -244,10 +244,7 @@ class Bindings(Structure):
             start -= 2
         if start == k:
             return None
-        for j in range(start, k + 1):
-            tok = self.t[j]
-            if tok.kind == "punct" and tok.value not in (".",):
-                return None
+        # Every token from `start` to `k` is a name or a dot: the loop above only steps over those.
         return str(self.t[start + 2].value)
 
     def _assign_base(self, k: int) -> str | None:
