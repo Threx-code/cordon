@@ -290,3 +290,15 @@ class TestThePiecesRefuseWhatTheyCannotRead:
         reader = Zstd.Reader(bytes.fromhex("28b52ffd2000010000"))
         assert reader.readable()
         assert io.BufferedReader(reader).read() == b""
+
+
+class TestASequenceCodeBeyondItsTable:
+    @pytest.mark.parametrize("which", ["ll", "of", "ml"])
+    def test_a_code_no_table_can_have_is_refused(self, which: str) -> None:
+        from cordon_scanner.intel.store.zstd import Frame
+
+        symbols = {"ll": 0, "of": 0, "ml": 0}
+        symbols[which] = 60
+        block = bytes([0x00, 0x01, 0x54, symbols["ll"], symbols["of"], symbols["ml"], 0x01])
+        with pytest.raises(ZstdError, match="beyond the table"):
+            Frame(1 << 20).compressed(block)

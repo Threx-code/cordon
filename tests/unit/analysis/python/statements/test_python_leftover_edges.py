@@ -98,3 +98,33 @@ class TestThePythonTwoOperatorToken:
     def test_a_single_token_spelled_as_the_operator_is_named(self) -> None:
         token = tokenize.TokenInfo(tokenize.OP, "<>", (1, 3), (1, 5), "if a <> b:\n")
         assert PythonTwo._at(token, None, False, 0, "if") == "the <> operator"
+
+
+class TestNvdFilesThatCannotBeRead:
+    def test_a_directory_with_no_file_of_the_name_gives_no_path(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ) -> None:
+        from cordon_scanner.intel.advisories import nvd
+
+        monkeypatch.setattr(nvd, "DATA_DIR", tmp_path / "shipped")
+        monkeypatch.setattr(
+            nvd.AdvisoryFiles, "user_sync_dir", staticmethod(lambda: tmp_path / "synced")
+        )
+        assert nvd.NvdData._path("missing.json") is None
+
+    def test_the_newer_of_two_trusted_copies_is_the_one_read(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ) -> None:
+        import os
+
+        from cordon_scanner.intel.advisories import nvd
+
+        shipped, synced = tmp_path / "shipped", tmp_path / "synced"
+        for root, age in ((shipped, 1_000_000_000), (synced, 1_900_000_000)):
+            root.mkdir()
+            (root / "data.json").write_text("{}", encoding="utf-8")
+            os.utime(root / "data.json", (age, age))
+        monkeypatch.setattr(nvd, "DATA_DIR", shipped)
+        monkeypatch.setattr(nvd.AdvisoryFiles, "user_sync_dir", staticmethod(lambda: synced))
+        monkeypatch.setattr(nvd.AdvisoryFiles, "trusted_user_file", staticmethod(lambda name: b"x"))
+        assert nvd.NvdData._path("data.json") == synced / "data.json"

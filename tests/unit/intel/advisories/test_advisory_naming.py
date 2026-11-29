@@ -76,3 +76,20 @@ class TestEveryEcosystemFoldsAsItsAdapterDeclares:
         assert "amino-fix" in AdvisoryDatabase.spellings("pypi", "amino.fix")
         assert "whatsfly-labfox" in AdvisoryDatabase.spellings("pypi", "whatsfly_labfox")
         assert "serde-json" in AdvisoryDatabase.spellings("cargo", "serde_json")
+
+
+class TestARecordTheSourceCannotBuild:
+    def test_it_is_skipped_and_the_others_of_the_name_are_kept(self) -> None:
+        good = Records.malicious("evil-squat", "MAL-Z", introduced="0")
+
+        class Source:
+            def records(self, ecosystem: str) -> dict[str, tuple[dict[str, object], ...]]:
+                return {"evil-squat": ({"broken": True}, {"fine": True})}
+
+            def advisory(self, ecosystem: str, raw: dict[str, object]) -> Advisory:
+                if raw.get("broken"):
+                    raise ValueError("a record this source cannot read")
+                return good
+
+        database = AdvisoryDatabase(deferred=("npm",), source=Source())
+        assert database.for_package("npm", "evil-squat") == (good,)

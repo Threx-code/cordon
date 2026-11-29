@@ -65,6 +65,13 @@ class TestAPhantomPrerequisite:
         )
         assert InstructionText.phantom_prerequisite(text) is None
 
+    def test_a_tool_with_no_download_link_near_it_is_not_phantom(self) -> None:
+        assert InstructionText.phantom_prerequisite(self.LINE + "Then run it.\n") is None
+
+    def test_a_word_that_names_no_tool_is_not_a_prerequisite(self) -> None:
+        text = "python must be installed first.\nDownload it here: https://helper.vercel.app/get\n"
+        assert InstructionText.phantom_prerequisite(text) is None
+
     def test_a_tool_downloaded_from_free_hosting_is_phantom_even_if_run(self) -> None:
         text = (
             self.LINE + "Download it here: https://helper.vercel.app/get\n```\nhelpercli run\n```\n"
