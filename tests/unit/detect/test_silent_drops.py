@@ -107,3 +107,30 @@ class TestTheFlowFactsAreUnchanged:
         for path in files:
             text = path.read_text(encoding="utf-8", errors="replace")
             assert isinstance(ReachedFlows.facts("pkg:entry", text), dict), path
+
+
+class TestSubmodulesAtTheirEdges:
+    def test_a_quoted_value_is_read_without_its_quotes(self) -> None:
+        from cordon_scanner.detect.source.submodules import GitModules
+
+        sections, problem = GitModules.sections('[submodule "lib"]\n\tpath = "vendor/lib"\n')
+        assert problem is None and sections[0][2]["path"] == "vendor/lib"
+
+    def test_a_checkout_git_cannot_read_is_said_and_its_submodules_still_listed(
+        self, tmp_path, monkeypatch
+    ) -> None:
+        from types import SimpleNamespace
+
+        from cordon_scanner.detect.source.submodules import Submodules
+        from cordon_scanner.foundation.content import FileContent
+
+        text = '[submodule "lib"]\n\tpath = lib\n\turl = https://github.com/o/lib.git\n'
+        unit = SimpleNamespace(
+            path=".gitmodules", content=FileContent.from_bytes(".gitmodules", text.encode())
+        )
+        monkeypatch.setattr(Submodules, "gitlinks", staticmethod(lambda directory: None))
+        records, problems = Submodules.dependencies([unit], tmp_path)  # type: ignore[list-item]
+        assert problems == [
+            (".gitmodules", "git could not read the checkout's index (git ls-files)")
+        ]
+        assert records
