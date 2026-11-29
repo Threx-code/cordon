@@ -220,3 +220,27 @@ class TestAReport:
             json.dumps({"package_name": "a.b\u0000c", "urls": ["http://x", 3, None]}).encode()
         )
         assert f.package_name == b"a.b" and f.urls == [b"http://x"] and f.min_sdk == 0
+
+
+class TestManifestAndResourcesUnderDamage:
+    @staticmethod
+    def members() -> dict[str, bytes]:
+        import io
+        import zipfile
+
+        with zipfile.ZipFile(io.BytesIO((DIR / "full.apk").read_bytes())) as package:
+            return {info.filename: package.read(info) for info in package.infolist()}
+
+    @pytest.mark.parametrize("member", ["AndroidManifest.xml", "resources.arsc"])
+    def test_every_word_damaged_is_read_without_failing(self, member: str) -> None:
+        from dataclasses import asdict
+
+        members = self.members()
+        original = members[member]
+        for at in range(0, len(original) - 4, 4):
+            for word in (0, 0xFFFFFFFF, 0x80008000, 0x7F010000, 0x00000003):
+                damaged = bytearray(original)
+                damaged[at : at + 4] = word.to_bytes(4, "little")
+                facts = Apk.facts(AndroidKit.apk({**members, member: bytes(damaged)}))
+                if facts is not None:
+                    assert isinstance(asdict(facts), dict)
