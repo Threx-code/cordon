@@ -348,3 +348,42 @@ class TestApkSignerEdges:
         assert Apk.dex_strings(bytes(data)) == [b"hi"]
         data[0x6C:0x70] = b"\x82\x01h\x00"  # a two-byte length before the text
         assert Apk.dex_strings(bytes(data)) == [b"h"]
+
+
+class TestStringPoolAndResourceEdges:
+    """A string pool read where its lengths are cut off, and a resource whose value is neither a
+    string nor a reference."""
+
+    @staticmethod
+    def pool(utf8: bool, strings: bytes) -> Any:
+        import struct
+
+        from cordon_scanner.detect.binary.modules.formats.axml import Pool
+        from cordon_scanner.detect.binary.modules.layout import Cursor
+
+        header = struct.pack(
+            "<HHIIIIII", 1, 28, 0, 1, 0, 0x100 if utf8 else 0, 32, 0
+        ) + struct.pack("<I", 0)
+        return Pool(Cursor(header + strings), 0)
+
+    @pytest.mark.parametrize(
+        ("utf8", "strings"),
+        [(True, b""), (True, b"\x02"), (True, b"\x02\x80"), (False, b"\x00\x80")],
+    )
+    def test_a_string_whose_lengths_are_cut_off_is_none(self, utf8: bool, strings: bytes) -> None:
+        assert self.pool(utf8, strings).get(0) is None
+
+    def test_a_two_unit_length_is_read(self) -> None:
+        text = "ab".encode("utf-16-le")
+        assert self.pool(False, b"\x00\x80\x02\x00" + text).get(0) == "ab"
+
+    def test_a_resource_of_another_kind_names_no_string(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from cordon_scanner.detect.binary.modules.formats.axml import BinaryXml, ResourceTable
+
+        table = ResourceTable.__new__(ResourceTable)
+        monkeypatch.setattr(ResourceTable, "_value", lambda self, rid: (BinaryXml.INT_DEC, 5))
+        assert table.string(0x7F010001) is None
+        monkeypatch.setattr(ResourceTable, "_value", lambda self, rid: (BinaryXml.REFERENCE, rid))
+        assert table.string(0x7F010001) is None  # a loop of references is cut
