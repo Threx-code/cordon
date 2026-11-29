@@ -704,3 +704,23 @@ class TestGradingCeilings:
         )
         ceiling = grading._ceiling_for_build_and_tooling()
         assert ceiling is not None and ceiling[0] == "a source map, which is never run"
+
+    def test_a_hand_run_provisioning_script_is_held_low(self) -> None:
+        grading = self.graded(CompositeRuleIds.DROPPER_RULE, "setup.sh", [])
+        grading.matched = ()  # type: ignore[assignment]
+        grading.hand_run_provisioning, grading.own_credential_client = True, False
+        assert grading._ceiling_for_provisioning() == (
+            "a provisioning script a person runs, persisting configuration",
+            Severity.LOW,
+        )
+
+    def test_another_analysers_rule_material_is_held_at_its_ceiling(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from cordon_scanner.analysis.shared.source_paths import SourcePaths
+
+        monkeypatch.setattr(SourcePaths, "is_rule_material_here", staticmethod(lambda *args: True))
+        grading = self.graded(CompositeRuleIds.DROPPER_RULE, "rules/curl-eval.bash", [])
+        grading.compiled.rule.category, grading.compiled.rule.capability = "suspicious", None  # type: ignore[attr-defined]
+        ceiling = grading._ceiling_for_credentials_and_material()
+        assert ceiling is not None and ceiling[0] == "another analyser's rule material"

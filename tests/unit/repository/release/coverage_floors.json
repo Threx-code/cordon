@@ -91,7 +91,7 @@
  "src/cordon_scanner/detect/binary/rule_layers.py": 1,
  "src/cordon_scanner/detect/code/capability/composites.py": 2,
  "src/cordon_scanner/detect/code/capability/destinations.py": 1,
- "src/cordon_scanner/detect/code/capability/grading.py": 9,
+ "src/cordon_scanner/detect/code/capability/grading.py": 3,
  "src/cordon_scanner/detect/code/capability/javascript.py": 1,
  "src/cordon_scanner/detect/code/capability/legitimate_use.py": 3,
  "src/cordon_scanner/detect/code/code_reuse.py": 1,
