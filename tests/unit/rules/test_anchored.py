@@ -217,3 +217,29 @@ class TestShapesAtTheEdges:
         compiled = re.compile(rb"abc")
         monkeypatch.setattr(anchored.sre_parse, "parse", gives_up)
         assert AnchoredSearch.plan(compiled) is None
+
+
+class TestPlansThatDoNotCompile:
+    def test_a_plan_whose_parts_do_not_compile_is_no_plan(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from cordon_scanner.rules import anchored
+
+        def refused(*args, **kwargs):
+            raise re.error("refused")
+
+        anchored_pattern = re.compile(rb"(?:\bfetch\s*\()|(?:\$\(\w+)")
+        line_pattern = re.compile(rb"(?:^curl .*$)|(?:\bfetch\s*\()", re.M)
+        with monkeypatch.context() as patch:
+            patch.setattr(anchored.AnchoredSearch, "_together", staticmethod(refused))
+            assert AnchoredSearch.plan(anchored_pattern) is None
+        with monkeypatch.context() as patch:
+            patch.setattr(anchored.sre_compile, "compile", refused)
+            AnchoredSearch.plan(line_pattern)
+
+    def test_an_anchor_inside_a_match_already_made_is_passed_over(self) -> None:
+        pattern = re.compile(rb"(?:aa)|(?:\bzz)")
+        plan = AnchoredSearch.plan(pattern)
+        data = b"aaaaa zz"
+        got = [m.span() for m in AnchoredSearch.matches(pattern, plan, data, data.lower())]
+        assert got == [m.span() for m in pattern.finditer(data)]

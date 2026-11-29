@@ -147,7 +147,7 @@
  "src/cordon_scanner/intel/registries/record_sources/git_hosted.py": 3,
  "src/cordon_scanner/intel/store/zstd.py": 1,
  "src/cordon_scanner/notify/notifier.py": 1,
- "src/cordon_scanner/rules/anchored.py": 5,
+ "src/cordon_scanner/rules/anchored.py": 3,
  "src/cordon_scanner/rules/fact_terms.py": 1,
  "src/cordon_scanner/rules/tester.py": 1,
  "src/cordon_scanner/sources/previous.py": 2
