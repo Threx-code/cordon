@@ -6,7 +6,7 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from types import SimpleNamespace
-from typing import Any
+from typing import Any, ClassVar
 
 import pytest
 
@@ -80,7 +80,7 @@ class TestAFilesKeyInItsRelease:
 
 
 class TestWhatAnArchiveHolds:
-    MEMBERS: Any = [
+    MEMBERS: ClassVar[Any] = [
         ("pkg.tgz!pkg-1.0/a.js", b"alpha"),
         ("pkg.tgz!pkg-1.0/b.js", b"beta"),
     ]
