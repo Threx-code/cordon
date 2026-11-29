@@ -246,3 +246,59 @@ class TestEditorExtensionsRecord:
         from cordon_scanner.ecosystems.registry import EcosystemRegistry
 
         assert set(EcosystemRegistry.BY_ID) == RecordSources.ecosystems() == ECOSYSTEMS
+
+
+class TestListingsWithNothingToRead:
+    @pytest.mark.parametrize("text", [None, "", "not a date"])
+    def test_a_stamp_that_is_no_date_is_none(self, text) -> None:
+        from cordon_scanner.intel.registries.record_sources.git_hosted import GitHub
+
+        assert GitHub.when(text) is None
+
+    def test_no_dated_release_orders_nothing(self) -> None:
+        from cordon_scanner.intel.registries.record_sources.git_hosted import History
+
+        assert History.releases(["1.0.0"], {}) == []
+
+    def test_listings_of_the_wrong_shape_list_no_versions(self) -> None:
+        from cordon_scanner.intel.registries.record_sources.git_hosted import (
+            BazelSource,
+            HomebrewSource,
+            RepositorySource,
+            VcpkgSource,
+        )
+
+        assert BazelSource().versions("m", []) == ([], {}, {})
+        assert HomebrewSource().versions("f", {}) == ([], {}, {})
+        assert VcpkgSource().versions("p", {"versions": ["not an entry"]})[0] == []
+        assert RepositorySource.facts(None) == ({}, None, "")
+
+    def test_a_yanked_julia_version_is_withdrawn(self) -> None:
+        from cordon_scanner.intel.registries.record_sources.git_hosted import JuliaSource
+
+        versions, withdrawn, _ = JuliaSource().versions(
+            "Example", '["1.0.0"]\ngit-tree-sha1 = "a"\nyanked = true\n'
+        )
+        assert versions == ["1.0.0"] and withdrawn == {"1.0.0": "yanked"}
+
+    def test_a_name_that_is_not_safe_has_no_current_listing(self) -> None:
+        from cordon_scanner.intel.registries.record_sources.git_hosted import BazelSource
+
+        assert BazelSource().current("../escape") is None
+
+    def test_a_listing_served_only_by_the_api_or_not_at_all_gives_no_current_versions(
+        self, monkeypatch
+    ) -> None:
+        from cordon_scanner.intel.registries.record_sources import git_hosted
+        from cordon_scanner.intel.registries.record_sources.base import Document, RecordFetch
+
+        source = git_hosted.BazelSource()
+        monkeypatch.setattr(
+            source, "listing", lambda name: Document(f"https://{git_hosted.GIT_HOST_API}/x")
+        )
+        assert source.current("rules_cc") is None
+        monkeypatch.setattr(source, "listing", lambda name: Document("https://raw.example.test/x"))
+        monkeypatch.setattr(
+            RecordFetch, "_fetch_into", classmethod(lambda cls, wanted, found, token: False)
+        )
+        assert source.current("rules_cc") == []
