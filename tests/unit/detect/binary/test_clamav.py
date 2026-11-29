@@ -215,3 +215,36 @@ class TestWithWorkerProcesses(ClamavFixtures):
         assert "OPERATIONAL.CLAMAV.UNAVAILABLE" not in rules
         assert "MALWARE.CLAMAV.SIGNATURE.001" in rules
         assert result.complete
+
+
+class TestConnectionEdges:
+    def test_a_tcp_host_that_is_not_an_address_is_refused(self) -> None:
+        with pytest.raises(clamav.ClamdError, match="loopback address with a port"):
+            clamav.Clamd.connect("tcp://clamd.example:3310")
+
+    def test_a_closed_loopback_port_is_said_unreachable(self) -> None:
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
+            probe.bind(("127.0.0.1", 0))
+            port = probe.getsockname()[1]
+        with pytest.raises(clamav.ClamdError, match=f"127.0.0.1:{port} could not be reached"):
+            clamav.Clamd.connect(f"tcp://127.0.0.1:{port}")
+
+    def test_a_missing_unix_socket_is_said_unreachable(self, tmp_path) -> None:
+        with pytest.raises(clamav.ClamdError, match="could not be reached"):
+            clamav.Clamd.connect(str(tmp_path / "absent.sock"))
+
+    def test_a_reply_past_its_bound_is_cut(self) -> None:
+        left, right = socket.socketpair()
+        with left, right:
+            sender = threading.Thread(target=lambda: right.sendall(b"x" * (1 << 17)))
+            sender.start()
+            reply = clamav.Clamd._reply(left)
+            sender.join()
+        assert (1 << 16) < len(reply) <= (1 << 16) + 4096
+
+    def test_a_reply_that_ends_without_its_terminator(self) -> None:
+        left, right = socket.socketpair()
+        with left:
+            right.sendall(b"stream: OK")
+            right.close()
+            assert clamav.Clamd._reply(left) == "stream: OK"
