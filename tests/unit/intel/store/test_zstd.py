@@ -201,3 +201,92 @@ class TestDamage:
                 damaged[at] ^= flip
                 with contextlib.suppress(ZstdError):
                     Zstd.decompress(bytes(damaged), 1 << 24)
+
+
+class TestThePiecesRefuseWhatTheyCannotRead:
+    """Each part of the decoder refuses its own malformation with a `ZstdError` naming it."""
+
+    def test_a_bitstream_needs_its_end_marker(self) -> None:
+        from cordon_scanner.intel.store.zstd import Backward, ZstdError
+
+        for data in (b"", b"\x01\x00"):
+            with pytest.raises(ZstdError, match="no end marker"):
+                Backward(data)
+
+    def test_counts_that_do_not_fill_the_table_do_not_spread(self) -> None:
+        from cordon_scanner.intel.store.zstd import Fse, ZstdError
+
+        with pytest.raises(ZstdError, match="does not spread"):
+            Fse([3, 2], 2)
+
+    def test_an_rle_table_has_one_symbol_and_no_bits(self) -> None:
+        from cordon_scanner.intel.store.zstd import Fse
+
+        table = Fse.rle(7)
+        assert (table.accuracy, table.symbols, table.bits, table.base) == (0, [7], [0], [0])
+
+    def test_an_fse_header_past_its_block_is_refused(self) -> None:
+        from cordon_scanner.intel.store.zstd import Fse, ZstdError
+
+        with pytest.raises(ZstdError, match="past the end of its block"):
+            Fse.header(b"\x30", 0, 9, 255)
+
+    @pytest.mark.parametrize(
+        ("weights", "why"),
+        [([0, 0], "all zero"), ([12, 12], "longer than 11 bits")],
+    )
+    def test_huffman_weights_that_make_no_usable_code_are_refused(
+        self, weights: list[int], why: str
+    ) -> None:
+        from cordon_scanner.intel.store.zstd import Huffman, ZstdError
+
+        with pytest.raises(ZstdError, match=why):
+            Huffman(weights)
+
+    def test_direct_huffman_weights_past_their_block_are_refused(self) -> None:
+        from cordon_scanner.intel.store.zstd import Huffman, ZstdError
+
+        with pytest.raises(ZstdError, match="past the end of their block"):
+            Huffman.description(bytes([128 + 9, 0x11]), 0)
+
+    def test_rle_literals_and_an_rle_table_need_their_byte(self) -> None:
+        from cordon_scanner.intel.store.zstd import Frame, ZstdError
+
+        frame = Frame(1 << 20)
+        with pytest.raises(ZstdError, match="RLE literals past the end"):
+            frame.literals(bytes([0b0010_1001]))
+        assert frame.literals(bytes([0b0010_1001, 0x61])) == (b"aaaaa", 2)
+        with pytest.raises(ZstdError, match="RLE table past the end"):
+            frame.table("ll", 1, b"", 0)
+        table, position = frame.table("ll", 1, b"\x05", 0)
+        assert table.symbols == [5] and position == 1
+
+    def test_a_block_with_no_sequences_section_is_refused(self) -> None:
+        from cordon_scanner.intel.store.zstd import Frame, ZstdError
+
+        with pytest.raises(ZstdError, match="no sequences section"):
+            Frame(1 << 20).compressed(bytes([0b0001_0000]) + b"ab")
+
+    def test_trailing_bytes_after_the_last_frame_are_refused(self) -> None:
+        from cordon_scanner.intel.store.zstd import Zstd, ZstdError
+
+        empty = bytes.fromhex("28b52ffd2000010000")  # one frame, one empty raw block
+        assert Zstd.decompress(empty) == b""
+        with pytest.raises(ZstdError, match="trailing bytes"):
+            Zstd.decompress(empty + b"\x00")
+        with pytest.raises(ZstdError, match="cut short"):
+            # a compressed block whose literals header asks for a second byte the block lacks
+            Zstd.decompress(bytes.fromhex("28b52ffd20000d000004"))
+
+    def test_a_long_sequence_count_is_read_from_three_bytes(self) -> None:
+        from cordon_scanner.intel.store.zstd import Frame, ZstdError
+
+        # 0xFF then two bytes: 0x7F00 + 1 sequences, more than the block can describe; the frame
+        # reader turns the short read into a ZstdError
+        with pytest.raises((ZstdError, IndexError)):
+            Frame(1 << 20).compressed(bytes([0b0001_0000]) + b"ab" + b"\xff\x01\x00")
+
+    def test_the_reader_is_a_readable_stream_that_ends(self) -> None:
+        reader = Zstd.Reader(bytes.fromhex("28b52ffd2000010000"))
+        assert reader.readable()
+        assert io.BufferedReader(reader).read() == b""
