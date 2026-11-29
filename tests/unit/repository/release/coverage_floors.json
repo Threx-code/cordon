@@ -118,7 +118,7 @@
  "src/cordon_scanner/detect/binary/executable_record.py": 1,
  "src/cordon_scanner/detect/binary/features.py": 2,
  "src/cordon_scanner/detect/binary/formats.py": 3,
- "src/cordon_scanner/detect/binary/imports.py": 5,
+ "src/cordon_scanner/detect/binary/imports.py": 4,
  "src/cordon_scanner/detect/binary/library_kind.py": 3,
  "src/cordon_scanner/detect/binary/modules/builtin.py": 1,
  "src/cordon_scanner/detect/binary/modules/der.py": 3,
