@@ -228,7 +228,6 @@
  "src/cordon_scanner/judge/calls.py": 4,
  "src/cordon_scanner/judge/providers.py": 12,
  "src/cordon_scanner/model/client.py": 7,
- "src/cordon_scanner/model/features.py": 14,
  "src/cordon_scanner/notify/notifier.py": 1,
  "src/cordon_scanner/rules/anchored.py": 5,
  "src/cordon_scanner/rules/fact_terms.py": 1,

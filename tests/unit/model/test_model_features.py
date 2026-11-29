@@ -202,3 +202,39 @@ class TestThePackageArchiveAtItsLimits:
         monkeypatch.setattr(features, "MAX_FILES", 1)
         assert [n for n, _ in features.PackageArchive.directory(tmp_path)] == ["a.js"]
         assert features.PackageArchive.rooted([]) == []
+
+
+class TestFeaturesOfOddFiles:
+    def test_a_directorys_large_or_unreadable_files_are_left_out(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from cordon_scanner.model import features
+
+        (tmp_path / "big.js").write_bytes(b"x" * 10)
+        (tmp_path / "gone.js").write_bytes(b"y")
+        (tmp_path / "kept.js").write_bytes(b"z")
+        monkeypatch.setattr(features, "MAX_FILE", 5)
+        real = Path.read_bytes
+
+        def read(path: Path) -> bytes:
+            if path.name == "gone.js":
+                raise OSError("unreadable")
+            return real(path)
+
+        monkeypatch.setattr(Path, "read_bytes", read)
+        assert features.PackageArchive.directory(tmp_path) == [("kept.js", b"z")]
+
+    def test_binaries_setup_scripts_documents_and_unreadable_manifests_are_counted(self) -> None:
+        from cordon_scanner.model.features import FileFeatures, PackageFeatures
+
+        files = [
+            ("pkg/lib.exe", b"MZ"),
+            ("pkg/setup.py", b"setup(cmdclass={})"),
+            ("pkg/README.md", b"# readme"),
+            ("package.json", b"{not json"),
+            ("pkg/package.json", b"[]"),
+        ]
+        dense, _ = PackageFeatures.extract(files)
+        assert dense
+        hooks, entries, has_hook = FileFeatures.hook_targets(files)
+        assert (hooks, entries, has_hook) == (set(), set(), True)
