@@ -32,6 +32,11 @@ TEMPLATE = (
     "https.get(url);\n"
     "`https://registry.example/${process.env.TOKEN}`;\n"
 )
+REGISTRY = (
+    'const https = require("https");\n'
+    "const url = `https://registry.npmjs.org/${process.env.NPM_TOKEN}`;\n"
+    "https.get(url);\n"
+)
 FIELDS = (
     "const o = {};\n"
     "o.items[0].secret = process.env.TOKEN;\n"
@@ -40,7 +45,9 @@ FIELDS = (
 
 
 class TestRareJavaScriptShapes:
-    @pytest.mark.parametrize("source", [DEFAULTS, COMPUTED, SPLIT_CHAIN, TEMPLATE, FIELDS])
+    @pytest.mark.parametrize(
+        "source", [DEFAULTS, COMPUTED, SPLIT_CHAIN, TEMPLATE, REGISTRY, FIELDS]
+    )
     def test_each_shape_is_read_without_failing(self, source: str) -> None:
         assert isinstance(JsFlow.flows(source), list)
         assert isinstance(CallResolver().resolve_calls(source), list)
@@ -51,6 +58,10 @@ class TestRareJavaScriptShapes:
             "const f = (a, b): => a;\n",
             "const g = (a: 1 2) => a;\n",
             "const h = (a?: , b) => a;\n",
+            "const i = (a: ;\n",
+            "f((a?: ) => 1);\n",
+            "const j = (a: b => ;\n",
+            "const k = (a: { b: ) => a;\n",
         ],
     )
     def test_an_arrow_whose_cover_does_not_parse_is_read_as_far_as_it_goes(
