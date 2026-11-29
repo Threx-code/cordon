@@ -331,3 +331,158 @@ class TestAskingGitHub:
         monkeypatch.setattr("urllib.request.build_opener", lambda *a: Opener())
         assert GitHubAttestations.get("/repos/a/b") is None
         assert seen == [("https://api.github.com/repos/a/b", "Bearer t0ken")]
+
+
+class StandInCertificate:
+    """A certificate as `_certificate` reads it: names, a signature check, and the flags."""
+
+    def __init__(
+        self,
+        subject: str,
+        issuer: str,
+        *,
+        ca: bool = True,
+        signs: bool = True,
+        code_signing: bool = True,
+    ) -> None:
+        self.subject, self.issuer, self.ca, self.signs, self.code_signing = (
+            subject,
+            issuer,
+            ca,
+            signs,
+            code_signing,
+        )
+
+    def signed_by(self, key: Any) -> bool:
+        return self.signs
+
+    def public_key(self) -> Any:
+        return None
+
+    def is_ca(self) -> bool:
+        return self.ca
+
+    def valid_at(self, when: Any) -> bool:
+        return True
+
+    def extended_key_usages(self) -> list[str]:
+        from cordon_scanner.intel.provenance.x509 import Certificate
+
+        return [Certificate.CODE_SIGNING] if self.code_signing else []
+
+    def subject_alternative_names(self) -> list[tuple[str, str]]:
+        return []
+
+
+class TestTheSigningChain:
+    @staticmethod
+    def check(leaf: StandInCertificate, *chain: StandInCertificate) -> None:
+        from types import SimpleNamespace
+
+        authority = SimpleNamespace(holds=lambda when: True, chain=list(chain))
+        GitHubAttestations._certificate(
+            leaf, None, SimpleNamespace(certificate_authorities=[authority])
+        )  # type: ignore[arg-type]
+
+    ROOT_CA = StandInCertificate("root", "root")
+
+    @pytest.mark.parametrize(
+        ("leaf", "chain", "why"),
+        [
+            (
+                StandInCertificate("leaf", "elsewhere", ca=False),
+                (ROOT_CA,),
+                "not issued by a pinned",
+            ),
+            (
+                StandInCertificate("leaf", "mid", ca=False),
+                (StandInCertificate("mid", "root"), StandInCertificate("root", "root", ca=False)),
+                "chain does not hold",
+            ),
+            (
+                StandInCertificate("leaf", "mid", ca=False),
+                (StandInCertificate("mid", "root", ca=False), ROOT_CA),
+                "not a valid authority",
+            ),
+            (
+                StandInCertificate("leaf", "root", ca=False),
+                (StandInCertificate("root", "above"),),
+                "not self-signed",
+            ),
+            (StandInCertificate("leaf", "root", ca=True), (ROOT_CA,), "is a CA"),
+            (
+                StandInCertificate("leaf", "root", ca=False, code_signing=False),
+                (ROOT_CA,),
+                "not for code signing",
+            ),
+            (
+                StandInCertificate("leaf", "root", ca=False),
+                (ROOT_CA,),
+                "not GitHub's release signer",
+            ),
+        ],
+    )
+    def test_each_break_in_the_chain_is_refused(
+        self, leaf: StandInCertificate, chain: tuple, why: str
+    ) -> None:
+        from cordon_scanner.intel.provenance.sigstore_bundle import BundleError
+
+        with pytest.raises(BundleError, match=why):
+            self.check(leaf, *chain)
+
+
+class TestTheApiRead:
+    @staticmethod
+    def served(
+        monkeypatch: pytest.MonkeyPatch, body: bytes = b"", code: int = 0
+    ) -> list[dict[str, str]]:
+        import io
+        import urllib.request
+
+        sent: list[dict[str, str]] = []
+
+        class Opener:
+            def __init__(self, *handlers: Any) -> None:
+                pass
+
+            def open(self, request: Any, timeout: float) -> Any:
+                sent.append(dict(request.header_items()))
+                if code:
+                    raise urllib.error.HTTPError("https://x.test", code, "no", {}, io.BytesIO())  # type: ignore[arg-type]
+                return io.BytesIO(body)
+
+        monkeypatch.setattr(urllib.request, "build_opener", Opener)
+        return sent
+
+    def test_the_operators_token_is_sent_and_an_answer_past_the_cap_is_refused(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from cordon_scanner.intel.provenance.releases import github_attestations
+
+        monkeypatch.setenv("CORDON_GITHUB_TOKEN", "t")
+        sent = self.served(monkeypatch, b'{"a": 1}')
+        assert GitHubAttestations.get("/x") == {"a": 1} and sent[0]["Authorization"] == "Bearer t"
+        monkeypatch.setattr(github_attestations, "MAX_BYTES", 3)
+        with pytest.raises(ValueError, match="too large"):
+            GitHubAttestations.get("/x")
+
+    def test_a_missing_answer_is_none_and_a_server_error_is_raised(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        self.served(monkeypatch, code=404)
+        assert GitHubAttestations.get("/x") is None
+        self.served(monkeypatch, code=502)
+        with pytest.raises(urllib.error.HTTPError):
+            GitHubAttestations.get("/x")
+
+    def test_a_trusted_root_of_another_media_type_is_refused(self) -> None:
+        from cordon_scanner.intel.provenance.sigstore_bundle import BundleError
+
+        with pytest.raises(BundleError, match="unknown media type"):
+            GitHubRoot({"mediaType": "other"})
+
+    def test_a_statement_that_is_not_in_toto_is_refused(self) -> None:
+        from cordon_scanner.intel.provenance.sigstore_bundle import BundleError
+
+        with pytest.raises(BundleError, match="not an in-toto v1 statement"):
+            GitHubAttestations._statement([], None)  # type: ignore[arg-type]

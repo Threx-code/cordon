@@ -318,9 +318,8 @@ class SecretNames:
         list.
         """
         spaced = re.sub(r"(?<=[a-z0-9])(?=[A-Z])", "_", name)
+        # A split always keeps one part, so `words` is never empty.
         words = re.split(r"[_\-.]+", spaced.strip("_-.").lower())
-        if not words:
-            return False
 
         # A location word ANYWHERE in the name, not only at the end. `path`, `url` and
         # `endpoint` say the value is somewhere to go, and that is true of the name

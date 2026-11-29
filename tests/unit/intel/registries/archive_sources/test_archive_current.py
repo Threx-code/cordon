@@ -261,3 +261,297 @@ class TestTheSourcesNameTheirOwnCurrent:
         assert asked.urls == ["https://formulae.brew.sh/api/formula/jq.json"]
         with pytest.raises(RegistryError):
             self.source("homebrew").current("../jq")
+
+
+class TestUpstreamArchivesWithNothingToRead:
+    def test_a_name_no_registry_holds_leaves_the_archive_as_it_is(self) -> None:
+        from cordon_scanner.intel.registries.archive_sources.upstream import (
+            BazelArchive,
+            ConanArchive,
+        )
+
+        assert BazelArchive().completed("Not_A_Module", "1.0.0", b"tar") == b"tar"
+        assert ConanArchive().completed("Not..A..Recipe", "1.0.0", b"tar") == b"tar"
+
+    def test_a_recipe_whose_config_cannot_be_fetched_leaves_the_archive_as_it_is(
+        self, monkeypatch
+    ) -> None:
+        from cordon_scanner.intel.registries.archive_sources import upstream
+
+        monkeypatch.setattr(upstream.Overlay, "fetched", staticmethod(lambda url, host: None))
+        assert upstream.ConanArchive().completed("zlib", "1.3.1", b"tar") == b"tar"
+
+    def test_documents_that_are_not_text_locate_nothing(self) -> None:
+        from cordon_scanner.intel.registries.archive_sources.upstream import (
+            ConanArchive,
+            OpamArchive,
+        )
+
+        assert OpamArchive().locate("lwt", "5.7.0", {"https://x.test/opam": 5}) is None
+        assert ConanArchive().locate("zlib", "1.3.1", {}) is None
+
+
+class TestTheArchiveTable:
+    def test_an_ecosystem_without_archives_has_no_previous_release(self) -> None:
+        from cordon_scanner.intel.registries.archive_sources.table import ArchiveSources
+
+        assert ArchiveSources.previous("no-such-ecosystem", "p", "1.0.0") is None
+
+    def test_withdrawn_releases_are_not_listed(self, monkeypatch) -> None:
+        from types import SimpleNamespace
+
+        from cordon_scanner.intel.registries.archive_sources.base import ArchiveFetch
+        from cordon_scanner.intel.registries.archive_sources.table import ArchiveSources
+
+        releases = [
+            SimpleNamespace(version="1.0.0", withdrawn=False),
+            SimpleNamespace(version="1.0.1", withdrawn=True),
+        ]
+        monkeypatch.setattr(
+            ArchiveFetch, "releases", staticmethod(lambda ecosystem, name, version: releases)
+        )
+        assert ArchiveSources.versions("npm", "p") == ["1.0.0"]
+
+    def test_a_recipe_that_cannot_be_fetched_leaves_the_archive_as_it_is(self, monkeypatch) -> None:
+        from cordon_scanner.intel.registries.archive_sources import upstream
+
+        answers = iter([b'versions:\n  "1.3.1":\n    folder: all\n', None])
+        monkeypatch.setattr(
+            upstream.Overlay, "fetched", staticmethod(lambda url, host: next(answers))
+        )
+        assert upstream.ConanArchive().completed("zlib", "1.3.1", b"tar") == b"tar"
+
+
+class TestArchivesThatAreNotOneTree:
+    @staticmethod
+    def tar(*names: str) -> bytes:
+        import io
+        import tarfile
+
+        out = io.BytesIO()
+        with tarfile.open(fileobj=out, mode="w") as archive:
+            for name in names:
+                member = tarfile.TarInfo(name)
+                member.size = 1
+                archive.addfile(member, io.BytesIO(b"x"))
+        return out.getvalue()
+
+    @pytest.mark.parametrize("names", [("a", "a/b"), ("x", "x")])
+    def test_a_file_that_is_also_a_folder_or_named_twice_has_no_tree(
+        self, names: tuple[str, ...]
+    ) -> None:
+        from cordon_scanner.intel.registries.archive_sources.git import GitTar
+
+        assert GitTar.tree_sha1(self.tar(*names)) == ""
+
+    def test_a_go_zip_with_a_line_break_in_a_name_or_none_at_all_has_no_hash(self) -> None:
+        import io
+        import zipfile
+
+        from cordon_scanner.intel.registries.archive_sources.git import GoZip
+
+        out = io.BytesIO()
+        with zipfile.ZipFile(out, "w") as archive:
+            archive.writestr("m@v1/", b"")
+            archive.writestr("m@v1/a\nb.go", b"x")
+        assert GoZip.h1(out.getvalue()) == ""
+        assert GoZip.h1(b"not a zip") == ""
+
+
+class TestLocatingAnArchive:
+    @staticmethod
+    def source(found: object) -> object:
+        from types import SimpleNamespace
+
+        return SimpleNamespace(ecosystem="eco", locate=lambda name, version, documents: found)
+
+    @pytest.mark.parametrize(
+        ("digests", "why"),
+        [((), "publishes no digest"), ((("crc32", "00"),), "no check")],
+    )
+    def test_an_archive_without_a_digest_that_checks_is_refused(
+        self, monkeypatch, digests: tuple, why: str
+    ) -> None:
+        from cordon_scanner.intel.registries.archive_sources.base import ArchiveFetch, Located
+        from cordon_scanner.intel.registries.record_sources.base import RecordFetch
+        from cordon_scanner.intel.registries.registry_request import RegistryError
+
+        monkeypatch.setattr(
+            RecordFetch, "documents", classmethod(lambda cls, source, name, version, **k: {})
+        )
+        with pytest.raises(RegistryError, match=why):
+            ArchiveFetch.located(
+                self.source(Located("https://a.test/p.tgz", "p.tgz", digests)), "p", "1.0.0"
+            )  # type: ignore[arg-type]
+
+    def test_every_address_missing_is_the_last_404(self, monkeypatch) -> None:
+        from types import SimpleNamespace
+
+        from cordon_scanner.intel.registries.archive_sources.base import ArchiveFetch, Located
+        from cordon_scanner.intel.registries.registry_request import RegistryError, RegistryRequest
+
+        def missing(url, allows, **kwargs):
+            raise RegistryError(f"HTTP 404 from {url}")
+
+        monkeypatch.setattr(RegistryRequest, "fetch_bytes", staticmethod(missing))
+        source = SimpleNamespace(
+            ecosystem="eco", allows=lambda host: True, REDIRECTS=0, PUBLIC=True
+        )
+        found = Located(
+            "https://a.test/1", "p.tgz", (("sha256", "00"),), fallbacks=("https://a.test/2",)
+        )
+        with pytest.raises(RegistryError, match=r"a\.test/2"):
+            ArchiveFetch.download(source, found)  # type: ignore[arg-type]
+
+    def test_releases_of_an_unknown_ecosystem_or_name_are_refused(self, monkeypatch) -> None:
+        from cordon_scanner.intel.registries.archive_sources.base import ArchiveFetch
+        from cordon_scanner.intel.registries.record_sources.base import RecordFetch
+        from cordon_scanner.intel.registries.registry_request import RegistryError
+
+        with pytest.raises(RegistryError, match="no release history"):
+            ArchiveFetch.releases("no-such-ecosystem", "p", "")
+        monkeypatch.setattr(
+            RecordFetch, "documents", classmethod(lambda cls, source, name, version, **k: None)
+        )
+        with pytest.raises(RegistryError, match="npm has no p"):
+            ArchiveFetch.releases("npm", "p", "")
+
+
+class TestGitSourcedArchivesWithNothingToLocate:
+    def test_an_address_naming_no_repository_is_none(self) -> None:
+        from cordon_scanner.intel.registries.archive_sources.git_sourced import Repo
+
+        assert Repo.of("https://github.com/owner-only") is None
+
+    def test_a_nix_release_is_the_newest_the_registry_states(self, monkeypatch) -> None:
+        from cordon_scanner.intel.registries.archive_sources.base import ArchiveFetch
+        from cordon_scanner.intel.registries.archive_sources.git_sourced import NixArchive
+
+        monkeypatch.setattr(
+            ArchiveFetch, "latest", staticmethod(lambda ecosystem, name: f"{ecosystem}:{name}")
+        )
+        assert NixArchive().current("nixpkgs") == "nix:nixpkgs"
+
+    def test_a_pod_name_with_a_parent_step_is_refused(self) -> None:
+        from cordon_scanner.intel.registries.archive_sources.git_sourced import CocoapodsArchive
+        from cordon_scanner.intel.registries.registry_request import RegistryError
+
+        with pytest.raises(RegistryError, match="not a pod name"):
+            CocoapodsArchive().current("a..b")
+
+    def test_terraform_names_and_versions_that_do_not_match_locate_nothing(self) -> None:
+        from cordon_scanner.intel.registries.archive_sources.git_sourced import TerraformArchive
+
+        archive = TerraformArchive()
+        assert archive.locate("not-an-address", "1.0.0", {}) is None
+        module = {"source": "https://github.com/o/r", "tag": "v1.0.0", "version": "2.0.0"}
+        assert archive.locate("ns/name/aws", "1.0.0", {"u": module}) is None
+
+    def test_julia_documents_that_are_not_text_locate_nothing(self) -> None:
+        from cordon_scanner.intel.registries.archive_sources.git_sourced import JuliaArchive
+
+        assert JuliaArchive().locate("Example", "1.0.0", {"a": {}, "b": {}}) is None
+
+
+class TestNativeArchivesWithNothingToLocate:
+    """Each registry's documents that do not name this release's archive and digest locate nothing."""
+
+    SHA = "a" * 64
+
+    def test_pypi_without_files(self) -> None:
+        from cordon_scanner.intel.registries.archive_sources.native import PypiArchive
+
+        assert PypiArchive().locate("p", "1.0.0", {"u": {"urls": []}}) is None
+
+    def test_rubygems_of_another_version(self) -> None:
+        from cordon_scanner.intel.registries.archive_sources.native import RubygemsArchive
+
+        entry = {
+            "version": "2.0.0",
+            "sha": self.SHA,
+            "gem_uri": "https://rubygems.org/gems/p-2.0.0.gem",
+        }
+        assert RubygemsArchive().locate("p", "1.0.0", {"u": entry}) is None
+
+    def test_nuget_with_a_hash_that_does_not_decode(self) -> None:
+        from cordon_scanner.intel.registries.archive_sources.native import NugetArchive
+
+        documents = {
+            "l": {"packageContent": "https://api.nuget.org/p.nupkg"},
+            "c": {"packageHash": "!!"},
+        }
+        assert NugetArchive().locate("p", "1.0.0", documents) is None
+
+    def test_gomod_that_is_not_text(self) -> None:
+        from cordon_scanner.intel.registries.archive_sources.native import GomodArchive
+
+        assert GomodArchive().locate("example.com/m", "v1.0.0", {"u": {}}) is None
+
+    def test_hex_of_another_version(self) -> None:
+        from cordon_scanner.intel.registries.archive_sources.native import HexArchive
+
+        assert (
+            HexArchive().locate("p", "1.0.0", {"u": {"version": "2.0.0", "checksum": self.SHA}})
+            is None
+        )
+
+    def test_pub_from_another_host(self) -> None:
+        from cordon_scanner.intel.registries.archive_sources.native import PubArchive
+
+        entry = {
+            "version": "1.0.0",
+            "archive_sha256": self.SHA,
+            "archive_url": "https://elsewhere.test/p.tar.gz",
+        }
+        assert PubArchive().locate("p", "1.0.0", {"u": {"versions": [entry]}}) is None
+
+    def test_maven_without_a_digest(self) -> None:
+        from cordon_scanner.intel.registries.archive_sources.native import MavenArchive
+
+        assert MavenArchive().locate("g:a", "1.0.0", {}) is None
+
+    def test_vscode_and_hackage_are_fetched_not_located(self) -> None:
+        from cordon_scanner.intel.registries.archive_sources.native import (
+            HackageArchive,
+            VscodeArchive,
+        )
+
+        assert VscodeArchive().locate("p.e", "1.0.0", {}) is None
+        assert HackageArchive().locate("p", "1.0.0", {}) is None
+        assert HackageArchive().fetch("bad name!", "1.0.0") is None
+
+    def test_hackage_with_an_md5_that_does_not_decode_is_refused(self, monkeypatch) -> None:
+        from cordon_scanner.intel.registries.archive_sources.native import HackageArchive
+        from cordon_scanner.intel.registries.registry_request import RegistryError, RegistryRequest
+
+        monkeypatch.setattr(
+            RegistryRequest, "headers", staticmethod(lambda url, allows: {"content-md5": "!!"})
+        )
+        with pytest.raises(RegistryError, match="states no MD5"):
+            HackageArchive().fetch("p", "1.0.0")
+
+
+class TestFilesAddedBeside:
+    def test_an_archive_that_is_not_a_zip_is_left_as_it_is(self) -> None:
+        from cordon_scanner.intel.registries.archive_sources.native import (
+            GomodArchive,
+            GoModBeside,
+            MavenArchive,
+            PomBeside,
+        )
+
+        assert (
+            GoModBeside.complete(GomodArchive(), "example.com/m", "1.0.0", b"not a zip")
+            == b"not a zip"
+        )
+        assert PomBeside.complete(MavenArchive(), "g:a", "1.0.0", b"not a zip") == b"not a zip"
+
+    def test_a_go_mod_that_cannot_be_fetched_is_left_out(self, monkeypatch) -> None:
+        from cordon_scanner.intel.registries.archive_sources.native import GomodArchive, GoModBeside
+        from cordon_scanner.intel.registries.registry_request import RegistryError, RegistryRequest
+
+        def unserved(url, allows, **kwargs):
+            raise RegistryError("HTTP 404")
+
+        monkeypatch.setattr(RegistryRequest, "fetch_bytes", staticmethod(unserved))
+        assert GoModBeside.checked(GomodArchive(), "example.com/m", "v1.0.0") is None

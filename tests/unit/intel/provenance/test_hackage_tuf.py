@@ -890,3 +890,89 @@ class TestTheRepositoryOverHttps:
         self.through(monkeypatch, answer)
         with pytest.raises(IndexProblem, match=message):
             HackageRepository().index_range(3, 6, lambda piece: None)
+
+
+class TestTufRefusals:
+    @staticmethod
+    def root_with(public: Any) -> dict[str, Any]:
+        from cordon_scanner.intel.provenance.releases.tuf import CanonicalJson, Tuf
+
+        key = {"keytype": Tuf.ED25519, "keyval": {"public": public}}
+        return {"keys": {hashlib.sha256(CanonicalJson.dumps(key)).hexdigest(): key}}
+
+    @pytest.mark.parametrize(
+        ("public", "why"),
+        [("!!", "does not decode"), (base64.b64encode(b"x" * 31).decode(), "wrong length")],
+    )
+    def test_a_root_key_that_is_not_an_ed25519_key_is_refused(self, public: str, why: str) -> None:
+        from cordon_scanner.intel.provenance.releases.tuf import Tuf, TufError
+
+        with pytest.raises(TufError, match=why):
+            Tuf.keys(self.root_with(public))
+
+    def test_no_threshold_or_an_unreadable_signature_signs_nothing(self) -> None:
+        from cordon_scanner.intel.provenance.releases.tuf import Tuf
+
+        document = {
+            "signed": {},
+            "signatures": [{"keyid": "k", "method": Tuf.ED25519, "sig": "!!"}],
+        }
+        assert not Tuf.signed_by(document, ["k"], 0, {"k": b"x" * 32})
+        assert not Tuf.signed_by(document, ["k"], 1, {"k": b"x" * 32})
+
+    def test_a_role_the_root_does_not_name_is_refused(self) -> None:
+        from cordon_scanner.intel.provenance.releases.tuf import Tuf, TufError
+
+        with pytest.raises(TufError, match="names no role timestamp"):
+            Tuf.role({"signed": {}, "signatures": []}, {"roles": {}}, "timestamp")
+
+    @pytest.mark.parametrize("expires", [None, "not a date"])
+    def test_metadata_without_a_readable_expiry_is_expired(self, expires: Any) -> None:
+        from cordon_scanner.intel.provenance.releases.tuf import Tuf
+
+        assert Tuf.expired({"expires": expires}, dt.datetime(2026, 1, 1, tzinfo=dt.UTC))
+
+
+class TestTheIndexEdges:
+    def test_a_lock_held_past_the_wait_is_refused_and_one_released_is_taken(
+        self, monkeypatch, tmp_path
+    ) -> None:
+        from cordon_scanner.intel.provenance.releases import hackage_index
+        from cordon_scanner.intel.provenance.releases.hackage_index import IndexCache, IndexProblem
+
+        answers = iter([False, True])
+        monkeypatch.setattr(
+            hackage_index.FileLocks, "take", staticmethod(lambda lock: next(answers))
+        )
+        monkeypatch.setattr(hackage_index.time, "sleep", lambda seconds: None)
+        cache = IndexCache(tmp_path)
+        cache._take(0)  # taken on the second try
+        monkeypatch.setattr(hackage_index.FileLocks, "take", staticmethod(lambda lock: False))
+        monkeypatch.setattr(IndexCache, "LOCK_WAIT", -1.0)
+        with pytest.raises(IndexProblem, match="another scan"):
+            cache._take(0)
+
+    @staticmethod
+    def tar(tmp_path, name: str, body: bytes) -> Any:
+        path = tmp_path / "01-index.tar"
+        with tarfile.open(path, "w", format=tarfile.GNU_FORMAT) as archive:
+            member = tarfile.TarInfo(name)
+            member.size = len(body)
+            archive.addfile(member, io.BytesIO(body))
+        return path
+
+    def test_a_long_name_record_past_any_real_size_is_refused(self, monkeypatch, tmp_path) -> None:
+        from cordon_scanner.intel.provenance.releases.hackage_index import IndexProblem, TarIndex
+
+        path = self.tar(tmp_path, "p/" + "n" * 120 + "/p.cabal", b"x")
+        monkeypatch.setattr(TarIndex, "MAX_NAME", 1)
+        with pytest.raises(IndexProblem, match="name record"):
+            TarIndex._walk(path)
+
+    def test_an_entry_past_any_real_size_is_refused(self, monkeypatch, tmp_path) -> None:
+        from cordon_scanner.intel.provenance.releases.hackage_index import IndexProblem, TarIndex
+
+        path = self.tar(tmp_path, "p/1/package.json", b"xyz")
+        monkeypatch.setattr(TarIndex, "MAX_ENTRY", 2)
+        with pytest.raises(IndexProblem, match="package entry"):
+            TarIndex.read(path, "p/1/package.json")

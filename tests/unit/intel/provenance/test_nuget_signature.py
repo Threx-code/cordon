@@ -279,3 +279,155 @@ class TestThePublicOnlyConnection:
 
         with pytest.raises(OSError, match="not a public one"):
             PinnedHTTPConnection("localhost", 80).connect()
+
+
+class Damaged:
+    """A two-entry package (a file, then the signature entry), with one field of its directory changed."""
+
+    @staticmethod
+    def package(compressed: bool = False) -> bytearray:
+        import io
+        import zipfile
+
+        out = io.BytesIO()
+        with zipfile.ZipFile(out, "w") as archive:
+            archive.writestr("lib/a.dll", b"a" * 40)
+            method = zipfile.ZIP_DEFLATED if compressed else zipfile.ZIP_STORED
+            archive.writestr(zipfile.ZipInfo(".signature.p7s"), b"s" * 40, compress_type=method)
+        return bytearray(out.getvalue())
+
+    @staticmethod
+    def central(data: bytearray) -> list[int]:
+        import struct
+
+        end = bytes(data).rfind(ZipLayout.EOCD)
+        at = struct.unpack("<I", data[end + 16 : end + 20])[0]
+        starts = []
+        while data[at : at + 4] == ZipLayout.CENTRAL:
+            starts.append(at)
+            name, extra, comment = struct.unpack("<HHH", data[at + 28 : at + 34])
+            at += 46 + name + extra + comment
+        return starts
+
+    @classmethod
+    def changed(cls, field: str) -> bytes:
+        import struct
+
+        data = cls.package()
+        first, second = cls.central(data)
+        end = bytes(data).rfind(ZipLayout.EOCD)
+        local = struct.unpack("<I", data[second + 42 : second + 46])[0]
+        if field == "record":
+            data[first : first + 4] = b"PK\x09\x09"
+        elif field == "name length":
+            data[second + 28 : second + 30] = struct.pack("<H", 0xFFF)
+        elif field == "count":
+            data[end + 8 : end + 12] = struct.pack("<HH", 1, 1)
+        elif field == "overlap":
+            data[second + 42 : second + 46] = data[first + 42 : first + 46]
+        elif field == "local header":
+            data[local : local + 4] = b"PK\x09\x09"
+        elif field == "local name":
+            data[local + 30 : local + 31] = b"_"
+        elif field == "size":
+            data[second + 20 : second + 24] = struct.pack("<I", 4000)
+        return bytes(data)
+
+
+class TestADamagedDirectory:
+    @pytest.mark.parametrize(
+        ("field", "why"),
+        [
+            ("record", "out of place"),
+            ("name length", "past its end"),
+            ("count", "between the last record"),
+            ("overlap", "overlap"),
+        ],
+    )
+    def test_the_layout_is_refused(self, field: str, why: str) -> None:
+        with pytest.raises(ValueError, match=why):
+            ZipLayout(Damaged.changed(field))
+
+    @pytest.mark.parametrize(
+        ("field", "why"),
+        [
+            ("local header", "no local header"),
+            ("local name", "names another entry"),
+            ("size", "larger than its place"),
+        ],
+    )
+    def test_the_signature_entry_is_refused(self, field: str, why: str) -> None:
+        with pytest.raises(ValueError, match=why):
+            ZipLayout(Damaged.changed(field)).signature_bytes()
+
+    def test_a_compressed_signature_entry_is_refused(self) -> None:
+        with pytest.raises(ValueError, match="compressed"):
+            ZipLayout(bytes(Damaged.package(compressed=True))).signature_bytes()
+
+
+class TestTheSignatureChecks:
+    NOW = dt.datetime(2026, 1, 1, tzinfo=dt.UTC)
+
+    @staticmethod
+    def signed(content_type: str = NuGetSignature.DATA_TYPE) -> object:
+        from types import SimpleNamespace
+
+        signer = SimpleNamespace(unsigned=[], signature=b"")
+        return SimpleNamespace(
+            content_type=content_type, signers=[signer], content=b"", certificates=()
+        )
+
+    def test_a_signature_that_is_not_one_over_data_is_refused(self) -> None:
+        from cordon_scanner.intel.provenance.releases.cms import CmsError
+
+        with pytest.raises(CmsError, match="not one signature over data"):
+            NuGetSignature._check(None, self.signed("other"), self.NOW, None)  # type: ignore[arg-type]
+
+    @pytest.mark.parametrize(
+        ("code_signing", "chains", "why"),
+        [(False, True, "not for code signing"), (True, False, "does not chain")],
+    )
+    def test_a_repository_certificate_that_cannot_sign_packages_is_refused(
+        self, monkeypatch: pytest.MonkeyPatch, code_signing: bool, chains: bool, why: str
+    ) -> None:
+        from types import SimpleNamespace
+
+        from cordon_scanner.intel.provenance.releases.cms import CmsError
+        from cordon_scanner.intel.provenance.x509 import Certificate
+
+        certificate = SimpleNamespace(
+            extended_key_usages=lambda: [Certificate.CODE_SIGNING] if code_signing else []
+        )
+        monkeypatch.setattr(NuGetSignature, "_hash", classmethod(lambda cls, layout, content: None))
+        monkeypatch.setattr(
+            NuGetSignature, "_certificate", classmethod(lambda cls, signer, pool: certificate)
+        )
+        monkeypatch.setattr(NuGetSignature, "_repository", classmethod(lambda cls, c: True))
+        monkeypatch.setattr(
+            NuGetSignature, "_chains", classmethod(lambda cls, c, pool, when: chains)
+        )
+        with pytest.raises(CmsError, match=why):
+            NuGetSignature._check(None, self.signed(), self.NOW, None)  # type: ignore[arg-type]
+
+    @pytest.mark.parametrize(
+        ("content", "why"),
+        [
+            (b"Version:2\n\n", "version not read"),
+            (b"Version:1\n\nno hash here\n", "states no accepted"),
+        ],
+    )
+    def test_signature_content_that_is_not_read_is_refused(self, content: bytes, why: str) -> None:
+        from cordon_scanner.intel.provenance.releases.cms import CmsError
+
+        with pytest.raises(CmsError, match=why):
+            NuGetSignature._hash(None, content)  # type: ignore[arg-type]
+
+    def test_an_unstamped_signature_is_now_and_a_twice_stamped_one_is_refused(self) -> None:
+        from types import SimpleNamespace
+
+        from cordon_scanner.intel.provenance.releases.cms import CmsError
+
+        assert NuGetSignature._time(SimpleNamespace(unsigned=[]), self.NOW) == self.NOW  # type: ignore[arg-type]
+        stamped = [(NuGetSignature.TIMESTAMP_TOKEN, b""), (NuGetSignature.TIMESTAMP_TOKEN, b"")]
+        with pytest.raises(CmsError, match="more than one time-stamp"):
+            NuGetSignature._time(SimpleNamespace(unsigned=stamped), self.NOW)  # type: ignore[arg-type]

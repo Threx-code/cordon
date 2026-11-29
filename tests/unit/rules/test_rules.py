@@ -839,3 +839,46 @@ class TestARegexWithoutBranches:
         compiled = CompiledMatch(kind=MatchKind.REGEX, regex=regex, prefilter=(b"dangerous_call",))
         assert compiled.regex_for(b"x = dangerous_call(1)") is regex
         assert compiled.regex_for(b"nothing here") is None
+
+
+class TestLoaderEdges:
+    def test_a_pack_file_that_cannot_be_read_is_refused(self, tmp_path, monkeypatch) -> None:
+        from pathlib import Path
+
+        pack = tmp_path / "pack.yaml"
+        pack.write_text(MINIMAL_PACK, encoding="utf-8")
+
+        def unreadable(self, *args, **kwargs):
+            raise OSError("unreadable")
+
+        monkeypatch.setattr(Path, "read_text", unreadable)
+        with pytest.raises(RulePackError, match="cannot read rule pack"):
+            RuleLoader().load_file(pack)
+
+    def test_an_empty_requirement_clause_is_passed_over(self) -> None:
+        RuleLoader._check_engine_requirement(">=0.0,,", source="test.yaml")
+
+    def test_a_match_that_is_not_a_mapping_is_refused(self) -> None:
+        with pytest.raises(RulePackError, match="must be a mapping"):
+            RuleLoader()._compile_match("regex", "R", "test.yaml")
+
+    def test_an_entropy_match_keeps_its_threshold_and_window(self) -> None:
+        compiled = RuleLoader()._compile_match(
+            {"kind": "entropy", "threshold": 5, "window": 32}, "R", "w"
+        )
+        assert (compiled.threshold, compiled.window) == (5.0, 32)
+
+    def test_a_negative_proximity_is_refused(self) -> None:
+        with pytest.raises(RulePackError, match="proximity must not be negative"):
+            RuleLoader()._compile_match(
+                {"kind": "composite", "all": ["a"], "proximity": -1}, "R", "w"
+            )
+
+    def test_a_glob_that_does_not_compile_is_refused(self) -> None:
+        with pytest.raises(RulePackError):
+            RuleLoader._validate_globs({"include": ["[z-a]"]}, where="w")
+
+    def test_an_empty_rule_set_has_the_zero_version(self) -> None:
+        from cordon_scanner.rules.loader import RuleSet
+
+        assert RuleSet(()).version == "0.0.0"
