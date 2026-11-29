@@ -547,8 +547,6 @@ class _ConditionGrammar(_TokenStream):
         hi_value = Grammar.constant(hi)
         if isinstance(lo, Minus) and isinstance(lo.operand, Literal):
             raise RuleError("a range whose lower bound is negative")
-        if isinstance(lo_value, (int, float)) and lo_value < 0:
-            raise RuleError("a range whose lower bound is negative")
         if (
             isinstance(lo, Literal)
             and isinstance(hi, Literal)

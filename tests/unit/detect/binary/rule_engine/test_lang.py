@@ -463,3 +463,55 @@ class TestIncludes:
         self.tree(tmp_path, {"worse.yar": "rule a { condition: true and }"})
         with pytest.raises(RuleError, match=r"worse\.yar line 1"):
             Rules.compile('include "worse.yar"', includes=Includes(tmp_path))
+
+
+class TestSyntaxMistakesAreNamed:
+    @pytest.mark.parametrize(
+        ("source", "reason"),
+        [
+            ('rule r { condition: "a" matches "b" }', "matches needs a regular expression"),
+            ('rule r { condition: "a" matches /(/ }', "does not compile"),
+            ('rule r { strings: $a = "x" condition: $a in (-1..5) }', "lower bound is negative"),
+            (
+                'rule r { strings: $a = "x" condition: $a in (5..1) }',
+                "lower bound is above its upper",
+            ),
+            ('rule r { strings: $a = "x" condition: any of (1) }', "string set holds"),
+            ('rule r { strings: $a = "x" condition: -1 of ($a) }', "negative quantifier"),
+            ("import 5 rule r { condition: true }", "import needs a module name"),
+            ("rule r { condition: true } rule r { condition: true }", "defined twice"),
+            ("rule r { meta: a = [1] condition: true }", "a meta value must be"),
+            ("rule r { strings: $a = 5 condition: $a }", "a string definition must be"),
+        ],
+    )
+    def test_each_is_refused(self, source: str, reason: str) -> None:
+        with pytest.raises(RuleError, match=reason):
+            Rules.compile(source)
+
+    def test_an_include_without_a_file_name_is_refused(self, tmp_path) -> None:
+        with pytest.raises(RuleError, match="include needs a file name"):
+            Rules.compile("include 5 rule r { condition: true }", includes=Includes(tmp_path))
+
+    def test_percent_quantifiers_and_a_negative_meta_number_are_read(self) -> None:
+        source = (
+            'rule r { meta: a = -5 strings: $a = "x" $b = "y" '
+            "condition: 50% of them and 1 % of ($a, $b) }"
+        )
+        assert [m.rule for m in Rules.compile(source).match(b"x y")] == ["r"]
+
+    def test_a_negative_bound_and_a_negative_percentage_are_refused(self) -> None:
+        with pytest.raises(RuleError, match="lower bound is negative"):
+            Rules.compile('rule r { strings: $a = "x" condition: $a in (-1..5) }')
+        with pytest.raises(RuleError, match="negative quantifier"):
+            Rules.compile('rule r { strings: $a = "x" condition: -1 % of ($a) }')
+
+    def test_percent_loops_are_read(self) -> None:
+        source = (
+            'rule r { strings: $a = "x" $b = "y" '
+            "condition: for 50 % of ($a, $b) : ($) and for (25 * 2) % of ($a, $b) : ($) }"
+        )
+        assert [m.rule for m in Rules.compile(source).match(b"x")] == ["r"]
+
+    def test_a_minus_before_something_other_than_a_number_is_no_meta_value(self) -> None:
+        with pytest.raises(RuleError):
+            Rules.compile('rule r { meta: a = - "x" condition: true }')
