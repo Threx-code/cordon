@@ -9,15 +9,14 @@ from pathlib import Path
 
 import pytest
 
-from cordon_scanner.detect.agents.mcp_servers import source
 from cordon_scanner.detect.agents.mcp_servers.served_flow import Served
 from cordon_scanner.detect.agents.mcp_servers.served_text import ServedText
+from cordon_scanner.detect.agents.mcp_servers.source import McpServerSource
 from cordon_scanner.detect.base import FileUnit, ScanContext
 from cordon_scanner.foundation.config.settings import Config
 from cordon_scanner.foundation.content import FileContent
 from cordon_scanner.foundation.results import Repository
 from cordon_scanner.rules.loader import RuleLoader, RuleSet
-from cordon_scanner.detect.agents.mcp_servers.source import McpServerSource
 
 
 class TestSentences:
