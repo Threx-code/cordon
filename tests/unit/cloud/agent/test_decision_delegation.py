@@ -16,7 +16,7 @@ from cordon_scanner.cloud.agent.decision_delegation import (
     DecisionDelegation,
 )
 from cordon_scanner.cloud.agent.decision_envelope import DecisionEnvelope
-from cordon_scanner.cloud.bundle_chain import BundleError, Dsse
+from cordon_scanner.cloud.bundle_chain import BundleChain, BundleError, Dsse
 from cordon_scanner.intel.provenance._ed25519_signer import Ed25519Signer
 from kits.bundle_kit import T0, TENANT, Kit, Platform
 
@@ -201,6 +201,26 @@ class TestWhatIsRefused(ChainTests):
     def test_a_public_key_that_is_not_32_bytes_of_hex(self, chain: Chain, public: str) -> None:
         with pytest.raises(BundleError):
             chain.verify(chain.decision_delegation(keys=[chain.entry(DECIDER, public=public)]))
+
+    def test_a_decision_delegation_that_lists_no_keys(self, chain: Chain) -> None:
+        with pytest.raises(BundleError, match="lists no keys"):
+            chain.verify(chain.decision_delegation(keys="none"))
+
+    def test_a_root_holding_a_policy_key_that_cannot_be_read(
+        self, chain: Chain, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        real = BundleChain.delegation.__func__  # type: ignore[attr-defined]
+
+        def unreadable(cls: Any, root_public: bytes, envelope: object, *, tenant: str) -> Any:
+            document = real(cls, root_public, envelope, tenant=tenant)
+            for key in document["keys"]:
+                if key.get("role") == "policy":
+                    key["public"] = "not hex"
+            return document
+
+        monkeypatch.setattr(BundleChain, "delegation", classmethod(unreadable))
+        with pytest.raises(BundleError, match="cannot be read"):
+            chain.verify(chain.decision_delegation())
 
     def test_a_key_that_is_not_a_decision_role(self, chain: Chain) -> None:
         with pytest.raises(BundleError, match="not a decision key"):

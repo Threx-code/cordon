@@ -686,3 +686,85 @@ class TestThePlatformsRecordedAnswerUnderACustomerRoot:
         with pytest.raises(BundleError):
             puller.pull(runtime, self.moment(recorded))
         assert runtime.held is None and puller.held_sequence() == 0
+
+
+class TestWhenTheDelegationCannotBeUsed:
+    def test_a_root_that_names_the_decision_key_itself_reads_no_delegation(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(
+            DecisionDelegation, "root_names_decision", classmethod(lambda cls, r, d, t: True)
+        )
+        site = Site(tmp_path)
+        site.served.sequence = 3
+        site.pull()
+        assert site.puller.held_sequence() == 0 and site.puller.refusal() is None
+
+    def test_a_whole_bundle_that_cannot_be_fetched_leaves_what_is_held(
+        self, tmp_path: Path
+    ) -> None:
+        site = Site(tmp_path)
+        site.served.sequence = 1
+        site.pull()
+        site.served.sequence = 2
+
+        def down(url: str, headers: dict[str, str]) -> tuple[int, dict[str, str], bytes]:
+            if "since=" not in url:
+                raise ConnectionError("the bundle store is down")
+            return site.served.fetch(url, headers)
+
+        site.puller._fetch = down  # type: ignore[assignment]
+        assert site.pull(1) == "unchanged"
+        assert site.puller.held_sequence() == 1
+
+    @pytest.mark.parametrize(
+        ("answer", "reason"),
+        [
+            (b"<html>", "not JSON"),
+            (json.dumps({"status": False}).encode(), "not a bundle answer"),
+        ],
+    )
+    def test_a_whole_bundle_that_is_not_a_bundle_answer_is_refused_by_name(
+        self, tmp_path: Path, answer: bytes, reason: str
+    ) -> None:
+        site = Site(tmp_path)
+        site.served.sequence = 1
+        site.pull()
+        site.served.sequence = 2
+
+        def odd(url: str, headers: dict[str, str]) -> tuple[int, dict[str, str], bytes]:
+            if "since=" not in url:
+                return 200, {}, answer
+            return site.served.fetch(url, headers)
+
+        site.puller._fetch = odd  # type: ignore[assignment]
+        assert site.pull(1) == "unchanged"
+        assert site.puller.held_sequence() == 1
+        assert reason in (site.puller.refusal() or "")
+
+    def test_the_same_sequence_served_again_is_accepted_and_changes_nothing(
+        self, tmp_path: Path
+    ) -> None:
+        site = Site(tmp_path)
+        site.served.sequence = 3
+        site.pull()
+        site.point.publish()
+        assert site.pull(1) == "new"
+        assert site.puller.held_sequence() == 3 and site.puller.refusal() is None
+
+    def test_a_whole_bundle_answered_with_an_error_status_leaves_what_is_held(
+        self, tmp_path: Path
+    ) -> None:
+        site = Site(tmp_path)
+        site.served.sequence = 1
+        site.pull()
+        site.served.sequence = 2
+
+        def refused(url: str, headers: dict[str, str]) -> tuple[int, dict[str, str], bytes]:
+            if "since=" not in url:
+                return 503, {}, b"{}"
+            return site.served.fetch(url, headers)
+
+        site.puller._fetch = refused  # type: ignore[assignment]
+        assert site.pull(1) == "unchanged"
+        assert site.puller.held_sequence() == 1 and site.puller.refusal() is None

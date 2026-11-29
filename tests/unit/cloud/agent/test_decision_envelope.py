@@ -105,6 +105,21 @@ class TestADecisionSignedByTheDecider:
         found = Fixture.verify(envelope, platform, Fixture.delegation(platform))
         assert found["predicate"]["state"] == decision.state
 
+    def test_a_signed_payload_that_is_no_statement_is_refused(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        platform = Platform()
+        envelope = Fixture.sign(Fixture.decision(), DECIDER)
+        real = Dsse.verify
+
+        def verify(envelope: object, keys: Any, *, payload_type: str) -> bytes:
+            body = real(envelope, keys, payload_type=payload_type)
+            return b"[]" if payload_type == DecisionEnvelope.TYPE else body
+
+        monkeypatch.setattr(Dsse, "verify", staticmethod(verify))
+        with pytest.raises(BundleError, match="in-toto statement"):
+            Fixture.verify(envelope, platform, Fixture.delegation(platform))
+
     def test_an_edit_after_signing_is_refused(self) -> None:
         platform = Platform()
         envelope = Fixture.sign(Fixture.decision(), DECIDER)
