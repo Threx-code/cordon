@@ -138,6 +138,15 @@ CASES = {
         "jq.rb",
         None,
     ),
+    "opam": (
+        "fmt@0.9.0",
+        {
+            "https://raw.githubusercontent.com/ocaml/opam-repository/master/packages/fmt/fmt.0.9.0/opam": "opam.txt"
+        },
+        "https://opam.ocaml.org/cache/sha512/66/66cf4b8bb92232a091dfda5e94d1c178486a358cdc34b1eec516d48ea5acb6209c0dfcb416f0c516c50ddbddb3c94549a45e4a6d5c5fd1c81d3374dec823a83b",
+        "fmt-0.9.0.tar.gz",
+        "66cf4b8bb92232a091dfda5e94d1c178486a358cdc34b1eec516d48ea5acb6209c0dfcb416f0c516c50ddbddb3c94549a45e4a6d5c5fd1c81d3374dec823a83b",
+    ),
     "hackage": (
         "text",
         {"https://hackage.haskell.org/package/text/preferred": "hackage.json"},
@@ -299,6 +308,20 @@ class TestTheDownloadIsCheckedAgainstTheDigest:
         ).encode()
         self.served(monkeypatch, document, artefact)
         assert ArtefactFetcher.fetch("bazel", "rules_cc@0.0.9").data == artefact
+
+    def test_a_sha512_digest_is_checked_for_opam(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        artefact = b"source archive"
+        digest = hashlib.sha512(artefact).hexdigest()
+        document = f'url {{ src: "x" checksum: "sha512={digest}" }}'.encode()
+        self.served(monkeypatch, document, artefact)
+        assert ArtefactFetcher.fetch("opam", "fmt@0.9.0").data == artefact
+        self.served(monkeypatch, document, b"swapped")
+        with pytest.raises(IsolationError, match="does not match the SHA-512"):
+            ArtefactFetcher.fetch("opam", "fmt@0.9.0")
+
+    def test_an_opam_package_needs_its_version_named(self) -> None:
+        with pytest.raises(IsolationError, match="needs a version"):
+            FetchTable.find("opam", "fmt", Recorded({}).get)
 
     def test_a_download_host_off_the_allowlist_is_refused_before_any_fetch(self) -> None:
         with pytest.raises(IsolationError, match="outside the fixed allowlist"):
