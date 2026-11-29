@@ -238,3 +238,42 @@ class TestTheRegistryRead:
             digest: "p.zip"
         }
         assert TerraformProvenance.signed_sums(b"\n") is None
+
+
+class TestWhatTheChecksCannotRead:
+    def test_an_answer_naming_no_checksums_file_is_unverifiable(
+        self, monkeypatch, tmp_path
+    ) -> None:
+        Registry(monkeypatch, answer={k: v for k, v in ANSWER.items() if k != "shasums_url"})
+        check = TerraformProvenance.check(NAME, VERSION, LOCKED, Keyrings.of_registry_key(tmp_path))
+        assert check.outcome == "unverifiable" and "names no checksums file" in check.detail
+
+    def test_a_checksums_file_that_cannot_be_downloaded_is_unverifiable(
+        self, monkeypatch, tmp_path
+    ) -> None:
+        Registry(monkeypatch, sums=None)
+        check = TerraformProvenance.check(NAME, VERSION, LOCKED, Keyrings.of_registry_key(tmp_path))
+        assert check.outcome == "unverifiable" and "could not be downloaded" in check.detail
+
+    @staticmethod
+    def signed_by(monkeypatch, expires: Any) -> None:
+        from types import SimpleNamespace
+
+        verified = SimpleNamespace(
+            outcome=openpgp.Outcome.VERIFIED, expires=expires, signer="K", detail=""
+        )
+        monkeypatch.setattr(openpgp.OpenPgp, "verify", staticmethod(lambda *a, **k: verified))
+
+    def test_a_key_that_has_expired_is_invalid(self, monkeypatch) -> None:
+        from datetime import UTC, datetime
+
+        self.signed_by(monkeypatch, datetime(2000, 1, 1, tzinfo=UTC))
+        check = TerraformProvenance._judge("p 1", ANSWER, SUMS, b"sig", LOCKED, openpgp.Keyring(()))
+        assert check.outcome == "invalid" and "expired on 2000-01-01" in check.detail
+
+    def test_a_signed_file_that_is_not_a_list_of_sums_is_invalid(self, monkeypatch) -> None:
+        self.signed_by(monkeypatch, None)
+        check = TerraformProvenance._judge(
+            "p 1", ANSWER, b"not a sum\n", b"sig", LOCKED, openpgp.Keyring(())
+        )
+        assert check.outcome == "invalid" and "not a list of SHA-256 sums" in check.detail
