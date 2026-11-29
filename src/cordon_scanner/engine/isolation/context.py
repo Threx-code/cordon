@@ -684,9 +684,8 @@ class ContextFacts:
     def _context(
         data: Any, known: set[str], before: ScanContext, walked: frozenset[str]
     ) -> tuple[dict[str, Any] | None, str]:
-        """The context fields, each checked. `known` is every path a field may name: the units, the
-        derived units and the files the inventory's hooks name. `walked` is the units and derived
-        units alone, which `tree_paths` must equal: a hook's file the scan excluded is not a unit."""
+        """The fields, each checked. `known`: every path a field may name, hooks' files included.
+        `walked`: the units and derived units, which `tree_paths` must equal."""
         if not isinstance(data, dict) or not set(data) <= set(CONTEXT_FIELDS):
             return None, "a context field no context worker may set"
         out: dict[str, Any] = {}
