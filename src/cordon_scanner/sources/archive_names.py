@@ -120,8 +120,6 @@ class MemberNames:
         base = () if hard else PurePosixPath(member.replace("\\", "/")).parent.parts
         depth: list[str] = [p for p in base if p not in {".", ""}]
         for part in PurePosixPath(cleaned).parts:
-            if part in {".", ""}:
-                continue
             if part == "..":
                 if not depth:
                     return False

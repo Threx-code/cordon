@@ -23,8 +23,13 @@ SRI = "sha256-" + base64.b64encode(bytes(range(32))).decode()
 REGISTRY = "https://bcr.example/modules"
 
 
-def nothing(url: str) -> bytes:
-    return b""
+class Fetched:
+    @staticmethod
+    def nothing(url: str) -> bytes:
+        return b""
+
+
+nothing = Fetched.nothing
 
 
 class TestBazelLocks:

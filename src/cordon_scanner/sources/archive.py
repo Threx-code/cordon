@@ -647,8 +647,7 @@ class ArchiveReader:
 
         try:
             handle = archive.extractfile(member)
-            if handle is None:
-                return
+            assert handle is not None  # noqa: S101 - a regular file always has a handle
             payload = ArchiveReader._read_bounded(handle, limits, 0, result, safe)
         except (tarfile.TarError, OSError, ValueError, EOFError) as exc:
             result.rejected.append(RejectedMember(safe, Rejection.UNREADABLE, str(exc)))
