@@ -167,3 +167,20 @@ class TestSmallHelpersEdges:
         from cordon_scanner.detect.binary.modules.layout import ABSENT, Cursor
 
         assert Cursor(b"abc").blob(-1, 2) is ABSENT
+
+
+class TestSuffixListComments:
+    def test_comments_and_blank_lines_in_the_suffix_list_are_skipped(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from types import SimpleNamespace
+
+        from cordon_scanner.detect.binary.modules.reports import vt_net
+        from cordon_scanner.detect.binary.modules.reports.vt_net import PublicSuffix
+
+        text = b"// ===BEGIN ICANN DOMAINS===\n\ncom\n// a comment\nco.uk\n"
+        fake = SimpleNamespace(joinpath=lambda name: SimpleNamespace(read_bytes=lambda: text))
+        monkeypatch.setattr(vt_net, "resources", SimpleNamespace(files=lambda package: fake))
+        monkeypatch.setattr(PublicSuffix, "_root", None)
+        root = PublicSuffix._trie()
+        assert set(root) == {b"com", b"uk"}
