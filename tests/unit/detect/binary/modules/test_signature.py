@@ -12,6 +12,8 @@ from __future__ import annotations
 import json
 from typing import Any
 
+import pytest
+
 from cordon_scanner.detect.binary.modules import signature as rs
 from cordon_scanner.detect.binary.modules.der import BadDer, Clock, Tlv
 from cordon_scanner.detect.binary.modules.values import Call, Data, Record, Scalar, Seq
@@ -285,3 +287,72 @@ class TestMoreAsn1:
         node = Tlv.decode(b"\x30\x80\x02\x01\x05\x00\x00")
         assert node.indefinite
         assert node.unpack()[0].whole_number() == 5
+
+
+class TestDerAtItsEdges:
+    @staticmethod
+    def tlv(data: bytes) -> Tlv:
+        return Tlv.decode(data)
+
+    @pytest.mark.parametrize(
+        ("data", "use", "reason"),
+        [
+            (b"\x02\x01\x01", lambda t: t.insist(4), "expected universal 4"),
+            (b"\x02\x01\x01", lambda t: t.unpack(), "not constructed"),
+            (b"\x31\x00", lambda t: t.row(), "not a SEQUENCE"),
+            (b"\x30\x03\x02\x01\x01", lambda t: t.row(2), "wrong length"),
+            (b"\x30\x00", lambda t: t.bag(), "not a SET"),
+            (b"\x30\x00", lambda t: t.tagged_bag(0), "not an implicit SET"),
+            (b"\x04\x01\x01", lambda t: t.whole_number(), "not an INTEGER"),
+            (b"\x02\x00", lambda t: t.whole_number(), "an empty integer"),
+            (b"\x06\x00", lambda t: t.object_id(), "malformed object identifier"),
+            (b"\x06\x02\x2a\x80", lambda t: t.object_id(), "malformed object identifier"),
+            (b"\x02\x01\x01", lambda t: t.bytes_of(), "not an OCTET STRING"),
+        ],
+    )
+    def test_a_value_of_the_wrong_shape_is_refused(self, data: bytes, use, reason: str) -> None:
+        with pytest.raises(BadDer, match=reason):
+            use(self.tlv(data))
+
+    def test_a_leading_zero_arc_and_joined_pieces(self) -> None:
+        with pytest.raises(BadDer, match="leading zero"):
+            self.tlv(b"\x06\x03\x2a\x80\x01").object_id()
+        assert self.tlv(b"\x24\x06\x04\x01a\x04\x01b").joined() == b"ab"
+
+    def test_a_high_tag_number_and_its_bounds(self) -> None:
+        assert self.tlv(b"\x1f\x81\x00\x00").tag == 128
+        with pytest.raises(BadDer, match="tag out of range"):
+            self.tlv(b"\x1f" + b"\xff" * 6 + b"\x00\x00")
+
+    def test_indefinite_lengths(self) -> None:
+        with pytest.raises(BadDer, match="indefinite length on a primitive"):
+            self.tlv(b"\x04\x80\x00\x00")
+        with pytest.raises(BadDer, match="no end-of-contents"):
+            self.tlv(b"\x30\x80\x02\x01\x01")
+
+    @pytest.mark.parametrize(
+        "text",
+        [b"2501010000", b"250101000060Z", b"250230000000Z", b"2501010000a0Z", b"250101000000+01",
+         b"250101000000+0a00", b"250101000000+2500", b"250101000000X", b"250101000000Zx"],
+    )  # fmt: skip
+    def test_a_utc_time_openssl_would_not_read_is_none(self, text: bytes) -> None:
+        assert Clock.seconds(self.tlv(bytes([0x17, len(text)]) + text)) is None
+
+    @pytest.mark.parametrize("text", [b"20250101000000.", b"20250101000000.Z"])
+    def test_a_generalized_time_with_an_empty_fraction_is_none(self, text: bytes) -> None:
+        assert Clock.seconds(self.tlv(bytes([0x18, len(text)]) + text)) is None
+
+    def test_an_offset_time_and_a_digest_this_python_lacks(self, monkeypatch) -> None:
+        from cordon_scanner.detect.binary.modules.der import Hash
+
+        assert Clock.seconds(self.tlv(b"\x17\x11" + b"250101000000+0100")) == Clock.seconds(
+            self.tlv(b"\x17\x0d" + b"241231230000Z")
+        )
+
+        def missing(name, data=b""):
+            raise ValueError("unsupported")
+
+        from cordon_scanner.detect.binary.modules import der
+
+        monkeypatch.setattr(der.hashlib, "new", missing)
+        assert Hash.compute("sha256", b"x") is None

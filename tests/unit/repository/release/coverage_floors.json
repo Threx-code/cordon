@@ -198,7 +198,7 @@
  "src/cordon_scanner/detect/binary/library_kind.py": 14,
  "src/cordon_scanner/detect/binary/magic.py": 2,
  "src/cordon_scanner/detect/binary/modules/builtin.py": 1,
- "src/cordon_scanner/detect/binary/modules/der.py": 21,
+ "src/cordon_scanner/detect/binary/modules/der.py": 3,
  "src/cordon_scanner/detect/binary/modules/dotnet.py": 24,
  "src/cordon_scanner/detect/binary/modules/dotnet_metadata.py": 39,
  "src/cordon_scanner/detect/binary/modules/dotnet_signatures.py": 70,
