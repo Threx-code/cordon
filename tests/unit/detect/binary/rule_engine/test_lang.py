@@ -722,3 +722,28 @@ class TestPatternsTooLargeToLayOut:
     def test_each_is_refused_rather_than_laid_out_wrong(self, definition: str) -> None:
         with pytest.raises(RuleError, match=r"too (complex|large) to lay out"):
             Rules.compile(f"rule r {{ strings: $a = {definition} condition: $a }}")
+
+
+class TestBuildingRefusals:
+    def test_a_match_that_needs_too_many_threads_names_its_rule(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from cordon_scanner.detect.binary.rule_engine import threads
+
+        monkeypatch.setattr(threads, "MAX_THREADS", 2)
+        rules = Rules.compile('rule r { condition: "' + "ab" * 50 + '" matches /a[ab]{0,40}b/ }')
+        with pytest.raises(RuleError, match="rule r: a pattern needed too many threads"):
+            rules.match(b"")
+
+    def test_every_condition_the_grammar_makes_has_a_build(self) -> None:
+        from cordon_scanner.detect.binary.rule_engine import syntax
+        from cordon_scanner.detect.binary.rule_engine.build import Builder
+
+        made = {
+            c
+            for c in vars(syntax).values()
+            if isinstance(c, type)
+            and issubclass(c, syntax.Node)
+            and c.__module__ == syntax.__name__
+        }
+        assert made - set(Builder.BUILDS) == {syntax.Node, syntax.Test, syntax.Pattern}

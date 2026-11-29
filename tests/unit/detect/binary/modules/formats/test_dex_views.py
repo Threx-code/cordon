@@ -141,3 +141,32 @@ class TestTheTwoShapesThroughTheCompiler:
             [],
         )
         assert self.run("dex.number_of_methods == 1 and dex.is_dex") == (True, [])
+
+
+class TestTwoShapesAsArguments:
+    """A value with two shapes passed to a function: the function's own signatures decide which shape is read,
+    and where both shapes fit, the first is read and the rule notes it."""
+
+    @staticmethod
+    def run(condition: str) -> tuple[bool, list[tuple[str, str]]]:
+        head = 'import "dex" import "math" import "string" import "console" '
+        rules = Rules.compile(head + "rule r { condition: " + condition + " }")
+        return bool(rules.match(Build.dex())), rules.notes
+
+    def test_a_function_that_takes_only_the_first_shape_reads_it(self) -> None:
+        assert self.run("string.length(dex.header.magic) == 8") == (True, [])
+
+    def test_a_function_that_takes_only_the_second_shape_reads_it(self) -> None:
+        assert self.run('math.to_string(dex.header.magic) == "1684371466"') == (True, [])
+
+    def test_a_function_that_takes_either_reads_the_first_and_notes_it(self) -> None:
+        held, notes = self.run("console.log(dex.header.magic)")
+        assert held
+        assert len(notes) == 1 and notes[0][0] == "r"
+        assert notes[0][1].startswith(
+            "dex.header.magic has two shapes and the function takes either"
+        )
+
+    def test_a_function_of_a_module_that_did_not_read_the_file_is_undefined(self) -> None:
+        rules = Rules.compile('import "dex" rule r { condition: not defined dex.checksum() }')
+        assert rules.match(b"not a dex file")
