@@ -485,8 +485,7 @@ class Tables:
             return None
         heap_sizes = cur.data[header + 6]
         valid = cur.uint(header + 8, 8)
-        if valid is ABSENT:
-            return None
+        assert valid is not ABSENT  # noqa: S101 - `fits` has just proved the 24 header bytes are in the file
         counts = header + 24
         present = [bit for bit in range(64) if (valid >> bit) & 1]
         rows: dict[str, int] = {}
