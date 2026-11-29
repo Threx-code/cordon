@@ -27,7 +27,7 @@ class Built:
         return bytes(header) + null + dynsym + strtab + dangling + symbol_table + b"\x00puts\x00"
 
     @staticmethod
-    def pe(import_rva: int, libraries: int = 2) -> bytes:
+    def pe(import_rva: int, libraries: int = 2, thunk: int = 0x1300) -> bytes:
         data = bytearray(0x800)
         data[:2] = b"MZ"
         data[0x3C:0x40] = struct.pack("<I", 0x40)
@@ -50,7 +50,7 @@ class Built:
                 "<IIIII", 0x1100 + number * 0x10, 0, 0, 0x1200 + number * 0x10, 0
             )
             data[at(0x1100 + number * 0x10) : at(0x1100 + number * 0x10) + 4] = struct.pack(
-                "<I", 0x1300
+                "<I", thunk
             )
             name = b"lib%d.dll\x00" % number
             data[at(0x1200 + number * 0x10) : at(0x1200 + number * 0x10) + len(name)] = name
@@ -76,3 +76,50 @@ class TestAPe:
         monkeypatch.setattr(imports, "MAX_SYMBOLS", 1)
         table = ImportReader.read(Built.pe(0x1000))
         assert table is not None and table.symbols == ("puts",)
+
+
+class TestPeTablesOnStandIns:
+    class Img:
+        def __init__(self, directories: dict[int, tuple[int, int]]) -> None:
+            self.directories = directories
+
+        def directory(self, number: int) -> tuple[int, int] | None:
+            return self.directories.get(number)
+
+        def to_offset(self, rva: int) -> int:
+            return rva - 1
+
+    def test_an_old_32_bit_delay_descriptor_is_rebased_and_refused_when_its_tables_are_too_low(
+        self,
+    ) -> None:
+        from cordon_scanner.detect.binary.modules.layout import Cursor
+        from cordon_scanner.detect.binary.modules.pe_imports import PeImports
+
+        data = struct.pack("<8I", 0, 0x40, 0, 0, 0, 0, 0, 0) + bytes(8)
+        found = list(
+            PeImports._delay_imports(Cursor(data), self.Img({13: (1, 32)}), False, 0x400000, 1000)  # type: ignore[arg-type]
+        )
+        assert found == []
+
+    def test_an_export_table_whose_ordinals_do_not_fit_the_file_lists_nothing(self) -> None:
+        from cordon_scanner.detect.binary.modules.layout import Cursor
+        from cordon_scanner.detect.binary.modules.pe_imports import PeImports
+
+        header = struct.pack("<IIHHIIIIIII", 0, 7, 0, 0, 0, 1, 3, 0, 41, 0, 140)
+        out: dict[str, object] = {}
+        PeImports._read_exports(out, Cursor(header + bytes(100)), self.Img({}), (1, 40))  # type: ignore[arg-type]
+        assert out == {"export_timestamp": 7}
+
+
+class TestImportsByOrdinal:
+    def test_the_rva_of_an_import_by_ordinal_is_found_by_its_number(self) -> None:
+        from cordon_scanner.detect.binary.rule_engine.lang import Rules
+
+        data = Built.pe(0x1000, thunk=0x80000001)
+        logs: list[str] = []
+        source = (
+            'import "pe"\nimport "console"\n'
+            'rule r { condition: console.log("rva=", pe.import_rva("lib0.dll", 1)) }'
+        )
+        Rules.compile(source).match(data, console=logs.append)
+        assert len(logs) == 1

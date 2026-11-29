@@ -272,7 +272,10 @@ class Dex:
         """The ULEB128 value at `at` and the bytes it took: up to five, the fifth within the 32-bit range;
         None where the file ends first or the encoding runs past that."""
         result = 0
-        for i in range(5):
+        i = 0
+        while (
+            True
+        ):  # the fifth byte is under 0x10, so it ends the number or is refused: five at most
             if at + i >= self.n:
                 return None
             byte = self.cur.uint(at + i, 1)
@@ -281,7 +284,7 @@ class Dex:
             result |= (byte & 0x7F) << (7 * i)
             if byte < 0x80:
                 return result, i + 1
-        return None
+            i += 1
 
     def read(self, *, yara: bool) -> None:
         """The header, the strings, each id table, the map list, then the classes and their data, into
