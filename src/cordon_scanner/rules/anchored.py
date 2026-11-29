@@ -332,8 +332,9 @@ class AnchoredSearch:
             while index < len(starts) and starts[index] < limit:
                 start = starts[index]
                 index += 1
-                if start < resume:
-                    continue
+                # Ascending, and every candidate before the last match's end was passed over when
+                # that match was yielded.
+                assert start >= resume  # noqa: S101
                 found = pattern.match(data, start)
                 if found is not None:
                     break

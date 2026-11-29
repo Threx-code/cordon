@@ -1,16 +1,13 @@
 {
  "src/cordon_scanner/analysis/python/analyzer_core.py": 1,
- "src/cordon_scanner/analysis/python/data_flows.py": 3,
  "src/cordon_scanner/analysis/python/flows/implants/swept_hosting.py": 1,
  "src/cordon_scanner/analysis/python/flows/staged/dormant_decodes.py": 1,
  "src/cordon_scanner/analysis/python/pyast.py": 1,
  "src/cordon_scanner/analysis/python/python_two_reader.py": 1,
- "src/cordon_scanner/decide/intent.py": 2,
  "src/cordon_scanner/detect/binary/modules/dotnet.py": 1,
  "src/cordon_scanner/detect/binary/modules/pe.py": 2,
  "src/cordon_scanner/detect/binary/rule_engine/scan.py": 4,
  "src/cordon_scanner/detect/code/obfuscation/packing.py": 1,
  "src/cordon_scanner/detect/supply/advisories/detector.py": 1,
- "src/cordon_scanner/detect/supply/package_policy.py": 1,
- "src/cordon_scanner/rules/anchored.py": 3
+ "src/cordon_scanner/detect/supply/package_policy.py": 1
 }

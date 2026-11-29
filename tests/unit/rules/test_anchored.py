@@ -243,3 +243,15 @@ class TestPlansThatDoNotCompile:
         data = b"aaaaa zz"
         got = [m.span() for m in AnchoredSearch.matches(pattern, plan, data, data.lower())]
         assert got == [m.span() for m in pattern.finditer(data)]
+
+    def test_an_alternative_that_does_not_compile_alone_is_not_line_wise(self, monkeypatch) -> None:
+        from cordon_scanner.rules import anchored
+
+        parsed = anchored.sre_parse.parse(rb"key[^\n]*=")
+        assert AnchoredSearch._monotone(parsed, 0, 0) is not None
+
+        def refused(*args, **kwargs):
+            raise re.error("refused")
+
+        monkeypatch.setattr(anchored.sre_compile, "compile", refused)
+        assert AnchoredSearch._monotone(parsed, 0, 0) is None

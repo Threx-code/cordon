@@ -352,3 +352,16 @@ class TestEnvironmentAndLoaderPaths:
     )
     def test_a_pickle_shipped_beside_the_module_is_an_unsafe_model_load(self, source: str) -> None:
         assert "unsafe model load" in self.details(source)
+
+    def test_a_loader_given_no_path_loads_nothing_bundled(self) -> None:
+        assert "unsafe model load" not in self.details("import pickle\nobj = pickle.load()\n")
+
+    def test_a_lookup_that_sends_of_this_machines_own_name_is_no_probe(self, monkeypatch) -> None:
+        from cordon_scanner.analysis.python import pyfacts
+        from cordon_scanner.foundation.capabilities import Capability
+
+        # No lookup is an egress call in the shipped tables; were one listed, resolving this
+        # machine's own name through it would still be no probe.
+        monkeypatch.setitem(pyfacts.PRIMITIVES, "socket.gethostbyname", Capability.EGRESS)
+        source = "import socket\nh = socket.gethostname()\nsocket.gethostbyname(h)\n"
+        assert "identity sent" not in self.details(source)

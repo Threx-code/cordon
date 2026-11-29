@@ -690,3 +690,21 @@ class TestGateEdges:
 
         text = "if (process.env.CI) run(fetch(x));\n"
         assert IntentObserver._gates(text, [text.index("run")]) == {"gate:env"}
+
+    def test_an_import_that_binds_no_name_has_no_uses(self) -> None:
+        from cordon_scanner.decide.intent import IntentObserver
+
+        assert IntentObserver._uses("import {} from 'm'\nm()\n", 0) is None
+
+    def test_a_capability_that_is_no_effect_is_not_observed(self) -> None:
+        from types import SimpleNamespace
+
+        from cordon_scanner.decide.intent import IntentObserver
+        from cordon_scanner.detect.base import FileUnit
+        from cordon_scanner.foundation.content import FileContent
+
+        unit = FileUnit(content=FileContent.from_bytes("pkg/install.js", b"go()\n"))
+        ctx = SimpleNamespace(install_hook_paths={unit.path}, install_entry_paths=set())
+        mark = SimpleNamespace(capability=SimpleNamespace(value="not_an_effect"), byte_start=0)
+        facts = IntentObserver.file_facts(unit, ctx, ([mark], ()))  # type: ignore[arg-type]
+        assert not [fact for fact in facts if fact[0] == "intent.effect"]
