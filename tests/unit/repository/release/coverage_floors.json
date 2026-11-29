@@ -225,7 +225,6 @@
  "src/cordon_scanner/detect/binary/modules/tlsh.py": 1,
  "src/cordon_scanner/detect/binary/modules/values.py": 7,
  "src/cordon_scanner/detect/binary/modules/x509.py": 61,
- "src/cordon_scanner/detect/binary/rule_engine/anchoring/anchor_index.py": 13,
  "src/cordon_scanner/detect/binary/rule_engine/anchoring/automaton.py": 7,
  "src/cordon_scanner/detect/binary/rule_engine/anchoring/stream.py": 2,
  "src/cordon_scanner/detect/binary/rule_engine/anchors.py": 2,
