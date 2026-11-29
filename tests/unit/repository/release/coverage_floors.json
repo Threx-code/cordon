@@ -66,7 +66,7 @@
  "src/cordon_scanner/detect/agents/mcp_servers/source.py": 3,
  "src/cordon_scanner/detect/agents/skills.py": 4,
  "src/cordon_scanner/detect/agents/text_findings.py": 3,
- "src/cordon_scanner/detect/binary/detector.py": 2,
+ "src/cordon_scanner/detect/binary/detector.py": 3,
  "src/cordon_scanner/detect/binary/formats.py": 1,
  "src/cordon_scanner/detect/binary/imports.py": 1,
  "src/cordon_scanner/detect/binary/modules/der.py": 1,
