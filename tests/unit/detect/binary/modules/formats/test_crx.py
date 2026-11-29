@@ -78,3 +78,39 @@ class TestRules:
             'import "crx" rule r { condition: crx.is_crx and not crx.signatures[0].verified }'
         )
         assert rules.match(CASES["v3-tampered"])
+
+
+class TestTheHeaderProtobuf:
+    def test_fixed_width_fields_and_a_skipped_group(self) -> None:
+        from cordon_scanner.detect.binary.modules.formats.crx import Protobuf
+
+        fixed64 = bytes([(1 << 3) | 1]) + bytes(range(8))
+        fixed32 = bytes([(2 << 3) | 5]) + bytes(range(4))
+        inner = bytes([(5 << 3) | 0, 7, (6 << 3) | 1]) + bytes(8) + bytes([(7 << 3) | 2, 1, 0xAA])
+        inner += bytes([(8 << 3) | 5]) + bytes(4) + bytes([(9 << 3) | 3, (9 << 3) | 4])
+        group = bytes([(3 << 3) | 3]) + inner + bytes([(3 << 3) | 4])
+        after = bytes([(4 << 3) | 0, 1])
+        assert Protobuf.fields(fixed64 + fixed32 + group + after) == [
+            (1, 1, bytes(range(8))),
+            (2, 5, bytes(range(4))),
+            (4, 0, 1),
+        ]
+
+    @pytest.mark.parametrize(
+        "data",
+        [
+            bytes([0 << 3]),
+            bytes([(1 << 3) | 1, 0, 0]),
+            bytes([(2 << 3) | 5, 0]),
+            bytes([(1 << 3) | 6]),
+            bytes([(3 << 3) | 3, (4 << 3) | 4]),
+            bytes([(3 << 3) | 3, (5 << 3) | 7]),
+            bytes([(3 << 3) | 3, (5 << 3) | 1]),
+            bytes([(1 << 3) | 0]) + b"\xff" * 10,
+        ],
+    )
+    def test_an_impossible_or_cut_record_is_not_a_header(self, data: bytes) -> None:
+        from cordon_scanner.detect.binary.modules.formats.crx import NotCrx, Protobuf
+
+        with pytest.raises(NotCrx):
+            Protobuf.fields(data)
