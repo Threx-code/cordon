@@ -242,7 +242,6 @@
  "src/cordon_scanner/detect/binary/rule_engine/pattern_readers.py": 29,
  "src/cordon_scanner/detect/binary/rule_engine/scan.py": 66,
  "src/cordon_scanner/detect/binary/rule_engine/shapes.py": 2,
- "src/cordon_scanner/detect/binary/rule_engine/syntax.py": 21,
  "src/cordon_scanner/detect/binary/rule_engine/threads.py": 28,
  "src/cordon_scanner/detect/binary/rule_engine/tokens.py": 11,
  "src/cordon_scanner/detect/binary/rule_files.py": 4,
