@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 
 import pytest
+
 from cordon_sandbox.observe import BASE_IMAGES
 from cordon_sandbox.runs import EcosystemRuns, Run
 from cordon_scanner.ecosystems.registry import EcosystemRegistry
