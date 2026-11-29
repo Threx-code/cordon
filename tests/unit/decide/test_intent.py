@@ -677,3 +677,16 @@ class TestIntentEdges:
 
         observation = self.observed(fails, monkeypatch)
         assert observation.unexamined == ["pkg/install.js: could not be analysed"]
+
+
+class TestGateEdges:
+    def test_a_check_with_nothing_after_it_gates_nothing(self) -> None:
+        from cordon_scanner.decide.intent import IntentObserver
+
+        assert IntentObserver._gates("if (process.env.CI)", [0]) == set()
+
+    def test_a_statement_body_without_braces_is_read_to_its_semicolon(self) -> None:
+        from cordon_scanner.decide.intent import IntentObserver
+
+        text = "if (process.env.CI) run(fetch(x));\n"
+        assert IntentObserver._gates(text, [text.index("run")]) == {"gate:env"}
