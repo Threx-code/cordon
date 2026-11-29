@@ -6,7 +6,6 @@
  "src/cordon_scanner/analysis/python/flows/swept_sends.py": 5,
  "src/cordon_scanner/analysis/python/py_flow_facts.py": 1,
  "src/cordon_scanner/analysis/python/pyast.py": 1,
- "src/cordon_scanner/analysis/python/pyfacts.py": 3,
  "src/cordon_scanner/analysis/python/python_two_reader.py": 1,
  "src/cordon_scanner/decide/intent.py": 2,
  "src/cordon_scanner/detect/agents/mcp_servers/served_text.py": 1,

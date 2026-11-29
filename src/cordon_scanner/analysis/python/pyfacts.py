@@ -570,11 +570,9 @@ class PythonFacts:
             if isinstance(node, ast.Assign):
                 value: ast.AST | None = node.value
                 targets = [t.id for t in node.targets if isinstance(t, ast.Name)]
-            elif isinstance(node, ast.AnnAssign | ast.AugAssign):
+            else:  # `PythonSyntax.of` gives only the three kinds asked for
                 value = node.value
                 targets = [node.target.id] if isinstance(node.target, ast.Name) else []
-            else:
-                continue
 
             if value is None:
                 continue

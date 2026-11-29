@@ -247,3 +247,26 @@ class TestEnvironmentUses:
         carry = object.__new__(DataFlows)
         verdicts = [carry._harmless_use(use, parents) for use in uses]
         assert verdicts.count(True) == 2 and verdicts.count(False) == 2
+
+
+class TestPyFactsEdges:
+    def test_a_help_text_handed_to_a_keyword_is_prose(self) -> None:
+        import ast
+
+        from cordon_scanner.analysis.python.pyfacts import PythonFacts
+
+        call = ast.parse("p.add_argument('--x', help='runs os.system for you')").body[0].value  # type: ignore[attr-defined]
+        keyword = call.keywords[0]
+        assert PythonFacts._is_prose(keyword.value, keyword) is True
+
+    def test_persistence_with_no_write_tree_excuses_nothing(self, monkeypatch) -> None:
+        import ast
+
+        from cordon_scanner.analysis.python.py_persist import PythonPersistence
+        from cordon_scanner.analysis.python.pyfacts import PythonFacts
+
+        monkeypatch.setattr(PythonPersistence, "written_lines", staticmethod(lambda tree: None))
+        assert (
+            PythonFacts._persistence_not_reaching_a_write("x = 1\n", ast.parse("x = 1\n"), [])
+            == frozenset()
+        )
