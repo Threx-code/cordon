@@ -281,3 +281,18 @@ class TestSupportedAndWorkspace:
             (directory / "f").write_bytes(b"x")
             assert directory.is_dir()
         assert not directory.exists()
+
+
+class TestAMemberThatCannotBeRead:
+    def test_a_release_file_the_registry_facts_refuse_names_no_identity(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from cordon_scanner.ecosystems.registry import RegistryFacts
+
+        def refused(path: str, text: Any) -> None:
+            raise ValueError("not a release file")
+
+        monkeypatch.setattr(RegistryFacts, "named_release", staticmethod(refused))
+        found: list[tuple[int, Identity]] = []
+        PreviousRelease._note(found, "pkg.tgz!package/package.json", lambda: "{}")
+        assert found == []

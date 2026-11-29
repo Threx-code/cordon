@@ -302,3 +302,74 @@ class TestListingsWithNothingToRead:
             RecordFetch, "_fetch_into", classmethod(lambda cls, wanted, found, token: False)
         )
         assert source.current("rules_cc") == []
+
+
+class TestRepositoryReleases:
+    NAME = "alamofire/alamofire"
+
+    def record(self, version: str, page: list[Any], commit: Any = None) -> Any:
+        source = RecordSources.of("swift")
+        assert source is not None
+        answers: dict[str, Any] = {}
+        for document in source.documents(self.NAME, version):
+            if "/releases?" in document.url and "page=1" in document.url:
+                answers[document.url] = page
+            elif "/commits/" in document.url:
+                answers[document.url] = commit
+            else:
+                answers[document.url] = None
+        return source.record(self.NAME, version, answers)
+
+    def test_a_draft_and_an_undated_release_are_passed_over(self) -> None:
+        page = [
+            {"tag_name": "9.9.9", "published_at": "2024-01-01T00:00:00Z", "draft": True},
+            {"tag_name": "8.8.8", "published_at": None},
+            {"tag_name": "5.8.1", "published_at": "2023-10-26T19:49:10Z", "author": {"login": "a"}},
+        ]
+        record = self.record("5.8.1", page)
+        assert record is not None and record.published == "2023-10-26T19:49:10+00:00"
+
+    def test_a_tag_with_no_release_is_dated_by_its_commit(self) -> None:
+        commit = {"commit": {"message": "m", "committer": {"date": "2023-05-05T05:05:05Z"}}}
+        record = self.record("5.8.1", [], commit)
+        assert record is not None and record.published == "2023-05-05T05:05:05+00:00"
+
+
+class TestTheCurrentListing:
+    def test_the_versions_still_listed_leave_out_the_withdrawn_ones(self, monkeypatch) -> None:
+        from cordon_scanner.intel.registries.record_sources.base import Document, RecordFetch
+
+        source = git_hosted.JuliaSource()
+        document = Document("https://raw.example.test/Versions.toml")
+        monkeypatch.setattr(source, "listing", lambda name: document)
+        listing = '["1.0.0"]\nyanked = true\n["1.1.0"]\ngit-tree-sha1 = "a"\n'
+
+        def fetched(cls, wanted, found, token) -> bool:
+            found[document.url] = listing
+            return True
+
+        monkeypatch.setattr(RecordFetch, "_fetch_into", classmethod(fetched))
+        assert source.current("Example") == ["1.1.0"]
+
+
+class TestEntriesAndCommitsWithNothingToUse:
+    def test_a_vcpkg_entry_naming_no_version_is_left_out(self) -> None:
+        entries = {"versions": [{"git-tree": "abc"}, {"version": "1.2.0", "port-version": 0}]}
+        assert git_hosted.VcpkgSource().versions("zlib", entries)[0] == ["1.2.0"]
+
+    def test_a_conan_revision_history_with_no_dates_dates_nothing(self) -> None:
+        answer = {"revisions": [{"time": "never"}, "not an entry"]}
+        assert git_hosted.ConanSource.first_revision(answer) is None
+
+    def test_a_nix_commit_with_no_hash_or_date_is_not_a_release(self) -> None:
+        source = RecordSources.of("nix")
+        assert source is not None
+        url = f"{GitHub.API}/repos/nixos/nixpkgs/commits"
+        documents = {url: [{"sha": "", "commit": {"committer": {"date": "2024-01-01T00:00:00Z"}}}]}
+        assert source.record("nixos/nixpkgs", "b" * 40, documents) is None
+
+    def test_a_conan_release_with_no_revision_history_is_dated_by_the_registry_commits(
+        self,
+    ) -> None:
+        record = Kit.record("conan", "zlib", "1.3.1", drop="revisions")
+        assert record is not None and record.published
