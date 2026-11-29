@@ -1704,6 +1704,7 @@
   "test_import_closure_roots.py": "engine",
   "test_import_graded.py": "detect/code/capability",
   "test_exfil_main_reach.py": "analysis/python",
+  "test_call_reachability_edges.py": "analysis/python",
   "test_load_reach.py": "analysis/python",
   "test_included_files.py": "engine/pipeline",
   "test_folded_copies.py": "engine/pipeline",
