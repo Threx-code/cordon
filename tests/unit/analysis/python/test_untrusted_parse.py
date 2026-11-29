@@ -270,3 +270,25 @@ class TestPyFactsEdges:
             PythonFacts._persistence_not_reaching_a_write("x = 1\n", ast.parse("x = 1\n"), [])
             == frozenset()
         )
+
+
+class TestSweptReads:
+    def test_a_read_of_a_walked_path_counts_and_one_over_an_unknown_helper_does_not(self) -> None:
+        import ast
+
+        from cordon_scanner.analysis.python.flows.swept_sends import SweptSends
+
+        tree = ast.parse(
+            "import os\nfor other in names:\n    pass\nfor p in os.walk('/'):\n    a = open(p).read()\n"
+            "for q in helper():\n    b = open(q).read()\n"
+        )
+        reads = [
+            n
+            for n in ast.walk(tree)
+            if isinstance(n, ast.Call)
+            and isinstance(n.func, ast.Attribute)
+            and n.func.attr == "read"
+        ]
+        sends = SweptSends()
+        assert sends._is_swept_read_call(reads[0], tree, set()) is True
+        assert sends._is_swept_read_call(reads[1], tree, set()) is False
