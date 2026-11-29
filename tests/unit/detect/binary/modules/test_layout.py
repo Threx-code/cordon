@@ -219,3 +219,66 @@ class TestCursorWideInteger:
     def test_absent_past_the_end(self) -> None:
         assert Cursor(bytes(4)).uint(0, 8, "big") is ABSENT
         assert Cursor(bytes(4)).uint(2, 4, "big") is ABSENT
+
+
+class TestLayoutEdges:
+    def test_absent_reads_as_false_and_names_itself(self) -> None:
+        from cordon_scanner.detect.binary.modules.layout import ABSENT
+
+        assert not ABSENT and repr(ABSENT) == "ABSENT"
+
+    def test_a_c_string_inside_past_the_end_and_unterminated(self) -> None:
+        from cordon_scanner.detect.binary.modules.layout import ABSENT, Cursor
+
+        cur = Cursor(b"ab\x00cdef")
+        assert cur.cstring(0) == b"ab"
+        assert cur.cstring(9) is ABSENT and cur.cstring(-1) is ABSENT
+        assert cur.cstring(3) == b"cdef" and cur.cstring(3, limit=2) == b"cd"
+
+    def test_a_layout_with_a_width_struct_cannot_pack_is_read_field_by_field(self) -> None:
+        from cordon_scanner.detect.binary.modules.layout import U8, Cursor, Grid, Layout, Pad, Uint
+
+        layout = Layout((("a", U8), ("gap", Pad(1)), ("b", Uint(3))))
+        assert layout.compile() is None
+        grid = Grid(Cursor(bytes([1, 0, 2, 0, 0, 3, 0, 4, 0, 0, 9])), 0, layout, 3)
+        assert grid.row(0) == {"a": 1, "b": 2} and grid.row(2) is None
+        assert list(grid) == [{"a": 1, "b": 2}, {"a": 3, "b": 4}]
+
+    def test_a_packed_layout_skips_its_padding(self) -> None:
+        from cordon_scanner.detect.binary.modules.layout import U8, U16, Cursor, Grid, Layout, Pad
+
+        grid = Grid(
+            Cursor(bytes([7, 0xFF, 0xFF, 1, 0])),
+            0,
+            Layout((("a", U8), ("gap", Pad(2)), ("b", U16))),
+            1,
+        )
+        assert list(grid) == [{"a": 7, "b": 1}]
+
+    def test_lazy_records_refuse_names_they_do_not_hold(self) -> None:
+        from cordon_scanner.detect.binary.modules.layout import LazyGroups, LazyRecord
+
+        record = LazyRecord({"a": 1}, ("b",), lambda: {"b": 2})
+        assert record["b"] == 2
+        with pytest.raises(KeyError):
+            record["c"]
+        groups = LazyGroups({"a": 1}, [(("b", "c"), lambda: {"b": 2})])
+        assert len(groups) == 2 and "c" not in groups
+        with pytest.raises(KeyError):
+            groups["d"]
+
+    def test_an_image_whose_optional_header_magic_is_cut_and_a_directory_past_the_header(
+        self,
+    ) -> None:
+        from cordon_scanner.detect.binary.modules.layout import Cursor, ImageMap
+
+        stub = bytearray(0x80)
+        stub[:2] = b"MZ"
+        struct.pack_into("<I", stub, 0x3C, 0x40)
+        stub[0x40:0x44] = b"PE\x00\x00"
+        assert ImageMap.accept(Cursor(bytes(stub[: 0x40 + 24]))) is None
+        image = bytearray(0x40 + 24 + 224)
+        image[: len(stub)] = stub
+        struct.pack_into("<H", image, 0x40 + 24, 0x10B)
+        mapped = ImageMap.accept(Cursor(bytes(image)))
+        assert mapped is not None and mapped.directory(40) is None

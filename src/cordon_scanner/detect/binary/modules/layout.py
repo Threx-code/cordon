@@ -440,8 +440,7 @@ class ImageMap:
         if cur.n < 64 or cur.blob(0, 2) != b"MZ":
             return None
         nt = cur.uint(0x3C, 4)
-        if nt is ABSENT or nt < 0 or not isinstance(nt, int):
-            return None
+        assert isinstance(nt, int)  # noqa: S101 - a file of 64 bytes or more holds e_lfanew
         if cur.n < nt + 24 or cur.blob(nt, 4) != b"PE\x00\x00":
             return None
         magic = cur.uint(nt + 24, 2)
@@ -502,17 +501,13 @@ class ImageMap:
             ):  # modules.pe: a section header that does not fit the file fails the whole mapping
                 count = cur.uint(self.nt + 6, 2)
                 first = self.opt + cur.uint(self.nt + 20, 2)
-                if not isinstance(count, int) or not isinstance(first, int):
-                    usable = False
-                else:
-                    usable = all(
-                        cur.fits(first + 40 * i, 40)
-                        for i in range(min(count, ImageMap.MAX_SECTIONS))
-                    )
+                usable = all(
+                    cur.fits(first + 40 * i, 40) for i in range(min(count, ImageMap.MAX_SECTIONS))
+                )
+            # `accept` took the file only with its whole optional header present
             file_align = cur.uint(self.opt + 36, 4)
             sect_align = cur.uint(self.opt + 32, 4)
-            if ABSENT in (file_align, sect_align):
-                usable = False
+            assert ABSENT not in (file_align, sect_align)  # noqa: S101 - see accept
             lowest = 0xFFFFFFFF
             table: list[tuple[int, int, int, int]] = []
             if usable:

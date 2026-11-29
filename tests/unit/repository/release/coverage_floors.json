@@ -214,7 +214,7 @@
  "src/cordon_scanner/detect/binary/modules/formats/olecf.py": 3,
  "src/cordon_scanner/detect/binary/modules/formats/vba.py": 7,
  "src/cordon_scanner/detect/binary/modules/formats/zip.py": 18,
- "src/cordon_scanner/detect/binary/modules/layout.py": 27,
+ "src/cordon_scanner/detect/binary/modules/layout.py": 6,
  "src/cordon_scanner/detect/binary/modules/pe.py": 11,
  "src/cordon_scanner/detect/binary/modules/pe_functions.py": 3,
  "src/cordon_scanner/detect/binary/modules/pe_imports.py": 6,
