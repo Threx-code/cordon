@@ -2075,6 +2075,8 @@
   "test_engine_small_edges.py": "engine/canonical",
   "test_budget_edges.py": "sources/budget",
   "test_bundle_edges.py": "engine/bundle",
+  "test_accumulator_edges.py": "engine/pipeline/accumulator",
+  "test_pipeline_small_edges.py": "engine/pipeline/stages",
   "test_small_analysis_edges.py": "analysis/nix/nix_code",
   "test_inventory_edges.py": "engine/inventory",
   "test_closure_edges.py": "engine/closure",

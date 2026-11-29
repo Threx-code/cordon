@@ -88,12 +88,8 @@ class DependencyScope:
             if u.path.rsplit("/", 1)[-1] == "package.json" and not DependencyScope._pruned(u.path)
         }
         todo = [self.root] if self.root in manifests else []
-        seen: set[str] = set()
         while todo:
             directory = todo.pop()
-            if directory in seen:
-                continue
-            seen.add(directory)
             scripts = InstallScripts.of(manifests[directory], manifest_paths[directory])
             self.scripted_unresolved = (
                 self.scripted_unresolved
