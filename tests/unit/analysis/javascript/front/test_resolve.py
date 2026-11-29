@@ -175,3 +175,9 @@ class TestBindingForms:
 
     def test_a_member_chain_past_the_limit_is_not_a_call_path(self) -> None:
         assert Resolved.names("a" + ".b" * 20 + "(x);") == []
+
+
+class TestDestructuringWithADefault:
+    def test_a_destructured_name_with_a_default_still_reaches_the_module(self) -> None:
+        names = Resolved.names("const { exec = other } = require('child_process'); exec(c);")
+        assert "child_process.exec" in names
