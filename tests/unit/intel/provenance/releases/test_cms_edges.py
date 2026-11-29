@@ -210,8 +210,13 @@ class Tokens:
         return Authority(tuple(chain), start, end)
 
 
-def trusting() -> list[Authority]:
-    return [Tokens.authority(Pki.tsa(), Pki.root())]
+class Trust:
+    @staticmethod
+    def trusting() -> list[Authority]:
+        return [Tokens.authority(Pki.tsa(), Pki.root())]
+
+
+trusting = Trust.trusting
 
 
 class TestAValidStamp:

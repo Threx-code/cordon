@@ -34,10 +34,6 @@ METADATA = json.dumps({"repository": ["github:o/r"]}).encode()
 BUNDLE = b'{"bundle": 1}\n\n{"bundle": 2}\n'
 
 
-def sha(data: bytes) -> str:
-    return hashlib.sha256(data).hexdigest()
-
-
 class Registry:
     """The registry's files by path, and the bundles by address."""
 
@@ -54,14 +50,25 @@ class Registry:
         return answer
 
 
-def attestations(**entries: Any) -> bytes:
-    return json.dumps({"mediaType": MEDIA_TYPE + ".v1", "attestations": entries}).encode()
+class Built:
+    """The registry's documents, built by hand."""
+
+    @staticmethod
+    def sha(data: bytes) -> str:
+        return hashlib.sha256(data).hexdigest()
+
+    @staticmethod
+    def attestations(**entries: Any) -> bytes:
+        return json.dumps({"mediaType": MEDIA_TYPE + ".v1", "attestations": entries}).encode()
+
+    @staticmethod
+    def entry(
+        url: str = "https://github.com/o/r/releases/download/v1/bundle.jsonl", body: bytes = BUNDLE
+    ) -> dict[str, str]:
+        return {"url": url, "integrity": "sha256:" + Built.sha(body)}
 
 
-def entry(
-    url: str = "https://github.com/o/r/releases/download/v1/bundle.jsonl", body: bytes = BUNDLE
-) -> dict[str, str]:
-    return {"url": url, "integrity": "sha256:" + sha(body)}
+sha, attestations, entry = Built.sha, Built.attestations, Built.entry
 
 
 class Setup:

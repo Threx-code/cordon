@@ -77,8 +77,13 @@ class Spilled:
         return self.size
 
 
-def packed(payload: bytes) -> bytes:
-    return gzip.compress(payload)
+class Gz:
+    @staticmethod
+    def packed(payload: bytes) -> bytes:
+        return gzip.compress(payload)
+
+
+packed = Gz.packed
 
 
 class TestAStreamThatDeclaresItsSize:
