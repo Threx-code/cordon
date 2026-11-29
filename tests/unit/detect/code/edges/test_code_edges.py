@@ -15,6 +15,7 @@ import pytest
 
 from cordon_scanner import Scanner
 from cordon_scanner.analysis.python.pysyntax import PythonSyntax
+from cordon_scanner.analysis.shared.source_paths import SourcePaths
 from cordon_scanner.detect.base import FileUnit
 from cordon_scanner.detect.code.capability import javascript as js_module
 from cordon_scanner.detect.code.capability.composites import CompositeEvaluator
@@ -45,6 +46,7 @@ from cordon_scanner.detect.code.keychain_owner import KeychainOwner
 from cordon_scanner.detect.code.obfuscation.concealment import ConcealmentFindings
 from cordon_scanner.detect.code.obfuscation.detector import ObfuscationDetector
 from cordon_scanner.detect.code.obfuscation.encoding import EncodingFindings
+from cordon_scanner.detect.code.obfuscation.findings import ObfuscationFinding
 from cordon_scanner.detect.code.obfuscation.packing import PackingFindings
 from cordon_scanner.detect.code.obfuscation.text import ObfuscationText
 from cordon_scanner.detect.code.pack_rules import PackRuleDetector
@@ -931,3 +933,26 @@ class TestLongLinesOfWords:
         content = FileContent.from_bytes("a.js", (line + "\n").encode())
         ctx = types.SimpleNamespace(config=types.SimpleNamespace(minified=()))
         assert list(PackingFindings.long_lines(content, ctx, "javascript")) == []  # type: ignore[arg-type]
+
+
+class TestObfuscationGradedByPlace:
+    def test_rule_material_puts_a_ceiling_on_a_hit(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setattr(SourcePaths, "is_rule_material_here", staticmethod(lambda *a: True))
+        hit = types.SimpleNamespace(rule_id="SUSPECT.OBFUSCATION.BIDI.001")
+        severity = ObfuscationFinding._ceiling(None, None, hit, Severity.CRITICAL)  # type: ignore[arg-type]
+        assert severity < Severity.CRITICAL
+
+    def test_an_offscreen_long_line_in_an_entry_point_is_high(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(ObfuscationFinding, "_long_line_runs", staticmethod(lambda c, s: False))
+        ctx = types.SimpleNamespace(
+            in_install_hook=lambda path: True, import_entry_paths=frozenset()
+        )
+        hit = types.SimpleNamespace(
+            rule_id="SUSPECT.OBFUSCATION.LONGLINE.001", offscreen=True, start=0
+        )
+        content = types.SimpleNamespace(path="a.py")
+        unit = types.SimpleNamespace(language="python")
+        severity = ObfuscationFinding._escalated(content, ctx, hit, Severity.LOW, unit)  # type: ignore[arg-type]
+        assert severity is Severity.HIGH
