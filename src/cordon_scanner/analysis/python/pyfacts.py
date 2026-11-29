@@ -696,8 +696,7 @@ class PythonFacts:
     def _joined(cls, node: ast.Call) -> str | None:
         """`sep.join(...)` over constant pieces, or over character codes spelled as a list or map:
         the string it builds, or None when a piece is not constant."""
-        if not isinstance(node.func, ast.Attribute):  # the caller's test, restated for the type
-            return None
+        assert isinstance(node.func, ast.Attribute)  # noqa: S101 - the caller tested it; restated for the type
         separator = PythonFacts.constant(node.func.value)
         elements = node.args[0]
         if (

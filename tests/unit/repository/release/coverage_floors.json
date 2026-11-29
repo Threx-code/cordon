@@ -49,7 +49,7 @@
  "src/cordon_scanner/analysis/python/py_identity.py": 1,
  "src/cordon_scanner/analysis/python/py_persist.py": 4,
  "src/cordon_scanner/analysis/python/pyast.py": 1,
- "src/cordon_scanner/analysis/python/pyfacts.py": 4,
+ "src/cordon_scanner/analysis/python/pyfacts.py": 3,
  "src/cordon_scanner/analysis/python/pysyntax.py": 3,
  "src/cordon_scanner/analysis/python/python_two_reader.py": 2,
  "src/cordon_scanner/analysis/python/reachability.py": 3,
