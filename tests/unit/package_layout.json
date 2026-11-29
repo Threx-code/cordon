@@ -1207,6 +1207,7 @@
   "test_archive_damaged_member.py": "sources",
   "test_install_guard.py": "sources/install",
   "test_received_run.py": "analysis/python",
+  "test_python_analysis_edges.py": "analysis/python/edges",
   "test_backdoor_writes.py": "analysis/python/implants",
   "test_persist_commands.py": "analysis/python/implants",
   "test_foreign_index.py": "analysis/python/implants",
