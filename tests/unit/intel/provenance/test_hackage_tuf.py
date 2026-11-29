@@ -931,3 +931,48 @@ class TestTufRefusals:
         from cordon_scanner.intel.provenance.releases.tuf import Tuf
 
         assert Tuf.expired({"expires": expires}, dt.datetime(2026, 1, 1, tzinfo=dt.UTC))
+
+
+class TestTheIndexEdges:
+    def test_a_lock_held_past_the_wait_is_refused_and_one_released_is_taken(
+        self, monkeypatch, tmp_path
+    ) -> None:
+        from cordon_scanner.intel.provenance.releases import hackage_index
+        from cordon_scanner.intel.provenance.releases.hackage_index import IndexCache, IndexProblem
+
+        answers = iter([False, True])
+        monkeypatch.setattr(
+            hackage_index.FileLocks, "take", staticmethod(lambda lock: next(answers))
+        )
+        monkeypatch.setattr(hackage_index.time, "sleep", lambda seconds: None)
+        cache = IndexCache(tmp_path)
+        cache._take(0)  # taken on the second try
+        monkeypatch.setattr(hackage_index.FileLocks, "take", staticmethod(lambda lock: False))
+        monkeypatch.setattr(IndexCache, "LOCK_WAIT", -1.0)
+        with pytest.raises(IndexProblem, match="another scan"):
+            cache._take(0)
+
+    @staticmethod
+    def tar(tmp_path, name: str, body: bytes) -> Any:
+        path = tmp_path / "01-index.tar"
+        with tarfile.open(path, "w", format=tarfile.GNU_FORMAT) as archive:
+            member = tarfile.TarInfo(name)
+            member.size = len(body)
+            archive.addfile(member, io.BytesIO(body))
+        return path
+
+    def test_a_long_name_record_past_any_real_size_is_refused(self, monkeypatch, tmp_path) -> None:
+        from cordon_scanner.intel.provenance.releases.hackage_index import IndexProblem, TarIndex
+
+        path = self.tar(tmp_path, "p/" + "n" * 120 + "/p.cabal", b"x")
+        monkeypatch.setattr(TarIndex, "MAX_NAME", 1)
+        with pytest.raises(IndexProblem, match="name record"):
+            TarIndex._walk(path)
+
+    def test_an_entry_past_any_real_size_is_refused(self, monkeypatch, tmp_path) -> None:
+        from cordon_scanner.intel.provenance.releases.hackage_index import IndexProblem, TarIndex
+
+        path = self.tar(tmp_path, "p/1/package.json", b"xyz")
+        monkeypatch.setattr(TarIndex, "MAX_ENTRY", 2)
+        with pytest.raises(IndexProblem, match="package entry"):
+            TarIndex.read(path, "p/1/package.json")
