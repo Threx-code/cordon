@@ -415,3 +415,39 @@ class TestLocatingAnArchive:
         )
         with pytest.raises(RegistryError, match="npm has no p"):
             ArchiveFetch.releases("npm", "p", "")
+
+
+class TestGitSourcedArchivesWithNothingToLocate:
+    def test_an_address_naming_no_repository_is_none(self) -> None:
+        from cordon_scanner.intel.registries.archive_sources.git_sourced import Repo
+
+        assert Repo.of("https://github.com/owner-only") is None
+
+    def test_a_nix_release_is_the_newest_the_registry_states(self, monkeypatch) -> None:
+        from cordon_scanner.intel.registries.archive_sources.base import ArchiveFetch
+        from cordon_scanner.intel.registries.archive_sources.git_sourced import NixArchive
+
+        monkeypatch.setattr(
+            ArchiveFetch, "latest", staticmethod(lambda ecosystem, name: f"{ecosystem}:{name}")
+        )
+        assert NixArchive().current("nixpkgs") == "nix:nixpkgs"
+
+    def test_a_pod_name_with_a_parent_step_is_refused(self) -> None:
+        from cordon_scanner.intel.registries.archive_sources.git_sourced import CocoapodsArchive
+        from cordon_scanner.intel.registries.registry_request import RegistryError
+
+        with pytest.raises(RegistryError, match="not a pod name"):
+            CocoapodsArchive().current("a..b")
+
+    def test_terraform_names_and_versions_that_do_not_match_locate_nothing(self) -> None:
+        from cordon_scanner.intel.registries.archive_sources.git_sourced import TerraformArchive
+
+        archive = TerraformArchive()
+        assert archive.locate("not-an-address", "1.0.0", {}) is None
+        module = {"source": "https://github.com/o/r", "tag": "v1.0.0", "version": "2.0.0"}
+        assert archive.locate("ns/name/aws", "1.0.0", {"u": module}) is None
+
+    def test_julia_documents_that_are_not_text_locate_nothing(self) -> None:
+        from cordon_scanner.intel.registries.archive_sources.git_sourced import JuliaArchive
+
+        assert JuliaArchive().locate("Example", "1.0.0", {"a": {}, "b": {}}) is None
