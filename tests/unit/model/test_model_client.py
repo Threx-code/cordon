@@ -341,3 +341,46 @@ class TestTheClientAtItsEdges:
         monkeypatch.setattr(client, "MAX_REPLY", 4)
         with pytest.raises(ModelError, match="larger than 8 MB"):
             ModelClient("https://model.example/v1/model/score", "t")._post({})
+
+
+class TestCollectingOddTargets:
+    def test_a_target_past_the_package_cap_is_cut_and_says_so(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from cordon_scanner.model import client
+
+        (tmp_path / "a.txt").write_text("x", encoding="utf-8")
+        (tmp_path / "b.txt").write_text("x", encoding="utf-8")
+        monkeypatch.setattr(client, "MAX_PACKAGES", 0)
+        assert ModelTargets.collect(tmp_path) == ([], True)
+
+    def test_links_and_unreadable_archives_are_passed_over(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        (tmp_path / "x.txt").write_text("x", encoding="utf-8")
+        (tmp_path / "link.tgz").symlink_to(tmp_path / "x.txt")
+        (tmp_path / "pkg.tgz").write_bytes(b"\x1f\x8b")
+        real = Path.read_bytes
+
+        def read(path: Path) -> bytes:
+            if path.name == "pkg.tgz":
+                raise OSError("unreadable")
+            return real(path)
+
+        monkeypatch.setattr(Path, "read_bytes", read)
+        assert ModelTargets.collect(tmp_path) == ([], False)
+
+    def test_a_folder_that_cannot_be_listed_or_nests_too_deep_is_no_package(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        deep = tmp_path
+        for name in "abcdef":
+            deep = deep / name
+        deep.mkdir(parents=True)
+        assert ModelTargets.unpacked_root(tmp_path) is None
+
+        def unlistable(self: Path):
+            raise OSError("unlistable")
+
+        monkeypatch.setattr(Path, "iterdir", unlistable)
+        assert ModelTargets.unpacked_root(tmp_path) is None
