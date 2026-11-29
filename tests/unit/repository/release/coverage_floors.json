@@ -66,7 +66,7 @@
  "src/cordon_scanner/detect/binary/modules/formats/macho.py": 1,
  "src/cordon_scanner/detect/binary/modules/formats/olecf.py": 1,
  "src/cordon_scanner/detect/binary/modules/formats/zip.py": 2,
- "src/cordon_scanner/detect/binary/modules/pe.py": 3,
+ "src/cordon_scanner/detect/binary/modules/pe.py": 2,
  "src/cordon_scanner/detect/binary/modules/pe_functions.py": 1,
  "src/cordon_scanner/detect/binary/modules/pe_imports.py": 2,
  "src/cordon_scanner/detect/binary/rule_engine/anchoring/stream.py": 1,
