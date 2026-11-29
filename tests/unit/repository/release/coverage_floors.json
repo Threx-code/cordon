@@ -172,7 +172,7 @@
  "src/cordon_scanner/detect/binary/rule_engine/hits.py": 3,
  "src/cordon_scanner/detect/binary/rule_engine/lang.py": 4,
  "src/cordon_scanner/detect/binary/rule_engine/pack_cache.py": 2,
- "src/cordon_scanner/detect/binary/rule_engine/pattern_readers.py": 11,
+ "src/cordon_scanner/detect/binary/rule_engine/pattern_readers.py": 1,
  "src/cordon_scanner/detect/binary/rule_engine/scan.py": 31,
  "src/cordon_scanner/detect/binary/rule_engine/shapes.py": 2,
  "src/cordon_scanner/detect/binary/rule_engine/tokens.py": 1,

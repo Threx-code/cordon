@@ -747,3 +747,54 @@ class TestBuildingRefusals:
             and c.__module__ == syntax.__name__
         }
         assert made - set(Builder.BUILDS) == {syntax.Node, syntax.Test, syntax.Pattern}
+
+
+class TestPatternReaders:
+    """The regex and hex readers on their edges: a brace that is a byte, a stray closer, `\\x`
+    escapes, an unterminated hex comment, and each jump form."""
+
+    @staticmethod
+    def regex(source: bytes) -> Any:
+        from cordon_scanner.detect.binary.rule_engine.pattern_readers import RegexReader
+
+        return RegexReader(source).read()
+
+    @staticmethod
+    def hexes(source: str) -> Any:
+        from cordon_scanner.detect.binary.rule_engine.pattern_readers import HexReader
+
+        return HexReader(source).read()
+
+    def test_a_brace_that_is_no_count_is_a_byte_and_a_stray_closer_is_refused(self) -> None:
+        from cordon_scanner.detect.binary.rule_engine.pattern import PatternError
+
+        assert self.regex(b"a{x") is not None
+        for source in (b"a)", b"+a"):
+            with pytest.raises(PatternError, match="syntax error in a regular expression"):
+                self.regex(source)
+
+    def test_hex_escapes_need_two_hex_digits(self) -> None:
+        from cordon_scanner.detect.binary.rule_engine.pattern import PatternError
+        from cordon_scanner.detect.binary.rule_engine.pattern_readers import RegexReader
+
+        assert RegexReader._escape_value(b"\\x41") == 0x41
+        assert RegexReader._escape_value(b"\\n") == 0x0A
+        with pytest.raises(PatternError, match="illegal escape"):
+            RegexReader._escape_value(b"\\xZ1")
+
+    def test_an_unterminated_comment_in_a_hex_pattern_is_refused(self) -> None:
+        from cordon_scanner.detect.binary.rule_engine.pattern import PatternError
+
+        with pytest.raises(PatternError, match="unterminated comment"):
+            self.hexes("{ 41 /* open }")
+
+    @pytest.mark.parametrize("jump", ["[1]", "[2-]", "[2-4]"])
+    def test_each_jump_form_reads(self, jump: str) -> None:
+        assert self.hexes("{ 41 " + jump + " 42 }") is not None
+
+    @pytest.mark.parametrize("jump", ["[]", "[2--]", "[2-4-]"])
+    def test_a_jump_that_is_not_numbers_is_refused(self, jump: str) -> None:
+        from cordon_scanner.detect.binary.rule_engine.pattern import PatternError
+
+        with pytest.raises(PatternError):
+            self.hexes("{ 41 " + jump + " 42 }")
