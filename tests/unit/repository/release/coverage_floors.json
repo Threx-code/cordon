@@ -417,7 +417,6 @@
  "src/cordon_scanner/foundation/formats/restricted_yaml.py": 17,
  "src/cordon_scanner/foundation/formats/safexml.py": 9,
  "src/cordon_scanner/foundation/formats/scanned_json.py": 7,
- "src/cordon_scanner/foundation/formats/served_json.py": 21,
  "src/cordon_scanner/foundation/models.py": 4,
  "src/cordon_scanner/foundation/network/failures.py": 2,
  "src/cordon_scanner/foundation/network/pinned.py": 9,
