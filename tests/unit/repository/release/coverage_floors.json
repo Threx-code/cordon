@@ -573,7 +573,6 @@
  "src/cordon_scanner/report/vex.py": 8,
  "src/cordon_scanner/rules/anchored.py": 5,
  "src/cordon_scanner/rules/fact_terms.py": 1,
- "src/cordon_scanner/rules/learned_view.py": 1,
  "src/cordon_scanner/rules/loader.py": 9,
  "src/cordon_scanner/rules/pack.py": 1,
  "src/cordon_scanner/rules/tester.py": 1,
