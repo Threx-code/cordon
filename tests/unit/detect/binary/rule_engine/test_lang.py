@@ -515,3 +515,32 @@ class TestSyntaxMistakesAreNamed:
     def test_a_minus_before_something_other_than_a_number_is_no_meta_value(self) -> None:
         with pytest.raises(RuleError):
             Rules.compile('rule r { meta: a = - "x" condition: true }')
+
+
+class TestCaseFoldedSearches:
+    @staticmethod
+    def hits(source: str, data: bytes) -> list[tuple[str, list[str]]]:
+        return sorted(
+            (m.rule, sorted({hit[1] for hit in m.strings}))
+            for m in Rules.compile(source).match(data)
+        )
+
+    def test_a_nocase_text_string_is_found_in_every_spelling(self) -> None:
+        source = 'rule r { strings: $a = "Secret" nocase condition: #a == 3 }'
+        assert self.hits(source, b"secret SECRET sEcReT") == [("r", ["$a"])]
+
+    def test_two_nocase_strings_share_the_case_folded_data(self) -> None:
+        source = 'rule r { strings: $a = "alpha" nocase $b = "beta" nocase $c = "alpha" condition: $a and $b and not $c }'
+        assert self.hits(source, b"ALPHA Beta") == [("r", ["$a", "$b"])]
+
+    def test_a_nocase_pattern_needs_its_required_run_in_any_case(self) -> None:
+        source = r"rule r { strings: $a = /token[0-9]{2}x/ nocase condition: $a }"
+        assert self.hits(source, b"TOKEN42X") == [("r", ["$a"])]
+        assert self.hits(source, b"tok42x") == []
+
+    def test_a_pattern_whose_required_run_is_absent_is_not_searched(self) -> None:
+        source = (
+            r"rule r { strings: $a = /key=[a-f0-9]{8}/ $b = /key=[0-9]{4}/ condition: any of them }"
+        )
+        assert self.hits(source, b"no such thing here") == []
+        assert self.hits(source, b"key=1234") == [("r", ["$b"])]
