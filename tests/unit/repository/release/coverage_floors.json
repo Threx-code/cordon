@@ -18,7 +18,7 @@
  "src/cordon_scanner/analysis/jvm/jvm_class.py": 3,
  "src/cordon_scanner/analysis/nix/nix_code.py": 3,
  "src/cordon_scanner/analysis/python/analyzer_core.py": 5,
- "src/cordon_scanner/analysis/python/data_flows.py": 17,
+ "src/cordon_scanner/analysis/python/data_flows.py": 3,
  "src/cordon_scanner/analysis/python/execution_flows.py": 1,
  "src/cordon_scanner/analysis/python/flows/carried_calls.py": 5,
  "src/cordon_scanner/analysis/python/flows/client_bindings.py": 2,
