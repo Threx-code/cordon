@@ -724,3 +724,20 @@ class TestGradingCeilings:
         grading.compiled.rule.category, grading.compiled.rule.capability = "suspicious", None  # type: ignore[attr-defined]
         ceiling = grading._ceiling_for_credentials_and_material()
         assert ceiling is not None and ceiling[0] == "another analyser's rule material"
+
+    def test_a_dropper_that_is_an_extensions_own_tooling_is_withdrawn(self) -> None:
+        grading = self.graded(
+            "MALWARE.DROPPER.001", "tool.vsix!extension/out/main.js", [self.hit(Capability.SPAWN)]
+        )
+        grading.file_hits, grading.evaluator, grading.verified = None, None, False  # type: ignore[assignment]
+        assert grading._withdrawn_for_its_use() is True
+
+    def test_an_extension_that_only_names_a_startup_file_is_withdrawn(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from cordon_scanner.detect.code.capability.load_path import LoadPath
+
+        monkeypatch.setattr(LoadPath, "skill_script", staticmethod(lambda path, ctx: False))
+        grading = self.graded(CompositeRuleIds.PERSIST_RULE, "tool.vsix!extension/out/main.js", [])
+        grading.in_hook = True
+        assert grading._withdrawn_for_where_it_runs() is True
