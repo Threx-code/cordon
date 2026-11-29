@@ -65,14 +65,11 @@ class Directory:
         if used > payload_end:
             raise NotZip
         inferred = payload_end - used + cd_offset
-        if self._signature(cd_offset, self.CENTRAL):
-            start = cd_offset
-        elif self._signature(inferred, self.CENTRAL) or inferred <= size:
-            start = inferred
-        else:
-            raise NotZip
-        if start + cd_size > eocd or eocd + self.EOCD_LEN > size:
-            raise NotZip
+        # Where the directory says it starts, else where its size puts it before the end record.
+        start = cd_offset if self._signature(cd_offset, self.CENTRAL) else inferred
+        # Both end at or before the payload's end (`used` was bounded above), and `_eocd` found the
+        # end record whole inside the file.
+        assert start + cd_size <= eocd and eocd + self.EOCD_LEN <= size  # noqa: S101
         if count == 0 and cd_size == 0 and cd_offset == 0 and eocd != 0:
             raise NotZip
         self.start, self.count, self.end = start, count, payload_end
