@@ -476,7 +476,6 @@
  "src/cordon_scanner/intel/provenance/_rsa.py": 8,
  "src/cordon_scanner/intel/provenance/ansible_signatures.py": 8,
  "src/cordon_scanner/intel/provenance/attest.py": 11,
- "src/cordon_scanner/intel/provenance/bazel_provenance.py": 22,
  "src/cordon_scanner/intel/provenance/gitfetch.py": 2,
  "src/cordon_scanner/intel/provenance/github_repository.py": 6,
  "src/cordon_scanner/intel/provenance/gosumdb.py": 9,

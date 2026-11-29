@@ -1669,6 +1669,7 @@
   "test_vendored_extension.py": "intel/provenance",
   "test_x509_edges.py": "intel/provenance",
   "test_cms_edges.py": "intel/provenance/releases",
+  "test_bazel_provenance_edges.py": "intel/provenance/releases",
   "test_gosumdb.py": "intel/provenance",
   "test_helm_provenance.py": "intel/provenance",
   "test_terraform_provenance.py": "intel/provenance",
