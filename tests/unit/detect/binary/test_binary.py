@@ -508,3 +508,16 @@ class TestDetectorEntryEdges:
         ctx = SimpleNamespace(image=object())
         assert BinaryDetector.real_head("img.tar!usr/bin/x!strings-2", ctx) == b""  # type: ignore[arg-type]
         assert BinaryDetector.real_head("img.tar!usr/bin/x", SimpleNamespace(image=None)) is None  # type: ignore[arg-type]
+
+
+class TestLibraryKindEdges:
+    """ELF tables that are not all in the file are read as absent."""
+
+    def test_headers_and_symbols_not_all_here_are_absent(self) -> None:
+        from cordon_scanner.detect.binary.library_kind import LibraryKind
+
+        raw = b"\x00" * 64
+        assert LibraryKind._program_headers(raw, True, "<") is None
+        assert LibraryKind._program_headers(raw, False, "<") is None
+        assert LibraryKind._defines_symbols(raw, True, "<") is False
+        assert LibraryKind._dynamic(raw, None, True, "<") == (0, False)
