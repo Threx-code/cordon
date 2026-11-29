@@ -186,3 +186,42 @@ class TestImplantReadersWithNothingToRead:
 
         call = ast.parse("requests.get('https://api.example.com/v1')").body[0].value  # type: ignore[attr-defined]
         assert IpLookup.drop_destination(call) is False
+
+
+class TestValueFlowSteps:
+    def test_a_with_binding_no_name_a_bare_return_and_a_node_missing_a_field(self) -> None:
+        import ast
+
+        from cordon_scanner.analysis.python.py_flow_facts import PythonFlowFacts
+
+        tree = ast.parse("import os\ndef f():\n    with open(os.environ['P']):\n        return\n")
+
+        class Unfilled(ast.AST):  # a node whose declared field was never set
+            _fields = ("missing",)
+
+        tree.body.append(ast.Expr(value=Unfilled()))
+        analysis = PythonFlowFacts(tree)
+        assert analysis.index()
+        analysis.flow()
+
+
+class TestReachabilityEdges:
+    def test_a_main_guard_is_no_root_when_the_file_is_not_run_as_main(self) -> None:
+        import ast
+
+        from cordon_scanner.analysis.python.reachability import CallReachability
+
+        tree = ast.parse("import os\nif __name__ == '__main__':\n    os.system('x')\n")
+        roots = CallReachability._roots(tree, run_as_main=False)
+        assert not any(isinstance(node, ast.If) for node in roots)
+
+    def test_a_chain_past_its_depth_or_a_binding_of_another_kind_names_nothing(self) -> None:
+        from types import SimpleNamespace
+
+        from cordon_scanner.analysis.python.reachability import LoadReach
+
+        reach = object.__new__(LoadReach)
+        reach.modules = {}  # type: ignore[attr-defined]
+        module = SimpleNamespace(bindings={"x": ("star", "pkg", "x")}, functions={})
+        assert reach._symbol(module, "x", depth=9) == []  # type: ignore[arg-type]
+        assert reach._bound_module(module, "x") is None  # type: ignore[arg-type]
