@@ -61,6 +61,7 @@ GAPS: dict[str, tuple[str, ...]] = {
     ),
     "homebrew": (
         "the image is amd64 only: on an arm64 host it runs emulated and strace does not see its children",
+        "the formula's source is not downloaded: its install block runs only when the source is already local",
     ),
 }
 

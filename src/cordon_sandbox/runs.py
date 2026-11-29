@@ -44,10 +44,14 @@ class Run:
 class EcosystemRuns:
     UNPACK_SRC: ClassVar[str] = 'mkdir -p /work/src && tar xzf "$1" -C /work/src'
     COMPOSER_PROJECT: ClassVar[str] = (
-        "import json,sys,zipfile\n"
-        'm=json.loads(zipfile.ZipFile(sys.argv[1]).read("composer.json"))\n'
-        'json.dump({"repositories":[{"type":"artifact","url":"/work/art"},{"packagist.org":False}],'
-        '"require":{m["name"]:m["version"]},"config":{"allow-plugins":True}},open("composer.json","w"))'
+        "import json,os,sys,zipfile\n"
+        "z=zipfile.ZipFile(sys.argv[1])\n"
+        "j=[n for n in z.namelist() if n.endswith('composer.json') and n.count('/')<=1][0]\n"
+        "z.extractall('/work/pkg')\n"
+        "root=os.path.join('/work/pkg',os.path.dirname(j))\n"
+        "m=json.load(open(os.path.join('/work/pkg',j)))\n"
+        "json.dump({'repositories':[{'type':'path','url':root,'options':{'symlink':False,'versions':{m['name']:'1.0.0'}}},"
+        "{'packagist.org':False}],'require':{m['name']:'1.0.0'},'config':{'allow-plugins':True}},open('composer.json','w'))"
     )
     GRADLE_LAYOUT: ClassVar[
         str
@@ -159,7 +163,7 @@ done"""
             ),
             install=(
                 *SH,
-                'mkdir -p /work/art /work/proj && cp "$1" /work/art/ && cd /work/proj && python3 -c "$2" "$1"'
+                'mkdir -p /work/proj && cd /work/proj && python3 -c "$2" "$1"'
                 " && composer install --no-interaction",
                 "sh",
                 "{artifact}",
@@ -377,13 +381,22 @@ done"""
             env=(("HOME", "/work"), ("USER", "work")),
             install=(
                 *SH,
-                f"{UNPACK_SRC} && cd /work/src && bazel --output_user_root=/work/bz build @p//:all"
+                f"{UNPACK_SRC} && cd /work/src && bazel --output_user_root=/work/bz sync"
                 " --repository_cache=/work/rc --noenable_bzlmod --enable_workspace;"
                 " bazel --output_user_root=/work/bz shutdown",
                 "sh",
                 "{artifact}",
             ),
-            toolchain=frozenset({"bcr.bazel.build", "github.com"}),
+            toolchain=frozenset(
+                {
+                    "bcr.bazel.build",
+                    "github.com",
+                    "aka.ms",
+                    "cdn.azul.com",
+                    "maven.google.com",
+                    "mirror.bazel.build",
+                }
+            ),
             gaps=(
                 "only a WORKSPACE-mode repository rule runs: bzlmod needs the registry's built-in modules",
             ),
@@ -544,6 +557,7 @@ done"""
             toolchain=frozenset({"formulae.brew.sh", "ghcr.io"}),
             gaps=(
                 "the image is amd64 only: on an arm64 host it runs emulated and strace does not see its children",
+                "the formula's source is not downloaded: its install block runs only when the source is already local",
             ),
         ),
     }
