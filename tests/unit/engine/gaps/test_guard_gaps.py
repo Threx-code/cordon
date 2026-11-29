@@ -328,3 +328,31 @@ class TestTheHooksPath:
         )
         statuses = [p.status for p in Guard._check_hooks_path(root)]
         assert statuses == [GuardStatus.HOOKS_PATH_OVERRIDE]
+
+
+class TestTheLastGuardShapes:
+    def test_a_git_file_that_is_not_a_pointer_is_no_repository(self, tmp_path) -> None:
+        root = tmp_path / "repo"
+        root.mkdir()
+        (root / ".git").write_text("this is not a gitdir pointer\n", encoding="utf-8")
+        with pytest.raises(SourceError, match="is not a git repository"):
+            Guard.install_hooks(root)
+
+    def test_hooks_that_are_all_someone_elses_install_nothing_and_write_no_manifest(
+        self, tmp_path
+    ) -> None:
+        root = Repositories.make(tmp_path)
+        for hook in HOOKS:
+            (root / ".git" / "hooks" / hook).write_text(
+                "#!/bin/sh\necho theirs\n", encoding="utf-8"
+            )
+        with pytest.raises(SourceError, match="already exist"):
+            Guard.install_hooks(root)
+        assert not (root / MANIFEST_NAME).exists()
+
+    def test_a_listed_file_that_is_not_there_has_no_line_in_the_manifest(self, tmp_path) -> None:
+        root = Repositories.make(tmp_path)
+        (root / "present.yaml").write_text("a: 1\n", encoding="utf-8")
+        manifest = Guard.write_manifest(root, ["present.yaml", "absent.yaml"])
+        text = manifest.read_text(encoding="utf-8")
+        assert "present.yaml" in text and "absent.yaml" not in text

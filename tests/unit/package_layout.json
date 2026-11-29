@@ -1926,6 +1926,7 @@
   "test_release_diff.py": "detect/supply",
   "test_release_history.py": "intel/registries",
   "test_release_timeline_edges.py": "intel/registries/history",
+  "test_registry_image_redirects.py": "intel/registries/history",
   "test_release_identity.py": "detect",
   "test_release_notes.py": "repository/documentation",
   "test_release_stamps.py": "repository/release",
