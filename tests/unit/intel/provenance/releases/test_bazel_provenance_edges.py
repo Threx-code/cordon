@@ -460,3 +460,16 @@ class TestACheckOfAModule:
         listed = attestations(**{"r-1.tar.gz": entry()})
         found = self.check(monkeypatch, self.files(**{"attestations.json": listed}), self.PIN)
         assert found.outcome == "unverifiable" and "names no bundle for source.json" in found.detail
+
+
+class TestTheLimitsAreTheDocumentedOnes:
+    def test_a_registry_response_may_be_four_mebibytes(self) -> None:
+        assert MAX_BYTES == 4 * 1024 * 1024
+
+    def test_a_release_url_of_owner_and_repository_alone_is_an_asset_of_that_repository(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        Setup.install(monkeypatch, Registry())
+        given = {"url": "https://github.com/o/r", "integrity": "sha256:" + sha(BUNDLE)}
+        found = BazelProvenance._bundle(given, {"o/r": ("o", "r")}, "source.json")
+        assert not isinstance(found, ModuleCheck)
