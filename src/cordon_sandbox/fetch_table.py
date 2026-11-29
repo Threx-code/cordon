@@ -12,8 +12,11 @@ equal the dict's values (after the same templating).
 
 from __future__ import annotations
 
+import hashlib
+import io
 import json
 import re
+import tarfile
 import urllib.parse
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -46,6 +49,8 @@ class FetchSpec:
     url_prefix: str = ""
     #: For a plain-text answer: a regex whose group 1 is the digest, which `url` may use as `{digest}` and `{d2}` (its first two characters).
     meta_regex: str = ""
+    #: The answer lists a folder's files (`name`, `download_url`, `sha`): the artefact is those files in one archive.
+    folder: str = ""
 
 
 @dataclass(frozen=True)
@@ -54,9 +59,15 @@ class Found:
     filename: str
     digest: str | None
     digest_algo: str
+    #: For a folder: each file's name, URL and git blob id, in the order served.
+    members: tuple[tuple[str, str, str], ...] = ()
 
 
 class FetchTable:
+    MAX_MEMBERS: ClassVar[int] = 64
+    MAX_BUNDLE: ClassVar[int] = 8 << 20
+    MEMBER: ClassVar[re.Pattern[str]] = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._+-]{0,99}$")
+    GIT_ID: ClassVar[re.Pattern[str]] = re.compile(r"^[0-9a-f]{40}$")
     VERSION: ClassVar[re.Pattern[str]] = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._+~!-]{0,127}$")
 
     #: A project whose source is a tagged repository on GitHub (`owner/repo[@tag]`): the newest release when no tag is named.
@@ -96,6 +107,15 @@ class FetchTable:
             meta_regex=r'checksum:\s{0,4}\[?\s{0,4}"sha512=([0-9a-f]{128})"',
             digest_algo="sha512",
             url="https://opam.ocaml.org/cache/sha512/{d2}/{digest}",
+            filename="{name}-{version}.tar.gz",
+        ),
+        "vcpkg": FetchSpec(
+            hosts=frozenset({"api.github.com", "raw.githubusercontent.com"}),
+            latest_url="https://api.github.com/repos/microsoft/vcpkg/releases/latest",
+            latest=("tag_name",),
+            meta_url="https://api.github.com/repos/microsoft/vcpkg/contents/ports/{enc}?ref={version}",
+            folder="ports",
+            url="",
             filename="{name}-{version}.tar.gz",
         ),
         "helm": FetchSpec(
@@ -266,6 +286,14 @@ class FetchTable:
             values["digest"], values["d2"] = hit.group(1), hit.group(1)[:2]
         elif spec.meta_url:
             document = cls._document(get(cls._fill(spec.meta_url, values)))
+        if spec.folder:
+            return Found(
+                cls._fill(spec.meta_url, values),
+                cls._fill(spec.filename, values),
+                None,
+                spec.digest_algo,
+                cls._members(document, spec),
+            )
         url = (
             cls._fill(spec.url, values)
             if spec.url
@@ -284,6 +312,42 @@ class FetchTable:
             else None
         )
         return Found(url, name, digest if isinstance(digest, str) else None, spec.digest_algo)
+
+    @classmethod
+    def _members(cls, document: Any, spec: FetchSpec) -> tuple[tuple[str, str, str], ...]:
+        if not isinstance(document, list) or not 0 < len(document) <= cls.MAX_MEMBERS:
+            raise IsolationError("the registry lists no files for this package, or too many")
+        members = []
+        for item in document:
+            if not isinstance(item, dict) or item.get("type") != "file":
+                continue
+            name, url, sha = item.get("name"), item.get("download_url"), item.get("sha")
+            if not (isinstance(name, str) and isinstance(url, str) and isinstance(sha, str)):
+                raise IsolationError("a file in the registry's listing lacks a name, URL or id")
+            if not cls.MEMBER.match(name) or not cls.GIT_ID.match(sha):
+                raise IsolationError(f"a file name or id this fetcher will not use: {name!r}")
+            members.append((name, spec.url_prefix + url, sha))
+        if not members:
+            raise IsolationError("the package folder holds no files")
+        return tuple(members)
+
+    @classmethod
+    def bundle(cls, found: Found, root: str, get: Get) -> bytes:
+        """The folder's files as one gzip tar under `root/`, each checked against the git blob id the listing gave."""
+        out = io.BytesIO()
+        total = 0
+        with tarfile.open(fileobj=out, mode="w:gz") as archive:
+            for name, url, sha in found.members:
+                data = get(url)
+                total += len(data)
+                header = b"blob %d\0" % len(data)
+                blob = hashlib.sha1(header + data, usedforsecurity=False)
+                if total > cls.MAX_BUNDLE or blob.hexdigest() != sha:
+                    raise IsolationError(f"{name} does not match the id the registry listed for it")
+                info = tarfile.TarInfo(f"{root}/{name}")
+                info.size = len(data)
+                archive.addfile(info, io.BytesIO(data))
+        return out.getvalue()
 
     @classmethod
     def _names(cls, spec: FetchSpec, package: str) -> dict[str, str]:
