@@ -66,3 +66,51 @@ class DnsRecorder:
     }
 
     COMMANDS: Final = {"npm": f"node {PATH}", "pypi": f"python3 {PATH}", "rubygems": f"ruby {PATH}"}
+
+    #: The recorder in each runtime an image can have; a runtime without its own script here has none to run.
+    PERL: Final = (
+        "use strict; use warnings; use IO::Socket::INET;\n"
+        "my $out = shift @ARGV;\n"
+        "my $s = IO::Socket::INET->new(Proto => 'udp', LocalAddr => '127.0.0.1', LocalPort => 53) or die;\n"
+        "while (1) {\n"
+        "  my $m; $s->recv($m, 512) or next;\n"
+        "  my ($i, @labels) = (12);\n"
+        "  while ($i < length($m) && ord(substr($m, $i, 1))) {\n"
+        "    my $n = ord(substr($m, $i, 1));\n"
+        "    push @labels, substr($m, $i + 1, $n); $i += $n + 1;\n"
+        "  }\n"
+        "  if (open(my $f, '>>', $out)) { print $f substr(join('.', @labels), 0, 253), \"\\n\"; close $f; }\n"
+        '  substr($m, 2, 2) = "\\x81\\x83";\n'
+        "  $s->send($m);\n"
+        "}\n"
+    )
+    RUNTIME_SCRIPTS: Final = {
+        "node": SCRIPTS["npm"],
+        "python3": SCRIPTS["pypi"],
+        "ruby": SCRIPTS["rubygems"],
+        "perl": PERL,
+    }
+    RUNTIME_COMMANDS: Final = {
+        "node": f"node {PATH}",
+        "python3": f"python3 {PATH}",
+        "ruby": f"ruby {PATH}",
+        "perl": f"perl {PATH}",
+    }
+
+    @classmethod
+    def runtime_of(cls, ecosystem: str) -> str:
+        """The runtime the ecosystem's image records lookups in: the run table's, or the one `observe.py` names."""
+        from cordon_sandbox.runs import EcosystemRuns
+
+        run = EcosystemRuns.TABLE.get(ecosystem)
+        if run is not None:
+            return run.runtime
+        return {"npm": "node", "pypi": "python3", "rubygems": "ruby"}[ecosystem]
+
+    @classmethod
+    def script_for(cls, ecosystem: str) -> str:
+        return cls.RUNTIME_SCRIPTS[cls.runtime_of(ecosystem)]
+
+    @classmethod
+    def command_for(cls, ecosystem: str) -> str:
+        return cls.RUNTIME_COMMANDS[cls.runtime_of(ecosystem)]
