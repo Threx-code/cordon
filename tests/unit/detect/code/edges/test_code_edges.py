@@ -6,6 +6,7 @@ import ast
 import collections
 import io
 import json
+import re
 import tarfile
 import types
 from pathlib import Path
@@ -699,3 +700,20 @@ class TestInstallPayloadLeftovers:
         content = FileContent.from_bytes("setup.py", source.encode())
         hit = types.SimpleNamespace(capability=Capability.DESTROY, line=2)
         assert InstallPayload.removes_only_own_tree(content, [hit]) is True  # type: ignore[list-item]
+
+
+class TestLegitimateUseLeftovers:
+    def test_a_window_that_spans_no_bytes_reaches_no_issuer(self) -> None:
+        content = FileContent.from_bytes("a.py", b"x = 1\n")
+        window = [types.SimpleNamespace(byte_start=0, byte_end=0)]
+        assert LegitimateUse.credential_reaches_its_own_issuer(content, window) is False  # type: ignore[arg-type]
+
+    def test_a_match_that_names_no_setting_makes_the_rule_loot(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        rule = types.SimpleNamespace(match=types.SimpleNamespace(regex=re.compile(rb"x")))
+        monkeypatch.setattr(LegitimateUse, "_builtin_rules", staticmethod(lambda: {"R": rule}))
+        monkeypatch.setattr(LegitimateUse, "_names_a_setting", staticmethod(lambda line: False))
+        content = FileContent.from_bytes("a.py", b"x = 1\n")
+        hit = types.SimpleNamespace(rule_id="R")
+        assert LegitimateUse._every_match_names_a_setting(content, hit) is False  # type: ignore[arg-type]
