@@ -401,7 +401,6 @@
  "src/cordon_scanner/intel/malware/feed_rules.py": 4,
  "src/cordon_scanner/intel/malware/hallucinated.py": 2,
  "src/cordon_scanner/intel/malware/reuse_delta.py": 1,
- "src/cordon_scanner/intel/malware/reuse_index.py": 10,
  "src/cordon_scanner/intel/provenance/_ed25519.py": 1,
  "src/cordon_scanner/intel/provenance/_ed25519_signer.py": 2,
  "src/cordon_scanner/intel/provenance/_rsa.py": 8,
