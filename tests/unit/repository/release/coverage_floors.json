@@ -209,7 +209,7 @@
  "src/cordon_scanner/detect/binary/modules/formats/dex_x.py": 16,
  "src/cordon_scanner/detect/binary/modules/formats/lnk.py": 8,
  "src/cordon_scanner/detect/binary/modules/formats/macho.py": 8,
- "src/cordon_scanner/detect/binary/modules/formats/macho_x.py": 69,
+ "src/cordon_scanner/detect/binary/modules/formats/macho_x.py": 27,
  "src/cordon_scanner/detect/binary/modules/formats/msi.py": 3,
  "src/cordon_scanner/detect/binary/modules/formats/olecf.py": 3,
  "src/cordon_scanner/detect/binary/modules/formats/vba.py": 7,

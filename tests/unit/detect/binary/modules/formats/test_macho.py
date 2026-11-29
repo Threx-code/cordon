@@ -12,6 +12,8 @@ from __future__ import annotations
 import hashlib
 import struct
 
+import pytest
+
 from cordon_scanner.detect.binary.modules.formats.macho import Macho
 from cordon_scanner.detect.binary.modules.formats.macho_tables import MachoTables
 from cordon_scanner.detect.binary.modules.values import Data
@@ -397,3 +399,135 @@ class TestTheSecondShape:
         assert d["import_hash"][0]() == hashlib.md5(b"_malloc,_printf").hexdigest().encode()  # noqa: S324
         assert d["certificates"] == {}
         assert Data.conforms(Macho.SCHEMA, d) == []
+
+
+class TestLinkEditReaders:
+    @staticmethod
+    def out() -> dict[str, dict[int, object]]:
+        return {"exports": {}, "imports": {}, "entitlements": {}, "certificates": {}}
+
+    @staticmethod
+    def cursor(data: bytes):
+        from cordon_scanner.detect.binary.modules.layout import Cursor
+
+        return Cursor(data)
+
+    def test_an_export_trie_with_a_resolver_a_reexport_and_a_label_that_is_not_utf8(self) -> None:
+        from cordon_scanner.detect.binary.modules.formats.macho_x import MachoX
+
+        root = (
+            bytes([0, 3])
+            + b"a\x00"
+            + bytes([11])
+            + b"b\x00"
+            + bytes([16])
+            + b"\xff\x00"
+            + bytes([22])
+        )
+        resolver = bytes([3, 0x10, 1, 2, 0])
+        reexport = bytes([4, 0x08, 1]) + b"x\x00" + bytes([0])
+        trie = root + resolver + reexport + bytes([0, 0])
+        out = self.out()
+        MachoX._exports(out, self.cursor(trie), 0, len(trie))
+        assert list(out["exports"].values()) == [b"b", b"a"]
+
+    @pytest.mark.parametrize(
+        "trie",
+        [b"", bytes([1]), bytes([1, 0x10]), bytes([1, 0x08, 1]) + b"x", bytes([0]), bytes([0, 1]) + b"a",
+         bytes([0, 1]) + b"a\x00"],
+    )  # fmt: skip
+    def test_a_trie_cut_anywhere_stops_without_failing(self, trie: bytes) -> None:
+        from cordon_scanner.detect.binary.modules.formats.macho_x import MachoX
+
+        out = self.out()
+        MachoX._exports(out, self.cursor(trie + b"\x00" * 4), 0, len(trie))
+        assert out["exports"] == {}
+
+    def test_bind_opcodes_name_each_symbol_once(self) -> None:
+        from cordon_scanner.detect.binary.modules.formats.macho_x import MachoX
+
+        stream = bytes([0x20, 5, 0xC0, 1, 2, 0x40]) + b"sym\x00" + bytes([0x40]) + b"sym\x00"
+        stream += bytes([0x40]) + b"\xff\x00" + bytes([0x60, 0x7F, 0x00])
+        out = self.out()
+        MachoX._binds(out, self.cursor(stream), 0, len(stream), set())
+        assert list(out["imports"].values()) == [b"sym"]
+
+    @pytest.mark.parametrize("stream", [bytes([0x20]), bytes([0xC0, 1]), bytes([0x40]) + b"x"])
+    def test_a_bind_stream_cut_short_stops(self, stream: bytes) -> None:
+        from cordon_scanner.detect.binary.modules.formats.macho_x import MachoX
+
+        out = self.out()
+        MachoX._binds(out, self.cursor(stream + b"\x80" * 4), 0, len(stream), set())
+        assert out["imports"] == {}
+
+    @pytest.mark.parametrize(("form", "entry"), [(1, 4), (3, 16)])
+    def test_chained_fixup_imports_in_the_narrow_and_wide_forms(
+        self, form: int, entry: int
+    ) -> None:
+        from cordon_scanner.detect.binary.modules.formats.macho_x import MachoX
+
+        shift = 32 if form == 3 else 9
+        width = 8 if form == 3 else 4
+        table = b"".join(
+            ((offset << shift).to_bytes(width, "little")).ljust(entry, b"\x00") for offset in (0, 5)
+        )
+        symbols = b"_foo\x00\xff\x00"
+        head = struct.pack("<7I", 0, 0, 28, 28 + len(table), 2, form, 0)
+        data = head + table + symbols
+        out = self.out()
+        MachoX._fixups(out, self.cursor(data), 0, len(data))
+        assert list(out["imports"].values()) == [b"_foo"]
+
+    def test_a_fixups_header_or_table_past_its_region_is_skipped(self) -> None:
+        from cordon_scanner.detect.binary.modules.formats.macho_x import MachoX
+
+        out = self.out()
+        MachoX._fixups(out, self.cursor(b"\x00" * 8), 0, 8)
+        data = struct.pack("<7I", 0, 0, 28, 28, 1000, 1, 0)
+        MachoX._fixups(out, self.cursor(data), 0, len(data))
+        assert out["imports"] == {}
+
+    def test_a_code_signature_gives_its_entitlements(self) -> None:
+        from cordon_scanner.detect.binary.modules.formats.macho_x import MachoX
+
+        plist = (
+            b"<plist><dict><key>com.example.a</key><array><string>x</string></array></dict></plist>"
+        )
+        entitlements = struct.pack(">II", MachoX.CS_ENTITLEMENTS, 8 + len(plist)) + plist
+        wrapper = struct.pack(">II", MachoX.CS_BLOBWRAPPER, 12) + b"junk"
+        head = 12 + 3 * 8
+        index = struct.pack(">II", 5, head) + struct.pack(">II", 0x10000, head + len(entitlements))
+        index += struct.pack(">II", 7, 10_000)
+        blob = struct.pack(">III", 0xFADE0CC0, head + len(entitlements) + len(wrapper), 3) + index
+        blob += entitlements + wrapper
+        out = self.out()
+        MachoX._signature(out, self.cursor(blob), 0, len(blob), 0, len(blob))
+        assert list(out["entitlements"].values()) == [b"com.example.a", b"x"]
+        assert out["certificates"] == {}
+
+    def test_a_signature_out_of_bounds_short_or_cut_is_skipped(self) -> None:
+        from cordon_scanner.detect.binary.modules.formats.macho_x import MachoX
+
+        out = self.out()
+        MachoX._signature(out, self.cursor(b"\x00" * 16), 0, 16, 8, 100)
+        MachoX._signature(out, self.cursor(b"\x00" * 16), 0, 16, 0, 8)
+        cut = struct.pack(">III", 0xFADE0CC0, 0, 5)
+        MachoX._signature(out, self.cursor(cut), 0, len(cut), 0, len(cut))
+        assert out["entitlements"] == {}
+
+    @pytest.mark.parametrize(
+        "xml", [b'<!DOCTYPE p [<!ENTITY e "x">]><plist/>', b"<plist><key>unclosed</plist>"]
+    )
+    def test_an_entitlements_plist_with_entities_or_broken_xml_gives_nothing(
+        self, xml: bytes
+    ) -> None:
+        from cordon_scanner.detect.binary.modules.formats.macho_x import MachoX
+
+        out = self.out()
+        MachoX._entitlements(out, xml)
+        assert out["entitlements"] == {}
+
+    def test_a_name_that_is_not_an_x509_name_is_empty(self) -> None:
+        from cordon_scanner.detect.binary.modules.formats.macho_x import MachoX
+
+        assert MachoX._name("not a name") == b""
