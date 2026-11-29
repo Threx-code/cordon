@@ -1025,3 +1025,19 @@ class TestCertificatesBuiltHere:
         assert not self.with_extensions(
             self.extension(self.USAGE, Der.seal(0x03, b"\x07\x80"))
         ).broken
+
+
+class TestDerEdges:
+    """Times that are not times or run out mid-field, and a digest with no DigestInfo identifier."""
+
+    def test_a_time_node_of_another_kind_or_cut_mid_field_reads_as_none(self) -> None:
+        from cordon_scanner.detect.binary.modules.der import Clock, Tlv
+
+        assert Clock.seconds(None) is None
+        assert Clock.seconds(Tlv.decode(Der.seal(0x02, b"\x01"))) is None
+        assert Clock.seconds(Tlv.decode(Der.seal(23, b"240101000000"))) is None
+
+    def test_a_digest_with_no_identifier_has_no_wrapping(self) -> None:
+        from cordon_scanner.detect.binary.modules.der import Encode
+
+        assert Encode.pkcs1_wrap("no-such-digest", b"\x00" * 32) is None
