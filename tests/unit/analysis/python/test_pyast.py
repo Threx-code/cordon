@@ -1282,3 +1282,40 @@ class TestMachineCollectorsFew:
         sources = [unit("a.py", "x = 1\n"), unit("b.py", "y = 2\n")]
         assert MachineCollectors.of_units(sources) is None  # type: ignore[arg-type]
         assert MachineCollectors.of({"a.py": "x = 1\n", "b.py": "y = 2\n"}) == {}
+
+
+class TestCarriedCallsAndClipboardEdges:
+    def test_carried_calls_need_two_python_files(self) -> None:
+        from types import SimpleNamespace
+
+        from cordon_scanner.analysis.python.flows.carried_calls import CarriedCalls
+
+        unit = SimpleNamespace(path="a.py", content=SimpleNamespace(text="x = 1", is_binary=False))
+        assert CarriedCalls.of_units([unit]) is None  # type: ignore[list-item]
+        assert CarriedCalls.from_summaries({}) == {}
+
+    def test_a_regex_on_what_was_read_or_on_a_name_holding_it_is_a_test(self) -> None:
+        import ast
+
+        from cordon_scanner.analysis.python.flows.implants.clipboard_replace import ClipboardReplace
+
+        body = ast.parse(
+            "text = pyperclip.paste()\nx: str = text\ny = None\nz: int\nre.match(r'^bc1', x)\n"
+            "pattern.search(text)\nre.sub('a', 'b', 'c')\nlen(text)\n"
+        ).body
+        reads = [
+            n
+            for n in ast.walk(ast.Module(body=body, type_ignores=[]))
+            if isinstance(n, ast.Call) and ast.unparse(n.func) == "pyperclip.paste"
+        ]
+        tainted = ClipboardReplace._tainted_names(body, reads)
+        assert tainted == {"text", "x"}
+        calls = [
+            n for n in ast.walk(ast.Module(body=body, type_ignores=[])) if isinstance(n, ast.Call)
+        ]
+        verdicts = {ast.unparse(c.func): ClipboardReplace._tests(c, tainted, reads) for c in calls}
+        assert (
+            verdicts["re.match"] is True
+            and verdicts["re.sub"] is False
+            and verdicts["len"] is False
+        )
