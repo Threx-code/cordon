@@ -453,3 +453,13 @@ class TestTableReadersOnStandIns:
         assert names.nesting(4, 0) is None  # not nested
         assert names.nesting(8, 0) == b"Ns.Outer.Middle"
         assert names.nesting(5, dotnet_signatures.MAX_NAMESPACE_DEPTH + 1) is None
+
+
+class TestHeapIndexesReadPastTheFile:
+    def test_an_index_that_is_not_a_number_names_nothing(self) -> None:
+        from cordon_scanner.detect.binary.modules.dotnet_metadata import Heaps
+        from cordon_scanner.detect.binary.modules.layout import ABSENT, Cursor
+
+        heaps = Heaps(Cursor(b"\x00" * 16), 0, 16, 0)
+        assert heaps.text(ABSENT) is None
+        assert heaps.blob_at(ABSENT) == (0, 0)
