@@ -6,16 +6,16 @@ import base64
 import hashlib
 import json
 import urllib.parse
-from pathlib import Path
 from typing import ClassVar
 
 import pytest
-
 from cordon_sandbox.fetch import ALLOWED_HOSTS, ArtefactFetcher
 from cordon_sandbox.fetch_table import FetchTable
 from cordon_sandbox.isolation import IsolationError
 
-ANSWERS = Path(__file__).parent / "fetch_answers"
+from support import ROOT
+
+ANSWERS = ROOT / "tests" / "unit" / "sandbox" / "fetch_answers"
 
 
 class Recorded:
