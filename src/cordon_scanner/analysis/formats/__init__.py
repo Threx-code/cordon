@@ -58,8 +58,6 @@ class FormatBounds:
                 raise
             except MALFORMED as exc:
                 raise FormatError(f"malformed input ({type(exc).__name__})") from exc
-            except RecursionError as exc:
-                raise FormatError("the input nests deeper than the reader follows") from exc
 
         return wrapper
 

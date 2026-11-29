@@ -2074,6 +2074,8 @@
   "test_engine_small_edges.py": "engine/canonical",
   "test_budget_edges.py": "sources/budget",
   "test_bundle_edges.py": "engine/bundle",
+  "test_small_analysis_edges.py": "analysis/nix/nix_code",
+  "test_inventory_edges.py": "engine/inventory",
   "test_closure_edges.py": "engine/closure",
   "test_window_pass_edges.py": "engine/window_pass",
   "test_sbom_ingest_edges.py": "engine/sbom_ingest",
