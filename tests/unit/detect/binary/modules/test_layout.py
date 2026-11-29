@@ -282,3 +282,10 @@ class TestLayoutEdges:
         struct.pack_into("<H", image, 0x40 + 24, 0x10B)
         mapped = ImageMap.accept(Cursor(bytes(image)))
         assert mapped is not None and mapped.directory(40) is None
+
+
+class TestSmallReaderRefusals:
+    def test_a_layer_that_is_not_base64_decodes_to_nothing(self) -> None:
+        from cordon_scanner.detect.binary.rule_layers import RuleLayers
+
+        assert RuleLayers._decode(b"!!", "base64") is None
