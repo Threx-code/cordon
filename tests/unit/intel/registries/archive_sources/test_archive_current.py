@@ -261,3 +261,62 @@ class TestTheSourcesNameTheirOwnCurrent:
         assert asked.urls == ["https://formulae.brew.sh/api/formula/jq.json"]
         with pytest.raises(RegistryError):
             self.source("homebrew").current("../jq")
+
+
+class TestUpstreamArchivesWithNothingToRead:
+    def test_a_name_no_registry_holds_leaves_the_archive_as_it_is(self) -> None:
+        from cordon_scanner.intel.registries.archive_sources.upstream import (
+            BazelArchive,
+            ConanArchive,
+        )
+
+        assert BazelArchive().completed("Not_A_Module", "1.0.0", b"tar") == b"tar"
+        assert ConanArchive().completed("Not..A..Recipe", "1.0.0", b"tar") == b"tar"
+
+    def test_a_recipe_whose_config_cannot_be_fetched_leaves_the_archive_as_it_is(
+        self, monkeypatch
+    ) -> None:
+        from cordon_scanner.intel.registries.archive_sources import upstream
+
+        monkeypatch.setattr(upstream.Overlay, "fetched", staticmethod(lambda url, host: None))
+        assert upstream.ConanArchive().completed("zlib", "1.3.1", b"tar") == b"tar"
+
+    def test_documents_that_are_not_text_locate_nothing(self) -> None:
+        from cordon_scanner.intel.registries.archive_sources.upstream import (
+            ConanArchive,
+            OpamArchive,
+        )
+
+        assert OpamArchive().locate("lwt", "5.7.0", {"https://x.test/opam": 5}) is None
+        assert ConanArchive().locate("zlib", "1.3.1", {}) is None
+
+
+class TestTheArchiveTable:
+    def test_an_ecosystem_without_archives_has_no_previous_release(self) -> None:
+        from cordon_scanner.intel.registries.archive_sources.table import ArchiveSources
+
+        assert ArchiveSources.previous("no-such-ecosystem", "p", "1.0.0") is None
+
+    def test_withdrawn_releases_are_not_listed(self, monkeypatch) -> None:
+        from types import SimpleNamespace
+
+        from cordon_scanner.intel.registries.archive_sources.base import ArchiveFetch
+        from cordon_scanner.intel.registries.archive_sources.table import ArchiveSources
+
+        releases = [
+            SimpleNamespace(version="1.0.0", withdrawn=False),
+            SimpleNamespace(version="1.0.1", withdrawn=True),
+        ]
+        monkeypatch.setattr(
+            ArchiveFetch, "releases", staticmethod(lambda ecosystem, name, version: releases)
+        )
+        assert ArchiveSources.versions("npm", "p") == ["1.0.0"]
+
+    def test_a_recipe_that_cannot_be_fetched_leaves_the_archive_as_it_is(self, monkeypatch) -> None:
+        from cordon_scanner.intel.registries.archive_sources import upstream
+
+        answers = iter([b'versions:\n  "1.3.1":\n    folder: all\n', None])
+        monkeypatch.setattr(
+            upstream.Overlay, "fetched", staticmethod(lambda url, host: next(answers))
+        )
+        assert upstream.ConanArchive().completed("zlib", "1.3.1", b"tar") == b"tar"
