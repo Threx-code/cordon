@@ -25,7 +25,6 @@
  "src/cordon_scanner/analysis/python/flows/implants/decode_exec_at_load.py": 1,
  "src/cordon_scanner/analysis/python/flows/implants/fetch_run_at_load.py": 1,
  "src/cordon_scanner/analysis/python/flows/implants/foreign_index.py": 1,
- "src/cordon_scanner/analysis/python/flows/implants/hidden_launch.py": 5,
  "src/cordon_scanner/analysis/python/flows/implants/key_capture.py": 1,
  "src/cordon_scanner/analysis/python/flows/implants/persist_at_load.py": 1,
  "src/cordon_scanner/analysis/python/flows/implants/persist_runs.py": 2,

@@ -149,3 +149,23 @@ class TestAutostartThatHides:
             "subprocess.Popen(['wscript', os.path.join(os.path.dirname(__file__), 'x.vbs')])\n"
         )
         assert self.hidden(source) == []
+
+
+class TestHiddenLaunchLines:
+    """`HiddenLaunch.lines` and `script_host_lines` name the lines that ask for a hidden window or a
+    script host."""
+
+    def test_window_flags_and_hidden_text_are_found_by_line(self) -> None:
+        import ast
+
+        from cordon_scanner.analysis.python.flows.implants.hidden_launch import HiddenLaunch
+
+        tree = ast.parse(
+            "import subprocess\n"
+            "a = CREATE_NO_WINDOW\n"
+            "b = subprocess.DETACHED_PROCESS\n"
+            "c = 'powershell -WindowStyle Hidden -File x.ps1'\n"
+            "d = 'plain'\n"
+        )
+        assert HiddenLaunch.lines(tree) == [2, 3, 4]
+        assert HiddenLaunch.script_host_lines(tree) == [4]
