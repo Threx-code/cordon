@@ -90,6 +90,13 @@ class TestArrays:
         writer.resolutions += struct.pack("<I", 0)
         assert "differ in length" in _Kit.parse(writer.build()).parse_error
 
+    def test_an_end_marker_that_is_not_zero_is_refused(self) -> None:
+        writer = Writer()
+        writer.package("app", writer.resolution(1))
+        raw = bytearray(writer.build())
+        raw[-24:-16] = struct.pack("<Q", 1)
+        assert "end marker is not 0" in _Kit.parse(bytes(raw)).parse_error
+
 
 class TestResolutions:
     def test_a_first_package_that_is_not_the_root_is_refused(self) -> None:
