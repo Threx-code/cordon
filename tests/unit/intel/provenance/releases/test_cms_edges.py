@@ -656,3 +656,77 @@ class TestAnythingElseInTheSignedData:
         signer = Tokens.signer_info(content, Pki.TSA, tsa)
         token = Tokens.content_info(content, [signer], [tsa], extra=[Asn1.integer(9)])
         assert Cms.parse(Der.parse(token)).signers[0].digest == "sha256"
+
+
+class TestTheLimitsOnWhatATokenCarries:
+    @staticmethod
+    def parsed(certificates: int = 1, signed: int = 2, unsigned: int = 0) -> Any:
+        tsa = Pki.tsa()
+        content = Tokens.info()
+        attrs = [Tokens.attribute(CONTENT_TYPE, Asn1.oid(TST_INFO))]
+        attrs.append(
+            Tokens.attribute(MESSAGE_DIGEST, Asn1.octets(hashlib.sha256(content).digest()))
+        )
+        attrs += [Tokens.attribute(f"1.2.3.{i}", Asn1.octets(b"x")) for i in range(signed - 2)]
+        extra = b"".join(
+            Asn1.seq(Asn1.oid(f"1.2.4.{i}"), Asn1.tlv(0x31, Asn1.octets(b"v")))
+            for i in range(unsigned)
+        )
+        signer = Tokens.signer_info(content, Pki.TSA, tsa, attributes=attrs, unsigned=extra or None)
+        return Cms.parse(Der.parse(Tokens.content_info(content, [signer], [tsa] * certificates)))
+
+    def test_exactly_the_most_certificates_are_read_and_one_more_is_not(self) -> None:
+        assert (
+            len(self.parsed(certificates=Cms.MAX_CERTIFICATES).certificates) == Cms.MAX_CERTIFICATES
+        )
+        with pytest.raises(CmsError, match="more certificates"):
+            self.parsed(certificates=Cms.MAX_CERTIFICATES + 1)
+
+    def test_exactly_the_most_signed_attributes_are_read_and_one_more_is_not(self) -> None:
+        assert (
+            len(self.parsed(signed=Cms.MAX_ATTRIBUTES).signers[0].attributes) == Cms.MAX_ATTRIBUTES
+        )
+        with pytest.raises(CmsError, match="signed attributes of an unreasonable size"):
+            self.parsed(signed=Cms.MAX_ATTRIBUTES + 1)
+
+    def test_exactly_the_most_unsigned_attributes_are_read_and_one_more_is_not(self) -> None:
+        assert (
+            len(self.parsed(unsigned=Cms.MAX_ATTRIBUTES).signers[0].unsigned) == Cms.MAX_ATTRIBUTES
+        )
+        with pytest.raises(CmsError, match="unsigned attributes of an unreasonable size"):
+            self.parsed(unsigned=Cms.MAX_ATTRIBUTES + 1)
+
+    def test_the_limits_are_the_ones_a_real_token_needs(self) -> None:
+        assert (Cms.MAX_CERTIFICATES, Cms.MAX_ATTRIBUTES, CertificatePath.MAX_DEPTH) == (16, 32, 6)
+
+
+class TestWhoTheSignerNames:
+    def test_the_issuer_and_the_serial_must_both_be_the_certificates(self) -> None:
+        tsa = Pki.tsa()
+        content = Tokens.info()
+        wrong_serial = Asn1.seq(tsa.issuer, Asn1.integer(tsa.serial + 1))
+        wrong_issuer = Asn1.seq(Asn1.name("Another"), Asn1.integer(tsa.serial))
+        for identifier in (wrong_serial, wrong_issuer):
+            signer = Tokens.signer_info(content, Pki.TSA, tsa, identifier=identifier)
+            token = Tokens.content_info(content, [signer], [tsa])
+            with pytest.raises(CmsError, match="not signed by a pinned time-stamping authority"):
+                TimestampToken.verify_token(Der.parse(token), DATA, trusting())
+
+    def test_a_negative_serial_is_read(self) -> None:
+        tsa = Pki.tsa()
+        content = Tokens.info()
+        signer = Tokens.signer_info(
+            content, Pki.TSA, tsa, identifier=Asn1.seq(tsa.issuer, Asn1.integer(-7))
+        )
+        parsed = Cms.parse(Der.parse(Tokens.content_info(content, [signer], [tsa])))
+        assert parsed.signers[0].serial == -7
+
+    def test_a_pinned_intermediate_that_has_expired_breaks_the_path(self) -> None:
+        tsa = Pki.tsa(under="Middle", signer=Pki.MIDDLE)
+        old = Certificate.from_der(
+            Pki.cert(
+                "Middle", "Root", Pki.MIDDLE, Pki.ROOT, serial=2, ca=True, not_after="250101000000Z"
+            )
+        )
+        assert CertificatePath.holds(tsa, (tsa, old, Pki.root()), WHEN) is False
+        assert CertificatePath.holds(tsa, (tsa, Pki.middle(), Pki.root()), WHEN) is True
