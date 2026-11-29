@@ -141,3 +141,41 @@ class TestRules:
     def test_a_file_that_is_not_a_zip(self) -> None:
         rules = Rules.compile('import "zip" rule r { condition: not zip.is_zip }')
         assert rules.match(b"MZ plain")
+
+
+class TestZip64AndDamage:
+    def test_saturated_central_sizes_are_read_from_the_zip64_extra(self) -> None:
+        file = bytearray(Archive.of({"a": b"hello"}, method=zipfile.ZIP_STORED))
+        central = file.index(b"PK\x01\x02")
+        name = struct.unpack_from("<H", file, central + 28)[0]
+        assert struct.unpack_from("<H", file, central + 30)[0] == 0
+        struct.pack_into("<II", file, central + 20, 0xFFFFFFFF, 0xFFFFFFFF)
+        struct.pack_into("<H", file, central + 30, 20)
+        at = central + 46 + name
+        file[at:at] = struct.pack("<HHQQ", 0x0001, 16, 5, 5)
+        eocd = file.rindex(b"PK\x05\x06")
+        size = struct.unpack_from("<I", file, eocd + 12)[0]
+        struct.pack_into("<I", file, eocd + 12, size + 20)
+        entry = Zip.data(bytes(file))["entries"][0]
+        assert (entry["file_path"], entry["compressed_size"], entry["uncompressed_size"]) == (
+            b"a",
+            5,
+            5,
+        )
+
+    def test_an_archive_past_the_classic_entry_count_is_read_through_its_zip64_end(self) -> None:
+        out = io.BytesIO()
+        with zipfile.ZipFile(out, "w", compression=zipfile.ZIP_STORED) as archive:
+            for index in range(0xFFFF + 1):
+                archive.writestr(f"{index:05x}", b"")
+        assert len(Zip.data(out.getvalue())["entries"]) == 0xFFFF + 1
+
+    def test_every_damaged_byte_of_the_directory_and_its_end_is_read_without_failing(self) -> None:
+        original = Archive.of({"one": b"1" * 50, "two": b"2" * 50}, method=zipfile.ZIP_STORED)
+        start = original.index(b"PK\x01\x02")
+        for at in range(start, len(original)):
+            for flip in (0x01, 0x80, 0xFF):
+                damaged = bytearray(original)
+                damaged[at] ^= flip
+                out = Zip.data(bytes(damaged))
+                assert isinstance(out["is_zip"], bool)  # read, never raised
