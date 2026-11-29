@@ -842,3 +842,12 @@ class TestCompileErrorsKeepTheirMessage:
         )
         assert rules.match(b"xxab")
         assert not rules.match(b"xab")
+
+
+class TestOfOverRules:
+    def test_an_of_that_names_rules_in_a_rule_with_strings_is_evaluated(self) -> None:
+        rules = Rules.compile(
+            'rule a { condition: true } rule b { strings: $x = "q" condition: $x and any of (a) }'
+        )
+        assert [m.rule for m in rules.match(b"q")] == ["a", "b"]
+        assert [m.rule for m in rules.match(b"z")] == ["a"]

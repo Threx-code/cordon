@@ -136,7 +136,7 @@
  "src/cordon_scanner/detect/binary/rule_engine/anchoring/automaton.py": 2,
  "src/cordon_scanner/detect/binary/rule_engine/anchoring/stream.py": 2,
  "src/cordon_scanner/detect/binary/rule_engine/anchors.py": 1,
- "src/cordon_scanner/detect/binary/rule_engine/gates.py": 2,
+ "src/cordon_scanner/detect/binary/rule_engine/gates.py": 1,
  "src/cordon_scanner/detect/binary/rule_engine/lang.py": 4,
  "src/cordon_scanner/detect/binary/rule_engine/pack_cache.py": 1,
  "src/cordon_scanner/detect/binary/rule_engine/pattern_readers.py": 1,
