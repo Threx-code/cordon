@@ -5,7 +5,6 @@
  "src/cordon_scanner/analysis/javascript/flow/taint.py": 3,
  "src/cordon_scanner/analysis/javascript/front/grammar/expressions.py": 2,
  "src/cordon_scanner/analysis/javascript/front/grammar/stream.py": 1,
- "src/cordon_scanner/analysis/javascript/front/lexer.py": 2,
  "src/cordon_scanner/analysis/javascript/front/resolve.py": 3,
  "src/cordon_scanner/analysis/javascript/js_flow.py": 2,
  "src/cordon_scanner/analysis/python/analyzer_core.py": 1,
