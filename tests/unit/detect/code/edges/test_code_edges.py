@@ -14,6 +14,7 @@ import pytest
 
 from cordon_scanner import Scanner
 from cordon_scanner.analysis.python.pysyntax import PythonSyntax
+from cordon_scanner.detect.base import FileUnit
 from cordon_scanner.detect.code.capability import javascript as js_module
 from cordon_scanner.detect.code.capability.composites import CompositeEvaluator
 from cordon_scanner.detect.code.capability.destinations import DestinationLabels
@@ -37,6 +38,7 @@ from cordon_scanner.detect.code.features import CodeFeatures
 from cordon_scanner.detect.code.flows.yaml_commands import YamlCommands
 from cordon_scanner.detect.code.go_runs import GoRuns
 from cordon_scanner.detect.code.install_payload import InstallPayload
+from cordon_scanner.detect.code.js_campaigns import JsCampaigns
 from cordon_scanner.detect.code.obfuscation.concealment import ConcealmentFindings
 from cordon_scanner.detect.code.obfuscation.detector import ObfuscationDetector
 from cordon_scanner.detect.code.obfuscation.text import ObfuscationText
@@ -655,3 +657,16 @@ class TestInstallScriptGradedByWhereItLives:
     def test_the_same_text_in_test_material_is_not_a_block(self, tmp_path: Path) -> None:
         extra = {"package/install.sh": "x", "package/tests/fixtures/curl.sh": self.CURL_SHELL}
         assert not [r for r, _ in self.rules(tmp_path, extra) if r.startswith("MALWARE.")]
+
+
+class TestOneLineLeftovers:
+    def test_a_script_that_names_package_json_but_holds_no_manifest_does_not_spread(self) -> None:
+        assert PublishReach.self_propagating('const file = "package.json";\n') is False
+
+    def test_an_attribution_callback_with_no_page_or_report_is_not_a_cloak(self) -> None:
+        content = FileContent.from_bytes("a.js", b"appsFlyer.onInstallConversionData(cb);\n")
+        assert JsCampaigns.attribution_cloak(content, "javascript") == []
+
+    def test_a_binary_file_is_not_read_for_pack_rules(self) -> None:
+        unit = FileUnit(content=FileContent.from_bytes("a.bin", b"\x00\x01\x02\xff" * 64))
+        assert list(PackRuleDetector().inspect(unit, None)) == []  # type: ignore[arg-type]
