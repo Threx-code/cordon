@@ -320,3 +320,98 @@ class TestTheArchiveTable:
             upstream.Overlay, "fetched", staticmethod(lambda url, host: next(answers))
         )
         assert upstream.ConanArchive().completed("zlib", "1.3.1", b"tar") == b"tar"
+
+
+class TestArchivesThatAreNotOneTree:
+    @staticmethod
+    def tar(*names: str) -> bytes:
+        import io
+        import tarfile
+
+        out = io.BytesIO()
+        with tarfile.open(fileobj=out, mode="w") as archive:
+            for name in names:
+                member = tarfile.TarInfo(name)
+                member.size = 1
+                archive.addfile(member, io.BytesIO(b"x"))
+        return out.getvalue()
+
+    @pytest.mark.parametrize("names", [("a", "a/b"), ("x", "x")])
+    def test_a_file_that_is_also_a_folder_or_named_twice_has_no_tree(
+        self, names: tuple[str, ...]
+    ) -> None:
+        from cordon_scanner.intel.registries.archive_sources.git import GitTar
+
+        assert GitTar.tree_sha1(self.tar(*names)) == ""
+
+    def test_a_go_zip_with_a_line_break_in_a_name_or_none_at_all_has_no_hash(self) -> None:
+        import io
+        import zipfile
+
+        from cordon_scanner.intel.registries.archive_sources.git import GoZip
+
+        out = io.BytesIO()
+        with zipfile.ZipFile(out, "w") as archive:
+            archive.writestr("m@v1/", b"")
+            archive.writestr("m@v1/a\nb.go", b"x")
+        assert GoZip.h1(out.getvalue()) == ""
+        assert GoZip.h1(b"not a zip") == ""
+
+
+class TestLocatingAnArchive:
+    @staticmethod
+    def source(found: object) -> object:
+        from types import SimpleNamespace
+
+        return SimpleNamespace(ecosystem="eco", locate=lambda name, version, documents: found)
+
+    @pytest.mark.parametrize(
+        ("digests", "why"),
+        [((), "publishes no digest"), ((("crc32", "00"),), "no check")],
+    )
+    def test_an_archive_without_a_digest_that_checks_is_refused(
+        self, monkeypatch, digests: tuple, why: str
+    ) -> None:
+        from cordon_scanner.intel.registries.archive_sources.base import ArchiveFetch, Located
+        from cordon_scanner.intel.registries.record_sources.base import RecordFetch
+        from cordon_scanner.intel.registries.registry_request import RegistryError
+
+        monkeypatch.setattr(
+            RecordFetch, "documents", classmethod(lambda cls, source, name, version, **k: {})
+        )
+        with pytest.raises(RegistryError, match=why):
+            ArchiveFetch.located(
+                self.source(Located("https://a.test/p.tgz", "p.tgz", digests)), "p", "1.0.0"
+            )  # type: ignore[arg-type]
+
+    def test_every_address_missing_is_the_last_404(self, monkeypatch) -> None:
+        from types import SimpleNamespace
+
+        from cordon_scanner.intel.registries.archive_sources.base import ArchiveFetch, Located
+        from cordon_scanner.intel.registries.registry_request import RegistryError, RegistryRequest
+
+        def missing(url, allows, **kwargs):
+            raise RegistryError(f"HTTP 404 from {url}")
+
+        monkeypatch.setattr(RegistryRequest, "fetch_bytes", staticmethod(missing))
+        source = SimpleNamespace(
+            ecosystem="eco", allows=lambda host: True, REDIRECTS=0, PUBLIC=True
+        )
+        found = Located(
+            "https://a.test/1", "p.tgz", (("sha256", "00"),), fallbacks=("https://a.test/2",)
+        )
+        with pytest.raises(RegistryError, match=r"a\.test/2"):
+            ArchiveFetch.download(source, found)  # type: ignore[arg-type]
+
+    def test_releases_of_an_unknown_ecosystem_or_name_are_refused(self, monkeypatch) -> None:
+        from cordon_scanner.intel.registries.archive_sources.base import ArchiveFetch
+        from cordon_scanner.intel.registries.record_sources.base import RecordFetch
+        from cordon_scanner.intel.registries.registry_request import RegistryError
+
+        with pytest.raises(RegistryError, match="no release history"):
+            ArchiveFetch.releases("no-such-ecosystem", "p", "")
+        monkeypatch.setattr(
+            RecordFetch, "documents", classmethod(lambda cls, source, name, version, **k: None)
+        )
+        with pytest.raises(RegistryError, match="npm has no p"):
+            ArchiveFetch.releases("npm", "p", "")
