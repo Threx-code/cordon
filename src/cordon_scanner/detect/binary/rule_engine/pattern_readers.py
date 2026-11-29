@@ -416,8 +416,6 @@ class HexReader:
         kind, hi = self._next()
         if kind == "]":
             self.i += 1
-            if lo < 0:
-                raise PatternError("an invalid negative jump length")
             return self._gap(lo, None)
         if kind != "num":
             raise PatternError("a syntax error in a hex pattern")
@@ -425,8 +423,6 @@ class HexReader:
         self._want("]")
         if self.nested and (lo > LINK_GAP or hi > LINK_GAP):
             raise PatternError(f"jumps over {LINK_GAP} are not allowed inside alternatives")
-        if lo < 0 or hi < 0:
-            raise PatternError("an invalid negative jump length")
         if lo > hi:
             raise PatternError("an invalid jump range")
         return self._gap(lo, hi)
