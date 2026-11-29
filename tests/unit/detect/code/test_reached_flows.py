@@ -288,7 +288,37 @@ class TestWindowedSourcesAndJoinEdges:
         monkeypatch.setattr(
             CrossFile, "resolve", staticmethod(lambda module, from_path, tree: "b.js")
         )
+        assert (
+            CrossFileJoin._reaches(
+                "./b", "f", "a.js", frozenset(), {"b.js": {"js.export": [("f",)]}}, set()
+            )
+            is False
+        )
         facts = {"b.js": {"js.reexport": [("./c",)]}}
         assert CrossFileJoin._reaches(
             "./b", "f", "a.js", frozenset(), facts, set(), depth=CrossFileJoin.MAX_REEXPORT_DEPTH
         )
+
+    def test_a_manifest_whose_parse_raises_gives_no_hook_lines(self, monkeypatch) -> None:
+        from types import SimpleNamespace
+
+        from cordon_scanner.detect.code.reached_flows import ReachedFlows
+        from cordon_scanner.ecosystems.registry import EcosystemRegistry
+
+        def broken(content):
+            raise ValueError("unreadable manifest")
+
+        monkeypatch.setattr(
+            ReachedFlows, "places", staticmethod(lambda ctx: {"install": {"package.json"}})
+        )
+        monkeypatch.setattr(
+            EcosystemRegistry, "manifest_ecosystem", staticmethod(lambda path: "npm")
+        )
+        monkeypatch.setattr(
+            EcosystemRegistry,
+            "get",
+            staticmethod(lambda eco: SimpleNamespace(parse_manifest=broken)),
+        )
+        unit = self.unit(b"{", None)
+        unit.path = "package.json"  # type: ignore[attr-defined]
+        assert ReachedFlows.reached_sources([unit], None) == {"install": []}  # type: ignore[arg-type]

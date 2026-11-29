@@ -34,7 +34,6 @@
  "src/cordon_scanner/detect/code/capability/grading.py": 1,
  "src/cordon_scanner/detect/code/features.py": 1,
  "src/cordon_scanner/detect/code/obfuscation/packing.py": 1,
- "src/cordon_scanner/detect/code/reached_flows.py": 3,
  "src/cordon_scanner/detect/supply/advisories/detector.py": 1,
  "src/cordon_scanner/detect/supply/package_policy.py": 1,
  "src/cordon_scanner/rules/anchored.py": 3
