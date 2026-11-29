@@ -275,3 +275,56 @@ class TestTheTreeArithmetic:
 
         assert SumdbKey.hint().hex() == "033de0ae" and len(SumdbKey.raw()) == 32
         assert hashlib.sha256(b"x").digest()  # the hash is the standard library's
+
+
+class TestTreeHeadsThatAreNotTheDatabases:
+    @pytest.mark.parametrize(
+        ("text", "why"),
+        [
+            ("go.sum database tree\n1\nAAAA", "no signature"),
+            ("go.sum database tree\nx\nAAAA\n\n", "not the database's"),
+            ("go.sum database tree\n1\nAAAA\n\n", "wrong length"),
+        ],
+    )
+    def test_each_is_refused(self, text: str, why: str) -> None:
+        with pytest.raises(SumdbError, match=why):
+            SumdbNote.parse(text)
+
+
+class TestTheDatabaseRead:
+    @staticmethod
+    def served(monkeypatch: pytest.MonkeyPatch, body: bytes = b"", code: int = 0) -> None:
+        import io
+        import urllib.request
+
+        class Opener:
+            def __init__(self, *handlers: Any) -> None:
+                pass
+
+            def open(self, request: Any, timeout: float) -> Any:
+                if code:
+                    raise urllib.error.HTTPError("https://x.test", code, "no", {}, io.BytesIO())  # type: ignore[arg-type]
+                return io.BytesIO(body)
+
+        monkeypatch.setattr(urllib.request, "build_opener", Opener)
+
+    def test_only_https_is_read(self) -> None:
+        with pytest.raises(ValueError, match="not https"):
+            GoSumdb.get("http://sum.test/x", 10)
+
+    def test_a_body_past_its_cap_is_refused(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        self.served(monkeypatch, b"abcd")
+        assert GoSumdb.get("https://sum.test/x", 4) == b"abcd"
+        with pytest.raises(ValueError, match="too large"):
+            GoSumdb.get("https://sum.test/x", 3)
+
+    def test_a_missing_file_is_none_and_a_server_error_is_raised(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        self.served(monkeypatch, code=410)
+        assert GoSumdb.get("https://sum.test/x", 4) is None
+        with pytest.raises(SumdbError, match="no such tile"):
+            GoSumdb._tile("tile/8/0/000")
+        self.served(monkeypatch, code=500)
+        with pytest.raises(urllib.error.HTTPError):
+            GoSumdb.get("https://sum.test/x", 4)

@@ -233,3 +233,22 @@ class TestTheInstalledRecord:
             "demo.single": ("https://signatures.example.invalid/one.asc",),
             "geerlingguy.java": (),
         }
+
+
+class TestGalaxyRead:
+    def test_only_https_is_read_and_a_body_past_its_cap_is_refused(self, monkeypatch) -> None:
+        import urllib.request
+
+        class Opener:
+            def __init__(self, *handlers) -> None:
+                pass
+
+            def open(self, request, timeout):
+                return io.BytesIO(b"abcd")
+
+        with pytest.raises(ValueError, match="not https"):
+            AnsibleSignatures._get("http://galaxy.test/x", 10)
+        monkeypatch.setattr(urllib.request, "build_opener", Opener)
+        assert AnsibleSignatures._get("https://galaxy.test/x", 4) == b"abcd"
+        with pytest.raises(ValueError, match="too large"):
+            AnsibleSignatures._get("https://galaxy.test/x", 3)

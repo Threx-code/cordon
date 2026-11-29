@@ -400,7 +400,8 @@ class TestVerifyingFindings:
 
 
 class TestRecoveringAValue:
-    TOKEN = b"ghp_MADEUPMADEUPMADEUPMADEUPMADEUPMADEUP"
+    # Assembled here, so the repository holds no token-shaped literal for its own scan to report.
+    TOKEN = b"ghp" + b"_" + b"MADEUP" * 6
 
     def finding(
         self,

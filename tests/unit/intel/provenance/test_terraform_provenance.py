@@ -179,3 +179,101 @@ class TestTheSignedSums:
     def test_the_real_file_lists_each_platform(self) -> None:
         sums = TerraformProvenance.signed_sums(SUMS)
         assert sums is not None and len(sums) >= 10
+
+
+class Served:
+    """urllib's opener, stood in: each open answers with `body`, or raises `error`."""
+
+    def __init__(self, body: bytes = b"", error: Exception | None = None) -> None:
+        self.body, self.error = body, error
+
+    def __call__(self, *handlers: Any) -> Served:
+        return self
+
+    def open(self, request: Any, timeout: float) -> Any:
+        import io
+
+        if self.error is not None:
+            raise self.error
+        return io.BytesIO(self.body)
+
+
+class TestTheRegistryRead:
+    @staticmethod
+    def http_error(code: int) -> Exception:
+        import io
+        import urllib.error
+
+        return urllib.error.HTTPError("https://x.test", code, "no", {}, io.BytesIO())  # type: ignore[arg-type]
+
+    def test_only_https_is_read(self) -> None:
+        with pytest.raises(ValueError, match="not https"):
+            TerraformProvenance._get("http://registry.test/x", 10)
+
+    def test_a_body_is_read_and_one_past_the_cap_is_refused(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        import urllib.request
+
+        monkeypatch.setattr(urllib.request, "build_opener", Served(b"abc"))
+        assert TerraformProvenance._get("https://registry.test/x", 3) == b"abc"
+        with pytest.raises(ValueError, match="too large"):
+            TerraformProvenance._get("https://registry.test/x", 2)
+
+    def test_a_missing_file_is_none_and_a_server_error_is_raised(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        import urllib.error
+        import urllib.request
+
+        monkeypatch.setattr(urllib.request, "build_opener", Served(error=self.http_error(404)))
+        assert TerraformProvenance._get("https://registry.test/x", 3) is None
+        monkeypatch.setattr(urllib.request, "build_opener", Served(error=self.http_error(500)))
+        with pytest.raises(urllib.error.HTTPError):
+            TerraformProvenance._get("https://registry.test/x", 3)
+
+    def test_a_sums_file_with_blank_lines_is_read_and_an_empty_one_is_none(self) -> None:
+        digest = "a" * 64
+        assert TerraformProvenance.signed_sums(f"\n{digest}  p.zip\n\n".encode()) == {
+            digest: "p.zip"
+        }
+        assert TerraformProvenance.signed_sums(b"\n") is None
+
+
+class TestWhatTheChecksCannotRead:
+    def test_an_answer_naming_no_checksums_file_is_unverifiable(
+        self, monkeypatch, tmp_path
+    ) -> None:
+        Registry(monkeypatch, answer={k: v for k, v in ANSWER.items() if k != "shasums_url"})
+        check = TerraformProvenance.check(NAME, VERSION, LOCKED, Keyrings.of_registry_key(tmp_path))
+        assert check.outcome == "unverifiable" and "names no checksums file" in check.detail
+
+    def test_a_checksums_file_that_cannot_be_downloaded_is_unverifiable(
+        self, monkeypatch, tmp_path
+    ) -> None:
+        Registry(monkeypatch, sums=None)
+        check = TerraformProvenance.check(NAME, VERSION, LOCKED, Keyrings.of_registry_key(tmp_path))
+        assert check.outcome == "unverifiable" and "could not be downloaded" in check.detail
+
+    @staticmethod
+    def signed_by(monkeypatch, expires: Any) -> None:
+        from types import SimpleNamespace
+
+        verified = SimpleNamespace(
+            outcome=openpgp.Outcome.VERIFIED, expires=expires, signer="K", detail=""
+        )
+        monkeypatch.setattr(openpgp.OpenPgp, "verify", staticmethod(lambda *a, **k: verified))
+
+    def test_a_key_that_has_expired_is_invalid(self, monkeypatch) -> None:
+        from datetime import UTC, datetime
+
+        self.signed_by(monkeypatch, datetime(2000, 1, 1, tzinfo=UTC))
+        check = TerraformProvenance._judge("p 1", ANSWER, SUMS, b"sig", LOCKED, openpgp.Keyring(()))
+        assert check.outcome == "invalid" and "expired on 2000-01-01" in check.detail
+
+    def test_a_signed_file_that_is_not_a_list_of_sums_is_invalid(self, monkeypatch) -> None:
+        self.signed_by(monkeypatch, None)
+        check = TerraformProvenance._judge(
+            "p 1", ANSWER, b"not a sum\n", b"sig", LOCKED, openpgp.Keyring(())
+        )
+        assert check.outcome == "invalid" and "not a list of SHA-256 sums" in check.detail
