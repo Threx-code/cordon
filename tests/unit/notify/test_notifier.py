@@ -387,3 +387,26 @@ class TestTheHttpsTransport:
         from cordon_scanner.notify.transport import RetryPolicy
 
         assert RetryPolicy.seconds(value) == seconds
+
+
+class TestDeliveryEdges:
+    def test_no_channels_send_nothing_and_an_unknown_one_is_said(self) -> None:
+        notifier = Notifier({}, transport=_Recorder())
+        assert notifier.send([], NotifierHelpers.result(), reason="r", exit_code=1) == []
+        [delivery] = notifier.send(["no-such"], NotifierHelpers.result(), reason="r", exit_code=1)
+        assert not delivery.ok and "no notify channel named" in delivery.error
+
+    def test_every_attempt_answered_with_a_retryable_status_ends_unsent(self) -> None:
+        def busy(url, body, headers):
+            return Reply(503)
+
+        policy = RetryPolicy(attempts=2)
+        [delivery] = Notifier(
+            ENV, transport=busy, sleep=lambda s: None, clock=lambda: 0.0, policy=policy
+        ).send(["webhook"], NotifierHelpers.result(), reason="r", exit_code=1)
+        assert not delivery.ok and "HTTP 503" in delivery.error
+
+
+class TestTheEventSignature:
+    def test_a_header_without_a_timestamp_does_not_verify(self) -> None:
+        assert not EventSignature.verify(["s"], "v1=abc", b"{}", now=0.0)
