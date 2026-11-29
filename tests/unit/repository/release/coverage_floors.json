@@ -395,7 +395,6 @@
  "src/cordon_scanner/intel/base.py": 1,
  "src/cordon_scanner/intel/malware/atr.py": 15,
  "src/cordon_scanner/intel/malware/atr_prefilter.py": 1,
- "src/cordon_scanner/intel/malware/campaign.py": 1,
  "src/cordon_scanner/intel/malware/feed_lock.py": 2,
  "src/cordon_scanner/intel/malware/feed_models.py": 4,
  "src/cordon_scanner/intel/malware/feed_rules.py": 4,
