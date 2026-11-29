@@ -74,6 +74,12 @@ package-indices:
         (compiler,) = manifest.dependencies
         assert (compiler.name, compiler.spec) == ("ghc", "9.6.4")
 
+    def test_an_extra_dependency_that_is_a_list_or_empty_is_skipped(self) -> None:
+        text = "resolver: lts-22.0\nextra-deps:\n  - [1, 2]\n  - ~\n  - acme-1.2.3\n"
+        manifest = StackProject.parse(fc("stack.yaml", text), "hackage")
+        assert manifest.parse_error is None
+        assert manifest.overrides == {"acme": "==1.2.3"}
+
     def test_a_compiler_that_is_not_versioned_is_kept_as_written(self) -> None:
         manifest = StackProject.parse(
             fc("stack.yaml", "resolver: nightly\ncompiler: custom-build\n"), "hackage"

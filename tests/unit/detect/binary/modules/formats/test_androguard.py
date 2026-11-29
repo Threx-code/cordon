@@ -244,3 +244,146 @@ class TestManifestAndResourcesUnderDamage:
                 facts = Apk.facts(AndroidKit.apk({**members, member: bytes(damaged)}))
                 if facts is not None:
                     assert isinstance(asdict(facts), dict)
+
+
+class TestApkSignerEdges:
+    """Where an APK's signing certificate comes from when the usual places fail: a member that does
+    not read, a PKCS#7 blob that is not one, the APK Signing Block's own framing, and a dex string
+    table that runs past its file."""
+
+    @staticmethod
+    def prefixed(data: bytes) -> bytes:
+        return len(data).to_bytes(4, "little") + data
+
+    @classmethod
+    def signing_block(
+        cls, pairs: list[tuple[int, bytes]], *, magic: bytes = b"APK Sig Block 42"
+    ) -> bytes:
+        body = b"".join(
+            (4 + len(value)).to_bytes(8, "little") + scheme.to_bytes(4, "little") + value
+            for scheme, value in pairs
+        )
+        size = len(body) + 24
+        block = size.to_bytes(8, "little") + body + size.to_bytes(8, "little") + magic
+        cd = len(block)
+        eocd = b"PK\x05\x06" + b"\x00" * 12 + cd.to_bytes(4, "little") + b"\x00\x00"
+        return block + eocd
+
+    @classmethod
+    def v3_value(cls, cert: bytes) -> bytes:
+        signed = cls.prefixed(b"digests") + cls.prefixed(cls.prefixed(cert))
+        return cls.prefixed(cls.prefixed(cls.prefixed(signed)))
+
+    def test_the_first_certificate_of_a_later_scheme_is_found_when_an_earlier_one_is_empty(
+        self,
+    ) -> None:
+        block = self.signing_block([(0x7109871A, b"\x00"), (0xF05368C0, self.v3_value(b"CERT"))])
+        assert Apk._signing_block_certificate(block) == b"CERT"
+
+    @pytest.mark.parametrize(
+        "file",
+        [
+            b"no end of central directory",
+            b"PK\x05\x06" + b"\x00" * 12 + (10).to_bytes(4, "little") + b"\x00\x00",
+        ],
+    )
+    def test_a_file_with_no_signing_block_gives_none(self, file: bytes) -> None:
+        assert Apk._signing_block_certificate(file) is None
+
+    def test_a_block_too_small_or_with_a_short_pair_gives_none(self) -> None:
+        tiny = self.signing_block([])
+        assert Apk._signing_block_certificate(tiny) is None
+        small = bytearray(self.signing_block([(0x7109871A, b"x" * 8)]))
+        cd = len(small) - 22
+        small[cd - 24 : cd - 16] = (8).to_bytes(8, "little")  # a declared size under the minimum
+        assert Apk._signing_block_certificate(bytes(small)) is None
+        short = self.signing_block([(0x7109871A, b"")])
+        broken = short.replace(
+            (4).to_bytes(8, "little") + (0x7109871A).to_bytes(4, "little"),
+            (2).to_bytes(8, "little") + (0x7109871A).to_bytes(4, "little"),
+            1,
+        )
+        assert Apk._signing_block_certificate(broken) is None
+
+    def test_a_length_that_does_not_fit_is_none(self) -> None:
+        assert Apk._prefixed(None, 0) is None
+        assert Apk._prefixed(b"\x09\x00\x00\x00abc", 0) is None
+
+    def test_a_blob_that_is_not_pkcs7_or_carries_no_certificate_names_no_signer(self) -> None:
+        from unit.detect.binary.modules.test_signature import Der
+
+        assert Apk._pkcs7_signer(b"not der") is None
+        assert Apk._pkcs7_signer(Der.seal(0x30, Der.DATA)) is None
+
+    def test_a_member_that_does_not_read_is_none(self) -> None:
+        import zipfile
+
+        class Broken:
+            @staticmethod
+            def open(info: Any) -> Any:
+                raise zipfile.BadZipFile("bad")
+
+        assert Apk._member(Broken(), None) is None  # type: ignore[arg-type]
+        assert Apk._member(Broken(), zipfile.ZipInfo("x")) is None  # type: ignore[arg-type]
+
+    def test_a_signing_block_certificate_that_does_not_parse_leaves_no_signer(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(
+            Apk, "_signing_block_certificate", staticmethod(lambda file: b"\x30\x03\x02\x01")
+        )
+        out = ApkFacts()
+        Apk._certificate(out, None, [], b"")  # type: ignore[arg-type]
+        assert out == ApkFacts()
+
+    def test_a_dex_string_table_past_the_file_is_cut_and_bad_offsets_skipped(self) -> None:
+        assert Apk.dex_strings(b"not dex") == []
+        data = bytearray(0x70)
+        data[0:4] = b"dex\n"
+        data[0x38:0x3C] = (1000).to_bytes(4, "little")  # far more strings than fit
+        data[0x3C:0x40] = (0x68).to_bytes(4, "little")
+        data[0x68:0x6C] = (0x6C).to_bytes(4, "little")  # a string at 0x6c: length 2, "hi", NUL
+        data[0x6C:0x70] = b"\x02hi\x00"
+        # the second slot reads "\x02hi\x00" as an offset, past the file: skipped
+        assert Apk.dex_strings(bytes(data)) == [b"hi"]
+        data[0x6C:0x70] = b"\x82\x01h\x00"  # a two-byte length before the text
+        assert Apk.dex_strings(bytes(data)) == [b"h"]
+
+
+class TestStringPoolAndResourceEdges:
+    """A string pool read where its lengths are cut off, and a resource whose value is neither a
+    string nor a reference."""
+
+    @staticmethod
+    def pool(utf8: bool, strings: bytes) -> Any:
+        import struct
+
+        from cordon_scanner.detect.binary.modules.formats.axml import Pool
+        from cordon_scanner.detect.binary.modules.layout import Cursor
+
+        header = struct.pack(
+            "<HHIIIIII", 1, 28, 0, 1, 0, 0x100 if utf8 else 0, 32, 0
+        ) + struct.pack("<I", 0)
+        return Pool(Cursor(header + strings), 0)
+
+    @pytest.mark.parametrize(
+        ("utf8", "strings"),
+        [(True, b""), (True, b"\x02"), (True, b"\x02\x80"), (False, b"\x00\x80")],
+    )
+    def test_a_string_whose_lengths_are_cut_off_is_none(self, utf8: bool, strings: bytes) -> None:
+        assert self.pool(utf8, strings).get(0) is None
+
+    def test_a_two_unit_length_is_read(self) -> None:
+        text = "ab".encode("utf-16-le")
+        assert self.pool(False, b"\x00\x80\x02\x00" + text).get(0) == "ab"
+
+    def test_a_resource_of_another_kind_names_no_string(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from cordon_scanner.detect.binary.modules.formats.axml import BinaryXml, ResourceTable
+
+        table = ResourceTable.__new__(ResourceTable)
+        monkeypatch.setattr(ResourceTable, "_value", lambda self, rid: (BinaryXml.INT_DEC, 5))
+        assert table.string(0x7F010001) is None
+        monkeypatch.setattr(ResourceTable, "_value", lambda self, rid: (BinaryXml.REFERENCE, rid))
+        assert table.string(0x7F010001) is None  # a loop of references is cut

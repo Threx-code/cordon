@@ -5,6 +5,9 @@ source, a project inside an Office zip, and the files that have no macros."""
 from __future__ import annotations
 
 import struct
+from typing import Any
+
+import pytest
 
 from cordon_scanner.analysis.formats.ole import VbaDirectory
 from cordon_scanner.detect.binary.modules.formats.vba import Vba
@@ -138,3 +141,54 @@ class TestRecords:
             1251,
             [],
         )
+
+
+class TestModuleSource:
+    """`Vba.code` and `Vba.text` on their edges: a code page Python lacks, a module with no stream,
+    an empty stream, and a compressed container that does not decompress."""
+
+    @staticmethod
+    def record(
+        *, stream: bytes | None = b"Module1", unicode_stream: str | None = None, offset: int = 0
+    ) -> Any:
+        from cordon_scanner.analysis.formats.ole import VbaModuleRecord
+
+        return VbaModuleRecord(b"Module1", None, stream, unicode_stream, offset, 1)
+
+    def test_an_unknown_code_page_reads_as_utf8(self) -> None:
+        from cordon_scanner.detect.binary.modules.formats.vba import Vba
+
+        assert Vba.text("café".encode(), 99999) == "café"
+
+    def test_a_module_whose_stream_is_missing_or_empty_has_no_source(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from cordon_scanner.detect.binary.modules.formats.olecf import Olecf
+        from cordon_scanner.detect.binary.modules.formats.vba import Vba
+
+        assert Vba.code(None, {}, self.record(), 1252) is None  # type: ignore[arg-type]
+        monkeypatch.setattr(Olecf, "stream", staticmethod(lambda compound, entry: b""))
+        assert Vba.code(None, {"module1": object()}, self.record(stream=None), 1252) is None  # type: ignore[arg-type]
+
+    def test_a_container_that_does_not_decompress_falls_back_to_a_search(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from cordon_scanner.analysis.formats import FormatError
+        from cordon_scanner.analysis.formats.ole import VbaSource
+        from cordon_scanner.detect.binary.modules.formats.olecf import Olecf
+        from cordon_scanner.detect.binary.modules.formats.vba import Vba
+
+        def refuse(data: bytes, at: int) -> bytes:
+            raise FormatError("not a container")
+
+        monkeypatch.setattr(Olecf, "stream", staticmethod(lambda compound, entry: b"\x01junk"))
+        monkeypatch.setattr(VbaSource, "decompress", staticmethod(refuse))
+        monkeypatch.setattr(
+            VbaSource, "search_source", staticmethod(lambda data: b"Sub A()\x00\x00")
+        )
+        assert (
+            Vba.code(None, {"module1": object()}, self.record(unicode_stream="Module1"), 1252)
+            == b"Sub A()"
+        )  # type: ignore[arg-type]
+        monkeypatch.setattr(VbaSource, "search_source", staticmethod(lambda data: b""))
+        assert Vba.code(None, {"module1": object()}, self.record(), 1252) is None  # type: ignore[arg-type]

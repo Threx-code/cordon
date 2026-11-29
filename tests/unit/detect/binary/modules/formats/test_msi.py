@@ -77,3 +77,40 @@ class TestDigest:
         compound = Olecf.compound(FormatKit.cfb({"A": b"a"}))
         assert compound is not None
         assert Msi.digest("no-such-hash", compound, Olecf.listing(compound)) is None
+
+
+class TestDigestAndStreamRefusals:
+    """A digest under a name this Python lacks, a table walk that fails, and a stream the reader
+    refuses each give nothing rather than a wrong value."""
+
+    def test_an_unknown_hash_name_gives_no_digest(self) -> None:
+        from types import SimpleNamespace
+
+        from cordon_scanner.detect.binary.modules.formats.msi import Msi
+
+        assert Msi.digest("no-such-hash", SimpleNamespace(records=[1]), []) is None  # type: ignore[arg-type]
+        assert Msi.digest("sha256", SimpleNamespace(records=[]), []) is None  # type: ignore[arg-type]
+
+    def test_a_walk_that_fails_gives_no_digest(self, monkeypatch) -> None:
+        from types import SimpleNamespace
+
+        from cordon_scanner.analysis.formats import FormatError
+        from cordon_scanner.detect.binary.modules.formats.msi import Msi
+
+        def refuse(compound, hasher, *, metadata):  # type: ignore[no-untyped-def]
+            raise FormatError("a damaged table")
+
+        monkeypatch.setattr(Msi, "_walk", staticmethod(refuse))
+        assert Msi.digest("sha256", SimpleNamespace(records=[1]), []) is None  # type: ignore[arg-type]
+
+    def test_a_stream_the_reader_refuses_is_none(self) -> None:
+        from types import SimpleNamespace
+
+        from cordon_scanner.analysis.formats import FormatError
+        from cordon_scanner.detect.binary.modules.formats.olecf import Olecf
+
+        def refuse(entry):  # type: ignore[no-untyped-def]
+            raise FormatError("bad chain")
+
+        assert Olecf.stream(SimpleNamespace(open=refuse), SimpleNamespace(kind=2)) is None  # type: ignore[arg-type]
+        assert Olecf.stream(SimpleNamespace(open=refuse), SimpleNamespace(kind=1)) is None  # type: ignore[arg-type]

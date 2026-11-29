@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import hashlib
 import struct
+from typing import Any
 
 import pytest
 
@@ -531,3 +532,114 @@ class TestLinkEditReaders:
         from cordon_scanner.detect.binary.modules.formats.macho_x import MachoX
 
         assert MachoX._name("not a name") == b""
+
+
+class TestLinkEditBuiltHere:
+    """`MachoX.fill` on hand-laid link-edit commands: an export trie command reads its trie, a chained
+    fixups command its imports, a command too short to hold its fields is passed over; and the small
+    readers' edges (a ULEB past ten bytes, names, a signature blob that is not a CMS)."""
+
+    @staticmethod
+    def linkedit(cmd: int, dataoff: int, datasize: int, size: int = 16) -> bytes:
+        import struct
+
+        return struct.pack("<IIII", cmd, size, dataoff, datasize)
+
+    def test_an_exports_trie_and_chained_fixups_are_read_and_a_short_command_is_passed_over(
+        self,
+    ) -> None:
+        import struct
+
+        from cordon_scanner.detect.binary.modules.formats.macho_x import MachoX
+        from cordon_scanner.detect.binary.modules.layout import Cursor
+
+        # export trie at 64: a root with one child edge "_f" to a terminal node
+        trie = bytes([0, 1]) + b"_f\x00" + bytes([6]) + bytes([2, 0, 0, 0])
+        # chained fixups at 96: header, one import (format 1) naming "_g" at the symbols offset
+        header = struct.pack("<IIIIIII", 0, 0, 28, 32, 1, 1, 0)
+        fixups = header + struct.pack("<I", 0 << 9) + b"_g\x00"
+        data = bytearray(160)
+        commands = [
+            (MachoX.LC_DYLD_EXPORTS_TRIE, 0, 16),
+            (MachoX.LC_DYLD_CHAINED_FIXUPS, 16, 16),
+            (MachoX.LC_CODE_SIGNATURE, 32, 8),
+        ]
+        data[0:16] = self.linkedit(MachoX.LC_DYLD_EXPORTS_TRIE, 64, len(trie))
+        data[16:32] = self.linkedit(MachoX.LC_DYLD_CHAINED_FIXUPS, 96, len(fixups))
+        data[64 : 64 + len(trie)] = trie
+        data[96 : 96 + len(fixups)] = fixups
+        out: dict[str, Any] = {}
+        MachoX.fill(out, Cursor(bytes(data)), 0, len(data), commands, is64=True)
+        assert list(out["exports"].values()) == [b"_f"]
+        assert list(out["imports"].values()) == [b"_g"]
+        assert "code_signature_data" not in out
+
+    def test_a_uleb_longer_than_ten_bytes_is_refused(self) -> None:
+        from cordon_scanner.detect.binary.modules.formats.macho_x import MachoX
+        from cordon_scanner.detect.binary.modules.layout import Cursor
+
+        assert MachoX._uleb(Cursor(b"\x80" * 12), 0, 12) is None
+
+    def test_names_print_label_and_value_and_anything_else_is_empty(self) -> None:
+        from cordon_scanner.detect.binary.modules.formats.macho_x import MachoX
+        from cordon_scanner.detect.binary.modules.x509 import X500
+
+        name = X500(b"", [[("2.5.4.3", 12, b"Dev")], [("0.9.2342.19200300.100.1.1", 12, b"T1")]])
+        assert MachoX._name(name) == b"CN=Dev, uid=T1"
+        assert MachoX._name("not a name") == b""
+
+    def test_a_signature_blob_that_is_not_a_cms_adds_no_certificate(self) -> None:
+        from cordon_scanner.detect.binary.modules.formats.macho_x import MachoX
+
+        out: dict[str, Any] = {"certificates": {}}
+        MachoX._certificates(out, b"not der")
+        assert out["certificates"] == {}
+
+    def test_a_signature_blobs_certificates_are_listed_with_their_names(self) -> None:
+        from cordon_scanner.detect.binary.modules.formats.macho_x import MachoX
+        from unit.detect.binary.modules.test_signature import Der, TestCertificatesBuiltHere
+
+        cert = TestCertificatesBuiltHere.cert()
+        blob = Der.signed_data(certs=Der.seal(0xA0, cert.raw))
+        out: dict[str, Any] = {"certificates": {}}
+        MachoX._certificates(out, blob)
+        assert out["certificates"] == {
+            0: {"issuer": b"CN=a", "subject": b"CN=a", "is_self_signed": True}
+        }
+
+    def test_a_cms_that_is_not_signed_data_adds_no_certificate(self) -> None:
+        from cordon_scanner.detect.binary.modules.formats.macho_x import MachoX
+        from unit.detect.binary.modules.test_signature import Der
+
+        out: dict[str, Any] = {"certificates": {}}
+        MachoX._certificates(out, Der.seal(0x30, Der.DATA + Der.seal(0xA0, Der.seal(0x04, b"x"))))
+        assert out["certificates"] == {}
+
+
+class TestCommandsTooShort:
+    """A load command too short to hold its fields is passed over; a dex run index outside the
+    table is no key; a varint that never ends is none."""
+
+    def test_short_rpath_main_and_thread_commands_set_nothing(self) -> None:
+        from cordon_scanner.detect.binary.modules.formats.macho import Macho, Shape
+        from cordon_scanner.detect.binary.modules.layout import Cursor
+
+        cur = Cursor(b"\x00" * 64)
+        out: dict[str, Any] = {"cputype": next(iter(Shape.PROGRAM_COUNTER))}
+        Macho._named(out, cur, Macho.LC_RPATH, 0, 4)
+        Macho._main(out, cur, 0, 4)
+        Macho._unixthread(out, cur, 0, 12, {})
+        assert set(out) == {"cputype"}
+
+    def test_a_dex_runs_key_outside_the_table_and_an_endless_varint(self) -> None:
+        from cordon_scanner.detect.binary.modules.formats.dex import Dex, Runs
+
+        with pytest.raises(KeyError):
+            Runs()[5]
+        with pytest.raises(KeyError):
+            Runs()["x"]  # type: ignore[index]
+        dex = Dex.__new__(Dex)
+        from cordon_scanner.detect.binary.modules.layout import Cursor
+
+        dex.cur, dex.n = Cursor(b"\x80" * 12), 12
+        assert dex.varint(0) is None

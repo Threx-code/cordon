@@ -134,3 +134,37 @@ class TestDeclaredShapes:
             ".: not a pair of shapes"
         ]
         assert Data.conforms(object(), 5) == [".: an unknown declaration"]
+
+
+class TestPeFunctionForms:
+    """`pe.imports` with flags on a file that has standard and delayed imports, by name and by
+    ordinal, and `pe.calculate_checksum` over a file whose size is not a multiple of four."""
+
+    @staticmethod
+    def wmi() -> bytes:
+        return (RealFiles.DIR / "cpython-wmi.pyd").read_bytes()
+
+    @pytest.mark.parametrize(
+        ("condition", "matches"),
+        [
+            ('pe.imports(pe.IMPORT_ANY, "propsys.dll", "VariantToString")', True),
+            ('pe.imports(pe.IMPORT_ANY, "ole32.dll", "CoInitializeEx")', True),
+            ('pe.imports(pe.IMPORT_STANDARD, "ole32.dll", "CoInitializeEx")', False),
+            ('pe.imports(pe.IMPORT_ANY, "propsys.dll", 65000) == 0', True),
+        ],
+    )
+    def test_import_flags_choose_the_tables(self, condition: str, matches: bool) -> None:
+        rules = Rules.compile('import "pe" rule r { condition: ' + condition + " }")
+        assert bool(rules.match(self.wmi())) is matches
+
+    def test_a_checksum_over_a_size_not_a_multiple_of_four_is_computed(self) -> None:
+        rules = Rules.compile('import "pe" rule r { condition: pe.calculate_checksum() > 0 }')
+        assert rules.match(self.wmi() + b"\x01")
+
+    def test_console_hex_logs_a_value_in_hex(self) -> None:
+        rules = Rules.compile(
+            'import "console" rule r { condition: console.hex(255) and console.hex("v: ", -1) }'
+        )
+        logged: list[str] = []
+        rules.match(b"x", console=logged.append)
+        assert logged == ["0xff", "v: 0xffffffffffffffff"]

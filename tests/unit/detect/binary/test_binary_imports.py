@@ -746,3 +746,25 @@ class TestFormatJudgements:
         from cordon_scanner.detect.binary.detector import BinaryDetector
 
         assert BinaryDetector._promises_a_binary_format("bin/tool") is False
+
+
+class TestCompressedTables:
+    """`ImportCapabilities.compressed_tables`: a zlib header that does not start a stream is passed
+    over, and the number of headers tried is bounded."""
+
+    def test_false_headers_are_passed_over_and_a_real_stream_is_read(self) -> None:
+        import zlib
+
+        from cordon_scanner.detect.binary.imports import ImportCapabilities
+
+        data = b"\x78\x9c\xff\xff" + zlib.compress(b"kernel32.dll CreateProcessA " * 20)
+        assert b"CreateProcessA" in ImportCapabilities.compressed_tables(data)
+
+    def test_only_so_many_headers_are_tried(self, monkeypatch) -> None:
+        import zlib
+
+        from cordon_scanner.detect.binary.imports import ImportCapabilities
+
+        monkeypatch.setattr(ImportCapabilities, "TABLE_ATTEMPTS", 1)
+        data = b"\x78\x9c\xff\xff" + zlib.compress(b"kernel32.dll CreateProcessA " * 20)
+        assert ImportCapabilities.compressed_tables(data) == b""

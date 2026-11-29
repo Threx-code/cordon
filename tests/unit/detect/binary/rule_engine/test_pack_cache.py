@@ -236,3 +236,18 @@ class TestThePackCacheWhenThingsGoWrong:
         monkeypatch.setitem(sys.modules, module.__name__, module)
         monkeypatch.setattr(PackCache, "_BUILD", "")
         assert PackCache.build_kind().startswith("compiled:")
+
+
+class TestWhoMadeAnEntry:
+    def test_an_entry_another_build_made_is_not_read(self, tmp_path) -> None:
+        Rules.compile(RULES, cache=PackCache(tmp_path, made_by="build-a"))
+        same, other = PackCache(tmp_path, made_by="build-a"), PackCache(tmp_path, made_by="build-b")
+        Rules.compile(RULES, cache=same)
+        Rules.compile(RULES, cache=other)
+        assert (same.loaded, other.loaded) == (1, 0)
+
+    def test_with_no_key_to_sign_with_nothing_is_written(self, tmp_path, monkeypatch) -> None:
+        cache = PackCache(tmp_path, made_by="build-a")
+        monkeypatch.setattr(PackCache, "_mac", lambda self, signed: None)
+        cache.put("k", b"body", [])
+        assert not (tmp_path / "k").exists()

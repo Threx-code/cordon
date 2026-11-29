@@ -64,3 +64,57 @@ class TestVexOption(_Base):
         )
         ScanSuppression.apply_vex(argparse.Namespace(vex=["a.json"]), self.result())
         assert capsys.readouterr().err == ""
+
+
+class TestBaselineOption(_Base):
+    @staticmethod
+    def baseline(marked: tuple[Any, ...]) -> Any:
+        return SimpleNamespace(apply=lambda findings: marked)
+
+    def test_without_the_option_the_result_is_returned_unchanged(self) -> None:
+        result = self.result()
+        assert ScanSuppression.apply_baseline(argparse.Namespace(baseline=None), result) is result
+
+    def test_what_the_baseline_hides_is_kept_and_announced_by_one_more_finding(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from cordon_scanner.decide.policy import Baseline
+
+        marked = self.ruled("baseline", None, "vex")
+        monkeypatch.setattr(
+            Baseline, "from_file", classmethod(lambda cls, path: self.baseline(marked))
+        )
+        out = ScanSuppression.apply_baseline(
+            argparse.Namespace(baseline="known.json"), self.result()
+        )
+        assert out.findings[:3] == marked
+        notice = out.findings[3]
+        assert notice.rule_id == "POLICY.BASELINE.APPLIED"
+        assert (
+            "1 finding(s) were suppressed by known.json: VULNERABLE.DEPENDENCY.001."
+            in notice.message
+        )
+
+    def test_a_baseline_that_hides_nothing_adds_no_notice(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from cordon_scanner.decide.policy import Baseline
+
+        marked = self.ruled(None, "vex")
+        monkeypatch.setattr(
+            Baseline, "from_file", classmethod(lambda cls, path: self.baseline(marked))
+        )
+        out = ScanSuppression.apply_baseline(
+            argparse.Namespace(baseline="known.json"), self.result()
+        )
+        assert out.findings == marked
+
+    def test_more_than_eight_rules_are_named_eight_and_others(self) -> None:
+        from pathlib import Path
+
+        silenced = [SimpleNamespace(rule_id=f"RULE.{i:02d}") for i in range(10)]
+        notice = ScanSuppression.baseline_notice(silenced, Path("b.json"))  # type: ignore[arg-type]
+        assert (
+            "RULE.00, RULE.01, RULE.02, RULE.03, RULE.04, RULE.05, RULE.06, RULE.07 and others"
+            in notice.message
+        )

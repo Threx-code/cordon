@@ -561,10 +561,7 @@ class ConfigDetector(BaseDetector):
         """
         begin = raw.rfind(b"\n", 0, start) + 1
         while begin > 1 and raw[begin - 2 : begin - 1] == b"\\":
-            previous = raw.rfind(b"\n", 0, begin - 1) + 1
-            if previous >= begin:
-                break
-            begin = previous
+            begin = raw.rfind(b"\n", 0, begin - 1) + 1  # always before the line it started on
         finish = end
         while True:
             newline = raw.find(b"\n", finish)

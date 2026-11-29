@@ -747,3 +747,124 @@ class TestBuildingRefusals:
             and c.__module__ == syntax.__name__
         }
         assert made - set(Builder.BUILDS) == {syntax.Node, syntax.Test, syntax.Pattern}
+
+
+class TestPatternReaders:
+    """The regex and hex readers on their edges: a brace that is a byte, a stray closer, `\\x`
+    escapes, an unterminated hex comment, and each jump form."""
+
+    @staticmethod
+    def regex(source: bytes) -> Any:
+        from cordon_scanner.detect.binary.rule_engine.pattern_readers import RegexReader
+
+        return RegexReader(source).read()
+
+    @staticmethod
+    def hexes(source: str) -> Any:
+        from cordon_scanner.detect.binary.rule_engine.pattern_readers import HexReader
+
+        return HexReader(source).read()
+
+    def test_a_brace_that_is_no_count_is_a_byte_and_a_stray_closer_is_refused(self) -> None:
+        from cordon_scanner.detect.binary.rule_engine.pattern import PatternError
+
+        assert self.regex(b"a{x") is not None
+        for source in (b"a)", b"+a"):
+            with pytest.raises(PatternError, match="syntax error in a regular expression"):
+                self.regex(source)
+
+    def test_hex_escapes_need_two_hex_digits(self) -> None:
+        from cordon_scanner.detect.binary.rule_engine.pattern import PatternError
+        from cordon_scanner.detect.binary.rule_engine.pattern_readers import RegexReader
+
+        assert RegexReader._escape_value(b"\\x41") == 0x41
+        assert RegexReader._escape_value(b"\\n") == 0x0A
+        with pytest.raises(PatternError, match="illegal escape"):
+            RegexReader._escape_value(b"\\xZ1")
+
+    def test_an_unterminated_comment_in_a_hex_pattern_is_refused(self) -> None:
+        from cordon_scanner.detect.binary.rule_engine.pattern import PatternError
+
+        with pytest.raises(PatternError, match="unterminated comment"):
+            self.hexes("{ 41 /* open }")
+
+    @pytest.mark.parametrize("jump", ["[1]", "[2-]", "[2-4]"])
+    def test_each_jump_form_reads(self, jump: str) -> None:
+        assert self.hexes("{ 41 " + jump + " 42 }") is not None
+
+    @pytest.mark.parametrize("jump", ["[]", "[2--]", "[2-4-]"])
+    def test_a_jump_that_is_not_numbers_is_refused(self, jump: str) -> None:
+        from cordon_scanner.detect.binary.rule_engine.pattern import PatternError
+
+        with pytest.raises(PatternError):
+            self.hexes("{ 41 " + jump + " 42 }")
+
+
+class TestEngineSmallEdges:
+    def test_a_hex_string_that_does_not_close_is_none(self) -> None:
+        from cordon_scanner.detect.binary.rule_engine.tokens import Tokens
+
+        assert Tokens.hex_close("{ 41 /* open", 0) is None
+        assert Tokens.hex_close("{ 41 // to the end", 0) is None
+        assert Tokens.hex_close("{ 41 ! }", 0) is None
+        assert Tokens.hex_close("{ 41", 0) is None
+        assert Tokens.hex_close("{ 41 }", 0) == 6
+
+    def test_a_chain_past_its_deadline_stops_and_a_position_outside_runs_is_its_own_start(
+        self,
+    ) -> None:
+        import time
+
+        from cordon_scanner.detect.binary.rule_engine.chain import Chain
+
+        with pytest.raises(TimeoutError):
+            Chain._in_time(time.monotonic() - 1)
+        assert Chain._run_start([(0, 4), (10, 12)], 6) == 6
+        assert Chain._run_start([(0, 4), (10, 12)], 11) == 10
+
+
+class TestCompileErrorsKeepTheirMessage:
+    """A rule that does not parse or does not build is refused with the rule error itself, never a
+    wrapped one, and an `at` with a non-constant offset leaves the string loose."""
+
+    @pytest.mark.parametrize(
+        "source",
+        ["rule r { condition: }", 'rule r { strings: $a = "x" condition: $a and undefined_name }'],
+    )
+    def test_the_rule_error_is_raised_as_it_is(self, source: str) -> None:
+        with pytest.raises(RuleError) as caught:
+            Rules.compile(source)
+        assert "do not parse" not in str(caught.value) and "do not compile" not in str(caught.value)
+
+    def test_a_string_at_a_computed_offset_is_matched_anywhere_it_is(self) -> None:
+        rules = Rules.compile(
+            'rule r { strings: $a = "ab" $b = "cd" condition: for any of ($*) : ($ at (1 + 1)) }'
+        )
+        assert rules.match(b"xxab")
+        assert not rules.match(b"xab")
+
+
+class TestOfOverRules:
+    def test_an_of_that_names_rules_in_a_rule_with_strings_is_evaluated(self) -> None:
+        rules = Rules.compile(
+            'rule a { condition: true } rule b { strings: $x = "q" condition: $x and any of (a) }'
+        )
+        assert [m.rule for m in rules.match(b"q")] == ["a", "b"]
+        assert [m.rule for m in rules.match(b"z")] == ["a"]
+
+
+class TestAutomatonEdges:
+    def test_a_needle_given_twice_is_refused(self) -> None:
+        from cordon_scanner.detect.binary.rule_engine.anchoring.automaton import Automaton
+
+        with pytest.raises(ValueError, match="needle is given twice"):
+            Automaton([b"ab", b"ab"], native=False)
+
+    def test_a_wide_xor_match_that_breaks_partway_is_no_match(self) -> None:
+        from cordon_scanner.detect.binary.rule_engine.anchoring.automaton import Compare
+
+        key = 0x21
+        good = bytes(x for b in b"abc" for x in (b ^ key, key))
+        assert Compare.xored_wide(good, 0, b"abc") == 6
+        broken = good[:2] + bytes([good[2] ^ 1]) + good[3:]
+        assert Compare.xored_wide(broken, 0, b"abc") == 0

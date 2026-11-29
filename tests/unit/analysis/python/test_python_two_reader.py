@@ -260,3 +260,28 @@ class TestWhenTheReaderCannotFinish:
             PythonTwoReader, "neutralise", staticmethod(lambda lines, at: lines.append("\n"))
         )
         assert PythonTwoReader.wholly("exec 'x'\n") is False
+
+
+class TestTwoReaderEdges:
+    """A comment kept by the lexical pass, a parenthesised parameter rewritten, and a starred type
+    parameter's default kept as a bound."""
+
+    def test_a_comment_is_kept_whole_by_the_lexical_pass(self) -> None:
+        from cordon_scanner.analysis.python.python_two_reader import PythonTwoReader
+
+        assert "# note here" in PythonTwoReader.lexical("x = 1  # note here\ny = 2\n")
+
+    def test_a_parenthesised_lambda_parameter_is_rewritten(self) -> None:
+        from cordon_scanner.analysis.python.python_two_reader import PythonTwoReader
+
+        lines = ["f = lambda (a, b): a + b"]
+        assert PythonTwoReader.targeted(
+            lines, 1, "Lambda expression parameters cannot be parenthesized"
+        )
+        assert lines[0] != "f = lambda (a, b): a + b"
+
+    def test_a_starred_type_parameters_default_is_kept_as_a_bound(self) -> None:
+        from cordon_scanner.analysis.python.python_two_reader import PythonTwoReader
+
+        line = "class Box[*Ts = *tuple[int]]:"
+        assert PythonTwoReader.with_type_defaults_kept(line) == "class Box[Ts: (*tuple[int],)]:"

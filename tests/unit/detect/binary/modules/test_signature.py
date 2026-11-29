@@ -838,3 +838,206 @@ class TestSmallReaders:
         assert rs.Signatures._validity_call(None, 5)(3) is None
         assert rs.Signatures._validity_call(1, 5)(3) == 1
         assert rs.Signatures._validity_call(1, 5)(9) == 0
+
+
+class TestNamesAsOpenSslReadsThem:
+    """`X500`: each value type a name may hold, folded for comparison and printed one line long."""
+
+    CN = bytes.fromhex("0603550403")  # commonName
+    ORG = bytes.fromhex("060355040a")  # organizationName
+
+    @staticmethod
+    def name(*entries: tuple[bytes, int, bytes]) -> Any:
+        from cordon_scanner.detect.binary.modules.der import Tlv
+        from cordon_scanner.detect.binary.modules.x509 import X500
+
+        rdns = b"".join(
+            Der.seal(0x31, Der.seal(0x30, oid + Der.seal(tag, value)))
+            for oid, tag, value in entries
+        )
+        return X500.parse(Tlv.decode(Der.seal(0x30, rdns)))
+
+    def test_a_sequence_value_is_kept_whole_and_a_bit_string_loses_its_pad_byte(self) -> None:
+        name = self.name((self.CN, 0x30, Der.seal(0x02, b"\x01")), (self.ORG, 0x03, b"\x00ab"))
+        assert name.rdns[0][0][2] == Der.seal(0x30, Der.seal(0x02, b"\x01"))
+        assert name.rdns[1][0][2] == b"ab"
+        empty = self.name((self.ORG, 0x03, b""))
+        assert empty.rdns[0][0][2] == b""
+
+    def test_a_value_type_openssl_refuses_is_refused(self) -> None:
+        from cordon_scanner.detect.binary.modules.der import BadDer
+
+        with pytest.raises(BadDer, match="does not allow"):
+            self.name((self.CN, 0x01, b"\x00"))
+
+    @pytest.mark.parametrize(
+        ("tag", "data", "folded"),
+        [
+            (12, b"  Acme\t\tCorp ", b"acme corp"),
+            (30, "Acme".encode("utf-16-be"), b"acme"),
+            (28, "Acme".encode("utf-32-be"), b"acme"),
+            (19, b"ACME  Ltd", b"acme ltd"),
+            (12, "Café".encode(), "café".encode()),
+        ],
+    )
+    def test_folding_lowers_ascii_and_squeezes_blanks_in_every_encoding(
+        self, tag: int, data: bytes, folded: bytes
+    ) -> None:
+        from cordon_scanner.detect.binary.modules.x509 import X500
+
+        assert X500._fold(("2.5.4.3", tag, data)) == ("2.5.4.3", 12, folded)
+
+    @pytest.mark.parametrize(
+        ("tag", "data", "why"),
+        [
+            (30, b"\x00A\x00", "BMPString of odd length"),
+            (28, b"\x00\x00\x00", "UniversalString of the wrong length"),
+            (12, b"\xff\xfe", "not in its encoding"),
+        ],
+    )
+    def test_a_value_not_in_its_encoding_is_refused(self, tag: int, data: bytes, why: str) -> None:
+        from cordon_scanner.detect.binary.modules.der import BadDer
+        from cordon_scanner.detect.binary.modules.x509 import X500
+
+        with pytest.raises(BadDer, match=why):
+            X500._fold(("2.5.4.3", tag, data))
+
+    def test_a_universal_string_prints_its_low_bytes_and_a_long_line_stops_whole(self) -> None:
+        from cordon_scanner.detect.binary.modules.x509 import X500
+
+        wide = X500(b"", [[("2.5.4.3", 27, "AB".encode("utf-32-be"))]])
+        assert wide.one_line() == b"/CN=AB"
+        long = X500(b"", [[("2.5.4.3", 12, b"x" * 200)], [("2.5.4.10", 12, b"y" * 200)]])
+        assert long.one_line() == b"/CN=" + b"x" * 200
+
+
+class TestCertificatesBuiltHere:
+    """`Certificate.parse` on hand-built certificates: each field out of shape is refused, and an
+    extension read wrong marks the certificate broken rather than failing the file."""
+
+    ALG = Der.seal(0x30, bytes.fromhex("06092a864886f70d01010b") + b"\x05\x00")  # sha256WithRSA
+    NAME = Der.seal(
+        0x30, Der.seal(0x31, Der.seal(0x30, bytes.fromhex("0603550403") + Der.seal(12, b"a")))
+    )
+    TIMES = Der.seal(0x30, Der.seal(23, b"240101000000Z") + Der.seal(23, b"340101000000Z"))
+    KEY = Der.seal(
+        0x30,
+        Der.seal(0x30, bytes.fromhex("06092a864886f70d010101") + b"\x05\x00")
+        + Der.seal(0x03, b"\x00\x01"),
+    )
+
+    @classmethod
+    def cert(
+        cls,
+        *,
+        times: bytes | None = None,
+        key: bytes | None = None,
+        tail: bytes = b"",
+        fields: bytes | None = None,
+    ) -> Any:
+        from cordon_scanner.detect.binary.modules.der import Tlv
+        from cordon_scanner.detect.binary.modules.x509 import Certificate
+
+        seal = Der.seal
+        tbs = fields if fields is not None else (
+            seal(0xA0, seal(0x02, b"\x02")) + seal(0x02, b"\x05") + cls.ALG + cls.NAME
+            + (times if times is not None else cls.TIMES) + cls.NAME + (key if key is not None else cls.KEY) + tail
+        )  # fmt: skip
+        whole = seal(0x30, seal(0x30, tbs) + cls.ALG + seal(0x03, b"\x00\x01"))
+        return Certificate.parse(Tlv.decode(whole))
+
+    @staticmethod
+    def extension(oid: bytes, value: bytes, critical: bytes | None = None) -> bytes:
+        return Der.seal(0x30, oid + (critical or b"") + Der.seal(0x04, value))
+
+    @classmethod
+    def with_extensions(cls, *extensions: bytes) -> Any:
+        return cls.cert(tail=Der.seal(0xA3, Der.seal(0x30, b"".join(extensions))))
+
+    SKID = bytes.fromhex("0603551d0e")
+    AKID = bytes.fromhex("0603551d23")
+    USAGE = bytes.fromhex("0603551d0f")
+    BASIC = bytes.fromhex("0603551d13")
+
+    def test_a_signature_that_is_not_a_bit_string_is_refused(self) -> None:
+        from cordon_scanner.detect.binary.modules.der import BadDer, Tlv
+        from cordon_scanner.detect.binary.modules.x509 import Certificate
+
+        whole = Der.seal(0x30, Der.seal(0x30, b"") + self.ALG + Der.seal(0x04, b"sig"))
+        with pytest.raises(BadDer, match="signature that is not a BIT STRING"):
+            Certificate.parse(Tlv.decode(whole))
+
+    def test_a_certificate_short_of_a_field_is_refused(self) -> None:
+        from cordon_scanner.detect.binary.modules.der import BadDer
+
+        with pytest.raises(BadDer, match="missing a field"):
+            self.cert(fields=Der.seal(0x02, b"\x05") + self.ALG)
+
+    def test_a_validity_that_is_not_a_time_is_refused(self) -> None:
+        from cordon_scanner.detect.binary.modules.der import BadDer
+
+        with pytest.raises(BadDer, match="validity that is not a time"):
+            self.cert(
+                times=Der.seal(0x30, Der.seal(0x02, b"\x01") + Der.seal(23, b"340101000000Z"))
+            )
+
+    def test_a_public_key_that_is_not_a_bit_string_is_refused(self) -> None:
+        from cordon_scanner.detect.binary.modules.der import BadDer
+
+        key = Der.seal(
+            0x30, Der.seal(0x30, bytes.fromhex("06092a864886f70d010101")) + Der.seal(0x04, b"k")
+        )
+        with pytest.raises(BadDer, match="not a BIT STRING"):
+            self.cert(key=key)
+
+    def test_unique_ids_are_passed_over_and_a_field_after_the_extensions_is_refused(self) -> None:
+        from cordon_scanner.detect.binary.modules.der import BadDer
+
+        assert self.cert(tail=Der.seal(0x81, b"\x00\x01") + Der.seal(0x82, b"\x00\x02")).serial == 5
+        with pytest.raises(BadDer, match="out of place"):
+            self.cert(tail=Der.seal(0x02, b"\x01"))
+
+    def test_a_critical_flag_that_is_not_a_boolean_is_refused(self) -> None:
+        from cordon_scanner.detect.binary.modules.der import BadDer
+
+        with pytest.raises(BadDer, match="critical flag"):
+            self.with_extensions(
+                self.extension(self.SKID, Der.seal(0x04, b"id"), Der.seal(0x02, b"\x01"))
+            )
+
+    def test_an_extension_given_twice_marks_the_certificate_broken(self) -> None:
+        skid = self.extension(self.SKID, Der.seal(0x04, b"id"))
+        assert self.with_extensions(skid, skid).broken
+        basic = self.extension(self.BASIC, Der.seal(0x30, b""))
+        assert self.with_extensions(basic, basic).broken
+        assert not self.with_extensions(basic).broken
+        assert self.with_extensions(self.extension(self.BASIC, b"\x30")).broken
+
+    def test_an_authority_key_id_names_its_issuer_and_serial(self) -> None:
+        general = Der.seal(0xA1, Der.seal(0xA4, self.NAME))
+        akid = Der.seal(0x30, Der.seal(0x80, b"kid") + general + Der.seal(0x82, b"\x07"))
+        cert = self.with_extensions(self.extension(self.AKID, akid))
+        keyid, issuer, serial = cert.authority_key_id
+        assert keyid == b"kid" and serial == 7 and issuer is not None
+
+    def test_a_key_usage_that_is_not_a_bit_string_marks_it_broken(self) -> None:
+        assert self.with_extensions(self.extension(self.USAGE, Der.seal(0x04, b"\x05"))).broken
+        assert not self.with_extensions(
+            self.extension(self.USAGE, Der.seal(0x03, b"\x07\x80"))
+        ).broken
+
+
+class TestDerEdges:
+    """Times that are not times or run out mid-field, and a digest with no DigestInfo identifier."""
+
+    def test_a_time_node_of_another_kind_or_cut_mid_field_reads_as_none(self) -> None:
+        from cordon_scanner.detect.binary.modules.der import Clock, Tlv
+
+        assert Clock.seconds(None) is None
+        assert Clock.seconds(Tlv.decode(Der.seal(0x02, b"\x01"))) is None
+        assert Clock.seconds(Tlv.decode(Der.seal(23, b"240101000000"))) is None
+
+    def test_a_digest_with_no_identifier_has_no_wrapping(self) -> None:
+        from cordon_scanner.detect.binary.modules.der import Encode
+
+        assert Encode.pkcs1_wrap("no-such-digest", b"\x00" * 32) is None

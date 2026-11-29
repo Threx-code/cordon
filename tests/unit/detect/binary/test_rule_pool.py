@@ -85,6 +85,23 @@ class TestThePool:
         finally:
             engine.pool.close() if engine.pool else None
 
+    def test_the_files_match_bound_is_summed_over_the_shares(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from cordon_scanner.detect.binary.rule_engine.hits import Hits
+
+        engine = Kit.engine(tmp_path, monkeypatch)
+        try:
+            assert engine.pool is not None
+            data = Kit.data()
+            spent: dict[str, int] = {}
+            engine.rules.match(data, given=engine.given, spent=spent)
+            monkeypatch.setattr(Hits, "MOST", spent["matches"] - 1)  # the parent's bound only
+            with pytest.raises(RuleError, match="too many matches"):
+                engine.pool.match(data, 60.0)
+        finally:
+            engine.pool.close() if engine.pool else None
+
     def test_a_workers_refusal_refuses_the_file(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:

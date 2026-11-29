@@ -213,3 +213,40 @@ class TestAZip64EndRecord:
                 damaged = bytearray(original)
                 damaged[at : at + 2] = struct.pack("<H", word)
                 assert isinstance(Zip.data(bytes(damaged))["is_zip"], bool)
+
+
+class TestCentralEntrySizes:
+    """`Entries._sizes` on a hand-laid central entry whose sizes are saturated: each way its ZIP64
+    extra field can fail to give them, and the field it reads them from."""
+
+    @staticmethod
+    def entry(extra: bytes, *, compressed: int = 0xFFFFFFFF, extra_len: int | None = None) -> bytes:
+        header = bytearray(46)
+        header[0:4] = b"PK\x01\x02"
+        struct.pack_into("<II", header, 20, compressed, 10)  # compressed, uncompressed
+        struct.pack_into("<HH", header, 28, 0, len(extra) if extra_len is None else extra_len)
+        return bytes(header) + extra
+
+    @staticmethod
+    def sizes(data: bytes) -> object:
+        from cordon_scanner.detect.binary.modules.formats.zip import Entries
+        from cordon_scanner.detect.binary.modules.layout import Cursor
+
+        return Entries._sizes(Cursor(data), 0)
+
+    def test_the_zip64_field_gives_the_saturated_size(self) -> None:
+        field = struct.pack("<HHQ", 0x0001, 8, 123456789012)
+        assert self.sizes(self.entry(field)) == (123456789012, 10)
+
+    def test_a_field_too_short_for_the_size_it_must_hold_gives_none(self) -> None:
+        assert self.sizes(self.entry(struct.pack("<HHI", 0x0001, 4, 1))) is None
+
+    def test_a_field_running_past_the_extra_area_gives_none(self) -> None:
+        assert self.sizes(self.entry(struct.pack("<HH", 0x0001, 40))) is None
+
+    def test_an_extra_area_over_its_bound_or_without_the_field_gives_none(self) -> None:
+        assert self.sizes(self.entry(b"", extra_len=300)) is None
+        assert self.sizes(self.entry(struct.pack("<HHI", 0x5455, 4, 0))) is None
+
+    def test_sizes_that_are_not_saturated_are_taken_as_written(self) -> None:
+        assert self.sizes(self.entry(b"", compressed=5)) == (5, 10)

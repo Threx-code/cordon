@@ -659,3 +659,37 @@ class TestZipAndOpaqueTrailers:
     def test_metadata_after_the_end_is_not_opaque(self) -> None:
         found = media.ImageTrailers.trailer(FormatKit.png(b"Software: an editor\n" * 300))
         assert found is not None and not found.opaque
+
+
+class TestDetectorEdges:
+    """The detector's edges: a unit that is not a file, a zip read from disk that holds more pickles
+    than it reads or changes while read, and a finding in test material."""
+
+    def test_a_unit_that_is_not_a_file_gives_nothing(self) -> None:
+        assert tuple(FormatDetector().inspect(object(), None)) == ()  # type: ignore[arg-type]
+
+    def test_a_zip_on_disk_holding_more_pickles_than_read_stops_at_the_bound(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(pickles, "MAX_PICKLES", 1)
+        buffer = io.BytesIO()
+        with zipfile.ZipFile(buffer, "w") as archive:
+            for name in ("a.pkl", "b.pkl", "c.txt"):
+                archive.writestr(name, pickle.dumps([1, 2], protocol=4))
+        report = FormatDetector._pickles_from_disk(BytesWindows(buffer.getvalue()), False)
+        assert report is not None
+
+    def test_a_zip_that_changes_while_read_gives_no_report(self) -> None:
+        import contextlib
+
+        from cordon_scanner.foundation.files.windows import WindowSource, WindowSourceChanged
+
+        class Changing(WindowSource):
+            size = 100
+
+            @contextlib.contextmanager
+            def reader(self):  # type: ignore[no-untyped-def]
+                raise WindowSourceChanged
+                yield
+
+        assert FormatDetector._pickles_from_disk(Changing(), False) is None

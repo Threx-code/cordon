@@ -208,3 +208,50 @@ class TestTheHeadroom:
 
         monkeypatch.setattr(whole_bytes, "Path", Unreadable)
         assert WholeBytes._address_space() is None
+
+
+class TestWholeCopyEdges:
+    """`WholeBytes.of` and `_read` on stand-in units: a streamed copy is used as it is, a copy that
+    does not begin with the prefix already read is refused, and a file is read from where it opens."""
+
+    @staticmethod
+    def unit(raw: bytes, **content: object) -> object:
+        from types import SimpleNamespace
+
+        fields = {
+            "truncated": True,
+            "raw": raw,
+            "streamed": None,
+            "window_source": None,
+            "spill": None,
+        }
+        fields.update(content)
+        return SimpleNamespace(content=SimpleNamespace(**fields), opens=None)
+
+    def test_a_streamed_copy_is_used_up_to_the_bound(self, monkeypatch) -> None:
+        from cordon_scanner.detect.binary.whole_bytes import WholeBytes
+
+        monkeypatch.setattr(WholeBytes, "bounded", staticmethod(lambda content: (4, "")))
+        whole = WholeBytes.of(self.unit(b"ab", streamed=b"abcdef"))  # type: ignore[arg-type]
+        assert (whole.data, whole.gap) == (b"abcd", "")
+
+    def test_a_copy_that_does_not_begin_with_the_prefix_is_refused(self, monkeypatch) -> None:
+        from cordon_scanner.detect.binary.whole_bytes import WholeBytes
+
+        monkeypatch.setattr(WholeBytes, "bounded", staticmethod(lambda content: (4, "")))
+        monkeypatch.setattr(WholeBytes, "headroom", staticmethod(lambda: None))
+        monkeypatch.setattr(WholeBytes, "_read", staticmethod(lambda unit, want: b"xxxx"))
+        whole = WholeBytes.of(self.unit(b"ab"))  # type: ignore[arg-type]
+        assert (whole.data, whole.gap) == (b"ab", "it changed while it was read")
+
+    def test_a_file_is_read_from_where_it_opens(self, tmp_path) -> None:
+        from types import SimpleNamespace
+
+        from cordon_scanner.detect.binary.whole_bytes import WholeBytes
+
+        path = tmp_path / "f.bin"
+        path.write_bytes(b"0123456789")
+        unit = SimpleNamespace(
+            content=SimpleNamespace(window_source=None, spill=None), opens=str(path)
+        )
+        assert WholeBytes._read(unit, 4) == b"0123"  # type: ignore[arg-type]

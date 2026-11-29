@@ -34,3 +34,16 @@ class TestTlshDigest:
         assert digest.startswith(b"T1")
         assert len(digest) == 72  # "T1" + (3 header + 32 body) bytes as upper-case hex
         assert all(c in b"0123456789ABCDEF" for c in digest[2:])
+
+
+class TestTooFewBuckets:
+    #: Bytes from a three-symbol alphabet: enough distinct triplets for a third quartile above zero, too
+    #: few filled buckets for a digest.
+    SPARSE = bytes.fromhex(
+        "010100010201010101010200020001000002010202020001000200020101020001010102020002010102010002000002010202020002010100020102"
+    )
+
+    def test_data_filling_too_few_buckets_has_no_digest(self) -> None:
+        from cordon_scanner.detect.binary.modules.tlsh import Tlsh
+
+        assert Tlsh.digest(self.SPARSE) == b""
