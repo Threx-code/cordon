@@ -1319,3 +1319,31 @@ class TestCarriedCallsAndClipboardEdges:
             and verdicts["re.sub"] is False
             and verdicts["len"] is False
         )
+
+
+class TestAnalyzerCoreEdges:
+    """A spawning helper with no command, a computed import whose expression does not read or runs
+    long, and a deeply nested string, each read without failing and named for what it is."""
+
+    @staticmethod
+    def details(source: str) -> set[str]:
+        return {
+            h.detail.split(":")[0] for h in PythonAnalyzer.analyse(source, follow_literals=True)
+        }
+
+    def test_a_helper_that_spawns_nothing_named_is_only_the_spawn(self) -> None:
+        assert self.details("import subprocess\ndef run():\n    subprocess.run()\nrun()\n") == {
+            "subprocess.run"
+        }
+
+    @pytest.mark.parametrize("expression", ["'os +'", "'a' * 300"])
+    def test_a_computed_import_name_that_cannot_be_read_is_still_named(
+        self, expression: str
+    ) -> None:
+        assert "__import__ with a computed module name" in self.details(
+            f"x = __import__(eval({expression}))\n"
+        )
+
+    def test_a_deeply_nested_command_string_is_still_the_spawn(self) -> None:
+        source = "import os\nos.system('x' + ('y' + ('z' + ('w' + ('v' + ('u' + t))))))\n"
+        assert "os.system" in self.details(source)
