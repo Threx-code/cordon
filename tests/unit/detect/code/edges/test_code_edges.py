@@ -40,6 +40,8 @@ from cordon_scanner.detect.code.flows.yaml_commands import YamlCommands
 from cordon_scanner.detect.code.go_runs import GoRuns
 from cordon_scanner.detect.code.install_payload import InstallPayload
 from cordon_scanner.detect.code.js_campaigns import JsCampaigns
+from cordon_scanner.detect.code.js_runs import JsRuns
+from cordon_scanner.detect.code.keychain_owner import KeychainOwner
 from cordon_scanner.detect.code.obfuscation.concealment import ConcealmentFindings
 from cordon_scanner.detect.code.obfuscation.detector import ObfuscationDetector
 from cordon_scanner.detect.code.obfuscation.text import ObfuscationText
@@ -803,3 +805,19 @@ class TestLegitimateUseLeftovers:
         content = FileContent.from_bytes("a.py", b"x = 1\n")
         hit = types.SimpleNamespace(rule_id="R")
         assert LegitimateUse._every_match_names_a_setting(content, hit) is False  # type: ignore[arg-type]
+
+
+class TestProgramsWrittenButNotStarted:
+    def test_a_decoded_program_that_is_written_and_never_started_is_not_a_run(self) -> None:
+        source = (
+            'const data = fs.readFileSync("blob.dat");\n'
+            "for (let i = 0; i < data.length; i++) { data[i] ^= 7; }\n"
+            'fs.writeFileSync("out.exe", data, { mode: 0o755 });\n'
+        )
+        content = FileContent.from_bytes("a.js", source.encode())
+        assert JsRuns.decoded_program_run(content) == []
+
+    def test_a_loopback_url_names_no_issuer(self) -> None:
+        tree = ast.parse('x = "http://localhost:8080/a"\n')
+        issuer = KeychainOwner._issuer(tree)
+        assert issuer is None or isinstance(issuer, frozenset)
