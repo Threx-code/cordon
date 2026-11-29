@@ -182,3 +182,31 @@ class TestTheContext:
     def test_a_tool_is_run_as_the_person_typed_it_and_its_exit_code_returned(self) -> None:
         assert InstallContext.run([sys.executable, "-c", "raise SystemExit(3)"]) == 3
         assert InstallContext.run([sys.executable, "-c", "pass"], Path.cwd(), {"A": "1"}) == 0
+
+
+class TestCordonOptions:
+    """`--cordon-*` options are taken off the front of the tool's command line and nowhere else."""
+
+    def test_a_value_after_the_option_and_one_joined_by_equals_are_both_taken(self) -> None:
+        own, rest = InstallContext.options(
+            ["--cordon-fail-on", "high", "--cordon-config=c.yml", "install", "--cordon-x"]
+        )
+        assert own == {"fail-on": ["high"], "config": ["c.yml"]}
+        assert rest == ["install", "--cordon-x"]
+
+    def test_a_flag_takes_no_value(self) -> None:
+        own, rest = InstallContext.options(["--cordon-no-cache", "add", "left-pad"])
+        assert own == {"no-cache": ["1"]}
+        assert rest == ["add", "left-pad"]
+
+    def test_an_unknown_option_stops_the_command(self) -> None:
+        with pytest.raises(SystemExit, match="unknown option --cordon-colour"):
+            InstallContext.options(["--cordon-colour", "red"])
+
+    def test_the_resolved_files_are_written_and_the_backups_are_not(self, tmp_path: Path) -> None:
+        plan = SimpleNamespace(
+            manifests={"sub/package-lock.json": b"{}", "saved:package-lock.json": b"old"}
+        )
+        InstallContext.write(tmp_path, plan)  # type: ignore[arg-type]
+        assert (tmp_path / "sub" / "package-lock.json").read_bytes() == b"{}"
+        assert sorted(p.name for p in tmp_path.rglob("*") if p.is_file()) == ["package-lock.json"]
