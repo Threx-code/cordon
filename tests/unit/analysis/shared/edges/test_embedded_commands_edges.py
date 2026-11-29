@@ -103,3 +103,64 @@ class TestWhichBlobsReadAsText:
     @pytest.mark.parametrize("language", [None, "markdown"])
     def test_a_language_that_runs_no_commands_has_none(self, language: str | None) -> None:
         assert EmbeddedCommands.extract('system("echo a")', language) == []
+
+
+class TestDecodingWhatCommandsWereHanded:
+    def test_a_decoded_command_follows_the_one_that_carried_it_on_the_same_line(self) -> None:
+        line = f"powershell -enc {Kit.encoded('Write-Host hello')}"
+        carrier = Command(text=line, line=7)
+        assert EmbeddedCommands.decode_encoded_commands([carrier]) == [
+            carrier,
+            Command(text="Write-Host hello", line=7),
+        ]
+
+    def test_a_blob_that_is_not_text_adds_nothing(self) -> None:
+        blob = base64.b64encode(bytes(range(1, 9))).decode()
+        carrier = Command(text=f"powershell -enc {blob}", line=1)
+        assert EmbeddedCommands.decode_encoded_commands([carrier]) == [carrier]
+
+
+class TestAStatementWithBrackets:
+    def test_a_semicolon_inside_brackets_does_not_end_it(self) -> None:
+        text = "f(a; b); c;"
+        assert EmbeddedCommands._statement_end(text, 0, "javascript") == text.index("; c")
+
+
+class TestACommandNamedButNeverAssigned:
+    def test_a_name_with_no_assignment_before_the_call_gives_nothing(self) -> None:
+        assert EmbeddedCommands.extract("os.system(cmd)\n", "python") == []
+
+    def test_one_msbuild_task_gives_one_command(self) -> None:
+        found = EmbeddedCommands.extract('<Exec Command="echo a" />', "xml")
+        assert found == [Command(text="echo a", line=1)]
+
+
+class TestEncodedCommandsThatAreNotText:
+    BINARY = base64.b64encode(bytes(range(1, 18))).decode()
+
+    def test_a_script_with_one_command_gives_it_and_the_loop_ends(self) -> None:
+        found = EmbeddedCommands.encoded_commands_in(f"powershell -enc {Kit.encoded('Get-Date')}")
+        assert found == [Command(text="Get-Date", line=1)]
+
+    def test_a_script_whose_blob_is_not_text_gives_nothing(self) -> None:
+        assert EmbeddedCommands.encoded_commands_in(f"powershell -enc {self.BINARY}\n") == []
+
+    def test_a_handed_command_whose_blob_is_not_text_adds_nothing(self) -> None:
+        carrier = Command(text=f"powershell -enc {self.BINARY}", line=1)
+        assert EmbeddedCommands.decode_encoded_commands([carrier]) == [carrier]
+
+
+class TestANameAssignedFromItself:
+    def test_a_name_never_assigned_gives_nothing(self) -> None:
+        assert EmbeddedCommands._assigned_literal("x = 1\nrun(cmd)", "cmd)", 6, "python") == []
+
+    def test_a_chain_longer_than_the_hops_is_followed_only_that_far(self) -> None:
+        lines = "".join(f'cmd = cmd + "p{n}"\n' for n in range(10))
+        found = EmbeddedCommands._assigned_literal(lines + "run(cmd)", "cmd)", len(lines), "python")
+        assert found
+        assert len(found) <= 10
+
+
+class TestABuilderWithNoLiteral:
+    def test_a_builder_call_of_names_alone_gives_no_command(self) -> None:
+        assert EmbeddedCommands.extract("Command::new(program);\n", "rust") == []
