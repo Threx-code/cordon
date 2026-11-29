@@ -1948,6 +1948,7 @@
   "test_safexml.py": "foundation/formats",
   "test_sandbox.py": "sandbox",
   "test_sandbox_canaries.py": "sandbox",
+  "test_runs_table.py": "sandbox",
   "test_sandbox_depth.py": "sandbox",
   "test_sbom.py": "detect/supply",
   "test_sbom_generate.py": "report",
