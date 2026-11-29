@@ -654,3 +654,22 @@ class TestPatternMistakes:
     ) -> None:
         rules = Rules.compile(f"rule r {{ strings: $a = {definition} condition: $a }}")
         assert bool(rules.match(data)) is hit
+
+
+class TestByteTestsAfterAJump:
+    @pytest.mark.parametrize(
+        ("hexes", "data", "hit"),
+        [
+            ("4D [1-3] ~00 5A", b"\x4d\x01\x07\x5a", True),
+            ("4D [1-3] ~00 5A", b"\x4d\x01\x00\x5a", False),
+            ("4D [1-3] ?A 5A", b"\x4d\x01\x3a\x5a", True),
+            ("4D [1-3] ~?A 5A", b"\x4d\x01\x3b\x5a", True),
+            ("4D [1-3] ~?A 5A", b"\x4d\x01\x3a\x5a", False),
+            ("4D ( ~00 | 01 ) [1-2] 5A", b"\x4d\x09\x00\x5a", True),
+        ],
+    )
+    def test_each_kind_of_byte_test_is_read_after_a_jump(
+        self, hexes: str, data: bytes, hit: bool
+    ) -> None:
+        rules = Rules.compile(f"rule r {{ strings: $a = {{ {hexes} }} condition: $a }}")
+        assert bool(rules.match(data)) is hit
