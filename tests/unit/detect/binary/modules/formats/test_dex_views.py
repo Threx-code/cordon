@@ -170,3 +170,42 @@ class TestTwoShapesAsArguments:
     def test_a_function_of_a_module_that_did_not_read_the_file_is_undefined(self) -> None:
         rules = Rules.compile('import "dex" rule r { condition: not defined dex.checksum() }')
         assert rules.match(b"not a dex file")
+
+
+class TestSecondShapeReaders:
+    """The second shape's string and type-list readers on a stand-in file: offsets inside the header,
+    lengths that run on or past the file, and a parameter list over its bound."""
+
+    class Dex:
+        def __init__(self, data: bytes, strings: dict[int, int] | None = None) -> None:
+            from cordon_scanner.detect.binary.modules.layout import Cursor
+
+            self.cur, self.n = Cursor(data), len(data)
+            self.raw = {"string_ids": {i: {"offset": at} for i, at in (strings or {}).items()}}
+
+        def within(self, at: int, size: int) -> bool:
+            return at >= 0 and at + size <= self.n
+
+    def test_strings_inside_the_header_or_with_a_bad_length_are_left_out(self) -> None:
+        from cordon_scanner.detect.binary.modules.formats.dex_x import DexX
+
+        data = bytearray(0x80)
+        data[0x70:0x74] = b"\x02hi\x00"  # a good string
+        data[0x74] = 0xFF  # a length that never ends
+        data[0x78:0x7A] = b"\x7f\x00"  # a length past the file
+        data[0x7E:0x80] = b"\x80\x80"  # a length cut off by the end of the file
+        dex = self.Dex(bytes(data), {0: 0x10, 1: 0x70, 2: 0x74, 3: 0x78, 4: 0x7E})
+        assert DexX._strings(dex, bytes(data)) == {1: b"hi"}  # type: ignore[arg-type]
+
+    def test_a_varint_running_off_the_file_or_past_ten_bytes_is_none(self) -> None:
+        from cordon_scanner.detect.binary.modules.formats.dex_x import DexX
+
+        assert DexX.varint(self.Dex(b"\x80\x80"), 0) is None  # type: ignore[arg-type]
+        assert DexX.varint(self.Dex(b"\x80" * 12), 0) is None  # type: ignore[arg-type]
+
+    def test_a_parameter_list_over_its_bound_is_empty(self) -> None:
+        from cordon_scanner.detect.binary.modules.formats.dex_x import DexX
+
+        data = (1000).to_bytes(4, "little") + b"\x00" * 8
+        assert DexX._type_list(self.Dex(data), 0, {0: b"I"}) == []  # type: ignore[arg-type]
+        assert DexX._type_list(self.Dex(data * 2), 12, {0: b"I"}) == []  # type: ignore[arg-type]
