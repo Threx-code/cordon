@@ -1,11 +1,7 @@
 {
- "src/cordon_scanner/analysis/javascript/flow/calls.py": 2,
- "src/cordon_scanner/analysis/javascript/flow/summaries.py": 1,
- "src/cordon_scanner/analysis/javascript/front/grammar/expressions.py": 2,
  "src/cordon_scanner/analysis/python/analyzer_core.py": 1,
  "src/cordon_scanner/analysis/python/data_flows.py": 3,
  "src/cordon_scanner/analysis/python/flows/implants/swept_hosting.py": 1,
- "src/cordon_scanner/analysis/python/flows/secret_sources.py": 1,
  "src/cordon_scanner/analysis/python/flows/staged/computed_commands.py": 1,
  "src/cordon_scanner/analysis/python/flows/staged/dormant_decodes.py": 1,
  "src/cordon_scanner/analysis/python/flows/swept_sends.py": 5,
