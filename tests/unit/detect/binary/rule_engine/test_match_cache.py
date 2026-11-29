@@ -133,3 +133,32 @@ class TestThroughTheEngine:
         assert engine.identity is None and engine.matches.hits == 0
         assert not (tmp_path / "cache" / "rule-matches").exists()
         assert not (tmp_path / "cache" / "rule-packs").exists()
+
+
+class TestTheMatchCacheWhenThingsGoWrong:
+    def test_an_entry_kept_for_another_identity_is_not_read(self, tmp_path) -> None:
+        cache = MatchCache(tmp_path / "m")
+        cache.put("one", b"data", [])
+        path = cache._path("one", b"data")
+        target = cache._path("two", b"data")
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(path.read_bytes())
+        assert cache.get("two", b"data") is None and cache.refused == 0
+
+    def test_a_signed_entry_that_is_not_json_is_refused(self, tmp_path) -> None:
+        cache = MatchCache(tmp_path / "m")
+        path = cache._path("one", b"data")
+        path.parent.mkdir(parents=True, exist_ok=True)
+        body = b"{not json"
+        path.write_bytes((cache.signer.sign(body) or "").encode() + b"\n" + body)
+        path.chmod(0o600)
+        assert cache.get("one", b"data") is None and cache.refused == 1
+
+    def test_with_no_key_or_no_place_nothing_is_kept(self, tmp_path) -> None:
+        blocker = tmp_path / "a-file"
+        blocker.write_bytes(b"x")
+        MatchCache(blocker / "m").put("one", b"data", [])
+        cache = MatchCache(tmp_path / "m")
+        cache._path("one", b"data").mkdir(parents=True)
+        cache.put("one", b"data", [])
+        assert cache._path("one", b"data").is_dir()
