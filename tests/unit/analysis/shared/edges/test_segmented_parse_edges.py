@@ -163,3 +163,53 @@ class TestAPieceThatIsNotTheFilesOwnBytes:
         for source in sources:
             WholeFileCalls.view(provider, source, 0, source.data)
         assert len(WholeFileCalls._cache) <= 2
+
+
+class TestWhereALineCommentEnds:
+    def test_a_line_comment_hides_its_marks_and_closes_at_its_line(self) -> None:
+        text = "a; // x ; 'y\nb;"
+        assert Segments._statement_ends(text, 0) == (len(text), -1, "")
+
+    def test_text_that_ends_inside_a_line_comment_says_where_it_opened(self) -> None:
+        assert Segments._statement_ends("a; // x ;", 0) == (2, 3, "//")
+
+    def test_a_quote_inside_a_block_comment_does_not_end_it(self) -> None:
+        text = "/* ' */ a;"
+        assert Segments._statement_ends(text, 0) == (len(text), -1, "")
+
+
+class TestAMaskOutsideTheBytesRead:
+    def test_bytes_beside_a_mask_are_read_as_they_are(self) -> None:
+        view = SegmentView(Kit.reader(b"0123456789abcdef"), Segment(0, 12, 0, 0, ((8, 9),)))
+        assert view[1:4] == b"123"
+
+    def test_a_mask_inside_the_bytes_read_is_filler(self) -> None:
+        view = SegmentView(Kit.reader(b"0123456789abcdef"), Segment(0, 12, 0, 0, ((2, 3),)))
+        assert view[1:4] == b"1x3"
+
+
+class TestAFilesCallsAskedForTwice:
+    def test_the_second_ask_is_answered_without_parsing_the_file_again(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        found = ast_providers.AstProviders.ast_provider_for("javascript")
+        assert found is not None
+        resolved: list[int] = []
+        original = found.resolve_parts
+
+        def counted(parts):  # type: ignore[no-untyped-def]
+            resolved.append(1)
+            return original(parts)
+
+        monkeypatch.setattr(found, "resolve_parts", counted)
+        source = BytesWindows(b"run(1);\n")
+        first = WholeFileCalls.view(found, source, 0, source.data)
+        second = WholeFileCalls.view(found, source, 0, source.data)
+        assert first == second
+        assert len(resolved) == 1
+
+
+class TestAQuoteInsideARegularExpression:
+    def test_it_is_part_of_the_expression_not_a_string(self) -> None:
+        text = 'x = /a"b/; y;'
+        assert Segments._statement_ends(text, 0) == (len(text), -1, "")

@@ -197,7 +197,7 @@ class Segments:
             elif mode == "/*":
                 if mark == "*/":
                     mode = ""
-            elif mode == "re":
+            else:  # a regular expression
                 if mark == "[":
                     in_class = True
                 elif mark == "]":
