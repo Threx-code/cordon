@@ -451,3 +451,107 @@ class TestGitSourcedArchivesWithNothingToLocate:
         from cordon_scanner.intel.registries.archive_sources.git_sourced import JuliaArchive
 
         assert JuliaArchive().locate("Example", "1.0.0", {"a": {}, "b": {}}) is None
+
+
+class TestNativeArchivesWithNothingToLocate:
+    """Each registry's documents that do not name this release's archive and digest locate nothing."""
+
+    SHA = "a" * 64
+
+    def test_pypi_without_files(self) -> None:
+        from cordon_scanner.intel.registries.archive_sources.native import PypiArchive
+
+        assert PypiArchive().locate("p", "1.0.0", {"u": {"urls": []}}) is None
+
+    def test_rubygems_of_another_version(self) -> None:
+        from cordon_scanner.intel.registries.archive_sources.native import RubygemsArchive
+
+        entry = {
+            "version": "2.0.0",
+            "sha": self.SHA,
+            "gem_uri": "https://rubygems.org/gems/p-2.0.0.gem",
+        }
+        assert RubygemsArchive().locate("p", "1.0.0", {"u": entry}) is None
+
+    def test_nuget_with_a_hash_that_does_not_decode(self) -> None:
+        from cordon_scanner.intel.registries.archive_sources.native import NugetArchive
+
+        documents = {
+            "l": {"packageContent": "https://api.nuget.org/p.nupkg"},
+            "c": {"packageHash": "!!"},
+        }
+        assert NugetArchive().locate("p", "1.0.0", documents) is None
+
+    def test_gomod_that_is_not_text(self) -> None:
+        from cordon_scanner.intel.registries.archive_sources.native import GomodArchive
+
+        assert GomodArchive().locate("example.com/m", "v1.0.0", {"u": {}}) is None
+
+    def test_hex_of_another_version(self) -> None:
+        from cordon_scanner.intel.registries.archive_sources.native import HexArchive
+
+        assert (
+            HexArchive().locate("p", "1.0.0", {"u": {"version": "2.0.0", "checksum": self.SHA}})
+            is None
+        )
+
+    def test_pub_from_another_host(self) -> None:
+        from cordon_scanner.intel.registries.archive_sources.native import PubArchive
+
+        entry = {
+            "version": "1.0.0",
+            "archive_sha256": self.SHA,
+            "archive_url": "https://elsewhere.test/p.tar.gz",
+        }
+        assert PubArchive().locate("p", "1.0.0", {"u": {"versions": [entry]}}) is None
+
+    def test_maven_without_a_digest(self) -> None:
+        from cordon_scanner.intel.registries.archive_sources.native import MavenArchive
+
+        assert MavenArchive().locate("g:a", "1.0.0", {}) is None
+
+    def test_vscode_and_hackage_are_fetched_not_located(self) -> None:
+        from cordon_scanner.intel.registries.archive_sources.native import (
+            HackageArchive,
+            VscodeArchive,
+        )
+
+        assert VscodeArchive().locate("p.e", "1.0.0", {}) is None
+        assert HackageArchive().locate("p", "1.0.0", {}) is None
+        assert HackageArchive().fetch("bad name!", "1.0.0") is None
+
+    def test_hackage_with_an_md5_that_does_not_decode_is_refused(self, monkeypatch) -> None:
+        from cordon_scanner.intel.registries.archive_sources.native import HackageArchive
+        from cordon_scanner.intel.registries.registry_request import RegistryError, RegistryRequest
+
+        monkeypatch.setattr(
+            RegistryRequest, "headers", staticmethod(lambda url, allows: {"content-md5": "!!"})
+        )
+        with pytest.raises(RegistryError, match="states no MD5"):
+            HackageArchive().fetch("p", "1.0.0")
+
+
+class TestFilesAddedBeside:
+    def test_an_archive_that_is_not_a_zip_is_left_as_it_is(self) -> None:
+        from cordon_scanner.intel.registries.archive_sources.native import (
+            GomodArchive,
+            GoModBeside,
+            MavenArchive,
+            PomBeside,
+        )
+
+        assert (
+            GoModBeside.complete(GomodArchive(), "example.com/m", "1.0.0", b"not a zip")
+            == b"not a zip"
+        )
+        assert PomBeside.complete(MavenArchive(), "g:a", "1.0.0", b"not a zip") == b"not a zip"
+
+    def test_a_go_mod_that_cannot_be_fetched_is_left_out(self, monkeypatch) -> None:
+        from cordon_scanner.intel.registries.archive_sources.native import GomodArchive, GoModBeside
+        from cordon_scanner.intel.registries.registry_request import RegistryError, RegistryRequest
+
+        def unserved(url, allows, **kwargs):
+            raise RegistryError("HTTP 404")
+
+        monkeypatch.setattr(RegistryRequest, "fetch_bytes", staticmethod(unserved))
+        assert GoModBeside.checked(GomodArchive(), "example.com/m", "v1.0.0") is None
