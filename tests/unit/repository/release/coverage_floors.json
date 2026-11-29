@@ -412,7 +412,7 @@
  "src/cordon_scanner/foundation/files/trees.py": 5,
  "src/cordon_scanner/foundation/files/walk.py": 17,
  "src/cordon_scanner/foundation/files/windows.py": 6,
- "src/cordon_scanner/foundation/formats/datayaml.py": 18,
+ "src/cordon_scanner/foundation/formats/datayaml.py": 1,
  "src/cordon_scanner/foundation/formats/jsonc.py": 2,
  "src/cordon_scanner/foundation/formats/restricted_yaml.py": 17,
  "src/cordon_scanner/foundation/formats/safexml.py": 9,
