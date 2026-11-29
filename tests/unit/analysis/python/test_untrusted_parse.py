@@ -138,3 +138,51 @@ class TestJavaScriptEvaluationEdges:
         evaluator = _Evaluator(JsEval.tokens("x"), "x")
         assert evaluator._method(object(), "trim", [], 0) is UNKNOWN
         assert evaluator._arrow_at(99) is None
+
+
+class TestImplantReadersWithNothingToRead:
+    def test_an_expression_or_an_empty_module_holds_no_implant(self) -> None:
+        import ast
+
+        from cordon_scanner.analysis.python.flows.implants.decode_exec_at_load import (
+            DecodeExecAtLoad,
+        )
+        from cordon_scanner.analysis.python.flows.implants.fetch_run_at_load import FetchRunAtLoad
+        from cordon_scanner.analysis.python.flows.implants.foreign_index import ForeignIndex
+        from cordon_scanner.analysis.python.flows.implants.persist_at_load import PersistAtLoad
+        from cordon_scanner.analysis.python.flows.implants.shipped_programs import ShippedPrograms
+        from cordon_scanner.analysis.python.flows.implants.swept_hosting import SweptToHosting
+
+        expression = ast.parse("x", mode="eval")
+        assert PersistAtLoad.load_time_lines(expression) == frozenset()
+        assert FetchRunAtLoad.lines(expression) == []
+        assert DecodeExecAtLoad.lines(expression) == []
+        empty = ast.parse("x = 1\n")
+        assert SweptToHosting.lines(empty) == []
+        assert ShippedPrograms.made_executable(empty) == []
+        assert ForeignIndex.lines(ast.parse("import sys\nsys.path\n")) == []
+
+    def test_one_python_file_carries_nothing_across_files(self) -> None:
+        from types import SimpleNamespace
+
+        from cordon_scanner.analysis.python.flows.carried_calls import CarriedCalls
+        from cordon_scanner.analysis.python.flows.staged.machine_collectors import MachineCollectors
+
+        one = [
+            SimpleNamespace(path="a.py", content=SimpleNamespace(text="x = 1\n", is_binary=False))
+        ]
+        assert MachineCollectors.of_units(one) is None  # type: ignore[arg-type]
+        assert not CarriedCalls.of_units(one)  # type: ignore[arg-type]
+
+    def test_the_file_flows_are_the_flows_into_a_file(self) -> None:
+        from cordon_scanner.analysis.python.measure.flows import PythonMeasureFlows
+
+        assert PythonMeasureFlows.file_flows("x = 1\n") == set()
+
+    def test_a_request_to_a_plain_api_host_is_no_drop(self) -> None:
+        import ast
+
+        from cordon_scanner.analysis.python.py_identity import IpLookup
+
+        call = ast.parse("requests.get('https://api.example.com/v1')").body[0].value  # type: ignore[attr-defined]
+        assert IpLookup.drop_destination(call) is False
