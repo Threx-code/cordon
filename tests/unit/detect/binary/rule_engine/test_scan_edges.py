@@ -1,0 +1,163 @@
+"""The hunt's branches no ordinary rule reaches, driven on stand-ins: events past the data, a chain refused for its flags, places over the
+bound, starts from every byte, factor and viability reads that give up, a run that dies at once, a text part checked ahead of time, and
+a linked string's parts waiting for each other."""
+
+from __future__ import annotations
+
+import re
+import types
+from typing import Any
+
+import pytest
+
+from cordon_scanner.detect.binary.rule_engine.anchoring.places import Places
+from cordon_scanner.detect.binary.rule_engine.lang import Rules
+from cordon_scanner.detect.binary.rule_engine.scan import _Hunt
+
+
+class Built:
+    @staticmethod
+    def hunt(data: bytes = b"aaaa") -> _Hunt:
+        rules = Rules.compile("rule r { strings: $r = /(a|bb)z/ condition: $r }")
+        search = rules.rules[0].strings[0].search
+        assert search is not None
+        return _Hunt(search, data, None, None)
+
+    @staticmethod
+    def linked(parts: int = 3) -> _Hunt:
+        hunt = Built.hunt()
+        stub = types.SimpleNamespace(
+            parts=[types.SimpleNamespace(gap=(1, 5)) for _ in range(parts)], flags={}
+        )
+        hunt.s = stub  # type: ignore[assignment]
+        hunt.waiting = [[] for _ in range(parts)]
+        return hunt
+
+
+class TestEventsAndChains:
+    def test_an_anchor_past_the_data_is_not_checked(self) -> None:
+        hunt = Built.hunt(b"abc")
+        hunt._run_events([(0, 0, 0, 0, None, 99)], 3)  # type: ignore[list-item]
+        assert hunt.hits == {}
+
+    def test_a_chain_is_refused_for_a_plain_string(self) -> None:
+        hunt = Built.hunt()
+        hunt.s = types.SimpleNamespace(
+            parts=[types.SimpleNamespace(chain=object())], flags={"plain": True}
+        )  # type: ignore[assignment]
+        assert hunt._chain_ready() is None
+
+
+class TestStarts:
+    def test_more_places_than_the_bound_are_refused_ahead_of_a_prefilter(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        hunt = Built.hunt()
+        monkeypatch.setattr(hunt, "_along", lambda p, lazy=False: None)
+        monkeypatch.setattr(hunt, "_ahead", lambda p: re.compile(b"a"))
+        monkeypatch.setattr(Places, "MOST", 1)
+        with pytest.raises(Exception, match="places"):
+            hunt.starts(0)
+
+    def test_with_no_prefilter_a_lazy_hunt_starts_everywhere(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        hunt = Built.hunt(b"abcd")
+        monkeypatch.setattr(hunt, "_along", lambda p, lazy=False: None)
+        monkeypatch.setattr(hunt, "_ahead", lambda p: None)
+        monkeypatch.setattr(hunt, "_firsts", lambda p: None)
+        assert list(hunt.starts(0, lazy=True)) == [0, 1, 2, 3]
+
+    def test_with_no_prefilter_more_bytes_than_the_bound_are_refused(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        hunt = Built.hunt(b"abcdef")
+        monkeypatch.setattr(hunt, "_along", lambda p, lazy=False: None)
+        monkeypatch.setattr(hunt, "_ahead", lambda p: None)
+        monkeypatch.setattr(hunt, "_firsts", lambda p: None)
+        monkeypatch.setattr(Places, "MOST", 2)
+        with pytest.raises(Exception, match="places"):
+            hunt.starts(0)
+
+    def test_a_lazy_hunt_starts_only_where_a_first_byte_is(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        hunt = Built.hunt(b"xaxa")
+        monkeypatch.setattr(hunt, "_along", lambda p, lazy=False: None)
+        monkeypatch.setattr(hunt, "_ahead", lambda p: None)
+        monkeypatch.setattr(hunt, "_firsts", lambda p: frozenset({ord("a")}))
+        assert list(hunt.starts(0, lazy=True)) == [1, 3]
+
+
+class TestWhatIsGivenUp:
+    def test_a_plain_string_has_no_factor_runs_or_viability_reads(self) -> None:
+        hunt = Built.hunt()
+        hunt.s = types.SimpleNamespace(parts=[object()], flags={"plain": True})  # type: ignore[assignment]
+        assert hunt._factor_runs(0, 0, 1) is None
+        assert hunt._viable_reads(0, 1, None) is None
+
+    def test_a_term_that_reads_no_first_byte_has_no_factor_runs(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        hunt = Built.hunt()
+        runner = types.SimpleNamespace(first_reads=lambda entry, nocase, dotall: None)
+        part = types.SimpleNamespace(runners=lambda: [runner])
+        hunt.s = types.SimpleNamespace(parts=[part], flags={})  # type: ignore[assignment]
+        monkeypatch.setattr(hunt, "_widths", lambda: [False])
+        assert hunt._factor_runs(0, 0, 1) is None
+
+    def test_a_run_that_dies_at_once_finds_nothing(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        hunt = Built.hunt()
+        part = types.SimpleNamespace(text=None, heavy=False, can_start=lambda *a: False)
+        hunt.s = types.SimpleNamespace(parts=[part], flags={})  # type: ignore[assignment]
+        monkeypatch.setattr(hunt, "_widths", lambda: [False])
+        hunt._check(0, (b"", 0, 1, None), 0)  # type: ignore[arg-type]
+        assert hunt.hits == {}
+
+    def test_a_text_part_checked_ahead_of_time_takes_its_length_from_the_table(self) -> None:
+        hunt = Built.hunt(b"xxxab")
+        part = types.SimpleNamespace(text=b"ab", fits=False)
+        hunt.s = types.SimpleNamespace(parts=[part], flags={})  # type: ignore[assignment]
+        hunt.texts = {0: {3: 2}}
+        hunt._check_text(0, part, (b"", 0, None, None), 3)  # type: ignore[arg-type]
+        assert hunt.hits == {3: 2}
+
+
+class TestLinkedParts:
+    def test_a_part_before_that_can_no_longer_reach_is_dropped(self) -> None:
+        hunt = Built.linked()
+        hunt.waiting[0] = [[0, 1, 0]]
+        hunt._link(1, 100, 1)
+        assert hunt.waiting[0] == [] and hunt.waiting[1] == []
+
+    def test_a_part_before_at_the_wrong_distance_stays(self) -> None:
+        hunt = Built.linked()
+        hunt.waiting[0] = [[10, 2, 0]]
+        hunt._link(1, 12, 1)
+        assert hunt.waiting[0] == [[10, 2, 0]] and hunt.waiting[1] == []
+
+    def test_the_last_part_leaves_other_heads_waiting(self) -> None:
+        hunt = Built.linked(2)
+        hunt.waiting[0] = [[10, 1, 0], [20, 1, 0]]
+        hunt._link(1, 13, 1)
+        assert hunt.hits == {10: 4} and hunt.waiting[0] == [[20, 1, 0]]
+
+    def test_a_middle_part_found_twice_at_one_start_is_kept_once(self) -> None:
+        hunt = Built.linked()
+        hunt.waiting[0] = [[10, 1, 0]]
+        hunt.waiting[1] = [[13, 1, 0]]
+        hunt._link(1, 13, 1)
+        assert hunt.waiting[1] == [[13, 1, 0]]
+
+    def test_a_middle_part_found_earlier_than_those_waiting_goes_before_them(self) -> None:
+        hunt = Built.linked()
+        hunt.waiting[0] = [[10, 1, 0]]
+        hunt.waiting[1] = [[15, 1, 0]]
+        hunt._link(1, 13, 1)
+        assert [m[0] for m in hunt.waiting[1]] == [13, 15]
+
+    def test_a_part_already_marked_with_its_links_is_not_marked_again(self) -> None:
+        hunt = Built.linked()
+        marked: list[Any] = [10, 1, 1]
+        hunt._lengthen(0, marked, 1)
+        assert marked == [10, 1, 1]
