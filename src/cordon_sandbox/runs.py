@@ -272,6 +272,9 @@ done"""
             ),
             first_use=(*SH, 'cd /work/src && for f in bin/*.dart; do dart run "$f"; done'),
             toolchain=frozenset({"pub.dev", "pub.dartlang.org"}),
+            gaps=(
+                "only the package's bin scripts run: a library with none runs nothing of itself",
+            ),
         ),
         "opam": Run(
             image="ocaml/opam@sha256:88d71b75da47317e9761e66d8513a36aa99e2dacbaa89d43fa846ea3327638d0",
