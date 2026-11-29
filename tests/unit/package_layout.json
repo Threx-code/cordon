@@ -1595,6 +1595,7 @@
   "test_infra_registry_facts.py": "intel/registries/transport",
   "test_oci_transport.py": "intel/registries/transport",
   "test_registry_client_transport.py": "intel/registries/transport",
+  "test_registry_transport_edges.py": "intel/registries/transport",
   "test_open_vsx_archive.py": "intel/registries/archive_sources",
   "test_vcpkg_portfile.py": "intel/registries/archive_sources",
   "test_hex_builder_boundaries.py": "cloud/fixes",

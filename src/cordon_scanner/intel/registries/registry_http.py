@@ -58,7 +58,8 @@ class RegistryHttp:
         )
         opener = urllib.request.build_opener(NoRedirects)
         body, encoding = b"", ""
-        for attempt in range(base.RETRY_ATTEMPTS):
+        attempt = 0
+        while True:
             try:
                 with opener.open(request, timeout=base.TIMEOUT_SECONDS) as response:
                     body = Download.read(response, base.MAX_RESPONSE_BYTES + 1)
@@ -77,12 +78,14 @@ class RegistryHttp:
                 if exc.code not in base.RETRY_STATUSES or attempt == base.RETRY_ATTEMPTS - 1:
                     raise RegistryError(f"HTTP {exc.code} from {parsed.netloc}") from exc
                 time.sleep(base.RETRY_BACKOFF_SECONDS * (2**attempt))
+                attempt += 1
             except (urllib.error.URLError, http.client.HTTPException, OSError, ValueError) as exc:
                 if attempt == base.RETRY_ATTEMPTS - 1:
                     raise RegistryError(
                         f"{NetworkFailure.reason(exc)} asking {parsed.netloc}"
                     ) from exc
                 time.sleep(base.RETRY_BACKOFF_SECONDS * (2**attempt))
+                attempt += 1
         if len(body) > base.MAX_RESPONSE_BYTES:
             raise RegistryError(
                 f"response from {parsed.netloc} exceeded {base.MAX_RESPONSE_BYTES} bytes"

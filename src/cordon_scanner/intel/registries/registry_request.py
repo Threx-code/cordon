@@ -100,7 +100,8 @@ class RegistryRequest:
         """The bytes at `url`, from a host `allow` admits. `redirects` is how many redirects may be followed, each only to an https
         address on a host `allow` admits (a registry that signs a storage URL answers with one); none by default. With `public`,
         the name is resolved once and every address it gives must be a public one (the connection goes to the address checked)."""
-        for hop in range(redirects + 1):
+        hop = 0
+        while True:
             parsed = urllib.parse.urlsplit(url)
             if parsed.scheme != "https" or not allow(parsed.hostname or ""):
                 raise RegistryError(
@@ -118,6 +119,7 @@ class RegistryRequest:
                 where = str(exc.headers.get("Location", "")) if exc.headers else ""
                 if exc.code in (301, 302, 303, 307, 308) and where and hop < redirects:
                     url = urllib.parse.urljoin(url, where)
+                    hop += 1
                     continue
                 raise RegistryError(f"HTTP {exc.code} from {parsed.netloc}") from exc
             except (urllib.error.URLError, http.client.HTTPException, OSError, ValueError) as exc:
@@ -129,7 +131,6 @@ class RegistryRequest:
                     f"archive from {parsed.netloc} exceeded {MAX_ARCHIVE_BYTES} bytes"
                 )
             return bytes(body)
-        raise RegistryError(f"too many redirects fetching from {parsed.netloc}")
 
 
 __all__ = [
