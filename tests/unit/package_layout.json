@@ -1124,6 +1124,7 @@
   "test_binary_import_edges.py": "detect/binary/edges",
   "test_binary_detector_edges.py": "detect/binary/edges",
   "test_binary_crx_edges.py": "detect/binary/edges",
+  "test_binary_pe_dotnet_tail_edges.py": "detect/binary/edges",
   "test_binary_dex_dotnet_edges.py": "detect/binary/edges",
   "test_bounds.py": "decide/decision",
   "test_agent_capabilities.py": "decide/decision",
