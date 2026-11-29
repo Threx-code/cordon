@@ -708,3 +708,17 @@ class TestReadingRuleText:
         rules = Rules.compile("rule r { condition: true }")
         with pytest.raises(RuleError, match="modules the rules do not have"):
             rules.match(b"", given={"nope": object()})
+
+
+class TestPatternsTooLargeToLayOut:
+    @pytest.mark.parametrize(
+        "definition",
+        [
+            "/" + "a?" * 40000 + "/",
+            "/(" + "b" * 40000 + "|c)d/",
+            "/(a{0}){2,3}/",
+        ],
+    )
+    def test_each_is_refused_rather_than_laid_out_wrong(self, definition: str) -> None:
+        with pytest.raises(RuleError, match=r"too (complex|large) to lay out"):
+            Rules.compile(f"rule r {{ strings: $a = {definition} condition: $a }}")
