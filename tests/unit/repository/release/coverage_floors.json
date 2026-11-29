@@ -571,7 +571,6 @@
  "src/cordon_scanner/sources/budget.py": 16,
  "src/cordon_scanner/sources/declared_size.py": 21,
  "src/cordon_scanner/sources/git.py": 10,
- "src/cordon_scanner/sources/history.py": 10,
  "src/cordon_scanner/sources/import_library.py": 16,
  "src/cordon_scanner/sources/install/cache.py": 7,
  "src/cordon_scanner/sources/install/gomod.py": 7,

@@ -1225,6 +1225,7 @@
   "test_install_hackage.py": "sources/install/managers",
   "test_hackage_signed_index.py": "sources/install/managers",
   "test_install_vcpkg.py": "sources/install/managers",
+  "test_git_history_edges.py": "sources/history",
   "test_poetry_planning.py": "sources/install/managers",
   "test_gem_planning.py": "sources/install/managers",
   "test_cargo_planning.py": "sources/install/managers",
