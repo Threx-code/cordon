@@ -296,7 +296,6 @@
  "src/cordon_scanner/detect/secrets/names.py": 1,
  "src/cordon_scanner/detect/secrets/secrets.py": 8,
  "src/cordon_scanner/detect/secrets/values.py": 1,
- "src/cordon_scanner/detect/source/submodules.py": 3,
  "src/cordon_scanner/detect/source/vcs.py": 1,
  "src/cordon_scanner/detect/supply/advisories/detector.py": 27,
  "src/cordon_scanner/detect/supply/advisories/distinct.py": 1,
