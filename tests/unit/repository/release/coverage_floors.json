@@ -10,8 +10,6 @@
  "src/cordon_scanner/analysis/python/pyfacts.py": 3,
  "src/cordon_scanner/analysis/python/python_two_reader.py": 1,
  "src/cordon_scanner/decide/intent.py": 2,
- "src/cordon_scanner/detect/agents/mcp_servers/served_text.py": 1,
- "src/cordon_scanner/detect/agents/mcp_servers/source.py": 3,
  "src/cordon_scanner/detect/binary/detector.py": 3,
  "src/cordon_scanner/detect/binary/formats.py": 1,
  "src/cordon_scanner/detect/binary/imports.py": 1,
