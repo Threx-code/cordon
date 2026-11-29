@@ -160,3 +160,11 @@ class TestPeFunctionForms:
     def test_a_checksum_over_a_size_not_a_multiple_of_four_is_computed(self) -> None:
         rules = Rules.compile('import "pe" rule r { condition: pe.calculate_checksum() > 0 }')
         assert rules.match(self.wmi() + b"\x01")
+
+    def test_console_hex_logs_a_value_in_hex(self) -> None:
+        rules = Rules.compile(
+            'import "console" rule r { condition: console.hex(255) and console.hex("v: ", -1) }'
+        )
+        logged: list[str] = []
+        rules.match(b"x", console=logged.append)
+        assert logged == ["0xff", "v: 0xffffffffffffffff"]
