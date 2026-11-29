@@ -1265,3 +1265,20 @@ class TestAMachineFingerprintAnsweredWithAProgram:
         assert not any(h.detail.startswith("machine report") for h in hits)
         plain = PythonAnalyzer.analyse(self.sender("get_context()"))
         assert not any(h.detail.startswith("machine report") for h in plain)
+
+
+class TestMachineCollectorsFew:
+    """With fewer than two Python files there is nothing to follow between modules."""
+
+    def test_one_python_file_or_none_with_context_gives_nothing(self) -> None:
+        from types import SimpleNamespace
+
+        from cordon_scanner.analysis.python.flows.staged.machine_collectors import MachineCollectors
+
+        def unit(path: str, text: str) -> object:
+            return SimpleNamespace(path=path, content=SimpleNamespace(text=text, is_binary=False))
+
+        assert MachineCollectors.of_units([unit("a.py", "import os"), unit("b.txt", "x")]) is None  # type: ignore[list-item]
+        sources = [unit("a.py", "x = 1\n"), unit("b.py", "y = 2\n")]
+        assert MachineCollectors.of_units(sources) is None  # type: ignore[arg-type]
+        assert MachineCollectors.of({"a.py": "x = 1\n", "b.py": "y = 2\n"}) == {}

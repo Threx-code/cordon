@@ -38,7 +38,7 @@
  "src/cordon_scanner/analysis/python/flows/staged/dormant_decodes.py": 1,
  "src/cordon_scanner/analysis/python/flows/staged/executed_data.py": 1,
  "src/cordon_scanner/analysis/python/flows/staged/literal_program.py": 1,
- "src/cordon_scanner/analysis/python/flows/staged/machine_collectors.py": 5,
+ "src/cordon_scanner/analysis/python/flows/staged/machine_collectors.py": 1,
  "src/cordon_scanner/analysis/python/flows/startup_files.py": 7,
  "src/cordon_scanner/analysis/python/flows/swept_sends.py": 5,
  "src/cordon_scanner/analysis/python/measure/flows.py": 1,
