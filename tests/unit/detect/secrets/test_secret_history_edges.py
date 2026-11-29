@@ -452,3 +452,73 @@ class TestRecoveringAValue:
     def test_a_span_past_the_end_of_the_bytes_yields_nothing(self, tmp_path: Path) -> None:
         (tmp_path / "a.txt").write_bytes(b"short")
         assert SecretValues(tmp_path)(self.finding(100, 140)) is None
+
+
+class TestEveryIssuersAnswers:
+    TABLE: ClassVar[list[tuple[str, int, tuple[int, ...]]]] = [
+        (GITHUB, 200, (401,)),
+        ("SECRET.GITLAB.TOKEN.001", 200, (401,)),
+        ("SECRET.NPM.TOKEN.001", 200, (401, 403)),
+        ("SECRET.OPENAI.KEY.001", 200, (401,)),
+        ("SECRET.ANTHROPIC.KEY.001", 200, (401,)),
+        ("SECRET.STRIPE.KEY.001", 200, (401,)),
+    ]
+
+    def test_the_valid_status_is_true_the_rejected_ones_false_and_any_other_neither(self) -> None:
+        for rule, valid, rejected in self.TABLE:
+            accepted = SecretLiveness.issuers()[rule].accepted
+            assert accepted(valid, b"") is True, rule
+            assert [accepted(code, b"") for code in rejected] == [False] * len(rejected), rule
+            others = [
+                s
+                for s in (200, 201, 204, 400, 401, 403, 404, 429, 500)
+                if s != valid and s not in rejected
+            ]
+            assert [accepted(code, b"") for code in others] == [None] * len(others), rule
+
+    def test_both_slack_token_kinds_are_checked_with_a_post(self) -> None:
+        for rule in ("SECRET.SLACK.TOKEN.001", "SECRET.SLACK.APP_TOKEN.001"):
+            assert SecretLiveness.issuers()[rule].request("x").get_method() == "POST"
+
+    def test_the_ceiling_counts_one_check_for_each_credential_asked(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(history_module, "MAX_VERIFICATIONS", 3)
+        asked: list[int] = []
+        liveness = SecretLiveness(
+            opener=lambda request: asked.append(1) or (200, b"{}"), clock=lambda: 0
+        )
+        found = [Made.finding(match_hash=f"h{i}") for i in range(4)]
+        added = liveness.verify(found, lambda finding: "V")
+        assert len(asked) == 3
+        assert [f.rule_id for f in added].count(LIVE_RULE) == 3
+
+    def test_the_error_response_of_a_refusal_is_closed(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        body = io.BytesIO(b"denied")
+        error = urllib.error.HTTPError("https://api.github.com/user", 401, "no", {}, body)  # type: ignore[arg-type]
+        monkeypatch.setattr(
+            urllib.request, "build_opener", lambda *handlers: FakeOpener(failure=error)
+        )
+        SecretLiveness()._open(urllib.request.Request("https://api.github.com/user"))
+        assert body.closed
+
+    def test_a_check_that_fails_with_an_http_error_closes_its_response(self) -> None:
+        body = io.BytesIO(b"denied")
+        error = urllib.error.HTTPError("https://api.github.com/user", 503, "busy", {}, body)  # type: ignore[arg-type]
+
+        def opener(request: Any) -> Any:
+            raise error
+
+        assert SecretLiveness(opener=opener).check(GITHUB, "v") is None
+        assert body.closed
+
+    def test_a_value_that_is_not_utf8_is_returned_with_the_bad_bytes_replaced(
+        self, tmp_path: Path
+    ) -> None:
+        raw = b"\xff\xfe-made-up"
+        made = Made.finding(match_hash=Evidence.secret_hash(raw))
+        located = replace(made.location, path="a.txt", byte_start=0, byte_end=len(raw), symbol=None)
+        (tmp_path / "a.txt").write_bytes(raw)
+        assert SecretValues(tmp_path)(replace(made, location=located)) == "��-made-up"

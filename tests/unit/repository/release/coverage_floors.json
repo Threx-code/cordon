@@ -485,7 +485,6 @@
  "src/cordon_scanner/intel/provenance/homebrew_provenance.py": 12,
  "src/cordon_scanner/intel/provenance/install_verify.py": 1,
  "src/cordon_scanner/intel/provenance/pgp.py": 2,
- "src/cordon_scanner/intel/provenance/releases/cms.py": 24,
  "src/cordon_scanner/intel/provenance/releases/github_attestations.py": 12,
  "src/cordon_scanner/intel/provenance/releases/hackage_index.py": 5,
  "src/cordon_scanner/intel/provenance/releases/nuget_signature.py": 15,
