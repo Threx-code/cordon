@@ -49,7 +49,11 @@
     "d0baff70d4fea9d8",
     "2213257b1f26b022",
     "63d40e9ce462a8c9",
-    "35c4e25d8a9adfa2"
+    "35c4e25d8a9adfa2",
+    "c38b7124b679316c",
+    "f0cd9ebe381afdc2",
+    "e6a5e8408e6a0448",
+    "642ac408c338c535"
   ],
   "entries": [
     {
@@ -405,6 +409,30 @@
       "rule": "SECRET.GITHUB.TOKEN.001",
       "path": "tests/unit/cloud/test_secret_never_leaves.py",
       "note": "git history only (added in 0c5f3ee9, replaced by a derived value in 0b549a03, both in PR #98): a fabricated token (fingerprint as computed over the live branches) written as two joined string halves in a test that proves a secret never leaves in a report, upload or log; not a credential. Reviewed 2026-11-22 (PR #98 CI, owner sign-off on PR #96): fabricated and inert; nothing to rotate."
+    },
+    {
+      "fingerprint": "c38b7124b679316c",
+      "rule": "SECRET.GITHUB.TOKEN.001",
+      "path": "tests/unit/detect/secrets/detector/test_detector_edges.py",
+      "note": "git history only (06dad5fbc859): a detector test fixture - fabricated, assembled from parts, a placeholder, or a public third-party string used as a test case. Reviewed 2026-11-29; nothing to rotate."
+    },
+    {
+      "fingerprint": "f0cd9ebe381afdc2",
+      "rule": "SECRET.GENERIC.ASSIGNMENT.001",
+      "path": "tests/unit/detect/secrets/detector/test_detector_edges.py",
+      "note": "git history only (06dad5fbc859): a detector test fixture - fabricated, assembled from parts, a placeholder, or a public third-party string used as a test case. Reviewed 2026-11-29; nothing to rotate."
+    },
+    {
+      "fingerprint": "e6a5e8408e6a0448",
+      "rule": "SECRET.URL.CREDENTIAL.001",
+      "path": "tests/unit/detect/secrets/detector/test_detector_edges.py",
+      "note": "git history only (06dad5fbc859): a detector test fixture - fabricated, assembled from parts, a placeholder, or a public third-party string used as a test case. Reviewed 2026-11-29; nothing to rotate."
+    },
+    {
+      "fingerprint": "642ac408c338c535",
+      "rule": "SECRET.GITHUB.TOKEN.001",
+      "path": "tests/unit/detect/secrets/test_secret_history_edges.py",
+      "note": "git history only (c1afcbc8e043): a detector test fixture - fabricated, assembled from parts, a placeholder, or a public third-party string used as a test case. Reviewed 2026-11-29; nothing to rotate."
     }
   ]
 }
