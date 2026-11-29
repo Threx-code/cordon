@@ -120,3 +120,65 @@ class TestServe(_Base):
         RunnerCommand.run(self.args(id=None))
         assert served[0][0].runner_id == "box-7"
         assert served[0][0].make_fixes is False
+
+
+class TestRegistryOptions:
+    """`--registry-token` and `--git-host-type`: a malformed value stops the runner before it polls;
+    a kind named for a registry's host reaches the runner's configuration."""
+
+    API = "https://api.cordon.test"
+
+    @staticmethod
+    def run(monkeypatch: pytest.MonkeyPatch, *extra: str) -> tuple[int, list[Any]]:
+        from cordon_scanner.cli.main import CommandLine
+        from cordon_scanner.cloud import runner
+
+        served: list[Any] = []
+        monkeypatch.setenv("CORDON_RUNNER_TOKEN", "rt")
+        monkeypatch.setenv("GITEA_TOKEN", "t")
+        monkeypatch.setattr(
+            runner.CloudRunner, "serve", staticmethod(lambda config, **_: served.append(config))
+        )
+        code = CommandLine.main(
+            [
+                "runner",
+                "--url",
+                TestRegistryOptions.API,
+                "--allow-host",
+                "github.com",
+                "--once",
+                *extra,
+            ]
+        )
+        return code, served
+
+    def test_a_token_given_where_its_variable_belongs_is_refused(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        code, served = self.run(monkeypatch, "--registry-token", "https://git.acme.test=abc-123")
+        assert code == 3 and served == []
+
+    def test_a_host_kind_for_a_url_with_no_registry_token_is_refused(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        code, served = self.run(monkeypatch, "--git-host-type", "https://git.acme.test=gitea")
+        assert code == 3 and served == []
+
+    def test_an_unknown_host_kind_is_refused(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        code, served = self.run(
+            monkeypatch,
+            "--registry-token", "https://git.acme.test=GITEA_TOKEN",
+            "--git-host-type", "https://git.acme.test=bitbucket",
+        )  # fmt: skip
+        assert code == 3 and served == []
+
+    def test_a_kind_for_a_registry_host_reaches_the_runner(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        code, served = self.run(
+            monkeypatch,
+            "--registry-token", "https://git.acme.test=GITEA_TOKEN",
+            "--git-host-type", "https://git.acme.test=gitea",
+        )  # fmt: skip
+        assert code == 0
+        assert served[0].git_host_types == (("git.acme.test", "gitea"),)

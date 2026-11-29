@@ -2178,6 +2178,7 @@
   "test_review_command.py": "cli",
   "test_dependency_resolution.py": "cli",
   "test_scan_vex_option.py": "cli/commands",
+  "test_scan_selection_options.py": "cli/commands",
   "test_image_advisory_sources.py": "images",
   "test_image_identity.py": "images",
   "test_image_language_packages.py": "images",
