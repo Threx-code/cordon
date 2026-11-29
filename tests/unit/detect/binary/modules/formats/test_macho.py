@@ -614,3 +614,32 @@ class TestLinkEditBuiltHere:
         out: dict[str, Any] = {"certificates": {}}
         MachoX._certificates(out, Der.seal(0x30, Der.DATA + Der.seal(0xA0, Der.seal(0x04, b"x"))))
         assert out["certificates"] == {}
+
+
+class TestCommandsTooShort:
+    """A load command too short to hold its fields is passed over; a dex run index outside the
+    table is no key; a varint that never ends is none."""
+
+    def test_short_rpath_main_and_thread_commands_set_nothing(self) -> None:
+        from cordon_scanner.detect.binary.modules.formats.macho import Macho, Shape
+        from cordon_scanner.detect.binary.modules.layout import Cursor
+
+        cur = Cursor(b"\x00" * 64)
+        out: dict[str, Any] = {"cputype": next(iter(Shape.PROGRAM_COUNTER))}
+        Macho._named(out, cur, Macho.LC_RPATH, 0, 4)
+        Macho._main(out, cur, 0, 4)
+        Macho._unixthread(out, cur, 0, 12, {})
+        assert set(out) == {"cputype"}
+
+    def test_a_dex_runs_key_outside_the_table_and_an_endless_varint(self) -> None:
+        from cordon_scanner.detect.binary.modules.formats.dex import Dex, Runs
+
+        with pytest.raises(KeyError):
+            Runs()[5]
+        with pytest.raises(KeyError):
+            Runs()["x"]  # type: ignore[index]
+        dex = Dex.__new__(Dex)
+        from cordon_scanner.detect.binary.modules.layout import Cursor
+
+        dex.cur, dex.n = Cursor(b"\x80" * 12), 12
+        assert dex.varint(0) is None
