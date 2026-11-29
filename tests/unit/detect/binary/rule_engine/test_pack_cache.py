@@ -191,3 +191,48 @@ class TestAKeptSearch:
             back = pickle.loads(kept)  # noqa: S301 -- this test's own pickle, made one line up
             data = b"xx EVIL ev1l MZ\x01\x00 a\x00b\x00"
             assert back.find(data) == search.find(data)
+
+
+class TestThePackCacheWhenThingsGoWrong:
+    def test_with_no_place_for_its_key_nothing_is_signed_or_kept(self, tmp_path) -> None:
+        blocker = tmp_path / "a-file"
+        blocker.write_bytes(b"x")
+        cache = PackCache(blocker / "cache")
+        assert cache.secret() is None and cache.sign(b"data") is None
+        cache.put("k", b"body", [])
+        assert cache.get("k") is None
+
+    def test_an_entry_whose_source_file_changed_is_not_read(self, tmp_path) -> None:
+        source = tmp_path / "rules.yar"
+        source.write_text("rule r { condition: true }", encoding="utf-8")
+        cache = PackCache(tmp_path / "cache")
+        cache.put("k", PackCache.dumps({"a": 1}) or b"", [source])
+        assert cache.get("k") == {"a": 1}
+        source.write_text("rule r { condition: false }", encoding="utf-8")
+        assert cache.get("k") is None
+
+    def test_a_signed_body_that_is_not_a_pickle_is_refused(self, tmp_path) -> None:
+        cache = PackCache(tmp_path / "cache")
+        cache.put("k", b"not a pickle", [])
+        assert cache.get("k") is None and cache.refused == 1
+
+    def test_what_cannot_be_pickled_is_not_kept(self) -> None:
+        assert PackCache.dumps(lambda: None) is None
+
+    def test_a_place_that_cannot_take_the_entry_keeps_nothing(self, tmp_path) -> None:
+        cache = PackCache(tmp_path / "cache")
+        (tmp_path / "cache" / "k").mkdir(parents=True)
+        cache.put("k", b"body", [])
+        assert (tmp_path / "cache" / "k").is_dir()
+
+    def test_a_compiled_engine_is_its_own_build(self, tmp_path, monkeypatch) -> None:
+        import sys
+        import types
+
+        built = tmp_path / "scan.cpython-313-x86_64-linux-gnu.so"
+        built.write_bytes(b"\x7fELF compiled")
+        module = types.ModuleType("cordon_scanner.detect.binary.rule_engine.compiled_probe")
+        module.__file__ = str(built)
+        monkeypatch.setitem(sys.modules, module.__name__, module)
+        monkeypatch.setattr(PackCache, "_BUILD", "")
+        assert PackCache.build_kind().startswith("compiled:")

@@ -15,11 +15,11 @@ from __future__ import annotations
 
 import stat
 from collections.abc import Iterator
-from pathlib import Path
 
 import pytest
 
 from cordon_scanner.foundation.paths import StatePaths
+from support import ROOT
 
 AMBIENT = ("CI", "CORDON_POLICY", "CORDON_CACHE_DIR", "XDG_CACHE_HOME")
 """Variables the tool reads that a developer's shell may also set.
@@ -57,7 +57,7 @@ class SharedFixtures:
         monkeypatch.setenv("CORDON_CREDENTIAL_STORE", "file")
 
     #: The checkout the suite runs from.
-    _CHECKOUT = Path(__file__).resolve().parents[1]
+    _CHECKOUT = ROOT
 
     @pytest.fixture(autouse=True)
     def _checkout_root_kept(self) -> Iterator[None]:

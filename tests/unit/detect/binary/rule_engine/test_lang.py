@@ -673,3 +673,38 @@ class TestByteTestsAfterAJump:
     ) -> None:
         rules = Rules.compile(f"rule r {{ strings: $a = {{ {hexes} }} condition: $a }}")
         assert bool(rules.match(data)) is hit
+
+
+class TestReadingRuleText:
+    def test_comments_across_lines_and_inside_hex_strings(self) -> None:
+        source = "rule r {\n /* a\n b */ strings: $a = { 4D /* c */ 5A // d\n } condition: $a }"
+        assert [m.rule for m in Rules.compile(source).match(b"MZ")] == ["r"]
+
+    @pytest.mark.parametrize(
+        ("source", "reason"),
+        [
+            ("rule r { condition: true } /* open", "unterminated comment"),
+            ("rule r { condition: true } `", "unexpected character"),
+            ('rule r { strings: $a = "open condition: $a }', "unterminated string"),
+            ('rule r { strings: $a = "\\xZ1" condition: $a }', "without two hex digits"),
+            ('rule r { strings: $a = "\\q" condition: $a }', "unknown escape"),
+        ],
+    )
+    def test_each_mistake_in_the_text_is_named(self, source: str, reason: str) -> None:
+        with pytest.raises(RuleError, match=reason):
+            Rules.compile(source)
+
+    @pytest.mark.parametrize("hexes", ["{ }", "{ 4D /* open }", "{ 4D ! }"])
+    def test_a_brace_that_is_no_hex_string_is_not_read_as_one(self, hexes: str) -> None:
+        with pytest.raises(RuleError):
+            Rules.compile(f"rule r {{ strings: $a = {hexes} condition: $a }}")
+
+    def test_the_anchor_index_is_built_once_for_the_set(self) -> None:
+        rules = Rules.compile('rule r { strings: $a = "ab" $b = "cd" condition: any of them }')
+        index, strings = rules.index()
+        assert len(strings) == 2 and rules.index()[0] is index
+
+    def test_data_for_a_module_the_rules_do_not_have_is_refused(self) -> None:
+        rules = Rules.compile("rule r { condition: true }")
+        with pytest.raises(RuleError, match="modules the rules do not have"):
+            rules.match(b"", given={"nope": object()})

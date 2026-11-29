@@ -165,3 +165,46 @@ class TestTheGapFinding:
     @pytest.mark.parametrize("attr", ["MARGIN", "GAP_RULE"])
     def test_its_constants_are_declared(self, attr) -> None:
         assert hasattr(whole_bytes.WholeBytes, attr)
+
+
+class TestWhereTheWholeCopyComesFrom:
+    def test_a_file_gone_before_the_copy_is_said_unreadable_or_unreachable(self, tmp_path) -> None:
+        path = tmp_path / "padded.exe"
+        path.write_bytes(PaddedKit.pe())
+        unit = WholeKit.unit(path)
+        path.unlink()
+        whole = WholeBytes.of(unit)
+        assert whole.data is unit.content.raw
+        assert "could not be read" in whole.gap or "could not be reached" in whole.gap
+
+    def test_with_nowhere_to_read_it_from_the_prefix_is_kept(self, tmp_path) -> None:
+        path = tmp_path / "padded.exe"
+        path.write_bytes(PaddedKit.pe())
+        unit = WholeKit.unit(path)
+        content = unit.content
+        content.window_source = None
+        content.spill = None
+        nowhere = FileUnit(content=content, language=None, opens=None)
+        whole = WholeBytes.of(nowhere)
+        assert whole.data is content.raw and "could not be reached on disk" in whole.gap
+
+
+class TestTheHeadroom:
+    def test_an_address_space_limit_counts_against_what_is_used(self, monkeypatch) -> None:
+        import resource
+
+        monkeypatch.setattr(resource, "getrlimit", lambda which: (1 << 40, resource.RLIM_INFINITY))
+        monkeypatch.setattr(WholeBytes, "_address_space", staticmethod(lambda: 1 << 30))
+        room = WholeBytes.headroom()
+        assert room is not None and room <= (1 << 40) - (1 << 30)
+
+    def test_an_address_space_that_cannot_be_read_is_none(self, monkeypatch) -> None:
+        class Unreadable:
+            def __init__(self, *args: object) -> None:
+                pass
+
+            def read_text(self, *args: object, **kwargs: object) -> str:
+                raise OSError("no proc")
+
+        monkeypatch.setattr(whole_bytes, "Path", Unreadable)
+        assert WholeBytes._address_space() is None
