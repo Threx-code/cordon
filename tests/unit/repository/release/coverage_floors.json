@@ -157,7 +157,7 @@
  "src/cordon_scanner/detect/binary/modules/formats/vba.py": 7,
  "src/cordon_scanner/detect/binary/modules/formats/zip.py": 9,
  "src/cordon_scanner/detect/binary/modules/layout.py": 1,
- "src/cordon_scanner/detect/binary/modules/pe.py": 9,
+ "src/cordon_scanner/detect/binary/modules/pe.py": 3,
  "src/cordon_scanner/detect/binary/modules/pe_functions.py": 3,
  "src/cordon_scanner/detect/binary/modules/pe_imports.py": 3,
  "src/cordon_scanner/detect/binary/modules/reports/vt.py": 1,

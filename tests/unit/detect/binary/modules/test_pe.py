@@ -267,3 +267,61 @@ class TestLongSectionNames:
     )
     def test_an_unprintable_or_unterminated_long_name_is_not_given(self, table: bytes) -> None:
         assert "full_name" not in self.renamed(b"/4", table)
+
+
+class TestPeReadersOnStandIns:
+    """The PE readers' early exits, on stand-in images: no resource or debug directory, a full
+    resource list, a debug entry past the file, and a rich header with no PE behind it."""
+
+    class Img:
+        def __init__(self, directories: dict[int, tuple[int, int] | None], base: int = 0) -> None:
+            self.directories, self.base = directories, base
+
+        def directory(self, n: int) -> tuple[int, int] | None:
+            return self.directories.get(n)
+
+        def to_offset(self, rva: int) -> int:
+            return self.base
+
+    def test_no_resource_directory_reads_no_resources(self) -> None:
+        from cordon_scanner.detect.binary.modules.layout import Cursor
+        from cordon_scanner.detect.binary.modules.pe import Pe
+
+        out: dict[str, Any] = {"resources": {}}
+        Pe._read_resources(out, Cursor(b""), self.Img({2: None}))  # type: ignore[arg-type]
+        Pe._read_resources(out, Cursor(b""), self.Img({2: (0, 10)}))  # type: ignore[arg-type]
+        assert out == {"resources": {}}
+
+    def test_a_full_resource_list_takes_no_more(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        from cordon_scanner.detect.binary.modules.layout import Cursor
+        from cordon_scanner.detect.binary.modules.pe import Pe
+
+        monkeypatch.setattr(Pe, "MAX_RESOURCES", 1)
+        out: dict[str, Any] = {"resources": {0: {}}}
+        Pe._place(out, Cursor(b""), self.Img({}), 0, [None, None, None], {})  # type: ignore[arg-type]
+        assert out == {"resources": {0: {}}}
+
+    def test_a_debug_directory_that_is_absent_empty_or_past_the_file_gives_no_pdb(self) -> None:
+        from cordon_scanner.detect.binary.modules.layout import Cursor
+        from cordon_scanner.detect.binary.modules.pe import Pe
+
+        for directories in ({6: None}, {6: (0x1000, 0)}, {6: (0, 28)}, {6: (0x1000, 56)}):
+            out: dict[str, Any] = {}
+            Pe._read_pdb(out, Cursor(b"\x00" * 30), self.Img(directories, base=10))  # type: ignore[arg-type]
+            assert "pdb_path" not in out
+
+    @pytest.mark.parametrize(
+        "data",
+        [
+            b"MZ" + b"\x00" * 10,
+            b"XX" + b"\x00" * 62,
+            b"MZ" + b"\x00" * 58 + (2).to_bytes(4, "little"),
+        ],
+    )
+    def test_a_rich_header_needs_an_mz_file_and_a_pe_header_in_it(self, data: bytes) -> None:
+        from cordon_scanner.detect.binary.modules.layout import Cursor
+        from cordon_scanner.detect.binary.modules.pe import Pe
+
+        out: dict[str, Any] = {}
+        Pe._read_rich(out, Cursor(data))
+        assert out == {}
