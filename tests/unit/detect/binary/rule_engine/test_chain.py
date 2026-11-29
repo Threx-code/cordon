@@ -144,3 +144,13 @@ class TestWhereRunningThreadsIsDear:
         found = Runs.matches(Runs.rules(pattern), data, chain=True)
         got = [(o, len(t)) for o, _, t in found[0][1]] if found and found[0][1] else []
         assert sorted(got) == want
+
+
+class TestAChainWithNoAnchors:
+    def test_no_anchor_gives_no_match(self) -> None:
+        from cordon_scanner.detect.binary.rule_engine.anchoring.stream import Streams
+
+        found = Streams.chained(
+            None, b"data", iter(()), backward=False, nocase=False, dotall=False, deadline=None
+        )
+        assert list(found) == []
