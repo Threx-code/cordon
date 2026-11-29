@@ -136,9 +136,20 @@ class TestSmallHelpersEdges:
         from cordon_scanner.detect.binary.modules.scanner_facts.facts import ScanFacts
 
         ctx = SimpleNamespace(
-            agent_run_paths=set(), install_hook_paths={"setup.py"}, install_entry_paths=set()
+            agent_run_paths=set(),
+            install_hook_paths={"setup.py"},
+            install_entry_paths=set(),
+            import_entry_paths={"pkg/__init__.py"},
+            library_closure_paths={"pkg/util.py"},
+            ci_hook_paths={"ci.sh"},
         )
-        assert ScanFacts.place("setup.py", ctx) == "install"  # type: ignore[arg-type]
+        places = {
+            p: ScanFacts.place(p, ctx)
+            for p in ("setup.py", "pkg/__init__.py", "pkg/util.py", "ci.sh", "x.py")
+        }  # type: ignore[arg-type]
+        assert places == {
+            "setup.py": "install", "pkg/__init__.py": "import", "pkg/util.py": "closure", "ci.sh": "ci", "x.py": "",
+        }  # fmt: skip
 
     def test_a_virustotal_number_given_as_a_boolean_or_a_list_is_no_value(self) -> None:
         from cordon_scanner.detect.binary.modules.reports.vt import VtData

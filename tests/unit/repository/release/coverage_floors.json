@@ -129,7 +129,6 @@
  "src/cordon_scanner/detect/binary/modules/pe_functions.py": 1,
  "src/cordon_scanner/detect/binary/modules/pe_imports.py": 3,
  "src/cordon_scanner/detect/binary/modules/reports/vt_net.py": 1,
- "src/cordon_scanner/detect/binary/modules/scanner_facts/facts.py": 2,
  "src/cordon_scanner/detect/binary/rule_engine/anchoring/stream.py": 2,
  "src/cordon_scanner/detect/binary/rule_engine/anchors.py": 1,
  "src/cordon_scanner/detect/binary/rule_engine/gates.py": 1,
