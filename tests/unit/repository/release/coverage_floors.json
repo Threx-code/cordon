@@ -114,7 +114,7 @@
  "src/cordon_scanner/detect/agents/skills.py": 5,
  "src/cordon_scanner/detect/agents/text_findings.py": 4,
  "src/cordon_scanner/detect/binary/clamav.py": 3,
- "src/cordon_scanner/detect/binary/detector.py": 5,
+ "src/cordon_scanner/detect/binary/detector.py": 3,
  "src/cordon_scanner/detect/binary/executable_record.py": 1,
  "src/cordon_scanner/detect/binary/features.py": 2,
  "src/cordon_scanner/detect/binary/formats.py": 3,
