@@ -821,3 +821,24 @@ class TestEngineSmallEdges:
             Chain._in_time(time.monotonic() - 1)
         assert Chain._run_start([(0, 4), (10, 12)], 6) == 6
         assert Chain._run_start([(0, 4), (10, 12)], 11) == 10
+
+
+class TestCompileErrorsKeepTheirMessage:
+    """A rule that does not parse or does not build is refused with the rule error itself, never a
+    wrapped one, and an `at` with a non-constant offset leaves the string loose."""
+
+    @pytest.mark.parametrize(
+        "source",
+        ["rule r { condition: }", 'rule r { strings: $a = "x" condition: $a and undefined_name }'],
+    )
+    def test_the_rule_error_is_raised_as_it_is(self, source: str) -> None:
+        with pytest.raises(RuleError) as caught:
+            Rules.compile(source)
+        assert "do not parse" not in str(caught.value) and "do not compile" not in str(caught.value)
+
+    def test_a_string_at_a_computed_offset_is_matched_anywhere_it_is(self) -> None:
+        rules = Rules.compile(
+            'rule r { strings: $a = "ab" $b = "cd" condition: for any of ($*) : ($ at (1 + 1)) }'
+        )
+        assert rules.match(b"xxab")
+        assert not rules.match(b"xab")
