@@ -46,6 +46,7 @@ Two sets, read differently, and one of them partly written by the code.
 | [12-SIGNING-KEYS.md](12-SIGNING-KEYS.md) | Every key that signs something a Cordon client trusts, and how to check it |
 | [13-INTENT.md](13-INTENT.md) | When a package's effects are not explained by what it says it is, and how the weights behind that are measured |
 | [14-NOTIFICATIONS.md](14-NOTIFICATIONS.md) | Telling people what a scan found: channels, events, and what is never sent |
+| [15-DATA-AND-NETWORK.md](15-DATA-AND-NETWORK.md) | Every call that leaves the machine, what it sends, and the flag that stops it |
 | [16-DECISION-RECORDS.md](16-DECISION-RECORDS.md) | The signed decision: its shape in v1 and v2, reason codes and sentences, how to verify it, and what the contracts keep stable |
 
 ## Tutorials
