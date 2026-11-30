@@ -27,7 +27,6 @@ from typing import Final
 from cordon_scanner.analysis.formats import FormatBounds, FormatError
 from cordon_scanner.analysis.formats.ole import MAGIC as OLE_MAGIC
 from cordon_scanner.analysis.formats.ole import CompoundFile, VbaModule, VbaSource
-from cordon_scanner.sources.zip_entries import ZipEntries
 
 MAX_MEMBER_BYTES: Final = 16 << 20
 MAX_MEMBERS: Final = 4096
@@ -116,7 +115,14 @@ class DocumentReader:
         65,557 bytes that `zipfile` accepts (any prefix leaves a zip a zip)."""
         if raw[:4] == b"PK\x03\x04":
             return True
-        return b"PK\x05\x06" in raw[-65_557:] and ZipEntries.has_directory(io.BytesIO(raw))
+        if b"PK\x05\x06" not in raw[-65_557:]:
+            return False
+        try:
+            return zipfile.is_zipfile(io.BytesIO(raw))
+        except ValueError:
+            # Python 3.14 raises for an end record whose directory lies before the bytes held, where
+            # earlier versions answer True: such bytes are read as a zip, and refused as unreadable.
+            return True
 
     @staticmethod
     @FormatBounds.bounded
