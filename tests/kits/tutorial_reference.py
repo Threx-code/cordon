@@ -18,6 +18,7 @@ import contextlib
 import os
 import sys
 import textwrap
+from pathlib import Path
 from typing import ClassVar
 from unittest import mock
 
@@ -158,8 +159,30 @@ class EcosystemTutorial:
         )
 
     @staticmethod
+    def shipped_only() -> AdvisoryDatabase:
+        """What this release ships, never what this machine synced: the page must render the same on
+        every machine, and a synced folder (a CI runner's, a developer's) would add ecosystems the
+        release itself does not cover."""
+        import tempfile
+
+        from cordon_scanner.intel.advisories.advisories import AdvisoryFiles
+
+        empty = Path(tempfile.mkdtemp(prefix="cordon-no-sync-"))
+        original = AdvisoryFiles.user_sync_dir
+        AdvisoryFiles.user_sync_dir = staticmethod(lambda: empty)  # type: ignore[method-assign]
+        try:
+            ShippedAdvisories.reset_caches()
+            database = ShippedAdvisories.database()
+            for ecosystem_id in EcosystemRegistry.BY_ID:
+                database.covers(ecosystem_id)
+            return database
+        finally:
+            AdvisoryFiles.user_sync_dir = original  # type: ignore[method-assign]
+            ShippedAdvisories.reset_caches()
+
+    @staticmethod
     def render() -> str:
-        database = ShippedAdvisories.database()
+        database = EcosystemTutorial.shipped_only()
         ids = sorted(EcosystemRegistry.BY_ID, key=lambda i: NAMES.get(i, (i,))[0].lower())
         missing = [i for i in ids if i not in NAMES]
         if missing:
