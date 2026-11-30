@@ -290,3 +290,109 @@ class TestDocumentCounts:
             if share.search(line)
         ]
         assert not hits, hits
+
+
+class RecordedFigures:
+    """The figures docs/08-ACCURACY.md states, read from the records under bench/results/."""
+
+    RESULTS = ROOT / "bench" / "results"
+    PAGE = ROOT / "docs" / "08-ACCURACY.md"
+
+    @classmethod
+    def record(cls, name: str) -> dict | list:
+        return json.loads((cls.RESULTS / name).read_text(encoding="utf-8"))
+
+    @classmethod
+    def page(cls) -> str:
+        return cls.PAGE.read_text(encoding="utf-8")
+
+    @staticmethod
+    def percent(part: int, whole: int) -> str:
+        return f"{part / whole * 100:.2f}%"
+
+    @classmethod
+    def phrases(cls) -> dict[str, str]:
+        records = cls.record("malicious-records.json")
+        full = cls.record("full-2026-10-07/results.json")["malware"]["rates"]
+        parse = cls.record("full-2026-10-07/parse-agreement.json")["lockfiles"]
+        compared = [row for row in parse if row.get("f1") is not None]
+        tools = cls.record("tool-agreement-2026-10-10/summary.json")
+        images = cls.record("full-2026-10-07/image-agreement.json")["summary"]
+        by_type = images["by_type"]
+        system = ("deb", "apk", "rpm", "alpm", "ebuild")
+        cve = cls.record("cve/results.json")["cve-full"]
+        with_figure = [row for row in cve["lockfiles"] if "agreement" in row]
+        agents = cls.record("results.json")["agents"]["score"]
+        everything = full["cordon"]
+        return {
+            "known-malicious records": (
+                f"{records['records']:,} records, {records['checks']:,} checks, "
+                f"{records['checks'] - records['caught']} missed"
+            ),
+            "real malware, all": (
+                f"{everything['total']:,} samples, {everything['blocked']:,} blocked"
+            ),
+            "real malware rate": cls.percent(everything["blocked"], everything["total"]),
+            "real malware by the code alone": cls.percent(
+                full["cordon, content only"]["blocked"], full["cordon, content only"]["total"]
+            ),
+            "GuardDog draw": (
+                f"{cls.percent(full['cordon on guarddog' + chr(39) + 's sample']['blocked'], 498)} against GuardDog's "
+                f"{cls.percent(full['guarddog']['blocked'], full['guarddog']['total'])}"
+            ),
+            "lockfile packages": (
+                f"{sum(r['cordon'] for r in compared):,} read by Cordon, "
+                f"{sum(r['trivy'] for r in compared):,} by Trivy, "
+                f"{sum(r['agree'] for r in compared):,} the same"
+            ),
+            "lockfiles compared": (
+                f"{len(compared):,} of {len(parse):,} fetched; "
+                f"{sum(1 for r in compared if r['f1'] == 1.0):,} exact"
+            ),
+            "other ecosystems": (
+                f"{sum(r['reference'] for r in tools):,} dependencies, "
+                f"{sum(r['repositories'] for r in tools)} repositories, "
+                f"{sum(r['repositories_in_full_agreement'] for r in tools)} in full agreement"
+            ),
+            "operating-system packages": (
+                f"{sum(by_type[t]['agree'] for t in system):,} of {sum(by_type[t]['syft'] for t in system):,}"
+            ),
+            "image mean": f"{images['mean_f1'] * 100:.2f}% mean agreement per image",
+            "cve lockfiles": f"{len(with_figure)} lockfiles with a figure, of {len(cve['lockfiles'])} listed",
+            "cve mean": f"{cve['mean_agreement'] * 100:.2f}% mean CVE agreement",
+            "agent suite": f"{agents['cordon'].split('/')[0]} of {agents['cordon'].split('/')[1]} agent and MCP",
+        }
+
+    @classmethod
+    def ledger_rows(cls) -> list[list[str]]:
+        start = cls.page().index("## The ledger")
+        end = cls.page().index("\n## ", start + 5)
+        rows = [line for line in cls.page()[start:end].splitlines() if line.startswith("| ")]
+        return [[cell.strip() for cell in row.strip("|").split("|")] for row in rows[2:]]
+
+
+class TestAccuracyFigures:
+    @pytest.mark.parametrize("name", sorted(RecordedFigures.phrases()))
+    def test_a_recorded_figure_is_the_figure_in_its_record(self, name: str) -> None:
+        phrase = RecordedFigures.phrases()[name]
+        assert phrase in RecordedFigures.page(), f"{name}: the record gives {phrase!r}"
+
+    def test_every_ledger_row_names_a_record_that_exists_or_says_it_is_unmeasured(self) -> None:
+        rows = RecordedFigures.ledger_rows()
+        assert rows, "the ledger has no rows"
+        for row in rows:
+            record = row[-1]
+            if record.startswith("unmeasured: "):
+                continue
+            name = re.match(r"`([^`]+)` \(([0-9a-f]{7,})\)$", record)
+            assert name, (
+                f"{row[0]}: the record cell is neither a path with its commit nor 'unmeasured: ...'"
+            )
+            assert (RecordedFigures.RESULTS / name.group(1)).is_file(), (
+                f"{row[0]}: {name.group(1)} is not in bench/results"
+            )
+
+    def test_an_unmeasured_row_says_why(self) -> None:
+        for row in RecordedFigures.ledger_rows():
+            if row[-1].startswith("unmeasured"):
+                assert len(row[-1]) > len("unmeasured: "), f"{row[0]}: no reason given"
