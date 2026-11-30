@@ -125,8 +125,19 @@ class LongtailScan:
         return int(code or 0)
 
     @staticmethod
-    def record(rel: str, code, out: Path, seconds: float) -> dict:
+    def peak_rss_mb(usage, platform: str = sys.platform) -> float | None:
+        """The largest resident size the scan reached, in MB, from the resource usage of its reaped child (kilobytes on Linux, bytes on macOS); None when the child was not reaped for its usage."""
+        if usage is None:
+            return None
+        divisor = 1 << 20 if platform == "darwin" else 1 << 10
+        return round(usage.ru_maxrss / divisor, 1)
+
+    @staticmethod
+    def record(rel: str, code, out: Path, seconds: float, usage=None) -> dict:
         rec = {"file": rel, "exit": code, "seconds": round(seconds, 2)}
+        peak = LongtailScan.peak_rss_mb(usage)
+        if peak is not None:
+            rec["peak_rss_mb"] = peak
         try:
             text = out.read_text(encoding="utf-8", errors="replace")
             rep = json.loads(text[text.index("{") :])
@@ -198,17 +209,17 @@ class LongtailScan:
             # Reap finished or overdue children.
             for pid, (rel, out, started) in list(running.items()):
                 try:
-                    got, status = os.waitpid(pid, os.WNOHANG)
+                    got, status, usage = os.wait4(pid, os.WNOHANG)
                 except ChildProcessError:
-                    got, status = pid, 0
+                    got, status, usage = pid, 0, None
                 if got == 0 and time.monotonic() - started > TIMEOUT:
                     with contextlib.suppress(ProcessLookupError):
                         os.killpg(pid, signal.SIGKILL)
-                    os.waitpid(pid, 0)
+                    _, _, usage = os.wait4(pid, 0)
                     got, status = pid, None
                 if got:
                     code = "timeout" if status is None else os.waitstatus_to_exitcode(status)
-                    rec = LongtailScan.record(rel, code, out, time.monotonic() - started)
+                    rec = LongtailScan.record(rel, code, out, time.monotonic() - started, usage)
                     fh.write(json.dumps(rec) + "\n")
                     fh.flush()
                     if guard.observe(rec):

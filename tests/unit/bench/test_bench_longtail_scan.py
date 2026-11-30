@@ -14,7 +14,13 @@
 
 from __future__ import annotations
 
+import json
+import os
 import sys
+import types
+from pathlib import Path
+
+import pytest
 
 from support import ROOT as REPO
 
@@ -66,3 +72,43 @@ class TestBrokenScanner:
     def test_nothing_is_decided_before_enough_results(self) -> None:
         guard = BrokenScanner()
         assert not self.feed(guard, [{"exit": 2}] * (BrokenScanner.CHECK_AFTER - 1))
+
+
+class TestThePeakMemoryOfAScan:
+    @staticmethod
+    def usage(maxrss: int) -> types.SimpleNamespace:
+        return types.SimpleNamespace(ru_maxrss=maxrss)
+
+    def test_linux_counts_kilobytes_and_macos_bytes(self) -> None:
+        assert LongtailScan.peak_rss_mb(self.usage(512 * 1024), "linux") == 512.0
+        assert LongtailScan.peak_rss_mb(self.usage(512 * 1024 * 1024), "darwin") == 512.0
+
+    def test_it_is_rounded_to_a_tenth_of_a_megabyte(self) -> None:
+        assert LongtailScan.peak_rss_mb(self.usage(1_234_567), "linux") == 1205.6
+
+    def test_a_child_that_was_not_reaped_for_its_usage_has_none(self) -> None:
+        assert LongtailScan.peak_rss_mb(None) is None
+
+    def test_a_row_carries_it_next_to_the_seconds(self, tmp_path: Path) -> None:
+        out = tmp_path / "scan.json"
+        out.write_text(json.dumps({"findings": [], "content_complete": True}), encoding="utf-8")
+        row = LongtailScan.record("npm/a.tgz", 0, out, 1.234, self.usage(300 * 1024))
+        assert (row["seconds"], row["peak_rss_mb"]) == (1.23, 300.0)
+
+    def test_a_row_without_usage_has_no_peak(self, tmp_path: Path) -> None:
+        out = tmp_path / "scan.json"
+        out.write_text(json.dumps({"findings": []}), encoding="utf-8")
+        assert "peak_rss_mb" not in LongtailScan.record("npm/a.tgz", 0, out, 1.0)
+
+    @pytest.mark.skipif(
+        sys.platform != "linux", reason="a forked child's peak is read in kilobytes on Linux"
+    )
+    def test_a_forked_child_that_holds_memory_is_read_by_wait4(self) -> None:
+        pid = os.fork()
+        if pid == 0:
+            block = bytearray(80 * 1024 * 1024)
+            block[::4096] = b"x" * len(block[::4096])
+            os._exit(0)
+        _, status, usage = os.wait4(pid, 0)
+        assert os.waitstatus_to_exitcode(status) == 0
+        assert LongtailScan.peak_rss_mb(usage) >= 80.0

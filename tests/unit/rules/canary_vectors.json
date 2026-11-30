@@ -1,0 +1,185 @@
+{
+ "rule": "first 8 bytes of sha256(salt NUL tenant), big endian, over 2**64; member when below the share",
+ "vectors": [
+  {
+   "salt": "cdi-file-exfil",
+   "tenant": "t-0011",
+   "position": "0.01901025969433228",
+   "member_at_5_percent": true
+  },
+  {
+   "salt": "cdi-file-exfil",
+   "tenant": "t-0012",
+   "position": "0.03433926664955095",
+   "member_at_5_percent": true
+  },
+  {
+   "salt": "cdi-file-exfil",
+   "tenant": "t-0019",
+   "position": "0.0012660929750140347",
+   "member_at_5_percent": true
+  },
+  {
+   "salt": "cdi-file-exfil",
+   "tenant": "tenant-1",
+   "position": "0.8480724305792331",
+   "member_at_5_percent": false
+  },
+  {
+   "salt": "cdi-file-exfil",
+   "tenant": "acme",
+   "position": "0.11637880055877779",
+   "member_at_5_percent": false
+  },
+  {
+   "salt": "cdi-file-exfil",
+   "tenant": "globex",
+   "position": "0.9740319600539804",
+   "member_at_5_percent": false
+  },
+  {
+   "salt": "cdi-file-exfil",
+   "tenant": "org:42",
+   "position": "0.59814980679187",
+   "member_at_5_percent": false
+  },
+  {
+   "salt": "cdi-file-exfil",
+   "tenant": "ünï-tenant",
+   "position": "0.0913767634133056",
+   "member_at_5_percent": false
+  },
+  {
+   "salt": "cdi-file-exfil",
+   "tenant": "t-0001",
+   "position": "0.5335077019091935",
+   "member_at_5_percent": false
+  },
+  {
+   "salt": "cdi-file-exfil",
+   "tenant": "t-0002",
+   "position": "0.6290068540264951",
+   "member_at_5_percent": false
+  },
+  {
+   "salt": "drill-promotion",
+   "tenant": "t-0029",
+   "position": "0.04065302036198545",
+   "member_at_5_percent": true
+  },
+  {
+   "salt": "drill-promotion",
+   "tenant": "t-0044",
+   "position": "0.04723820865824968",
+   "member_at_5_percent": true
+  },
+  {
+   "salt": "drill-promotion",
+   "tenant": "t-0054",
+   "position": "0.019118168483964595",
+   "member_at_5_percent": true
+  },
+  {
+   "salt": "drill-promotion",
+   "tenant": "tenant-1",
+   "position": "0.8062964883604504",
+   "member_at_5_percent": false
+  },
+  {
+   "salt": "drill-promotion",
+   "tenant": "acme",
+   "position": "0.8756836910609515",
+   "member_at_5_percent": false
+  },
+  {
+   "salt": "drill-promotion",
+   "tenant": "globex",
+   "position": "0.9657023570732542",
+   "member_at_5_percent": false
+  },
+  {
+   "salt": "drill-promotion",
+   "tenant": "org:42",
+   "position": "0.5281122915250323",
+   "member_at_5_percent": false
+  },
+  {
+   "salt": "drill-promotion",
+   "tenant": "ünï-tenant",
+   "position": "0.2646221432169924",
+   "member_at_5_percent": false
+  },
+  {
+   "salt": "drill-promotion",
+   "tenant": "t-0001",
+   "position": "0.4425745436661406",
+   "member_at_5_percent": false
+  },
+  {
+   "salt": "drill-promotion",
+   "tenant": "t-0002",
+   "position": "0.5763071580953065",
+   "member_at_5_percent": false
+  },
+  {
+   "salt": "pack-a",
+   "tenant": "t-0026",
+   "position": "0.009253577559537476",
+   "member_at_5_percent": true
+  },
+  {
+   "salt": "pack-a",
+   "tenant": "t-0035",
+   "position": "0.04014223754525395",
+   "member_at_5_percent": true
+  },
+  {
+   "salt": "pack-a",
+   "tenant": "t-0085",
+   "position": "0.033668136740129105",
+   "member_at_5_percent": true
+  },
+  {
+   "salt": "pack-a",
+   "tenant": "tenant-1",
+   "position": "0.9340933107123655",
+   "member_at_5_percent": false
+  },
+  {
+   "salt": "pack-a",
+   "tenant": "acme",
+   "position": "0.8029194398638166",
+   "member_at_5_percent": false
+  },
+  {
+   "salt": "pack-a",
+   "tenant": "globex",
+   "position": "0.14718426102357857",
+   "member_at_5_percent": false
+  },
+  {
+   "salt": "pack-a",
+   "tenant": "org:42",
+   "position": "0.9679508929318957",
+   "member_at_5_percent": false
+  },
+  {
+   "salt": "pack-a",
+   "tenant": "ünï-tenant",
+   "position": "0.7425972951207551",
+   "member_at_5_percent": false
+  },
+  {
+   "salt": "pack-a",
+   "tenant": "t-0001",
+   "position": "0.33455006331096737",
+   "member_at_5_percent": false
+  },
+  {
+   "salt": "pack-a",
+   "tenant": "t-0002",
+   "position": "0.8917512054962793",
+   "member_at_5_percent": false
+  }
+ ]
+}

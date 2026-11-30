@@ -30,6 +30,7 @@ if TYPE_CHECKING:
 
 
 from cordon_scanner.rules.benign_fixtures import BenignFixtures
+from cordon_scanner.rules.canary import CanaryContext, CanaryMembership
 from cordon_scanner.rules.demotion import RuleDemotion
 from cordon_scanner.rules.feed_floor import FeedFloor
 from cordon_scanner.rules.pack import RulePack
@@ -205,6 +206,16 @@ class FeedPacks:
         )
 
     @classmethod
+    def canary(
+        cls, loader: PackFiles, bundled_ids: Iterable[str], *, shadow: bool | None = None
+    ) -> dict[str, frozenset[str]]:
+        """The delivered packs this install enforces as a canary member, each by candidate id with the ids of its rules: what
+        the install counts its scans and blocks against (`CanaryCounts`)."""
+        found: dict[str, frozenset[str]] = {}
+        cls._select(loader, bundled_ids, shadow=shadow, canary=found)
+        return found
+
+    @classmethod
     def _with_warn(cls, pack: RulePack, entry: dict[str, Any]) -> RulePack:
         """The pack with the entry's warning list when two signatures are required and held (the list was checked against the signed statement), else without."""
         listed = WarnList.parse(entry.get("warn")) if FeedFloor.REQUIRE_PACK_SIGNATURES else None
@@ -227,8 +238,10 @@ class FeedPacks:
         *,
         shadow: bool | None,
         demote: Mapping[str, str] | None = None,
+        canary: dict[str, frozenset[str]] | None = None,
     ) -> list[tuple[str, RulePack]]:
         shadow = FeedRules.shadow_enabled() if shadow is None else shadow
+        context = CanaryContext.current()
         taken = set(bundled_ids)
         index = FeedRules.index()
         set_problem = FeedFloor.set_problem(index)
@@ -243,8 +256,12 @@ class FeedPacks:
             name, enforcement = str(entry.get("file", "")), entry.get("enforcement")
             if not PACK_FILE.fullmatch(name) or enforcement not in ("block", "shadow"):
                 continue
+            in_canary = False
             if enforcement == "shadow" and not shadow:
-                continue
+                # A pack in its canary is still shadow in the index: only an install the canary names enforces it.
+                if not CanaryMembership.member(entry, context):
+                    continue
+                enforcement, in_canary = "block", True
             path = FeedRules.trusted(name)
             if path is None:
                 continue
@@ -287,29 +304,41 @@ class FeedPacks:
             taken |= ids
             if enforcement == "shadow":
                 pack = cls._shadowed(pack)
+            if in_canary and canary is not None:
+                canary[str(entry.get("candidate_id", ""))[:128]] = frozenset(
+                    rule.id for rule in pack.rules
+                )
             out.append((str(entry.get("candidate_id", ""))[:128], cls._with_warn(pack, entry)))
         out = cls._within_total_budget(
             sorted(out, key=lambda entry: (entry[1].id, entry[1].version))
         )
         out = cls._without_repeats(out)
-        disabled = cls.disabled(index, delivered={r.id for _, p in out for r in p.rules})
-        if disabled:
-            out = [
-                (
-                    candidate,
-                    replace(
-                        pack,
-                        rules=tuple(
-                            replace(c, rule=replace(c.rule, enabled=False))
-                            if c.rule.id in disabled
-                            else c
-                            for c in pack.rules
-                        ),
+        return cls._switched_off(
+            out, cls.disabled(index, delivered={r.id for _, p in out for r in p.rules})
+        )
+
+    @staticmethod
+    def _switched_off(
+        out: list[tuple[str, RulePack]], disabled: frozenset[str]
+    ) -> list[tuple[str, RulePack]]:
+        """The packs with each rule the kill switch names turned off."""
+        if not disabled:
+            return out
+        return [
+            (
+                candidate,
+                replace(
+                    pack,
+                    rules=tuple(
+                        replace(c, rule=replace(c.rule, enabled=False))
+                        if c.rule.id in disabled
+                        else c
+                        for c in pack.rules
                     ),
-                )
-                for candidate, pack in out
-            ]
-        return out
+                ),
+            )
+            for candidate, pack in out
+        ]
 
     @staticmethod
     def _without_repeats(out: list[tuple[str, RulePack]]) -> list[tuple[str, RulePack]]:

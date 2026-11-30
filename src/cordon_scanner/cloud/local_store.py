@@ -117,6 +117,7 @@ class LocalStore:
         "intel",
         "etag",
         "breaker",
+        "canary",
         "feed-serial",
         "pin",
         "rug-pull",
