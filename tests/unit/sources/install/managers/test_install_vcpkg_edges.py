@@ -19,11 +19,16 @@ from cordon_scanner.sources.install.plan import InstallRefused
 SHA = "a" * 128
 
 
-def tree(ports: dict[str, dict[str, object]], portfiles: dict[str, str] | None = None):
-    files = {f"ports/{name}/vcpkg.json": json.dumps(doc).encode() for name, doc in ports.items()}
-    for name, text in (portfiles or {}).items():
-        files[f"ports/{name}/portfile.cmake"] = text.encode()
-    return files.get
+class Ports:
+    @staticmethod
+    def tree(ports: dict[str, dict[str, object]], portfiles: dict[str, str] | None = None):
+        """A ports tree held in a dict: `read(path)` gives a port's file, or None."""
+        files = {
+            f"ports/{name}/vcpkg.json": json.dumps(doc).encode() for name, doc in ports.items()
+        }
+        for name, text in (portfiles or {}).items():
+            files[f"ports/{name}/portfile.cmake"] = text.encode()
+        return files.get
 
 
 class TestTheManifest:
@@ -81,7 +86,7 @@ class TestTheClosure:
     def test_the_dependencies_of_every_feature_of_the_project_are_read(self) -> None:
         manifest = {"features": {"tls": {"dependencies": ["openssl"]}, "bare": "not an object"}}
         versions, required_by = VcpkgPlanner.closure(
-            manifest, tree({"openssl": {"name": "openssl", "version": "3.0.0"}})
+            manifest, Ports.tree({"openssl": {"name": "openssl", "version": "3.0.0"}})
         )
         assert versions == {"openssl": "3.0.0"}
         assert required_by == {"openssl": {"vcpkg.json"}}
@@ -89,7 +94,7 @@ class TestTheClosure:
     def test_more_ports_than_the_limit_is_refused(self, monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.setattr(VcpkgPlanner, "MAX_PORTS", 0)
         with pytest.raises(InstallRefused, match="more than 0 ports"):
-            VcpkgPlanner.closure({"dependencies": ["zlib"]}, tree({}))
+            VcpkgPlanner.closure({"dependencies": ["zlib"]}, Ports.tree({}))
 
     @pytest.mark.parametrize(("raw", "why"), [(b"{", "not valid JSON"), (b"[]", "not an object")])
     def test_a_port_whose_manifest_is_not_a_json_object_is_refused(
@@ -99,7 +104,7 @@ class TestTheClosure:
             VcpkgPlanner.document("zlib", {"ports/zlib/vcpkg.json": raw}.get)
 
     def test_a_port_without_a_portfile_downloads_nothing(self) -> None:
-        plan = VcpkgPlanner.files({"zlib": "1.3"}, {"zlib": {"vcpkg.json"}}, tree({}))
+        plan = VcpkgPlanner.files({"zlib": "1.3"}, {"zlib": {"vcpkg.json"}}, Ports.tree({}))
         assert plan.files == []
 
 

@@ -15,12 +15,12 @@ import re
 
 from kits.matrix import CoverageMatrix
 from support import ROOT as REPO
-from support import requires_checkout_file
+from support import Probes
 
 MATRIX = REPO / "docs" / "05-COVERAGE-MATRIX.md"
 
 
-@requires_checkout_file(MATRIX)
+@Probes.checkout_file(MATRIX)
 class TestTheMatrixIsCurrent:
     def test_it_matches_what_the_tool_ships(self) -> None:
         assert MATRIX.read_text(encoding="utf-8") == CoverageMatrix.render(), (
@@ -75,7 +75,7 @@ class TestTheMatrixIsCurrent:
         assert not missing, f"the matrix names flags nothing here has: {missing}"
 
 
-@requires_checkout_file(MATRIX)
+@Probes.checkout_file(MATRIX)
 class TestItSaysWhatIsMissing:
     """A matrix listing only what exists is an advertisement, not a document."""
 

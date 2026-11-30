@@ -760,20 +760,9 @@ class FileContent(LineIndex, ContentKind):
         import stat as stat_module
 
         flags = FileContent._open_flags()
-        # Where the open cannot refuse a link (Windows has no O_NOFOLLOW), the path is examined
-        # first -- a symlink or any reparse point, junctions included, is refused -- and the file
-        # opened must then be the very file examined, so a link swapped in between is refused too.
-        examined: os.stat_result | None = None
-        if not getattr(os, "O_NOFOLLOW", 0):
-            try:
-                examined = os.lstat(real_path)
-            except OSError as exc:
-                return Skipped(rel_path, SkipReason.UNREADABLE, str(exc))
-            reparse = getattr(examined, "st_file_attributes", 0) & getattr(
-                stat_module, "FILE_ATTRIBUTE_REPARSE_POINT", 0x400
-            )
-            if stat_module.S_ISLNK(examined.st_mode) or reparse:
-                return Skipped(rel_path, SkipReason.SYMLINK, "symlinks are not followed")
+        examined = FileContent._examined(real_path, rel_path)
+        if isinstance(examined, Skipped):
+            return examined
         try:
             descriptor = os.open(real_path, flags)
         except OSError as exc:
@@ -846,6 +835,27 @@ class FileContent(LineIndex, ContentKind):
                     os.close(descriptor)
 
         return cls(path=rel_path, raw=TextEncoding.as_utf8(raw), size=len(raw), limits=limits)
+
+    @staticmethod
+    def _examined(real_path: Path, rel_path: str) -> os.stat_result | Skipped | None:
+        """Where the open cannot refuse a link (Windows has no O_NOFOLLOW): the path as examined before
+        the open, or why it is refused -- a symlink or any reparse point, junctions included. `load`
+        then requires the opened file to be this one, so a link swapped in between is refused too.
+        None where the open refuses links itself."""
+        import stat as stat_module
+
+        if getattr(os, "O_NOFOLLOW", 0):
+            return None
+        try:
+            examined = os.lstat(real_path)
+        except OSError as exc:
+            return Skipped(rel_path, SkipReason.UNREADABLE, str(exc))
+        reparse = getattr(examined, "st_file_attributes", 0) & getattr(
+            stat_module, "FILE_ATTRIBUTE_REPARSE_POINT", 0x400
+        )
+        if stat_module.S_ISLNK(examined.st_mode) or reparse:
+            return Skipped(rel_path, SkipReason.SYMLINK, "symlinks are not followed")
+        return examined
 
     @staticmethod
     def _open_flags() -> int:

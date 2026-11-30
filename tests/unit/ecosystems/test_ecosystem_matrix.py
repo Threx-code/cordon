@@ -18,12 +18,12 @@ from cordon_scanner.foundation.dependencies import (
 )
 from kits.ecosystems import EcosystemsPage
 from support import ROOT as REPO
-from support import requires_checkout_file
+from support import Probes
 
 DOCUMENT = REPO / "docs" / "07-ECOSYSTEMS.md"
 
 
-@requires_checkout_file(DOCUMENT)
+@Probes.checkout_file(DOCUMENT)
 class TestTheEcosystemTableIsCurrent:
     def test_it_matches_what_the_tool_ships(self) -> None:
         assert DOCUMENT.read_text(encoding="utf-8") == EcosystemsPage.render(), (

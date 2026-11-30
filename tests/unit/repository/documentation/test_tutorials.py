@@ -20,7 +20,7 @@ import re
 from pathlib import Path
 
 from support import ROOT as REPO
-from support import requires_checkout_file
+from support import Probes
 
 TUTORIALS = REPO / "tutorials"
 INDEX = TUTORIALS / "README.md"
@@ -38,7 +38,7 @@ class TutorialsHelpers:
         return sorted(p for p in TUTORIALS.glob("*.md") if NUMBERED.match(p.name))
 
 
-@requires_checkout_file(INDEX)
+@Probes.checkout_file(INDEX)
 class TestTheIndexIsComplete:
     def test_every_tutorial_is_listed(self) -> None:
         listed = {number for number, _title in MAP_ENTRY.findall(INDEX.read_text(encoding="utf-8"))}
@@ -65,7 +65,7 @@ class TestTheIndexIsComplete:
                 assert target in names, f"{path.name} links to {target}, which does not exist"
 
 
-@requires_checkout_file(INDEX)
+@Probes.checkout_file(INDEX)
 class TestTheChainWalksTheWholeSet:
     def test_each_tutorial_points_at_the_next_one(self) -> None:
         files = TutorialsHelpers.tutorial_files()

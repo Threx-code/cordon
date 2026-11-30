@@ -209,6 +209,16 @@ class Probes:
             (Path(folder) / "a").write_text("x", encoding="utf-8")
             return not (Path(folder) / "A").exists()
 
+    @staticmethod
+    def checkout_file(path: Path) -> pytest.MarkDecorator:
+        """Skip a test that reads `path` only where the repository is not checked out (an sdist ships no docs or
+        release files). In a checkout a missing file fails the test, so a rename never turns it off silently."""
+        in_checkout = (ROOT / ".git").exists()
+        return pytest.mark.skipif(
+            not in_checkout and not path.exists(),
+            reason=f"{path.relative_to(ROOT)} is not part of this distribution",
+        )
+
 
 requires_case_sensitive_files = pytest.mark.skipif(
     not Probes.case_sensitive_files(),
@@ -231,25 +241,15 @@ requires_posix_calls = pytest.mark.skipif(
 )
 
 
-def requires_checkout_file(path: Path) -> pytest.MarkDecorator:
-    """Skip a test that reads `path` only where the repository is not checked out (an sdist ships no docs or
-    release files). In a checkout a missing file fails the test, so a rename never turns it off silently."""
-    in_checkout = (ROOT / ".git").exists()
-    return pytest.mark.skipif(
-        not in_checkout and not path.exists(),
-        reason=f"{path.relative_to(ROOT)} is not part of this distribution",
-    )
-
-
 __all__ = [
     "BENIGN",
     "CORPUS",
     "MALICIOUS",
     "ROOT",
     "WORKFLOWS",
+    "Probes",
     "Support",
     "requires_case_sensitive_files",
-    "requires_checkout_file",
     "requires_corpus",
     "requires_forked_workers",
     "requires_malicious_corpus",

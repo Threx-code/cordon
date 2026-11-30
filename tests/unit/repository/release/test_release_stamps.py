@@ -9,14 +9,14 @@ import re
 
 from cordon_scanner.version import __version__
 from support import ROOT as REPO
-from support import requires_checkout_file
+from support import Probes
 
 ROOT = REPO
 SERVER = ROOT / "server.json"
 PLUGIN = ROOT / "editors" / "jetbrains" / "build.gradle.kts"
 
 
-@requires_checkout_file(SERVER)
+@Probes.checkout_file(SERVER)
 class TestTheRegistryEntry:
     def test_the_entry_and_its_package_name_the_package_version(self) -> None:
         entry = json.loads(SERVER.read_text(encoding="utf-8"))
@@ -24,7 +24,7 @@ class TestTheRegistryEntry:
         assert [p["version"] for p in entry["packages"]] == [__version__] * len(entry["packages"])
 
 
-@requires_checkout_file(PLUGIN)
+@Probes.checkout_file(PLUGIN)
 class TestTheJetBrainsPlugin:
     def test_the_plugin_names_the_package_version(self) -> None:
         found = re.search(
