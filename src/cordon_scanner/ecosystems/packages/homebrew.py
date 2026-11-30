@@ -969,7 +969,8 @@ class HomebrewEcosystem(BaseEcosystem):
         return name.strip().lower()
 
     def parse_manifest(self, content: FileContent) -> Manifest:
-        path = f"/{content.path}"
+        # a member of an archive follows a `!`, and is as much a path as one after a `/`
+        path = "/" + content.path.replace("!", "/")
         if "/Casks/" in path:
             return Cask.parse(content, self.id)
         if "/Formula/" in path:

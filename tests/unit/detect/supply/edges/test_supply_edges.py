@@ -373,3 +373,11 @@ class TestEntryPointsThatDoNotParse:
         from cordon_scanner.engine.entries import PythonScripts
 
         assert PythonScripts._plugins("setup.cfg", "[options.entry_points\nx = y\n") == []
+
+
+class TestARecipeAtTheRootOfAnArchive:
+    def test_each_recipe_is_found_after_the_bang_as_after_a_slash(self) -> None:
+        assert RecipeDigests.ecosystem_of("tap.tgz!Formula/a.rb") == "homebrew"
+        assert RecipeDigests.ecosystem_of("pkg.tgz!conanfile.py") == "conan"
+        assert RecipeDigests.ecosystem_of("reg.zip!ports/zlib/vcpkg.json") == "vcpkg"
+        assert RecipeDigests.ecosystem_of("pkg.tgz!notconanfile.py") is None

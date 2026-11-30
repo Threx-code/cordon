@@ -333,7 +333,7 @@ class PodfileLock:
 
     #: A podspec inside an npm package: `.../node_modules/<package or @scope/package>/<path>`.
     NPM_PODSPEC: ClassVar[re.Pattern[str]] = re.compile(
-        r"(?:^|/)node_modules/((?:@[\w.-]+/)?[\w.-]+)/((?:[\w.+-]+/)*[\w.+-]+\.podspec(?:\.json)?)$"
+        r"(?:^|[/!])node_modules/((?:@[\w.-]+/)?[\w.-]+)/((?:[\w.+-]+/)*[\w.+-]+\.podspec(?:\.json)?)$"
     )
 
     @staticmethod

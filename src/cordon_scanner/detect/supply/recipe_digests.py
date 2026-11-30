@@ -49,9 +49,11 @@ class RecipeDigests:
 
     #: The recipe ecosystems, and the files that are a recipe in each.
     RECIPES: ClassVar[dict[str, re.Pattern[str]]] = {
-        "homebrew": re.compile(r"(?:^|/)(?:Formula|Casks|HomebrewFormula)/(?:[^/]+/)?[^/]+\.rb$"),
-        "conan": re.compile(r"(?:^|/)conanfile\.py$"),
-        "vcpkg": re.compile(r"(?:^|/)ports/[^/]+/(?:portfile\.cmake|vcpkg\.json)$"),
+        "homebrew": re.compile(
+            r"(?:^|[/!])(?:Formula|Casks|HomebrewFormula)/(?:[^/]+/)?[^/]+\.rb$"
+        ),
+        "conan": re.compile(r"(?:^|[/!])conanfile\.py$"),
+        "vcpkg": re.compile(r"(?:^|[/!])ports/[^/]+/(?:portfile\.cmake|vcpkg\.json)$"),
         "nix": re.compile(r"\.nix$"),
         # An MCP bundle: a zip of a server's code, installed by an MCP client from the URL the MCP
         # registry names (`mcpb`). Matched by its bytes, as the backend analysed it.

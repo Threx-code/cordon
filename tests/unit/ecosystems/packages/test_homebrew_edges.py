@@ -67,3 +67,26 @@ class TestInstallReceipt:
     def test_a_receipt_without_its_source_and_how_it_was_installed_is_refused(self) -> None:
         graph = self.read("brew/Cellar/jq/1.7/INSTALL_RECEIPT.json", {"source": {}})
         assert "without its source and how it was installed" in graph.parse_error
+
+
+class TestAMemberOfAnArchive:
+    """A path after a `!` is as much a path as one after a `/`: a tap's formula at the root of an archive is a formula."""
+
+    def test_a_formula_or_a_cask_at_the_root_of_an_archive_is_read_as_one(
+        self, monkeypatch: Any
+    ) -> None:
+        from cordon_scanner.ecosystems.packages import homebrew
+
+        read: list[str] = []
+        monkeypatch.setattr(
+            homebrew.Formula,
+            "parse",
+            staticmethod(lambda content, ecosystem: read.append("formula")),
+        )
+        monkeypatch.setattr(
+            homebrew.Cask, "parse", staticmethod(lambda content, ecosystem: read.append("cask"))
+        )
+        adapter = _Kit.adapter()
+        adapter.parse_manifest(_Kit.fc("tap.tar.gz!Formula/a.rb", "class A < Formula\nend\n"))
+        adapter.parse_manifest(_Kit.fc("tap.tar.gz!Casks/b.rb", 'cask "b" do\nend\n'))
+        assert read == ["formula", "cask"]

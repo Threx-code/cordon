@@ -67,3 +67,12 @@ class TestPodfileLock:
         )
         assert PodfileLock.npm_note(podspec, {}, {}) is None
         assert PodfileLock.npm_note("Thing.podspec", external, pods) is None
+
+
+class TestAPodspecAtTheRootOfAnArchive:
+    def test_a_podspec_in_an_npm_package_archive_is_found_after_the_bang(self) -> None:
+        found = PodfileLock.NPM_PODSPEC.search("pkg.tgz!node_modules/@scope/lib/Lib.podspec")
+        assert (
+            found is not None and found.group(1) == "@scope/lib" and found.group(2) == "Lib.podspec"
+        )
+        assert PodfileLock.NPM_PODSPEC.search("pkg.tgz!xnode_modules/lib/Lib.podspec") is None
