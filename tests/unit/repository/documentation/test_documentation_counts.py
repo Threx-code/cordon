@@ -72,6 +72,12 @@ class DocumentTruth:
         return int(json.loads(meta.read_text(encoding="utf-8"))["record_count"])
 
     @staticmethod
+    def reason_codes() -> int:
+        from cordon_scanner.contracts.reason_codes import ReasonCodes
+
+        return len(ReasonCodes.ALL)
+
+    @staticmethod
     def ecosystems() -> int:
         from cordon_scanner.foundation.dependencies import ECOSYSTEM_IDS
 
@@ -146,6 +152,11 @@ CLAIMS: tuple[tuple[str, re.Pattern[str], Callable[[], int]], ...] = (
         "bundled advisories",
         re.compile(rf"\b{NUMBER} bundled advisories\b", re.I),
         DocumentTruth.advisories,
+    ),
+    (
+        "reason codes",
+        re.compile(r"\bThere are (?P<n>\d+) reason codes\b"),
+        DocumentTruth.reason_codes,
     ),
     (
         "ecosystem badge",
