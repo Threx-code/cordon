@@ -496,8 +496,8 @@ class TextPosition:
         line = content.line_text(line_number)
         encoded = line.encode("utf-8", "surrogatepass")
         statement = TextPosition.DIAGNOSTIC_STATEMENT.match(encoded)
-        if not statement:
-            return False
+        # The pattern reads only the line's opening bytes, and those bytes matched just above.
+        assert statement is not None  # noqa: S101
 
         # Both ends inside the same quoted run. `column_of` is one-based, matching
         # how a finding reports a column.

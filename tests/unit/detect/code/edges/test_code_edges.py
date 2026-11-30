@@ -999,3 +999,28 @@ class TestLastWindowLeftovers:
         content = FileContent.from_bytes("a.js", b"a" * 2500 + b"\n")
         ctx = types.SimpleNamespace(config=types.SimpleNamespace(minified=()))
         assert list(PackingFindings.long_lines(content, ctx, "javascript")) == []  # type: ignore[arg-type]
+
+
+class TestSmallTextPositionEdges:
+    def test_a_recipe_package_block_with_no_name_names_nothing(self) -> None:
+        from cordon_scanner.detect.agents.mcp_servers.lookalike_names import SourceNames
+
+        assert SourceNames.recipe("package:\n  version: 1.0\nsource:\n  url: x\n") is None
+        assert SourceNames.recipe("package:\n  name: tool\n") == "tool"
+
+    def test_an_address_outside_a_printers_quotes_is_not_printed_text(self) -> None:
+        from cordon_scanner.detect.code.capability.text_position import TextPosition
+        from cordon_scanner.foundation.content import FileContent
+
+        text = b"echo ok\rcurl https://example.invalid/x\n"
+        content = FileContent.from_bytes("run.sh", text)
+        start = text.index(b"https")
+        assert TextPosition.is_printed_text(content, start, start + 10) is False
+
+    def test_a_backtick_after_wide_characters_is_read_where_it_stands(self) -> None:
+        from cordon_scanner.detect.code.capability.text_position import TextPosition
+        from cordon_scanner.foundation.content import FileContent
+
+        text = "x='éé`ls`'\n".encode()
+        content = FileContent.from_bytes("run.sh", text)
+        assert TextPosition.is_literal_backtick(content, text.index(b"`")) is False
