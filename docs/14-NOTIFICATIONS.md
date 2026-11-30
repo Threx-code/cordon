@@ -4,6 +4,35 @@ A scan can tell people what it found: one message per channel, when the gate fai
 was incomplete, or when it passed, as you choose. Notifications are opt-in, read nothing about the
 code beyond what the report already says, and never change the exit code.
 
+```
+   YOUR MACHINE OR CI RUNNER                                       RECEIVERS
+   +---------------------------------------------------+
+   |  cordon-scanner scan --notify slack,webhook       |
+   |        |                                          |
+   |        v  summary: rule, severity, path,          |
+   |        |  fingerprint, counts, gate reason        |
+   |        |  (never matched text or code)            |
+   |   +----+------------------------------+           |
+   |   | notifier                          |           |
+   |   |  occasion in --notify-on?  no --> | nothing   |
+   |   |  yes: all channels at once        |           |
+   |   +----+--------+---------------+-----+           |
+   |        |        |               |                 |
+   |   CORDON_NOTIFY_ CORDON_NOTIFY_  CORDON_NOTIFY_   |
+   |   SLACK          TEAMS           WEBHOOK          |
+   +--------|--------|---------------|-----------------+
+            | https  | https         | https, HMAC-signed
+            | no redirects, 5 s an attempt  (X-Cordon-Signature,
+            v        v               v       X-Cordon-Delivery)
+         Slack    Teams        your endpoint
+
+   one attempt fails (dropped connection, 408, 429, 5xx)
+        |-- tries left (3 at most, 20 s in all, Retry-After up to 10 s) --> try again
+        |-- other 4xx ---------------------------------------------------> stop, not retried
+        v
+   reported on stderr with its cause, never its URL; exit code stays the scan's
+```
+
 ## Channels
 
 | Channel | `--notify` name | URL from | Message |
@@ -76,7 +105,7 @@ failure does.
 With `--audit-log`, each delivery adds a line to the log after the scan's own record:
 
 ```json
-{"attempts":1,"channel":"slack","delivery":"<id>","error":"","event":"notify","ok":true,"timestamp":"2026-10-28T20:00:00Z"}
+{"attempts":1,"channel":"slack","delivery":"<id>","error":"","event":"notify","ok":true,"timestamp":"<UTC time>"}
 ```
 
 The delivery id is the one the receiver saw, so the two records can be matched. The URL is never

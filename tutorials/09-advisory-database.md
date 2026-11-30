@@ -24,7 +24,7 @@ local data fresh.
         │                                          │
         ▼                                          ▼
    pull OSV's bulk export                     fetch a pre-built bundle, or read
-                                              one carried in a folder (tutorial 40)
+                                              one carried in a folder (tutorial 11)
         │                                          │
         ▼                                     ┌────┴───────────────────────────┐
    rank + normalise per ecosystem             │ verify Ed25519 signature       │
@@ -69,7 +69,7 @@ in the shipped format (`ecosystem`, `name`, `versions` or `introduced`/`fixed`, 
   "severity": "high", "summary": "banned by the security team", "malicious": false}]
 ```
 
-For an air-gapped site, carry the signed bundle instead (tutorial 40).
+For an air-gapped site, carry the signed bundle instead (tutorial 11).
 
 ```
    --only npm pypi        sync just these ecosystems

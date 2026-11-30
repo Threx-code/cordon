@@ -32,10 +32,10 @@ code: add an ecosystem, a flag, an agent path or a rule, and the test tells you 
 to regenerate, with the command. Regenerate inside the project's container:
 
 ```bash
-python tests/kits/tutorial_reference.py ecosystems > tutorials/25-every-ecosystem.md
-python tests/kits/tutorial_reference.py commands   > tutorials/26-every-command.md
-python tests/kits/tutorial_reference.py agents     > tutorials/27-every-agent-location.md
-python tests/kits/tutorial_reference.py rules      > tutorials/28-every-rule.md
+python tests/kits/tutorial_reference.py ecosystems > tutorials/24-every-ecosystem.md
+python tests/kits/tutorial_reference.py commands   > tutorials/25-every-command.md
+python tests/kits/tutorial_reference.py agents     > tutorials/26-every-agent-location.md
+python tests/kits/tutorial_reference.py rules      > tutorials/27-every-rule.md
 ```
 
 A new ecosystem also needs its display name in `NAMES` in `tests/kits/tutorial_reference.py`;

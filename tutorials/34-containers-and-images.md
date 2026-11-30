@@ -1,4 +1,4 @@
-# 38 · Containers and images: before they are pushed or run
+# 34 · Containers and images: before they are pushed or run
 
 > **For Cordon 0.7.0.** Using another version? Open the tutorials at its tag: `https://github.com/Threx-code/cordon/tree/v<version>/tutorials`. `cordon-scanner --help` prints the link for the version you have installed.
 
@@ -108,7 +108,7 @@ image:build:
     expire_in: 1 day
 
 image:scan:
-  extends: .cordon                 # from the template, tutorial 36
+  extends: .cordon                 # from the template, tutorial 32
   stage: test
   needs: [image:build]
   script:
@@ -133,4 +133,4 @@ And for the record of what an image contains, its SBOM (tutorial 23):
 cordon-scanner sbom generate app.tar --format cyclonedx --output app.cdx.json
 ```
 
-Next: **[39 · Rolling out across an organisation](39-rolling-out.md)**.
+Next: **[35 · Rolling out across an organisation](35-rolling-out.md)**.

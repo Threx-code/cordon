@@ -52,6 +52,8 @@ python tests/kits/ecosystems.py > docs/07-ECOSYSTEMS.md
   TYPOSQUAT      name-similarity checks against that ecosystem's popular set
   REGISTRY       --online only: withdrawal, version distance, hash agreement
   PROVENANCE     --online only: attestation presence, and its verification
+  ALLOWLIST      how many package names of that ecosystem are bundled as known to exist: a
+                 name on it is never reported as a typosquat of another
 ```
 
 A dependency whose ecosystem has no advisory feed still gets everything else --
@@ -71,7 +73,7 @@ FOOTER = """
   machine (tutorial 23), each matched against distribution advisories.
 - **An ecosystem's own resolver.** Nothing here runs `npm install`, `pip
   download` or `conan install` to find out what a range resolves to -- see
-  constraint C2 in `docs/01-ARCHITECTURE.md`. A range stays a range, and the
+  constraint C4 in `docs/01-ARCHITECTURE.md`. A range stays a range, and the
   checks that need an exact version skip it rather than guess.
 """
 

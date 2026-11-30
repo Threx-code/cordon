@@ -880,7 +880,7 @@ class TestThePublicApiTableIsTheContract:
     @staticmethod
     def _table() -> str:
         text = (REPO / "docs" / "03-INTERFACES.md").read_text(encoding="utf-8")
-        start = text.index("| Object | Purpose | Stability |")
+        start = text.index("| Object | Purpose |")
         return text[start : text.index("### 2.2", start)]
 
     def test_every_exported_name_is_in_the_table_and_nothing_else(self) -> None:
@@ -905,6 +905,12 @@ class TestThePublicApiTableIsTheContract:
             "stats",
             "complete",
             "content_complete",
+            "advisory_complete",
+            "scan_host",
+            "discover",
+            "config",
+            "rules",
+            "repository",
         }
         assert exported - named == set()
         assert named - exported - methods == set()

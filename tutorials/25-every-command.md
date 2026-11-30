@@ -1,4 +1,4 @@
-# 26 · Every command
+# 25 · Every command
 
 > **For Cordon 0.7.0.** Using another version? Open the tutorials at its tag: `https://github.com/Threx-code/cordon/tree/v<version>/tutorials`. `cordon-scanner --help` prints the link for the version you have installed.
 
@@ -1583,4 +1583,4 @@ Print a shell completion script.
 │ shell                                                                      │
 └────────────────────────────────────────────────────────────────────────────┘
 ```
-Next: **[27 · Every AI agent and MCP location](27-every-agent-location.md)**.
+Next: **[26 · Every AI agent and MCP location](26-every-agent-location.md)**.

@@ -1,4 +1,4 @@
-# 35 · GitHub Actions, from one step to a full workflow
+# 31 · GitHub Actions, from one step to a full workflow
 
 > **For Cordon 0.7.0.** Using another version? Open the tutorials at its tag: `https://github.com/Threx-code/cordon/tree/v<version>/tutorials`. `cordon-scanner --help` prints the link for the version you have installed.
 
@@ -144,7 +144,7 @@ jobs:
                                       # workflow, and every installed file against it
           fail-on: high
           fail-on-incomplete: "true"
-          policy: .github/cordon-policy.yaml   # the organisation's ceiling (tutorial 39)
+          policy: .github/cordon-policy.yaml   # the organisation's ceiling (tutorial 35)
 ```
 
 ## Level 5: send results to Cordon Cloud
@@ -191,11 +191,11 @@ Outputs: `findings` (how many met the gate), `sarif-file`, and `complete`.
 ## Pin it
 
 A tag can be moved; a commit cannot. Pin the action by its full commit id with the version
-as a comment; the `ci/github/cordon-pin-bump.yml` workflow (tutorial 24) keeps it current
+as a comment; the `ci/github/cordon-pin-bump.yml` workflow (tutorial 14) keeps it current
 with a pull request per new release:
 
 ```yaml
       - uses: Threx-code/cordon/action@<40-character commit id>   # v0.7.0
 ```
 
-Next: **[36 · GitLab CI](36-gitlab-ci.md)**.
+Next: **[32 · GitLab CI](32-gitlab-ci.md)**.

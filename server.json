@@ -4,7 +4,7 @@
   "title": "Cordon",
   "description": "Checks packages, install commands, skills and MCP servers for supply-chain attacks. Read-only.",
   "version": "0.7.0",
-  "websiteUrl": "https://github.com/Threx-code/cordon/blob/main/tutorials/30-mcp-server.md",
+  "websiteUrl": "https://github.com/Threx-code/cordon/blob/main/tutorials/18-agents-and-mcp.md",
   "repository": {
     "url": "https://github.com/Threx-code/cordon",
     "source": "github"
