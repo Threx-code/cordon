@@ -8,8 +8,6 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from kits.bundle_kit import T0
-from kits.delivered_sets import GOOD, Isolated, Sets
 
 from cordon_scanner.cloud.agent.canary_counts import KIND, CanaryCounts
 from cordon_scanner.cloud.local_store import LocalStore
@@ -17,6 +15,8 @@ from cordon_scanner.intel.malware.feed_rules import FeedRules
 from cordon_scanner.rules.canary import CanaryContext, CanaryMembership
 from cordon_scanner.rules.feed_packs import FeedPacks
 from cordon_scanner.rules.loader import RuleLoader
+from kits.bundle_kit import T0
+from kits.delivered_sets import GOOD, Isolated, Sets
 from support import ROOT
 
 VECTORS = json.loads(
