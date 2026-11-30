@@ -50,22 +50,36 @@ class RubySource:
     STRING: ClassVar[re.Pattern[str]] = re.compile(r"""(["'])((?:(?!\1)[^\\\n]|\\.){0,512})\1""")
     SYMBOL_LIST: ClassVar[re.Pattern[str]] = re.compile(r"%[iw]\[([^\]]{0,512})\]")
 
+    #: How many physical lines one quoted string may run over before the file is read as damaged.
+    #: React Native's Podfile template carries a five-line string (the `node -p "require.resolve(...)"`
+    #: script); a string open for this many lines is a file cut short, not Ruby anyone wrote.
+    MAX_STRING_LINES: ClassVar[int] = 200
+
     @staticmethod
     def lines(text: str) -> list[tuple[int, str]]:
         """`(line number, code)` with `#` comments removed outside strings and `=begin`/`=end`
-        blocks skipped."""
+        blocks skipped. A quoted string may run onto later lines, as Ruby allows: its lines are one
+        statement, numbered by the line it opens on."""
         out: list[tuple[int, str]] = []
         in_doc = False
+        code: list[str] = []
+        quote = ""
+        opened = 0
         for number, raw in enumerate(text.splitlines(), start=1):
-            if in_doc:
-                if raw.startswith("=end"):
-                    in_doc = False
-                continue
-            if raw.startswith("=begin"):
-                in_doc = True
-                continue
-            code: list[str] = []
-            quote = ""
+            if quote:
+                if number - opened >= RubySource.MAX_STRING_LINES:
+                    raise ValueError(f"line {opened}: a string is never closed")
+                code.append("\n")
+            else:
+                if in_doc:
+                    if raw.startswith("=end"):
+                        in_doc = False
+                    continue
+                if raw.startswith("=begin"):
+                    in_doc = True
+                    continue
+                code = []
+                opened = number
             index = 0
             while index < len(raw):
                 character = raw[index]
@@ -86,12 +100,13 @@ class RubySource:
                     code.append(character)
                 index += 1
             if quote:
-                # A string still open at the end of its line: a declaration file cut short or
-                # damaged (Gemfiles do not continue a quoted string onto the next line).
-                raise ValueError(f"line {number}: a string is never closed")
+                continue
             stripped = "".join(code).strip()
             if stripped:
-                out.append((number, stripped))
+                out.append((opened, stripped))
+        if quote:
+            # A string still open when the file ends: a declaration file cut short or damaged.
+            raise ValueError(f"line {opened}: a string is never closed")
         return out
 
     #: The keywords that open a block `end` closes, when they begin a statement. Placed after an

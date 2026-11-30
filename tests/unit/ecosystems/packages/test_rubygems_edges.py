@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from typing import Any
 
+import pytest
+
 from cordon_scanner.ecosystems.packages.rubygems import BundlerLock, RubySource
 from cordon_scanner.ecosystems.registry import EcosystemRegistry
 from cordon_scanner.foundation.content import FileContent
@@ -140,3 +142,42 @@ class TestBundlerLock:
         )
         graph = BundlerLock.parse(_Kit.fc("Gemfile.lock", text), "rubygems")
         assert [(e.name, e.integrity) for e in graph.entries] == [("rack", "sha256:" + "a" * 64)]
+
+
+class TestAStringOverSeveralLines:
+    """Ruby lets a quoted string run onto later lines; React Native's Podfile template does it."""
+
+    TEMPLATE = (
+        "def node_require(script)\n"
+        "  # Resolve script with node to allow for hoisting\n"
+        "  require Pod::Executable.execute_command('node', ['-p',\n"
+        '    "require.resolve(\n'
+        "      '#{script}',\n"
+        "      {paths: [process.argv[1]]},\n"
+        '    )", __dir__]).strip\n'
+        "end\n"
+        "\n"
+        "platform :ios, '13.4'\n"
+    )
+
+    def test_a_string_over_several_lines_is_one_statement_at_its_first_line(self) -> None:
+        from cordon_scanner.ecosystems.packages.rubygems import RubySource
+
+        lines = RubySource.lines(self.TEMPLATE)
+        numbers = [number for number, _ in lines]
+        assert numbers == [1, 3, 4, 8, 10]
+        assert "#{script}" in lines[2][1]  # a `#` inside the string is not a comment
+        assert lines[-1] == (10, "platform :ios, '13.4'")
+
+    def test_a_string_still_open_when_the_file_ends_is_refused(self) -> None:
+        from cordon_scanner.ecosystems.packages.rubygems import RubySource
+
+        with pytest.raises(ValueError, match="line 2: a string is never closed"):
+            RubySource.lines("platform :ios, '13.4'\npod 'Alamofire\n\nend\n")
+
+    def test_a_string_open_past_the_bound_is_refused(self) -> None:
+        from cordon_scanner.ecosystems.packages.rubygems import RubySource
+
+        text = 'x = "\n' + "a\n" * (RubySource.MAX_STRING_LINES + 1) + '"\n'
+        with pytest.raises(ValueError, match="line 1: a string is never closed"):
+            RubySource.lines(text)

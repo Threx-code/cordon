@@ -78,3 +78,30 @@ class TestAdapter:
     def test_workflows_have_no_lockfile(self) -> None:
         graph = _Kit.adapter().parse_lockfile(_Kit.fc(".github/workflows/ci.yml", "on: push\n"))
         assert graph.entries == () and not graph.parse_error
+
+
+class TestAWorkflowInsideAnArchive:
+    def test_a_workflow_member_of_an_archive_is_read_as_a_workflow(self) -> None:
+        text = b"name: CI\non: push\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v4\n"
+        content = FileContent.from_bytes("JSON-1.13.4.tar.gz!.github/workflows/CI.yml", text)
+        manifest = ActionsFile.parse(content, "actions")
+        assert manifest.parse_error is None
+        assert any(d.name.startswith("actions/checkout") for d in manifest.dependencies)
+
+
+class TestALegacySwiftManifest:
+    def test_a_package_swift_from_before_swift_4_is_read_as_tools_3_1(self) -> None:
+        from cordon_scanner.ecosystems.packages.swift import SwiftManifest
+
+        text = b'import PackageDescription\n\nlet package = Package(\n    name: "Interstellar"\n)\n'
+        manifest = SwiftManifest.parse(FileContent.from_bytes("Package.swift", text), "swift")
+        assert manifest.parse_error is None
+        assert any(d.name == "swift" and d.spec == ">= 3.1" for d in manifest.dependencies)
+
+    def test_a_file_named_package_swift_that_imports_nothing_is_still_refused(self) -> None:
+        from cordon_scanner.ecosystems.packages.swift import SwiftManifest
+
+        manifest = SwiftManifest.parse(
+            FileContent.from_bytes("Package.swift", b"let x = 1\n"), "swift"
+        )
+        assert manifest.parse_error is not None

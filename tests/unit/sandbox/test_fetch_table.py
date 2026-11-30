@@ -316,7 +316,7 @@ class TestAPortFolderIsBundledAndEachFileChecked:
     def test_the_real_zlib_port_listing_bundles_and_every_file_matches_its_blob_id(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        listing = (ANSWERS / "vcpkg.json").read_bytes()
+        listing = (ANSWERS / "vcpkg_listing.json").read_bytes()
         folder = ANSWERS / "vcpkg_files"
         monkeypatch.setattr(
             ArtefactFetcher,

@@ -138,10 +138,19 @@ class SwiftManifest:
             return found.group(1)
         return "*"
 
+    #: The tools version SwiftPM assumes for a manifest with no `// swift-tools-version:` line.
+    LEGACY_TOOLS: ClassVar[str] = "3.1"
+
     @staticmethod
     def parse(content: FileContent, ecosystem: str) -> Manifest:
-        tools = re.match(r"\s*//\s*swift-tools-version\s*:\s*([\d.]+)", content.text)
-        if tools is None:
+        found = re.match(r"\s*//\s*swift-tools-version\s*:\s*([\d.]+)", content.text)
+        if found is not None:
+            tools = found.group(1)
+        elif re.search(r"(?m)^\s*import\s+PackageDescription\b", content.text):
+            # A manifest from before Swift 4 has no tools-version line; SwiftPM reads it as tools
+            # version 3.1 (its documented default), so it is a Package.swift, read as one.
+            tools = SwiftManifest.LEGACY_TOOLS
+        else:
             return BaseEcosystem._err(
                 content, ecosystem, "no `// swift-tools-version:` line: not a Package.swift"
             )
@@ -198,7 +207,7 @@ class SwiftManifest:
         declared.append(
             DeclaredDependency(
                 name="swift",
-                spec=f">= {tools.group(1)}",
+                spec=f">= {tools}",
                 scope=Scope.PLATFORM,
                 field_name="swift-tools-version",
             )

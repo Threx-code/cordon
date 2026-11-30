@@ -267,8 +267,9 @@ class ActionsFile:
         text = content.text.replace("\r\n", "\n")
         # A workflow is a file directly in `.github/workflows/`: GitHub runs no file in a folder
         # below it, and elixir keeps composite actions there (`.github/workflows/ort/action.yml`),
-        # which were refused as workflows without `jobs`.
-        workflow = re.search(r"(?:^|/)\.github/workflows/[^/]+$", content.path) is not None
+        # which were refused as workflows without `jobs`. Inside an archive the member follows a `!`
+        # (`JSON-1.13.4.tar.gz!.github/workflows/CI.yml`), and was read as an action.yml without `runs`.
+        workflow = re.search(r"(?:^|[/!])\.github/workflows/[^/]+$", content.path) is not None
         if workflow and not re.search(r"(?m)^jobs[ \t]*:", text):
             return BaseEcosystem._err(content, ecosystem, "a workflow without `jobs`")
         if not workflow and not re.search(r"(?m)^runs[ \t]*:", text):
