@@ -833,6 +833,12 @@ class RuleLoader:
         return bundled + FeedPacks.packs(loader or cls(), ids)
 
     @classmethod
+    def bundled_rule_ids(cls) -> frozenset[str]:
+        """The ids of the rules that ship inside the scanner, never a delivered one; read once for the process."""
+        bundled = cls._builtin_once(str(cls.builtin_pack_dir()))
+        return frozenset(compiled.rule.id for pack in bundled for compiled in pack.rules)
+
+    @classmethod
     def running_feed_packs(cls, *, shadow: bool | None = None) -> tuple[str, ...]:
         """`FeedPacks.loaded`, against the bundled rules of this install: what a default scan
         here runs."""

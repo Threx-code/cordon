@@ -10,17 +10,23 @@ time: no unit, path, rule id or finding. An install in no canary keeps nothing a
 from __future__ import annotations
 
 import json
+import os
 from typing import TYPE_CHECKING, Any, Final
+
+from cordon_scanner.cloud import CloudEndpoint, CloudError
+from cordon_scanner.cloud.transport import CloudTransport
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Mapping
     from datetime import datetime
 
-    from cordon_scanner.cloud.local_store import LocalStore
+    from cordon_scanner.cloud.local_store import LocalStore, Pending
+    from cordon_scanner.cloud.transport import Transport
 
 BLOB_KIND: Final = "canary"
 BLOB_NAME: Final = "counts"
 KIND: Final = "canary-report"
+PATH: Final = "/v1/devices/canary-reports"
 
 
 class CanaryCounts:
@@ -89,5 +95,33 @@ class CanaryCounts:
             self._write(kept, clock)
         return queued
 
+    @classmethod
+    def send(
+        cls,
+        item: Pending,
+        *,
+        url: str | None = None,
+        token: str | None = None,
+        transport: Transport | None = None,
+    ) -> None:
+        """Send one queued report; raises, leaving it queued, when the platform does not take it. A report the platform answers
+        `refused` for (this workspace is not in the pack's canary) is taken as sent: sending it again changes nothing."""
+        if item.kind != KIND:
+            raise CloudError(f"not a canary report: {item.kind}")
+        device_token = token or os.environ.get("CORDON_DEVICE_TOKEN", "")
+        if not device_token:
+            raise CloudError("CORDON_DEVICE_TOKEN is not set; the MDM profile supplies it")
+        response = CloudTransport.request(
+            "POST",
+            f"{CloudEndpoint.base_url(url)}{PATH}",
+            json_body={"reports": [json.loads(item.body)]},
+            token=device_token,
+            transport=transport,
+        )
+        if response.status not in (200, 201, 202):
+            raise CloudError(
+                f"the canary report was refused ({CloudTransport.error_text(response)})"
+            )
 
-__all__ = ["KIND", "CanaryCounts"]
+
+__all__ = ["KIND", "PATH", "CanaryCounts"]

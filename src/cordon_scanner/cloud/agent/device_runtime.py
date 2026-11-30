@@ -15,6 +15,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Final
 
+from cordon_scanner.cloud.agent.canary_settings import CanarySettings
 from cordon_scanner.cloud.agent.cloud_decisions import CloudAsk, CloudDecisions
 from cordon_scanner.cloud.agent.decision_delegation import DecisionDelegation
 from cordon_scanner.cloud.agent.rug_pull import RugPull
@@ -75,6 +76,7 @@ class DeviceRuntime:
         cloud: CloudAsk | None = None,
     ) -> tuple[CordonRuntime, LocalStore] | None:
         store = LocalStore(directory)
+        CanarySettings.announce(store)
         pinned = cls.pins(store)
         if pinned is None:
             return None

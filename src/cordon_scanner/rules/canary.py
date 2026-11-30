@@ -33,15 +33,27 @@ class CanaryContext:
     pins_rule_packs: bool = False
 
     TENANT_ID: ClassVar[re.Pattern[str]] = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$")
+    _announced: ClassVar[CanaryContext | None] = None
+
+    @classmethod
+    def announce(cls, context: CanaryContext | None) -> None:
+        """What the platform told this install (`CanarySettings`): used wherever the environment says nothing."""
+        cls._announced = context
 
     @classmethod
     def current(cls, environ: dict[str, str] | None = None) -> CanaryContext:
+        """The install's context: what the platform announced, and the environment over it where the environment names a
+        value (for an install that is not reached by the platform). A malformed tenant id in the environment names nobody;
+        a switch is on only when its variable says `1`."""
         env = os.environ if environ is None else environ
+        told = cls._announced or cls()
         tenant = env.get(TENANT, "")
         return cls(
-            tenant_id=tenant if cls.TENANT_ID.fullmatch(tenant) else "",
-            opted_in=env.get(OPT_IN) == "1",
-            pins_rule_packs=env.get(PINS) == "1",
+            tenant_id=(tenant if cls.TENANT_ID.fullmatch(tenant) else "")
+            if tenant
+            else told.tenant_id,
+            opted_in=(env[OPT_IN] == "1") if env.get(OPT_IN) else told.opted_in,
+            pins_rule_packs=(env[PINS] == "1") if env.get(PINS) else told.pins_rule_packs,
         )
 
 
