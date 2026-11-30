@@ -572,7 +572,7 @@ class CranEcosystem(BaseEcosystem):
     def parse_in_tree(self, content: FileContent, files: Mapping[str, Any]) -> Manifest:
         if not self.claims_manifest(content, files):
             # A Python sdist's prose DESCRIPTION, read as a damaged R manifest, failed 17 PyPI
-            # packages closed (census 2026-11-07). R installs nothing from a DESCRIPTION without
+            # packages closed. R installs nothing from a DESCRIPTION without
             # `Package:`, so outside an R package's tree it describes no package.
             return Manifest(
                 path=content.path,

@@ -1,4 +1,4 @@
-"""What the machine holds, sent to a destination the code hides (group A (a), 2026-11-10;
+"""What the machine holds, sent to a destination the code hides (group A (a);
 reviews/pypi-98/19-GROUP-A-DESIGN.md).
 
 The analysis layer marks a send whose URL argument derives from a decode, a reversed literal or a

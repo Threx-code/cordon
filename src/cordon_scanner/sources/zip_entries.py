@@ -188,7 +188,7 @@ class ZipRepair:
             return None
         rebuilt = bytes(data[:offset]) + ZipRepair._directory(data, entries, offset)
         # A directory rebuilt from headers that declare a zip version Python cannot read raised
-        # NotImplementedError when reopened (S1 fuzzing, 10 Nov): that is no repair, so refused.
+        # NotImplementedError when reopened (S1 fuzzing): that is no repair, so refused.
         try:
             zipfile.ZipFile(io.BytesIO(rebuilt)).close()
         except (zipfile.BadZipFile, OSError, ValueError, EOFError, NotImplementedError):

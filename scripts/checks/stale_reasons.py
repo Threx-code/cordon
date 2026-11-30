@@ -1,7 +1,7 @@
 """Reasons that rest on a dated reading of the world, re-read before they go stale.
 
-A reason that says why an ecosystem lacks something ("no verifiable per-release signature was found on ...
-(checked 2026-11-25)") is true only as of that reading: a registry that starts publishing provenance, or a dataset
+A reason that says why an ecosystem lacks something ("no verifiable per-release signature was found on ...")
+is true only as of that reading: a registry that starts publishing provenance, or a dataset
 that adds an ecosystem, turns the reason into a gap without any code changing. This lists every dated reason in the
 source and the narrow-site record, and fails when one is older than MAX_AGE_DAYS, so the reading is redone (and the
 reason re-dated, or the gap built) instead of the reason quietly outliving the fact.

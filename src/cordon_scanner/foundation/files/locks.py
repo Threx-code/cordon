@@ -2,7 +2,7 @@
 
 The copy budget's slots and the spill directory's liveness lock were `fcntl.flock`, which Windows has
 not, so on Windows there was no copy budget at all: several workers could each copy a whole binary
-member at once, the memory bound the budget exists for (4 Nov, the first full Windows run). Windows
+member at once, the memory bound the budget exists for (the first full Windows run). Windows
 locks a byte range with `msvcrt.locking` instead, and, like `flock`, frees it when the process that
 held it ends, which is the liveness both callers rely on.
 

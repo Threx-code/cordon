@@ -173,7 +173,7 @@ class SecretSources(AnalyzerCore):
     @staticmethod
     def _store_outside(key: str, host: str | None, url: str | None, hidden: bool) -> str | None:
         """Where a credential store's contents went outside the store's home, as a class, or None
-        for a send inside it (lead's grading, 2026-11-10; 15 of 1,063 benign units sent a store at
+        for a send inside it (15 of 1,063 benign units sent a store at
         all, mostly to their own registry or netrc host):
         - `hidden`: a destination the file kept hidden (decoded, reversed, chr-built);
         - `chat` / `ip`: a drop point (chat, webhook, paste, tunnel) or a raw IP;

@@ -142,7 +142,7 @@ class DecodedDrops(ExecutionFlows):
         node id: what a caller hands in, not what the file carries. A parameter is received only
         when no call of the function in this file passes it a carried value (a literal, a module
         name or attribute, a decode of one, a file read): `def drop(blob): ...` called as
-        `drop(BLOB)` drops a carried payload (the lead, 11-11). A function nothing here calls (a
+        `drop(BLOB)` drops a carried payload. A function nothing here calls (a
         framework's handler) has none. Direct reads only, the innermost function's parameters."""
         found: set[int] = set()
         module_names = cls._module_bound_names(tree)

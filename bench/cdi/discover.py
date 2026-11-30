@@ -3,7 +3,7 @@
 The rapid-response lane of CDI (§3F): when new malware the scanner misses shares concrete text --
 a C2 address, a planted step, a dropper's command line -- a pack that matches that text can reach every
 scanner through the feed within the hour, while a general rule waits for a release. Written by hand
-once (the GhostAction indicator pack, 2026-10-23); this does it from the samples:
+once (the GhostAction indicator pack); this does it from the samples:
 
 1. Read every text file of each miss (only dev-split, factory-eligible misses: never held-out data).
 2. Candidate anchors are normalised lines (whitespace collapsed, 24 to 300 bytes) that recur across
@@ -205,7 +205,10 @@ class Discovery:
             hashlib.sha256(line).hexdigest()[:12] for line in shared if line in benign
         )
         counterexamples = (
-            [f"{len(also_benign)} recurring anchors also found in benign files: " + ", ".join(also_benign)]
+            [
+                f"{len(also_benign)} recurring anchors also found in benign files: "
+                + ", ".join(also_benign)
+            ]
             if also_benign
             else ["none found"]
         )

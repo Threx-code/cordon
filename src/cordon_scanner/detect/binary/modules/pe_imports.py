@@ -327,7 +327,7 @@ class PeImports:
             functions: dict[int, Any] = {}
             for place, (name, ordinal, rva) in enumerate(entries):
                 # An RVA of 0 (a zeroed first thunk) is reported undefined, as the reference does: across
-                # 435,999 reference import entries none is 0 (identity proof, 2026-10-30).
+                # 435,999 reference import entries none is 0 (identity proof).
                 record: dict[str, Any] = {"rva": rva} if rva else {}
                 if name is not None:
                     record["name"] = name

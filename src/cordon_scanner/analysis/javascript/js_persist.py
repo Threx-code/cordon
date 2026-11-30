@@ -63,7 +63,7 @@ class JsPersistence:
 
     #: Calls that remove what they are given. Deleting a LaunchAgent or a unit file undoes a
     #: foothold, it plants none: shelf-drive's uninstall removed its own LaunchAgent and was blocked as
-    #: persistence (cordon-a0's false-alarm read, 1 Nov). A process started with the path is still a
+    #: persistence. A process started with the path is still a
     #: write: `_sink_kind` below keeps `process` and `execute` for these as for the reads.
     REMOVES: ClassVar[frozenset[str]] = frozenset(
         {"rm", "rmSync", "unlink", "unlinkSync", "rmdir", "rmdirSync", "remove", "removeSync"}

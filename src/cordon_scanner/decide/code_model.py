@@ -24,7 +24,7 @@ class CodePackageStep:
     finding never feeds the verdict model's features (no echo, item 46), and is its own evidence
     family (item 45)."""
 
-    #: The operating point (notes/47; cordon-47, 1 Nov): the 0.1% false-alarm budget of the shipped
+    #: The operating point: the 0.1% false-alarm budget of the shipped
     #: weights' own test half, threshold 0.9964 -- 19 of 619 test misses for 2 of 13,462 benign
     #: (+0.015 points), 133 of 619 jointly with code reuse (scratchpad i47/table-mil-r.txt). It
     #: blocks there and says nothing below it, so it adds no warnings. If the A/B's benign cost

@@ -1,5 +1,5 @@
 """The configuration that adds Cordon's MCP server to each agent, as each agent's documentation
-gives its format (checked 2026-11-21).
+gives its format.
 
 `cordon-scanner mcp config --client <name>` prints one. Nothing here writes an agent's
 configuration: changing what an agent runs is the user's decision, made by pasting or running it.

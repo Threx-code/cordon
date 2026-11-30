@@ -64,7 +64,7 @@ _NAMED_DESCRIPTION: Final = re.compile(
 """`description: NAME`: a description held in a constant."""
 
 # `\r?` before the end: a Go server saved with Windows line endings was not read as a server at
-# all, and its poisoned tool descriptions drew nothing (4 Nov).
+# all, and its poisoned tool descriptions drew nothing.
 _GO_PACKAGE: Final = re.compile(r"(?m)^package[ \t]+[A-Za-z_]\w{0,60}[ \t]*\r?$")
 
 _GO_DESCRIPTION: Final = re.compile(r"\b(?:mcp\.)?(?:WithDescription|Description)[ \t]*\(")
@@ -787,7 +787,7 @@ class McpServerSource:
         a prompt template's or a sampling request's `{role: "user", content: {type: "text", text}}`.
         A tool's result (`CallToolResult.content`) is parts with no role, read as context the server
         supplies; a message is what the user's chosen prompt says to the agent, written to instruct
-        it (iflow-mcp's research prompt, a benign npm block; cordon-a0's false-alarm read, 1 Nov).
+        it (iflow-mcp's research prompt, a benign npm block).
         Reads back at most two unclosed braces and `_MESSAGE_REACH` characters."""
         floor, depth, opened = max(0, at - _MESSAGE_REACH), 0, []
         for index in range(at - 1, floor - 1, -1):

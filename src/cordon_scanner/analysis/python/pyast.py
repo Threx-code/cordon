@@ -273,7 +273,7 @@ class PythonAnalyzer(
             # Each of these records only at a call that sends (an egress primitive) or through a
             # helper holding one (`_handed_to_a_sender`): a file that sends nothing has none of
             # their findings, and was 4.7 s of azure_storage_blob's 8.8 s of Python analysis
-            # computing the flows that would have reached a send (measured 2026-10-31).
+            # computing the flows that would have reached a send.
             analyzer._identity_sent(tree)
             analyzer._environment_sent(tree)
             analyzer._secret_sent(tree)

@@ -20,7 +20,7 @@ STRING_CHARS = 10 << 20
 """The longest string a record may hold: the largest file a scan reads by default
 (`Limits.max_file_bytes`), since a field read from a file is never longer than it. The whole
 document is bounded on its own (`DOCUMENT_BYTES`). At 65,536 one `postinstall` past 64 KiB refused the
-context document, and the whole scan was incomplete (the detector-growth probe, 5 Nov)."""
+context document, and the whole scan was incomplete (the detector-growth probe)."""
 
 
 class Codec:

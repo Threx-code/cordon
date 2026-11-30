@@ -512,7 +512,7 @@ class Ceilings:
         findings: list[Finding], units: list[FileUnit], ctx: ScanContext
     ) -> list[Finding]:
         """Suspicious findings in a repository file nothing runs on its own, reported below the
-        gate (review 98, option A, 2026-10-17).
+        gate (review 98, option A).
 
         A repository is scanned before someone builds or opens it. What runs then, unasked, is
         the attack surface: the install hooks and what they import, the build definitions, the

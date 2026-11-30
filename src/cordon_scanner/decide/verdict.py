@@ -289,7 +289,7 @@ class Verdict:
 
     _PYPI: ClassVar[re.Pattern[str]] = re.compile(r"^[^/]+/PKG-INFO$|^[^/]+\.dist-info/METADATA$")
     #: Each ecosystem's layout, read on the outermost archive only (a jar bundled in a Gradle
-    #: repository is not a Maven release), measured on the benign corpus (2026-10-19). Release
+    #: repository is not a Maven release), measured on the benign corpus. Release
     #: formats first: a gem's `metadata.gz`, a crate's `Cargo.toml.orig`, a nupkg's `.nuspec`, a
     #: jar's manifest, a Go module zip, a conda package's `info/`, a Hex tarball, an Ansible
     #: collection's `FILES.json`, an image export. Then project layouts, one directory deep at most.
@@ -412,7 +412,7 @@ class Verdict:
         clears the line, and never when it is kept as untrained (`keep`), floored, or is not a code
         finding already at or below a warning. In a repository scan (no published-package format)
         a MALICIOUS finding is never lowered: the model was fitted on packages, and a repository
-        that also holds a `.mcp.json` is scored in area `mcp` (found 2026-10-28)."""
+        that also holds a `.mcp.json` is scored in area `mcp`."""
         if score >= block or not liftable:
             return False
         if repository and category is Category.MALICIOUS:

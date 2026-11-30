@@ -116,7 +116,7 @@ class Spill:
     def _running_on_windows(pid: int) -> bool:  # pragma: no cover - only Windows calls this
         """Whether `pid` runs, asked of the kernel. Never `os.kill(pid, 0)` here: on Windows signal 0
         is CTRL_C_EVENT, so it sent Ctrl+C to every process on the console (each Windows test job
-        ended with a KeyboardInterrupt after its last test, 5 Nov)."""
+        ended with a KeyboardInterrupt after its last test)."""
         import ctypes
 
         kernel = ctypes.WinDLL("kernel32", use_last_error=True)  # type: ignore[attr-defined]

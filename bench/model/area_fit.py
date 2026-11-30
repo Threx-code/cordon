@@ -162,7 +162,7 @@ class AreaFit:
     #: splitting on one would let load move a block score. `cov:capped` is the per-file wall-clock
     #: budget (OPERATIONAL.FILE.TIMEOUT, `VerdictFeatures.COVERAGE_RULES`); it leaves this list when
     #: the outer-layer team's deterministic work budget makes it a property of the file. Measured
-    #: 2026-10-31 on the 93488958 reference rows: 437 rows carry it and no shipped tree splits on it.
+    #: On the 93488958 reference rows: 437 rows carry it and no shipped tree splits on it.
     LOAD_DEPENDENT: ClassVar[frozenset[str]] = frozenset({"cov:capped"})
 
     @staticmethod

@@ -183,7 +183,7 @@ class ParallelScanner:
 
     #: What each worker may use (item 28). The memory limit is a constant, never a share of the
     #: machine (review 28), measured on the seven gate heavy units and the 13,551-member package
-    #: (note 80, 3 Nov): the largest worker's address-space peak was 1,691 MB (cdktn), then 1,108,
+    #: (note 80): the largest worker's address-space peak was 1,691 MB (cdktn), then 1,108,
     #: 726, 586, 490, 408, 319 and 214 MB; 4 GiB is 2.4 times the worst. A unit past it raises
     #: MemoryError in its own worker and ends as a named gap. The CPU budget is ten times the worst
     #: measured rate (106 us a byte, the chain matcher) with a floor: a backstop that a benign unit

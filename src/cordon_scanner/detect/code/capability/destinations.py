@@ -218,7 +218,7 @@ class DestinationLabels:
 
         # The spans are worked out at the first candidate, not before: the prefilter passes far
         # more files than the matcher finds a host in, and on those the spans were most of the
-        # time (a 4 MB API model: 1.6 s of spans, then no candidate; measured 2026-10-31).
+        # time (a 4 MB API model: 1.6 s of spans, then no candidate).
         # Block comments are asked of `FileContent.in_block_comment`, indexed once per file.
         ignore: tuple[tuple[int, int], ...] | None = None
         data: tuple[tuple[int, int], ...] = ()

@@ -346,7 +346,7 @@ class Graph:
         builds one and asks for every manifest with it), the signature kept once for each distinct
         view: an entry of `_parsed` holds the id, not the view. Holding each view in every entry
         kept 18,543 paths and contents for each of 10,475 Terraform manifests in one repository,
-        and ended the scan at 8 GB (2026-10-31). The mapping is kept with its id, so the contents
+        and ended the scan at 8 GB. The mapping is kept with its id, so the contents
         it names stay alive and no id is reused within the scan.
 
         Relied on: a mapping is not changed once asked about, since its view is answered from its

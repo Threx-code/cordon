@@ -2,7 +2,7 @@
 
 The command line builds its parser for every command, a scan included, and found this front end by
 entry point on `mcp.server:Server`, so every scan imported the MCP server and its tools to describe
-one subcommand (0.13 s of a pre-commit scan's start, 4 Nov). This class describes the command and
+one subcommand (0.13 s of a pre-commit scan's start). This class describes the command and
 imports the server only when `mcp` runs.
 """
 

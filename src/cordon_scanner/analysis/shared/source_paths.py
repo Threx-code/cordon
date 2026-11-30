@@ -346,7 +346,7 @@ class SourcePaths:
         MALICIOUS, or a posture rule that names an act (a download piped to a shell in a Makefile declares egress and
         spawn, and is a dropper however it is filed) -- never in a
         published package, and never in a file an install hook, an entry point, their closures or an
-        agent runs (fail-open audit, 2 Nov, option B): the judgement is read from text the file's
+        agent runs (fail-open audit, option B): the judgement is read from text the file's
         author writes, so an attacker's own file could otherwise lower its own findings. Rule
         corpora's false alarms on attack findings are the known cost; they are handled, if at all,
         by a mechanism the scanned text cannot supply."""
@@ -378,7 +378,7 @@ class SourcePaths:
     def is_documentation_here(path: str, ctx: EntryPaths) -> bool:
         """`is_documentation`, except for a file something runs: a path ceiling applies to an
         unreached file, and reached code is graded as code (item 36's rule, the modelling team's
-        ruling, 1 Nov). `node lib/run.md` in a lifecycle script runs the .md, so its findings are
+        ruling). `node lib/run.md` in a lifecycle script runs the .md, so its findings are
         not documentation's, whatever its name; nor is a published package's import entry."""
         if path in ctx.install_hook_paths or path in ctx.import_entry_paths:
             return False

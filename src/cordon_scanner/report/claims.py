@@ -107,7 +107,7 @@ _POLICY_PREFIXES: tuple[str, ...] = (
     "SUSPECT.DOCKERFILE.",
     "SUSPECT.CI.",
     "SUSPECT.CONTAINER.",
-    # D3 (lead, 2026-11-09): provenance and integrity.
+    # D3: provenance and integrity.
     "SUSPECT.PACKAGE.NAME_RISK.",
     "SUSPECT.PACKAGE.PLACEHOLDER_RELEASE.",
     "SUSPECT.PACKAGE.PROVENANCE.",
@@ -140,9 +140,9 @@ _POLICY_PREFIXES: tuple[str, ...] = (
     "SUSPECT.AGENT.PLUGIN_SOURCE.",
     "SUSPECT.AGENT.ATR.MODEL_SECURITY.",
     # A file that stopped the rule engine before an answer: a fail-closed incomplete scan, which
-    # claims neither malware nor behaviour (lead, 2026-11-09).
+    # claims neither malware nor behaviour.
     "SUSPECT.RULEFILE.UNMATCHED.",
-    # D3 boundary (lead, 2026-11-09): name similarity alone is not proof of deception.
+    # D3 boundary: name similarity alone is not proof of deception.
     "SUSPECT.TYPOSQUAT.",
     "SUSPECT.DEPENDENCY.TYPOSQUAT.",
     "SUSPECT.DEPENDENCY.HALLUCINATED.",
@@ -249,7 +249,7 @@ _SIGNALS_BY_PREFIX: tuple[tuple[str, frozenset[Signal]], ...] = tuple(
         ("SUSPECT.MCP.TOOL_SQUATTING.", {_S.CONCEAL}),
         ("SUSPECT.PACKAGE.STARJACKING.", {_S.CONCEAL}),
         ("SUSPECT.PACKAGE.MANIFEST_CONFUSION.", {_S.CONCEAL}),
-        # Agent text and skills (package-37's mapping, §9).
+        # Agent text and skills (§9).
         ("SUSPECT.AGENT.HIDDEN_TEXT.", {_S.CONCEAL}),
         ("SUSPECT.AGENT.HIDDEN_INSTRUCTION.", {_S.CONCEAL}),
         ("SUSPECT.AGENT.HIDDEN_DIRECTIVE.", {_S.CONCEAL}),

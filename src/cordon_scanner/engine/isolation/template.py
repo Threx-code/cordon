@@ -113,7 +113,7 @@ class TemplateMain:
         A fork copies every descriptor, close-on-exec or not, so each worker held whatever the host
         had open at the template's start: another scan's template and worker channels, a connection
         a caller left open. A worker reading scanned content holds no channel but its own (macOS CI:
-        a worker held 3 sockets, 5 Nov). Sockets only: a file or a pipe the host opened may be state
+        a worker held 3 sockets). Sockets only: a file or a pipe the host opened may be state
         a detector reads. The standard streams (0 to 2) are the host's and stay.
 
         Each is replaced by /dev/null, not freed: the host's socket objects are copied here too, and

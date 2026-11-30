@@ -46,7 +46,7 @@ from cordon_scanner.version import USER_AGENT
 HOST: Final = "https://sum.golang.org"
 NAME: Final = "sum.golang.org"
 #: The database's public key, as `go` itself pins it (`knownGOSUMDB` in cmd/go/internal/modfetch/key.go of the Go source,
-#: `sum.golang.org+033de0ae+<key>`, read 2026-11-26): a type byte 0x01 then the Ed25519 key.
+#: `sum.golang.org+033de0ae+<key>`): a type byte 0x01 then the Ed25519 key.
 KEY: Final = "Ac4zctda0e5eza+HJyk9SxEdh+s3Ux18htTTAD8OuAn8"
 HEIGHT: Final = 8
 TILE: Final = 1 << HEIGHT

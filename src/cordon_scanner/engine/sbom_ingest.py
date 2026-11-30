@@ -7,7 +7,7 @@ document's dependency graph -- and every record says it came from that document 
 wrote it. The advisory, malware, licence, policy and (with --online) registry checks then run on
 the components as they would on a lockfile's.
 
-Which tools write which Package URL types was read from their own source, not guessed (2026-11-27): anchore/syft
+Which tools write which Package URL types was read from their own source, not guessed: anchore/syft
 `syft/pkg/type.go` (main) writes `pkg:terraform` and `pkg:nix` and has no Helm or Ansible type; aquasecurity/trivy
 `pkg/purl/purl.go` (main) names none of Helm, Terraform, Ansible or Nix; CycloneDX/cdxgen 13.9.0 (commit 773e4040f62a,
 `lib/` searched whole) writes Terraform providers and modules and Nix flake inputs as `pkg:generic/...` with a

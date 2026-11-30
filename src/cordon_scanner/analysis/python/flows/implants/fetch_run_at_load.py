@@ -7,7 +7,7 @@ beside the download in a thread the import starts. Each half alone is ordinary -
 licence ping, a query of the machine's own tools -- and neither alone is reported here; it is the two
 together in what the import runs.
 
-Measured at the flow (14 Nov, the 0.8.0 combined gate's rows): in a package's top-level `__init__.py`
+Measured at the flow (the 0.8.0 combined gate's rows): in a package's top-level `__init__.py`
 it newly catches 11 half-A PyPI malware the rules passed, for 2 of 16,828 benign packages; in a
 `setup.py`, 7 for 1. In other modules it was 6 for 26, so the rules read only those two entries
 (`MALWARE.IMPORT.FETCH_RUN.001`, `MALWARE.INSTALL.FETCH_RUN.001`). What runs at load is what `PersistAtLoad.load_time_lines`
@@ -22,7 +22,7 @@ neither is a tool asked only for its version or help -- an argument list whose e
 the program is such a flag (`[cc, '--version']`, a setup script checking its compiler) -- unless the
 program is something the file fetched to (a name or literal path the fetch was given or assigned to),
 which `[path, '--version']` still starts. A shell string is never read as a query: it can chain
-anything after the flag. Measured 14 Nov: 1 of the 3 benign packages the rules newly blocked (two
+anything after the flag. Measured: 1 of the 3 benign packages the rules newly blocked (two
 readers: scanner error) was this compiler check beside a header download. A fetch
 is a request made with `requests`, `httpx`, `urllib.request` or `http.client`, through whatever name
 the file imported it as.

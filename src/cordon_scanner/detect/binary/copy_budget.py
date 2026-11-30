@@ -1,4 +1,4 @@
-"""The scan's budget for the binary readers' owned whole copies (notes/74 addendum, cordon-47's design (b)).
+"""The scan's budget for the binary readers' owned whole copies (design (b) of the copy-budget notes).
 
 Each worker of a scan may copy a whole binary member for its readers (`whole_bytes.py`). Several at once
 raised a pair's memory.peak from 2.94 GB to 5.21 GB, with no unit costing more alone. So every copy of
@@ -14,7 +14,7 @@ one scan, in every worker, holds slots of one budget first:
 ```
 
 With no directory (a scan that set none up) there is no budget, and every copy is made as before. The slots are
-`FileLocks`: `flock` on POSIX, `msvcrt.locking` on Windows, where there was no budget until 4 Nov.
+`FileLocks`: `flock` on POSIX, `msvcrt.locking` on Windows, where there was no budget.
 """
 
 from __future__ import annotations

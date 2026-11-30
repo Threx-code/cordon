@@ -2,8 +2,7 @@
 cross-file half of `DecodedDrops._carried_parameters`.
 
 `pkg/drop.py: def drop(blob): ...decode, write, run` called as `drop(BLOB)` from `pkg/__init__.py`
-after `from .drop import drop` drops a payload the package carries, one file over (the lead,
-2026-11-11). This pass reads every Python file of the package once, finds each call of a function
+after `from .drop import drop` drops a payload the package carries, one file over. This pass reads every Python file of the package once, finds each call of a function
 imported from another of its files, and records the positions that call passes a literal, a module
 name or attribute, a call over those, or a file read. The defining file's analyser then counts those
 parameters as carried. Parsed, never executed; only files present in the scan are followed.

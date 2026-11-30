@@ -161,7 +161,7 @@ class Incoming:
         `INCOMING_ENV`; `ext::` remote helpers, which run a program named in a URL, are refused.
         The filesystem monitor is off: with `core.fsmonitor` on (Git for Windows' daemon, or a
         hook), git started a process inside the clone being checked, which on Windows kept the
-        directory open so a blocked clone could not be removed (WinError 32, 4 Nov).
+        directory open so a blocked clone could not be removed (WinError 32).
         """
         from cordon_scanner.sources.registry import GitRepository
 
@@ -240,7 +240,7 @@ class Incoming:
             return None
         # Closed before anything is removed: its `git cat-file --batch` child runs with the clone as
         # its working directory, and on Windows a directory a live process stands in cannot be
-        # deleted, so a blocked clone stayed on disk and the command failed (WinError 32, 4 Nov).
+        # deleted, so a blocked clone stayed on disk and the command failed (WinError 32).
         repository = GitRepository(root)
         try:
             check = cls.check(repository, head, config)

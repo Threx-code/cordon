@@ -300,7 +300,7 @@ class BinaryDetector(BaseDetector):
         own_format = self.named_by_its_own_format(content.path, judged)
         # The scan's own recovery of an obfuscated file is text this scan wrote under a name it chose:
         # its bytes contradict no name the package gave (bcoin's `wsproxy.js#deobfuscated.js`, a
-        # benign npm block; cordon-a0's false-alarm read, 1 Nov). The shipped file is judged itself.
+        # benign npm block). The shipped file is judged itself.
         recovered = ContainerPaths.is_recovered(content.path)
         mismatch = (
             None
@@ -398,8 +398,8 @@ class BinaryDetector(BaseDetector):
                 and self._is_a_note(judged)
             ):
                 # A sentence where the program will go: `bin/tool.exe` holding "the native binary is
-                # installed here by install.cjs" (hypertask, a benign npm block; cordon-a0's
-                # false-alarm read, 1 Nov). Windows refuses to start a file that is not PE, and no
+                # installed here by install.cjs" (hypertask, a benign npm block).
+                # Windows refuses to start a file that is not PE, and no
                 # interpreter is handed prose. An encrypted or encoded stage has no words and code
                 # reads as code, so both keep the declared grade.
                 finding = replace(

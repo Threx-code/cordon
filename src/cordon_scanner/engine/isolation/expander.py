@@ -63,7 +63,7 @@ class SpillDirectory:
     LOCK: ClassVar[str] = ".scan.lock"
     #: Written once the lock is held, and judged only then. A sweep in the window between the lock
     #: file's creation and its lock saw a free lock and removed a live scan's directory, and the
-    #: members it held: a .deb's data.tar.gz went unread under four test workers at once (5 Nov).
+    #: members it held: a .deb's data.tar.gz went unread under four test workers at once.
     READY: ClassVar[str] = ".scan.ready"
     #: A directory without a lock to test (a platform with no `flock`, or one caught between its
     #: creation and its lock) is swept once it is older than this: no scan runs longer than a day.

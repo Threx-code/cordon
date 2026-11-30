@@ -142,7 +142,7 @@ class Worker:
     #: Seconds a worker has to say it is ready. One that has not by then ends as a worker that
     #: ended before it was ready: tried once more, and a scan none can start is a scanner error.
     #: Without it a worker hung before it was ready, holding no unit, was waited for without a
-    #: timeout (macOS CI: a one-file scan spent its whole 900 s budget, 5 Nov).
+    #: timeout (macOS CI: a one-file scan spent its whole 900 s budget).
     START_BACKSTOP: ClassVar[float] = 120.0
 
     #: Seconds before the backstop at which a worker not yet ready writes its threads' stacks
@@ -248,8 +248,7 @@ class Worker:
         """Why no worker could start, from the last one tried. `ended`: the supervisor ended it, a
         worker still alive at the start backstop, rather than it ending by itself. Both show as
         SIGKILL (exit -9) once it is gone, so the message says which, and when: macOS CI's "died,
-        exit -9" could not tell a worker hung at its start from one the system killed
-        (2026-11-14)."""
+        exit -9" could not tell a worker hung at its start from one the system killed."""
         after = f"{time.monotonic() - worker.started_at:.0f} s after it started"
         how = (
             f"no ready message within {worker.backstop:.0f} s, ended by the start backstop"
@@ -270,7 +269,7 @@ class Worker:
             return Reason.MEMORY
         # SIGXCPU only where the platform has it: the old fallback, `-getattr(signal, "SIGXCPU", -1)`,
         # was 1 on Windows, so every worker there that exited with code 1 -- an ordinary failure --
-        # was reported as a unit past its CPU budget (Windows CI, 2026-11-15).
+        # was reported as a unit past its CPU budget (Windows CI).
         sigxcpu = getattr(signal, "SIGXCPU", None)
         if (sigxcpu is not None and code == -sigxcpu) or self.past_cpu_budget():
             return Reason.CPU
@@ -280,7 +279,7 @@ class Worker:
         """Windows: it ended holding a unit that had used its whole CPU budget, which is the Job
         Object's per-process time limit ending it (`JobLimits.cpu_for_next`). Read from its user
         time, what the system documents checking; the exit code it then gives is not documented,
-        and on Windows CI it was not ERROR_NOT_ENOUGH_QUOTA (2026-11-14). False elsewhere, where
+        and on Windows CI it was not ERROR_NOT_ENOUGH_QUOTA. False elsewhere, where
         SIGXCPU says it."""
         if self.user_at_give is None or self.unit is None:
             return False
@@ -325,7 +324,7 @@ class WorkerMain:
         # not start processes: a detector's nested scan (an MCP server's installed copy,
         # `ScanContext.nested_scan`) starts its own workers. The worker clears the flag on itself:
         # on Windows the MCP package check failed on every file ("daemonic processes are not
-        # allowed to have children", 5 Nov). Spawned non-daemonic instead, they are joined, not
+        # allowed to have children"). Spawned non-daemonic instead, they are joined, not
         # ended, when their parent exits; the Windows test job ended interrupted at its exit.
         multiprocessing.current_process().daemon = False
         isolation = Limits.apply(bounds)
@@ -686,7 +685,7 @@ class Supervisor:
 
     #: Seconds an idle worker told to stop has to end on its own before it is killed: it reads
     #: the stop and returns at once. Killed straight after the message, none ever finished its own
-    #: way out (the test suite's coverage of worker code was lost there, 5 Nov).
+    #: way out (the test suite's coverage of worker code was lost there).
     STOP_GRACE: ClassVar[float] = 2.0
 
     @staticmethod

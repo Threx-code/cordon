@@ -6,8 +6,7 @@ each time any interpreter starts has an implant's shape, whatever it sends today
 (data_proxy_for_test 0.1.1: `import mcp_proxy.caching`, which downloads at module level).
 
 `AST.PY.STARTUP_CODE`: a `.pth` import line that calls anything outside import machinery. The machinery
-is what the benign census of 17,337 packages' `.pth` lines does (2026-11-11, cordon-ef-results
-/security/pth): imports, the distutils-precedence shim, `_virtualenv`, the namespace-package lines,
+is what the benign census of 17,337 packages' `.pth` lines does (the `.pth` census): imports, the distutils-precedence shim, `_virtualenv`, the namespace-package lines,
 `sys.path` edits, `site.addsitedir`, importlib finders, and `exec` of a string literal (pytest-cov's
 and coverage's shims, whose code the analyser reads as it reads any literal). chroma_client 0.5.7's
 line resets the process umask in every interpreter.

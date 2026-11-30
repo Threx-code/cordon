@@ -1,4 +1,4 @@
-"""Programs an install has no reason to start (install-time acts, group B, 2026-11-10).
+"""Programs an install has no reason to start (install-time acts, group B).
 
 A `setup.py` or a wired install command runs build tooling: compilers, build systems, git,
 package managers, interpreters. Across 50,010 benign PyPI sdists, 1,300 setup.py files start a

@@ -109,7 +109,7 @@ class EnvironmentCarry:
             if isinstance(func, ast.Attribute) and whole(func.value):
                 return func.attr not in KEYED_METHODS
             # A child process's `env=` is consumed by the child: the Popen or CompletedProcess
-            # that comes back is not the environment (pull-request-view, review 2026-11-09).
+            # that comes back is not the environment (pull-request-view).
             spawned = starts_child(call)
             arguments = [
                 *call.args,
@@ -155,7 +155,7 @@ class EnvironmentCarry:
 
     @staticmethod
     def _by_shape(node: ast.AST, whole: Callable[[ast.AST], bool]) -> bool | None:
-        """What a node's own shape decides, None where its parts do (review 2026-11-10).
+        """What a node's own shape decides, None where its parts do.
 
         * `E = os.environ.get`: a bound keyed method reads one setting per call; it is not the
           environment (delegate-router). `items = os.environ.items` still is.
@@ -428,7 +428,7 @@ class DataFlows(SecretSources, HiddenDestinations):
     def _child_env(self, node: ast.AST | None, parents: dict[int, ast.AST]) -> bool:
         """`env=` of a call that starts a child process. The same keyword on any other callee is
         an argument like any other, and is followed: a function named anything can be handed
-        `env=dict(os.environ)` and send it (review 2026-11-09)."""
+        `env=dict(os.environ)` and send it."""
         if not (isinstance(node, ast.keyword) and node.arg == "env"):
             return False
         call = parents.get(id(node))

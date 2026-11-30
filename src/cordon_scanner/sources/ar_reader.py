@@ -2,7 +2,7 @@
 
 ar was in item 53's list of formats no reader opens, and gapping it would have made every native-addon
 package incomplete: 22 of the 29 benign npm units with such a member ship a static library (the
-benign cost, 1 Nov). The format needs no library: an 8-byte magic, then members each behind a 60-byte
+benign cost). The format needs no library: an 8-byte magic, then members each behind a 60-byte
 header, padded to an even offset.
 
 ```

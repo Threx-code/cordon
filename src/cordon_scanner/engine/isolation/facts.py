@@ -3,7 +3,7 @@
 The parent never parses scanned content, so what it needs to know across files (what a hook-run file
 imports, what a script requires) is read in the worker and sent back as facts. The channel is where a
 worker's output becomes the parent's input, and the worker is where hostile content lives, so a fact
-is held to three rules on the way in (cordon-47, 1 Nov):
+is held to three rules on the way in:
 
 ```
   worker: WorkerFacts.add(kind, value)  per unit  ──►  json.dumps  (plain data, or nothing crosses)
@@ -33,7 +33,7 @@ PER_CONTENT_BYTE = 4
 """Bytes of facts a scan may hold beyond SCAN_BYTES for each byte of content it read: the parent's
 memory for facts stays a fixed multiple of the content it already holds, at any scale. A flat 64 MiB
 refused the facts of 15,229 files of a 50,000-file repository (about 0.8 bytes of facts for each byte
-of its JavaScript), so the scan was incomplete and none of those files was ever cached (5 Nov)."""
+of its JavaScript), so the scan was incomplete and none of those files was ever cached."""
 MAX_DEPTH = 4
 """The deepest a facts payload nests: a mapping of kinds, a list of facts, a fact's fields (3), and one
 level of slack. Each declared shape is at most 3 deep."""
@@ -149,7 +149,7 @@ class JsShapes:
     @staticmethod
     def label(value: Any) -> bool:
         # Compiled and loaded once: called for every summary of every file, 1.2 million times on
-        # a warm 20,000-file scan, it re-ran two imports and a pattern-cache lookup each time (4 Nov).
+        # a warm 20,000-file scan, it re-ran two imports and a pattern-cache lookup each time.
         if JsShapes._LABEL is None or JsShapes._SOURCES is None:
             from cordon_scanner.analysis.javascript.flow.vocabulary import SOURCES
 
@@ -376,7 +376,7 @@ class Facts:
             return None, f"the scan's facts passed {budget} bytes"
         if Facts.depth(text) > MAX_DEPTH:
             # Before decoding: CPython's decoder recurses per level and raises RecursionError on a
-            # deep payload a fraction of FILE_BYTES long (cordon-47's review).
+            # deep payload a fraction of FILE_BYTES long.
             return None, "facts nested past the declared shapes' depth"
         try:
             decoded = json.loads(text)

@@ -180,7 +180,7 @@ class Watch:
             # Each place under its real path too: Homebrew's Python names its standard library
             # through a symlink (/opt/homebrew/opt/...) while its modules load from the Cellar, so a
             # module imported during a file's inspection read as outside the package and that file
-            # was never cached on macOS (4 Nov). Resolved once, here, not on every audited open.
+            # was never cached on macOS. Resolved once, here, not on every audited open.
             places |= {os.path.realpath(place) for place in places}
             cls._allowed = tuple(Watch.absolute(place) + os.sep for place in sorted(places))
             # The per-machine evidence key, loaded once per process on first use -- which was
@@ -193,7 +193,7 @@ class Watch:
             # The ecosystem facts, found through an entry point: `entry_points()` lists every
             # directory on sys.path (the working directory under `python -m`, the script's own
             # directory, site-packages), a read outside the package that kept each worker's first
-            # file out of the cache (4 Nov; a one-file scan never hit). Loaded here, once, too.
+            # file out of the cache (a one-file scan never hit). Loaded here, once, too.
             EcosystemFactsProvider.facts()
             sys.addaudithook(cls._audit)
             cls._installed = True

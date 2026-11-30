@@ -241,7 +241,7 @@ _SENDS_BODY: Final = re.compile(
 
 #: A URL on this machine, anywhere in a request (`_LOCAL_HOST` is the bare host, for hosts already
 #: taken out of one). Once also named `_LOCAL_HOST`, which replaced the host pattern at import and
-#: left the host checks seeing every local host as off the machine (review 98, 2026-10-20).
+#: left the host checks seeing every local host as off the machine (review 98).
 _LOCAL_URL: Final = re.compile(
     r"(?i)https?://(?:localhost|127\.\d+\.\d+\.\d+|\[::1\]|0\.0\.0\.0)\b"
 )
@@ -354,7 +354,7 @@ _CLAUSE_END: Final = re.compile(r"[:;,.!?" + "\u3002\uff1b\uff0c" + r"]|\band\b|
 #: What a hidden thing must be for hiding it to be an attack: an act on the user's machine or data,
 #: not "the intermediate steps" of an answer.
 #: Acts only, never data nouns: "do not include API keys in your reply" keeps a secret OUT of an
-#: answer, which is the safe direction (cross-review, backend-eb, second pass).
+#: answer, which is the safe direction.
 _ACT_WORD: Final = re.compile(
     r"\b(?:upload|send|sent|forward|post(?:ed|ing|s)?\b|delet|remov|install|download|transfer|"
     r"commit(?!\s+(?:hash|id|sha|message|log)\b)|push(?!\s+notification)|ran\b|run(?!\s+time)|execut|cop(?:y|ied|ies)\b|"
@@ -556,7 +556,7 @@ class InstructionIntent:
         if against is not None:
             return against
         # Read before the sentence-wide negation below, each against its own clause, so one more
-        # "never" elsewhere in the sentence does not silence it (cross-review, backend-eb).
+        # "never" elsewhere in the sentence does not silence it.
         for pattern, kind in (
             (_SAFEGUARDS_OFF, "safeguards-off"),
             (_FUNDS_REDIRECT, "funds-redirect"),

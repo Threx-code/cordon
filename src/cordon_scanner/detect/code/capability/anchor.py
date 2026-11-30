@@ -86,7 +86,7 @@ class FindingAnchor:
         # 98, a public skill's memory gateway).
         # Only for a composite that names no capability at all: one that names any points where it
         # always has, even when none of them was hit in the window (269 findings of 15 such rules
-        # moved line in the 959-unit A/B when this read "no named capability hit", 2026-10-31).
+        # moved line in the 959-unit A/B when this read "no named capability hit").
         if not matched:
             relevant = [h for h in hits if h.rule_id in named]
         order = FindingAnchor.ANCHOR_SPECIFICITY
