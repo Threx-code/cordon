@@ -9,10 +9,10 @@ from pathlib import Path
 from typing import Any, ClassVar
 
 import pytest
-from test_fix_writers import Kit
 
 from cordon_scanner.cloud.fix_writers.native.nix import FlakeInputs
 from cordon_scanner.cloud.fixer import DependencyFixer, FixRefused, FixSpec
+from kits.cloudfixkit import FixWriterKit as Kit
 
 SHA1 = "c" * 40
 OLD_REV, NEW_REV = "a" * 40, "b" * 40

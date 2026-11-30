@@ -5,8 +5,6 @@ git's order against NAR's; held back only while an earlier-sorting entry could s
 
 from __future__ import annotations
 
-import base64
-import hashlib
 import io
 import json
 import random
@@ -17,105 +15,11 @@ from typing import Any
 import pytest
 
 from cordon_scanner.cloud.fix_builders.hosts.nar_stream import NarRefused, NarStream
+from kits.cloudfixkit import Chunks as Kit
+from kits.cloudfixkit import Reference, Trees
 from support import ROOT
 
 GIT = ROOT / "tests" / "unit" / "cloud" / "fixes" / "git_captures"
-
-
-class Reference:
-    """The hash computed the plain way, from the whole tree in memory: what the streaming one must equal."""
-
-    @staticmethod
-    def string(value: bytes) -> bytes:
-        return len(value).to_bytes(8, "little") + value + b"\0" * (-len(value) % 8)
-
-    @classmethod
-    def node(cls, node: Any, digest: Any) -> None:
-        s = cls.string
-        digest.update(s(b"(") + s(b"type"))
-        if isinstance(node, dict):
-            digest.update(s(b"directory"))
-            for name in sorted(node):
-                digest.update(s(b"entry") + s(b"(") + s(b"name") + s(name) + s(b"node"))
-                cls.node(node[name], digest)
-                digest.update(s(b")"))
-        elif isinstance(node, bytes):
-            digest.update(s(b"symlink") + s(b"target") + s(node))
-        else:
-            executable, contents = node
-            digest.update(s(b"regular"))
-            if executable:
-                digest.update(s(b"executable") + s(b""))
-            digest.update(s(b"contents") + s(contents))
-        digest.update(s(b")"))
-
-    @classmethod
-    def of(cls, tree: dict) -> str:
-        digest = hashlib.sha256()
-        digest.update(cls.string(b"nix-archive-1"))
-        cls.node(tree, digest)
-        return "sha256-" + base64.b64encode(digest.digest()).decode()
-
-
-class Trees:
-    """A tree as `{name: bytes contents | (executable, bytes) | b'->target' | {...}}`, and its tarball in git's order."""
-
-    @staticmethod
-    def entries(tree: dict, prefix: bytes = b"") -> list[tuple[bytes, Any]]:
-        out: list[tuple[bytes, Any]] = []
-        for name in sorted(tree, key=lambda n: n + b"/" if isinstance(tree[n], dict) else n):
-            node = tree[name]
-            path = prefix + name
-            out.append((path, node))
-            if isinstance(node, dict):
-                out.extend(Trees.entries(node, path + b"/"))
-        return out
-
-    @staticmethod
-    def tarball(tree: dict, *, top: str = "o-r-abc", order: list | None = None) -> bytes:
-        buffer = io.BytesIO()
-        with tarfile.open(fileobj=buffer, mode="w:gz") as tar:
-            top_info = tarfile.TarInfo(top + "/")
-            top_info.type, top_info.mode, top_info.mtime = tarfile.DIRTYPE, 0o755, 100
-            tar.addfile(top_info)
-            for path, node in order if order is not None else Trees.entries(tree):
-                info = tarfile.TarInfo(f"{top}/{path.decode()}")
-                info.mtime = 200
-                if isinstance(node, dict):
-                    info.type, info.mode = tarfile.DIRTYPE, 0o755
-                    tar.addfile(info)
-                elif isinstance(node, bytes) and node.startswith(b"->"):
-                    info.type, info.linkname, info.mode = (
-                        tarfile.SYMTYPE,
-                        node[2:].decode(),
-                        0o777,
-                    )
-                    tar.addfile(info)
-                else:
-                    executable, contents = node if isinstance(node, tuple) else (False, node)
-                    info.size, info.mode = len(contents), 0o755 if executable else 0o644
-                    tar.addfile(info, io.BytesIO(contents))
-        return buffer.getvalue()
-
-    @staticmethod
-    def reference(tree: dict) -> dict:
-        out: dict = {}
-        for name, node in tree.items():
-            if isinstance(node, dict):
-                out[name] = Trees.reference(node)
-            elif isinstance(node, bytes) and node.startswith(b"->"):
-                out[name] = node[2:]
-            else:
-                out[name] = node if isinstance(node, tuple) else (False, node)
-        return out
-
-
-class Kit:
-    """Helpers the tests below share."""
-
-    @staticmethod
-    def chunks(data: bytes, size: int = 1000) -> list[bytes]:
-        return [data[i : i + size] for i in range(0, len(data), size)]
 
 
 class TestRealTarballsAgainstRealLocks:

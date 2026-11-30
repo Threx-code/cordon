@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import hashlib
 import json
-import subprocess
 from pathlib import Path
 from typing import Any
 
@@ -23,14 +22,11 @@ from cordon_scanner.cloud.fix_builders.hosts.opam import OpamBuilder
 from cordon_scanner.cloud.fix_builders.hosts.swift import SwiftBuilder
 from cordon_scanner.cloud.fix_builders.hosts.vcpkg import VcpkgBuilder
 from cordon_scanner.cloud.fix_builders.hosts.vscode import VscodeBuilder
-from cordon_scanner.intel.base import PrivateRegistry
+from kits.cloudfixkit import BASELINE, HOST, FakeGit, Operator, Reg
 from support import ROOT
 
 FIXES = ROOT / "tests" / "unit" / "cloud" / "fixes"
 GIT = FIXES / "git_captures"
-HOST = "git.acme.test"
-SECRET = "s3cr3t-token-value"
-BASELINE = "ba33ef1a2fb3c6519e819cd767bb8fd1677f1323"
 
 
 class Captured:
@@ -47,70 +43,6 @@ class Captured:
     @staticmethod
     def bytes(name: str) -> bytes:
         return (GIT / name).read_bytes()
-
-
-class FakeGit:
-    """What git printed for each of its commands, by command; every command and environment it was run with is kept."""
-
-    def __init__(
-        self,
-        *,
-        tags: dict[str, str] | None = None,
-        trees: dict[str, str] | None = None,
-        blobs: dict[str, bytes] | None = None,
-    ) -> None:
-        self.tags, self.trees, self.blobs = tags or {}, trees or {}, blobs or {}
-        self.runs: list[tuple[list[str], dict[str, str]]] = []
-
-    def __call__(self, command: list[str], **keywords: Any) -> subprocess.CompletedProcess[bytes]:
-        self.runs.append((list(command), dict(keywords["env"])))
-        words = [
-            w for i, w in enumerate(command) if i == 0 or (command[i - 1] != "-c" and w != "-c")
-        ]
-        verb = next(
-            w for w in words[1:] if w in ("ls-remote", "clone", "fetch", "ls-tree", "cat-file")
-        )
-        if verb in ("clone", "fetch"):
-            return subprocess.CompletedProcess(command, 0, b"", b"")
-        if verb == "ls-remote":
-            body = self.tags.get(command[-1])
-            return subprocess.CompletedProcess(
-                command,
-                0 if body is not None else 128,
-                (body or "").encode(),
-                b"" if body is not None else b"fatal: repository not found",
-            )
-        if verb == "ls-tree":
-            tree = command[-1]
-            names = self.trees.get(tree)
-            if names is None:
-                return subprocess.CompletedProcess(
-                    command, 128, b"", b"fatal: Not a valid object name"
-                )
-            return subprocess.CompletedProcess(
-                command,
-                0,
-                "\0".join(n for n in names.splitlines() if n).encode() + b"\0",
-                b"",
-            )
-        blob = self.blobs.get(command[-1])
-        if blob is None:
-            return subprocess.CompletedProcess(command, 128, b"", b"fatal: path does not exist")
-        return subprocess.CompletedProcess(command, 0, blob, b"")
-
-
-class Reg:
-    @staticmethod
-    def of(base: str = f"https://{HOST}") -> PrivateRegistry:
-        return PrivateRegistry(base, "ACME_TOKEN")
-
-
-class Operator:
-    """The operator's token, in the variable they named."""
-
-    @pytest.fixture(autouse=True)
-    def operator_token(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.setenv("ACME_TOKEN", SECRET)
 
 
 class TestActions(Operator):

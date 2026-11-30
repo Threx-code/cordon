@@ -9,10 +9,10 @@ from pathlib import Path
 from typing import Any, ClassVar
 
 import pytest
-from test_fix_writers import Kit as WriterKit
 
 from cordon_scanner.cloud.fix_writers.infra.helm import SemverConstraints
 from cordon_scanner.cloud.fixer import DependencyFixer, FixRefused, FixSpec
+from kits.cloudfixkit import FixWriterKit as WriterKit
 from support import ROOT
 
 SUM = "a" * 64

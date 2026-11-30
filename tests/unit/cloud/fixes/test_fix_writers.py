@@ -12,39 +12,12 @@ from typing import Any, ClassVar
 import pytest
 
 from cordon_scanner.cloud.fixer import DependencyFixer, FixRefused, FixSpec
+from kits.cloudfixkit import H1, H1_MOD
+from kits.cloudfixkit import FixWriterKit as Kit
 from support import ROOT
 
 CHECKSUM_OLD = "a" * 64
 CHECKSUM_NEW = "b" * 64
-H1 = "h1:" + "A" * 43 + "="
-H1_MOD = "h1:" + "B" * 43 + "="
-
-
-class Kit:
-    @staticmethod
-    def options(
-        ecosystem: str, name: str, old: str, new: str, payload: dict[str, Any]
-    ) -> dict[str, Any]:
-        return {
-            "ecosystem": ecosystem,
-            "name": name,
-            "from_version": old,
-            "to_version": new,
-            "branch": f"cordon/fix-{name.replace('/', '-')}-{new}",
-            "commit_message": f"Bump {name} from {old} to {new}",
-            "payload": payload,
-        }
-
-    @staticmethod
-    def put(root: Path, files: dict[str, str]) -> None:
-        for name, text in files.items():
-            path = root / name
-            path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_bytes(text.encode("utf-8"))
-
-    @staticmethod
-    def get(root: Path, name: str) -> str:
-        return (root / name).read_bytes().decode("utf-8")
 
 
 class TestCargo:

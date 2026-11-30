@@ -8,10 +8,11 @@ from pathlib import Path
 from typing import Any, ClassVar
 
 import pytest
-from test_fix_writers import H1, H1_MOD, Kit
 
 from cordon_scanner.cloud.fix_writers.julia import JuliaCompat
 from cordon_scanner.cloud.fixer import DependencyFixer, FixRefused, FixSpec
+from kits.cloudfixkit import H1, H1_MOD
+from kits.cloudfixkit import FixWriterKit as Kit
 from support import ROOT
 
 SHA = "a" * 64

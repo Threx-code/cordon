@@ -14,34 +14,12 @@ import pytest
 from cordon_scanner.cloud import runner
 from cordon_scanner.cloud.fixer import FixRefused, FixSpec
 from cordon_scanner.intel.base import PrivateRegistry
-from cordon_scanner.intel.registries.private_registries import PrivateRegistries
+from kits.cloudfixkit import FakeRegistry
 
 HOST = "registry.acme.example"
 BASE = f"https://{HOST}/repo"
 INTEGRITY = "sha512-" + "C" * 86 + "=="
 SECRET = "s3cret-value"
-
-
-class FakeRegistry:
-    """Answers `PrivateRegistries.get` from a table of path -> body, and remembers what it was asked and with what."""
-
-    def __init__(self, monkeypatch: pytest.MonkeyPatch, answers: dict[str, Any]) -> None:
-        self.answers = {f"{BASE}{path}": body for path, body in answers.items()}
-        self.asked: list[tuple[str, str]] = []
-        monkeypatch.setenv("ACME_TOKEN", SECRET)
-        monkeypatch.setattr(PrivateRegistries, "get", staticmethod(self.get))
-
-    def get(
-        self, registry: PrivateRegistry, url: str, credential: str, *, accept: str = "", **_: Any
-    ) -> bytes:
-        from cordon_scanner.intel.registries.registry_client import PackageNotFound
-
-        self.asked.append((url, accept))
-        assert credential == SECRET and registry.host == HOST
-        if url not in self.answers:
-            raise PackageNotFound("no such package")
-        body = self.answers[url]
-        return body if isinstance(body, bytes) else json.dumps(body).encode()
 
 
 class Kit:

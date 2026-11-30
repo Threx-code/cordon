@@ -12,8 +12,6 @@ from pathlib import Path
 from typing import Any, ClassVar
 
 import pytest
-from test_git_host_builders import BASELINE, HOST, FakeGit, Operator, Reg
-from test_nix_private_host import SECRET
 
 from cordon_scanner.cloud.fix_builders import BuildRefused
 from cordon_scanner.cloud.fix_builders.git_host import GitHost
@@ -25,6 +23,7 @@ from cordon_scanner.cloud.fix_builders.hosts.vcpkg import VcpkgBuilder
 from cordon_scanner.cloud.fix_facts.base import FactsRefused
 from cordon_scanner.cloud.fix_facts.nix import NixFacts
 from cordon_scanner.intel.base import PrivateRegistry
+from kits.cloudfixkit import BASELINE, HOST, SECRET, FakeGit, Operator, Reg
 
 A, B, C, D = "a" * 40, "b" * 40, "c" * 40, "d" * 40
 URL = f"https://{HOST}/o/r.git"

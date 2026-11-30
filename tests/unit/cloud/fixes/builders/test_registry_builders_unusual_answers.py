@@ -6,8 +6,6 @@ from __future__ import annotations
 import json
 
 import pytest
-from test_git_host_builders import FakeGit, Operator, Reg
-from test_runner_builds import BASE, HOST, FakeRegistry
 
 from cordon_scanner.cloud.fix_builders import BuildRefused
 from cordon_scanner.cloud.fix_builders.composer import ComposerBuilder
@@ -19,6 +17,9 @@ from cordon_scanner.cloud.fix_builders.infra.bazel import BazelBuilder
 from cordon_scanner.cloud.fix_builders.infra.helm import HelmBuilder
 from cordon_scanner.cloud.fix_builders.pub import PubBuilder
 from cordon_scanner.intel.base import PrivateRegistry
+from kits.cloudfixkit import REGISTRY_BASE as BASE
+from kits.cloudfixkit import REGISTRY_HOST as HOST
+from kits.cloudfixkit import FakeGit, FakeRegistry, Operator, Reg
 
 REGISTRY = PrivateRegistry(BASE, "ACME_TOKEN")
 COMMIT = "c" * 40
