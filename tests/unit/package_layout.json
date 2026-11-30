@@ -1277,6 +1277,7 @@
   "test_declared_size_formats.py": "sources/archives",
   "test_zip_rebuild_edges.py": "sources/archives",
   "test_zip_entries_limits.py": "sources/archives",
+  "test_zip_repair_edges.py": "sources/archives",
   "test_zip_entries.py": "sources",
   "test_archive_typed_by_bytes.py": "sources",
   "test_unopenable_archives.py": "sources",
