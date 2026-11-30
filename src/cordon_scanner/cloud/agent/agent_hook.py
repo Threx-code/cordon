@@ -263,7 +263,9 @@ class AgentHook:
         if decision.state not in cls.DENIED:
             return cls.answer("allow")
         codes = ", ".join(decision.reason_codes)
-        message = f"Cordon denied this {call.what.replace('_', ' ')}: {decision.explanation.summary} ({codes})."
+        message = (
+            f"Cordon denied this {call.what.replace('_', ' ')}: {decision.summary_line} ({codes})."
+        )
         if call.what == "use_mcp_tool":
             changed = RugPull.record(store, call.reference)
             message += (

@@ -29,13 +29,15 @@ class JsonRecord:
 
     #: field name -> the record class held there (a tuple field holds a tuple of them).
     NESTED: ClassVar[Mapping[str, type[JsonRecord]]] = {}
+    #: field names kept on the record and never written to its JSON (a reason's parameters belong to decision/v2).
+    OMIT: ClassVar[frozenset[str]] = frozenset()
 
     def to_json(self) -> dict[str, Any]:
         """The record as plain JSON values: tuples as lists, nested records as objects, `None` left out."""
         out: dict[str, Any] = {}
         for item in fields(self):  # type: ignore[arg-type]  # a dataclass by use
             value = getattr(self, item.name)
-            if value is not None:
+            if value is not None and item.name not in self.OMIT:
                 out[item.name] = self._dump(value)
         return out
 

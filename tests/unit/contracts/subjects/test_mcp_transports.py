@@ -38,7 +38,8 @@ class TestTheTransportsAreTheLaunchers:
         assert SubjectParts.MCP_TRANSPORTS[: len(VERSION_1_6_0)] == VERSION_1_6_0
 
     def test_the_contract_says_so_in_a_new_minor_version(self) -> None:
-        assert CONTRACTS_VERSION == "1.7.0"
+        # the transports arrived in 1.7.0; a later version keeps them
+        assert tuple(int(part) for part in CONTRACTS_VERSION.split(".")) >= (1, 7, 0)
         listed = json.loads(ContractData.generated()["data/subject-kinds.json"])
         choices = {row["kind"]: row["choices"] for row in listed["kinds"]}
         assert choices["mcp_server"]["transport"] == list(SubjectParts.MCP_TRANSPORTS)

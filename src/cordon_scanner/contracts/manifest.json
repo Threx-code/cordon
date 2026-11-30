@@ -1,15 +1,18 @@
 {
-  "contracts_version": "1.7.0",
+  "contracts_version": "1.8.0",
   "files": {
-    "data/obligations.json": "sha256:dab5e017e617ba26cd11a0026e09e9544de404cfd04faf65d166173c2bc5c545",
-    "data/reason-codes.json": "sha256:f71b1b93f6642f22302358c211e6da0df5f379df6a53033e223986e59b9aa9ee",
-    "data/subject-kinds.json": "sha256:47147a58e39f0af7aee5a1bc5b45d81f4fbd0af5a28dda5de7cc6fa1b8441edf",
+    "data/obligations.json": "sha256:80350784c0a85f4a8dc6aa8c1b3d5bfcf8e27c4dc1ff70090054906184980cb8",
+    "data/reason-codes.json": "sha256:c3a06a9a67fb91f9cc5bdb51b3b0e519da58fd45ffd95366bec7658d1b830feb",
+    "data/reason-templates-v1.json": "sha256:44776bd02e66fad8dd484c570e064e6235e03fe976e8942c1589a01b08381d18",
+    "data/reason-vectors-v1.json": "sha256:f34d16de2167430bfd78dd4fd21b2c768b28e032b455d5790be915ad6c3069e7",
+    "data/subject-kinds.json": "sha256:a7981470357fb5e8e01d037342aed6d98ce610a289f89252068efe383c97e4fe",
     "schemas/approval-v1.json": "sha256:b2dd95af4a478aa4abfc4f86d0ac3236fcb236fbe1de7f8734491113ca3d5dea",
     "schemas/decision-v1.json": "sha256:ba6d2040da876fa058d0b1fae2a3a1858f8f45b0f57c11b4ff4d8ddb0bf8edc8",
+    "schemas/decision-v2.json": "sha256:2892d8f29e223c306a281037006ad79a2eaf86763b236ec5bfc985f381ebe32d",
     "schemas/intel-match-v1.json": "sha256:3157a1381ca5537225e2f37aeff98214d6af3e70dd0a3828bfde1316a9862784",
     "schemas/inventory-v1.json": "sha256:e39d040c869c98700172bb807edb1ffcbac596c06a2efb01feca02f285132063",
     "schemas/review-v1.json": "sha256:7fef1e9f23421cdeb0f37f4cb790c991e7a689aece8e05d9a3db833a5ee2db6f",
     "schemas/scan-v1.json": "sha256:fba7c7efa291c049a06378fc3c6cc8c286df07ab28835bcab3953130f777478d",
-    "schemas/statement-v1.json": "sha256:9ea30875f75ddfa828bbcf4b44999e1b46565b06395f6e63d0bfcf15ad04ade8"
+    "schemas/statement-v1.json": "sha256:e5eaec5df6de2351382465940ae25a4f47a34fcf0f43ff7e53492f6be27e989d"
   }
 }

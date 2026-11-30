@@ -6,11 +6,13 @@ signed envelope carries, so the console, the audit log and a customer's pipeline
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import ClassVar
 
 from cordon_scanner.contracts.digests import ArtifactDigests
 from cordon_scanner.contracts.reason_codes import ReasonCodes
+from cordon_scanner.contracts.reason_templates import ReasonTemplates
+from cordon_scanner.decide.decision.reason_params import Params, ReasonParams
 from cordon_scanner.decide.decision.records import Checks, DecisionError, Instants, JsonRecord
 
 
@@ -43,11 +45,24 @@ class Reason(JsonRecord):
     path: str | None = None
     line: int | None = None
     evidence_hash: str | None = None
+    params: Params | None = field(default=None, compare=False)
+    """What the code's template reads (`contracts/data/reason-templates-v1.json`): what `decision/v2` writes in place of the
+    sentence. Not part of `decision/v1`, and None for a reason read back from a v1 record."""
+
+    OMIT: ClassVar[frozenset[str]] = frozenset({"params"})
 
     def __post_init__(self) -> None:
         if not ReasonCodes.is_registered(self.code):
             raise DecisionError(f"Reason.code: {self.code!r} is not a registered reason code")
         Checks.text("Reason", "text", self.text)
+
+    @property
+    def sentence(self) -> str:
+        """What a person reads: the template's sentence when the reason has parameters (the one every reader of `decision/v2`
+        renders), the recorded text of a v1 reason otherwise."""
+        if self.params is None:
+            return self.text
+        return ReasonTemplates.render(self.code, ReasonParams.as_dict(self.params))
 
     def sort_key(self) -> tuple[str, str, str, int, str]:
         return (
@@ -163,6 +178,15 @@ class Decision(JsonRecord):
             Instants.parse(self.clock_bucket)
         if self.relaxations is not None and not self.relaxations:
             raise DecisionError("Decision.relaxations: absent when there is none, never empty")
+
+    @property
+    def summary_line(self) -> str:
+        """The one line a person reads: from the first reason's template when it has parameters (so every reader writes the same
+        words), the recorded summary otherwise (a decision read back from a v1 record)."""
+        first = self.explanation.reasons[0] if self.explanation.reasons else None
+        if first is None or first.params is None:
+            return self.explanation.summary
+        return ReasonTemplates.summary(self.state, first.code, ReasonParams.as_dict(first.params))
 
     @property
     def blocked(self) -> bool:

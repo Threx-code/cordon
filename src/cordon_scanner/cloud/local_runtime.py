@@ -44,6 +44,7 @@ from cordon_scanner.contracts.private_names import PrivateNames
 from cordon_scanner.decide.decision.outcome import Decision, Relaxation
 from cordon_scanner.decide.decision.records import DecisionError, Instants
 from cordon_scanner.decide.decision.table import CompiledPolicy
+from cordon_scanner.decide.decision.v2 import DecisionV2
 from cordon_scanner.decide.points import PointRuntime
 from cordon_scanner.rules.feed_gaps import FeedGaps
 
@@ -95,10 +96,13 @@ class LocalRuntime:
         store: LocalStore | None = None,
         names: NamePolicy | None = None,
         signer: Ed25519Signer | None = None,
+        decision_format: str | None = None,
     ) -> None:
         baseline.verify()
         self._store = store
         self._signer = signer
+        #: `v1` or `v2` (`DecisionEnvelope.WRITES` when not said): how a decision is signed and uploaded.
+        self._format = decision_format or DecisionEnvelope.WRITES
         self._names = names
         self._root, self._delegation, self._tenant = root_public, delegation, tenant
         self._baseline = baseline
@@ -485,10 +489,23 @@ class LocalRuntime:
             "decision": decision.to_json(),
             "feed": FeedGaps.feed(),
         }
-        if self._signer is not None and artifact.digest is not None:
+        signed = self._signer is not None and artifact.digest is not None
+        if signed:
             document["signed"] = DecisionEnvelope.sign(
-                decision, self._signer, subject_id=artifact.subject_id, digest=artifact.digest
+                decision,
+                self._signer,  # type: ignore[arg-type]
+                subject_id=artifact.subject_id,
+                digest=artifact.digest,  # type: ignore[arg-type]
+                format=self._format,
             )
+        if self._format == "v2":
+            # no unsigned copy in the old shape, which carries sentences: the signed record is the decision, and an unsigned
+            # one is written in the same codes-and-parameters shape
+            document["decision_format"] = "v2"
+            if signed:
+                del document["decision"]
+            else:
+                document["decision"] = DecisionV2.predicate(decision)
         return ArtifactDigests.canonical_json(document)
 
     def _intel_age(self, clock: datetime) -> int | None:

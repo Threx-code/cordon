@@ -26,6 +26,7 @@ class ContractSchemas:
         "statement-v1",
         "scan-v1",
         "decision-v1",
+        "decision-v2",
         "intel-match-v1",
         "review-v1",
         "approval-v1",

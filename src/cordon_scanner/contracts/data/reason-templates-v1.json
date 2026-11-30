@@ -1,0 +1,1767 @@
+{
+  "contracts_version": "1.8.0",
+  "templates_version": 1,
+  "limits": {
+    "max_reasons": 101,
+    "max_params": 8,
+    "max_param_chars": 128
+  },
+  "unknown_code": "{code} (update Cordon to read this)",
+  "summary": "{state}: {code} {reason}",
+  "types": {
+    "enum": "one of the listed values",
+    "int": "a whole number from min to max",
+    "digest": "sha256: and 64 lower-case hex characters",
+    "id": "a string that fully matches the pattern, at most max_length characters",
+    "id_list": "a non-empty list of at most max_items ids of the pattern"
+  },
+  "codes": [
+    {
+      "code": "R100",
+      "name": "known_malware",
+      "params": [
+        {
+          "name": "advisory_id",
+          "type": "id",
+          "pattern": "[A-Za-z0-9][A-Za-z0-9:._-]*",
+          "max_length": 64
+        },
+        {
+          "name": "source",
+          "type": "id",
+          "pattern": "[a-z][a-z0-9_-]*",
+          "max_length": 32
+        }
+      ],
+      "variants": [
+        {
+          "requires": [
+            "advisory_id",
+            "source"
+          ],
+          "optional": [],
+          "template": "known malware for this digest: {advisory_id} ({source})"
+        }
+      ]
+    },
+    {
+      "code": "R101",
+      "name": "revoked",
+      "params": [],
+      "variants": [
+        {
+          "requires": [],
+          "optional": [],
+          "template": "the artifact was revoked"
+        }
+      ]
+    },
+    {
+      "code": "R102",
+      "name": "integrity_mismatch",
+      "params": [],
+      "variants": [
+        {
+          "requires": [],
+          "optional": [],
+          "template": "the digest is not what the registry or the lock claims"
+        }
+      ]
+    },
+    {
+      "code": "R103",
+      "name": "tenant_kill_list",
+      "params": [],
+      "variants": [
+        {
+          "requires": [],
+          "optional": [],
+          "template": "the subject is on the tenant's kill list"
+        }
+      ]
+    },
+    {
+      "code": "R200",
+      "name": "evidence_missing",
+      "params": [
+        {
+          "name": "evidence",
+          "type": "id",
+          "pattern": "[a-z][a-z0-9_-]*",
+          "max_length": 32
+        }
+      ],
+      "variants": [
+        {
+          "requires": [
+            "evidence"
+          ],
+          "optional": [],
+          "template": "required evidence is missing: {evidence}"
+        }
+      ]
+    },
+    {
+      "code": "R201",
+      "name": "intelligence_stale",
+      "params": [],
+      "variants": [
+        {
+          "requires": [],
+          "optional": [],
+          "template": "the intelligence is older than the policy allows"
+        }
+      ]
+    },
+    {
+      "code": "R202",
+      "name": "policy_bundle_expired",
+      "params": [],
+      "variants": [
+        {
+          "requires": [],
+          "optional": [],
+          "template": "the policy bundle has expired"
+        }
+      ]
+    },
+    {
+      "code": "R203",
+      "name": "subject_unresolved",
+      "params": [],
+      "variants": [
+        {
+          "requires": [],
+          "optional": [],
+          "template": "the subject or its version could not be resolved"
+        }
+      ]
+    },
+    {
+      "code": "R204",
+      "name": "scan_incomplete",
+      "params": [
+        {
+          "name": "rule_id",
+          "type": "id",
+          "pattern": "[A-Z][A-Z0-9_]*(\\.[A-Z0-9_]+)+",
+          "max_length": 96
+        },
+        {
+          "name": "path_hash",
+          "type": "digest"
+        }
+      ],
+      "variants": [
+        {
+          "requires": [
+            "rule_id",
+            "path_hash"
+          ],
+          "optional": [],
+          "template": "part of the content was not examined ({rule_id} at path {path_hash})"
+        },
+        {
+          "requires": [
+            "rule_id"
+          ],
+          "optional": [],
+          "template": "part of the content was not examined ({rule_id})"
+        },
+        {
+          "requires": [],
+          "optional": [],
+          "template": "the scan did not complete"
+        }
+      ]
+    },
+    {
+      "code": "R205",
+      "name": "provenance_unverifiable",
+      "params": [],
+      "variants": [
+        {
+          "requires": [],
+          "optional": [],
+          "template": "provenance is present but cannot be verified"
+        }
+      ]
+    },
+    {
+      "code": "R300",
+      "name": "unmeasured_content_rule",
+      "params": [
+        {
+          "name": "ecosystem",
+          "type": "id",
+          "pattern": "[a-z][a-z0-9.+-]*",
+          "max_length": 32
+        }
+      ],
+      "variants": [
+        {
+          "requires": [
+            "ecosystem"
+          ],
+          "optional": [],
+          "template": "a content rule in the {ecosystem} ecosystem is marked warn-until-measured by the policy: reviewed, not blocked"
+        },
+        {
+          "requires": [],
+          "optional": [],
+          "template": "a content rule in an ecosystem the policy marks warn-until-measured: reviewed, not blocked"
+        }
+      ]
+    },
+    {
+      "code": "R400",
+      "name": "malicious_behaviour",
+      "params": [
+        {
+          "name": "policy_rule",
+          "type": "id",
+          "pattern": "[A-Za-z0-9][A-Za-z0-9._:/-]*",
+          "max_length": 64
+        },
+        {
+          "name": "rule_id",
+          "type": "id",
+          "pattern": "[A-Z][A-Z0-9_]*(\\.[A-Z0-9_]+)+",
+          "max_length": 96
+        },
+        {
+          "name": "severity",
+          "type": "enum",
+          "values": [
+            "info",
+            "low",
+            "medium",
+            "high",
+            "critical"
+          ]
+        },
+        {
+          "name": "confidence",
+          "type": "enum",
+          "values": [
+            "low",
+            "medium",
+            "high",
+            "confirmed"
+          ]
+        },
+        {
+          "name": "path_hash",
+          "type": "digest"
+        },
+        {
+          "name": "line",
+          "type": "int",
+          "min": 1,
+          "max": 10000000
+        },
+        {
+          "name": "evidence_hash",
+          "type": "digest"
+        }
+      ],
+      "variants": [
+        {
+          "requires": [
+            "policy_rule",
+            "rule_id",
+            "severity",
+            "confidence"
+          ],
+          "optional": [
+            "path_hash",
+            "line",
+            "evidence_hash"
+          ],
+          "template": "policy rule {policy_rule}: {rule_id} ({severity}, {confidence})"
+        },
+        {
+          "requires": [
+            "policy_rule"
+          ],
+          "optional": [],
+          "template": "policy rule {policy_rule}"
+        }
+      ]
+    },
+    {
+      "code": "R401",
+      "name": "suspicious_behaviour",
+      "params": [
+        {
+          "name": "policy_rule",
+          "type": "id",
+          "pattern": "[A-Za-z0-9][A-Za-z0-9._:/-]*",
+          "max_length": 64
+        },
+        {
+          "name": "rule_id",
+          "type": "id",
+          "pattern": "[A-Z][A-Z0-9_]*(\\.[A-Z0-9_]+)+",
+          "max_length": 96
+        },
+        {
+          "name": "severity",
+          "type": "enum",
+          "values": [
+            "info",
+            "low",
+            "medium",
+            "high",
+            "critical"
+          ]
+        },
+        {
+          "name": "confidence",
+          "type": "enum",
+          "values": [
+            "low",
+            "medium",
+            "high",
+            "confirmed"
+          ]
+        },
+        {
+          "name": "path_hash",
+          "type": "digest"
+        },
+        {
+          "name": "line",
+          "type": "int",
+          "min": 1,
+          "max": 10000000
+        },
+        {
+          "name": "evidence_hash",
+          "type": "digest"
+        }
+      ],
+      "variants": [
+        {
+          "requires": [
+            "policy_rule",
+            "rule_id",
+            "severity",
+            "confidence"
+          ],
+          "optional": [
+            "path_hash",
+            "line",
+            "evidence_hash"
+          ],
+          "template": "policy rule {policy_rule}: {rule_id} ({severity}, {confidence})"
+        },
+        {
+          "requires": [
+            "policy_rule"
+          ],
+          "optional": [],
+          "template": "policy rule {policy_rule}"
+        }
+      ]
+    },
+    {
+      "code": "R402",
+      "name": "secret_exposure",
+      "params": [
+        {
+          "name": "policy_rule",
+          "type": "id",
+          "pattern": "[A-Za-z0-9][A-Za-z0-9._:/-]*",
+          "max_length": 64
+        },
+        {
+          "name": "rule_id",
+          "type": "id",
+          "pattern": "[A-Z][A-Z0-9_]*(\\.[A-Z0-9_]+)+",
+          "max_length": 96
+        },
+        {
+          "name": "severity",
+          "type": "enum",
+          "values": [
+            "info",
+            "low",
+            "medium",
+            "high",
+            "critical"
+          ]
+        },
+        {
+          "name": "confidence",
+          "type": "enum",
+          "values": [
+            "low",
+            "medium",
+            "high",
+            "confirmed"
+          ]
+        },
+        {
+          "name": "path_hash",
+          "type": "digest"
+        },
+        {
+          "name": "line",
+          "type": "int",
+          "min": 1,
+          "max": 10000000
+        },
+        {
+          "name": "evidence_hash",
+          "type": "digest"
+        }
+      ],
+      "variants": [
+        {
+          "requires": [
+            "policy_rule",
+            "rule_id",
+            "severity",
+            "confidence"
+          ],
+          "optional": [
+            "path_hash",
+            "line",
+            "evidence_hash"
+          ],
+          "template": "policy rule {policy_rule}: {rule_id} ({severity}, {confidence})"
+        },
+        {
+          "requires": [
+            "policy_rule"
+          ],
+          "optional": [],
+          "template": "policy rule {policy_rule}"
+        }
+      ]
+    },
+    {
+      "code": "R403",
+      "name": "vulnerable_exploited",
+      "params": [
+        {
+          "name": "policy_rule",
+          "type": "id",
+          "pattern": "[A-Za-z0-9][A-Za-z0-9._:/-]*",
+          "max_length": 64
+        },
+        {
+          "name": "rule_id",
+          "type": "id",
+          "pattern": "[A-Z][A-Z0-9_]*(\\.[A-Z0-9_]+)+",
+          "max_length": 96
+        },
+        {
+          "name": "severity",
+          "type": "enum",
+          "values": [
+            "info",
+            "low",
+            "medium",
+            "high",
+            "critical"
+          ]
+        },
+        {
+          "name": "confidence",
+          "type": "enum",
+          "values": [
+            "low",
+            "medium",
+            "high",
+            "confirmed"
+          ]
+        },
+        {
+          "name": "path_hash",
+          "type": "digest"
+        },
+        {
+          "name": "line",
+          "type": "int",
+          "min": 1,
+          "max": 10000000
+        },
+        {
+          "name": "evidence_hash",
+          "type": "digest"
+        }
+      ],
+      "variants": [
+        {
+          "requires": [
+            "policy_rule",
+            "rule_id",
+            "severity",
+            "confidence"
+          ],
+          "optional": [
+            "path_hash",
+            "line",
+            "evidence_hash"
+          ],
+          "template": "policy rule {policy_rule}: {rule_id} ({severity}, {confidence})"
+        },
+        {
+          "requires": [
+            "policy_rule"
+          ],
+          "optional": [],
+          "template": "policy rule {policy_rule}"
+        }
+      ]
+    },
+    {
+      "code": "R404",
+      "name": "vulnerable_known",
+      "params": [
+        {
+          "name": "policy_rule",
+          "type": "id",
+          "pattern": "[A-Za-z0-9][A-Za-z0-9._:/-]*",
+          "max_length": 64
+        },
+        {
+          "name": "rule_id",
+          "type": "id",
+          "pattern": "[A-Z][A-Z0-9_]*(\\.[A-Z0-9_]+)+",
+          "max_length": 96
+        },
+        {
+          "name": "severity",
+          "type": "enum",
+          "values": [
+            "info",
+            "low",
+            "medium",
+            "high",
+            "critical"
+          ]
+        },
+        {
+          "name": "confidence",
+          "type": "enum",
+          "values": [
+            "low",
+            "medium",
+            "high",
+            "confirmed"
+          ]
+        },
+        {
+          "name": "path_hash",
+          "type": "digest"
+        },
+        {
+          "name": "line",
+          "type": "int",
+          "min": 1,
+          "max": 10000000
+        },
+        {
+          "name": "evidence_hash",
+          "type": "digest"
+        }
+      ],
+      "variants": [
+        {
+          "requires": [
+            "policy_rule",
+            "rule_id",
+            "severity",
+            "confidence"
+          ],
+          "optional": [
+            "path_hash",
+            "line",
+            "evidence_hash"
+          ],
+          "template": "policy rule {policy_rule}: {rule_id} ({severity}, {confidence})"
+        },
+        {
+          "requires": [
+            "policy_rule"
+          ],
+          "optional": [],
+          "template": "policy rule {policy_rule}"
+        }
+      ]
+    },
+    {
+      "code": "R405",
+      "name": "licence_policy",
+      "params": [
+        {
+          "name": "policy_rule",
+          "type": "id",
+          "pattern": "[A-Za-z0-9][A-Za-z0-9._:/-]*",
+          "max_length": 64
+        },
+        {
+          "name": "rule_id",
+          "type": "id",
+          "pattern": "[A-Z][A-Z0-9_]*(\\.[A-Z0-9_]+)+",
+          "max_length": 96
+        },
+        {
+          "name": "severity",
+          "type": "enum",
+          "values": [
+            "info",
+            "low",
+            "medium",
+            "high",
+            "critical"
+          ]
+        },
+        {
+          "name": "confidence",
+          "type": "enum",
+          "values": [
+            "low",
+            "medium",
+            "high",
+            "confirmed"
+          ]
+        },
+        {
+          "name": "path_hash",
+          "type": "digest"
+        },
+        {
+          "name": "line",
+          "type": "int",
+          "min": 1,
+          "max": 10000000
+        },
+        {
+          "name": "evidence_hash",
+          "type": "digest"
+        }
+      ],
+      "variants": [
+        {
+          "requires": [
+            "policy_rule",
+            "rule_id",
+            "severity",
+            "confidence"
+          ],
+          "optional": [
+            "path_hash",
+            "line",
+            "evidence_hash"
+          ],
+          "template": "policy rule {policy_rule}: {rule_id} ({severity}, {confidence})"
+        },
+        {
+          "requires": [
+            "policy_rule"
+          ],
+          "optional": [],
+          "template": "policy rule {policy_rule}"
+        }
+      ]
+    },
+    {
+      "code": "R500",
+      "name": "provenance_level_low",
+      "params": [
+        {
+          "name": "policy_rule",
+          "type": "id",
+          "pattern": "[A-Za-z0-9][A-Za-z0-9._:/-]*",
+          "max_length": 64
+        },
+        {
+          "name": "rule_id",
+          "type": "id",
+          "pattern": "[A-Z][A-Z0-9_]*(\\.[A-Z0-9_]+)+",
+          "max_length": 96
+        },
+        {
+          "name": "severity",
+          "type": "enum",
+          "values": [
+            "info",
+            "low",
+            "medium",
+            "high",
+            "critical"
+          ]
+        },
+        {
+          "name": "confidence",
+          "type": "enum",
+          "values": [
+            "low",
+            "medium",
+            "high",
+            "confirmed"
+          ]
+        },
+        {
+          "name": "path_hash",
+          "type": "digest"
+        },
+        {
+          "name": "line",
+          "type": "int",
+          "min": 1,
+          "max": 10000000
+        },
+        {
+          "name": "evidence_hash",
+          "type": "digest"
+        }
+      ],
+      "variants": [
+        {
+          "requires": [
+            "policy_rule",
+            "rule_id",
+            "severity",
+            "confidence"
+          ],
+          "optional": [
+            "path_hash",
+            "line",
+            "evidence_hash"
+          ],
+          "template": "policy rule {policy_rule}: {rule_id} ({severity}, {confidence})"
+        },
+        {
+          "requires": [
+            "policy_rule"
+          ],
+          "optional": [],
+          "template": "policy rule {policy_rule}"
+        }
+      ]
+    },
+    {
+      "code": "R501",
+      "name": "unsigned_or_signer_not_allowed",
+      "params": [
+        {
+          "name": "policy_rule",
+          "type": "id",
+          "pattern": "[A-Za-z0-9][A-Za-z0-9._:/-]*",
+          "max_length": 64
+        },
+        {
+          "name": "rule_id",
+          "type": "id",
+          "pattern": "[A-Z][A-Z0-9_]*(\\.[A-Z0-9_]+)+",
+          "max_length": 96
+        },
+        {
+          "name": "severity",
+          "type": "enum",
+          "values": [
+            "info",
+            "low",
+            "medium",
+            "high",
+            "critical"
+          ]
+        },
+        {
+          "name": "confidence",
+          "type": "enum",
+          "values": [
+            "low",
+            "medium",
+            "high",
+            "confirmed"
+          ]
+        },
+        {
+          "name": "path_hash",
+          "type": "digest"
+        },
+        {
+          "name": "line",
+          "type": "int",
+          "min": 1,
+          "max": 10000000
+        },
+        {
+          "name": "evidence_hash",
+          "type": "digest"
+        }
+      ],
+      "variants": [
+        {
+          "requires": [
+            "policy_rule",
+            "rule_id",
+            "severity",
+            "confidence"
+          ],
+          "optional": [
+            "path_hash",
+            "line",
+            "evidence_hash"
+          ],
+          "template": "policy rule {policy_rule}: {rule_id} ({severity}, {confidence})"
+        },
+        {
+          "requires": [
+            "policy_rule"
+          ],
+          "optional": [],
+          "template": "policy rule {policy_rule}"
+        }
+      ]
+    },
+    {
+      "code": "R502",
+      "name": "new_publisher",
+      "params": [
+        {
+          "name": "policy_rule",
+          "type": "id",
+          "pattern": "[A-Za-z0-9][A-Za-z0-9._:/-]*",
+          "max_length": 64
+        },
+        {
+          "name": "rule_id",
+          "type": "id",
+          "pattern": "[A-Z][A-Z0-9_]*(\\.[A-Z0-9_]+)+",
+          "max_length": 96
+        },
+        {
+          "name": "severity",
+          "type": "enum",
+          "values": [
+            "info",
+            "low",
+            "medium",
+            "high",
+            "critical"
+          ]
+        },
+        {
+          "name": "confidence",
+          "type": "enum",
+          "values": [
+            "low",
+            "medium",
+            "high",
+            "confirmed"
+          ]
+        },
+        {
+          "name": "path_hash",
+          "type": "digest"
+        },
+        {
+          "name": "line",
+          "type": "int",
+          "min": 1,
+          "max": 10000000
+        },
+        {
+          "name": "evidence_hash",
+          "type": "digest"
+        }
+      ],
+      "variants": [
+        {
+          "requires": [
+            "policy_rule",
+            "rule_id",
+            "severity",
+            "confidence"
+          ],
+          "optional": [
+            "path_hash",
+            "line",
+            "evidence_hash"
+          ],
+          "template": "policy rule {policy_rule}: {rule_id} ({severity}, {confidence})"
+        },
+        {
+          "requires": [
+            "policy_rule"
+          ],
+          "optional": [],
+          "template": "policy rule {policy_rule}"
+        }
+      ]
+    },
+    {
+      "code": "R503",
+      "name": "release_too_young",
+      "params": [
+        {
+          "name": "policy_rule",
+          "type": "id",
+          "pattern": "[A-Za-z0-9][A-Za-z0-9._:/-]*",
+          "max_length": 64
+        },
+        {
+          "name": "rule_id",
+          "type": "id",
+          "pattern": "[A-Z][A-Z0-9_]*(\\.[A-Z0-9_]+)+",
+          "max_length": 96
+        },
+        {
+          "name": "severity",
+          "type": "enum",
+          "values": [
+            "info",
+            "low",
+            "medium",
+            "high",
+            "critical"
+          ]
+        },
+        {
+          "name": "confidence",
+          "type": "enum",
+          "values": [
+            "low",
+            "medium",
+            "high",
+            "confirmed"
+          ]
+        },
+        {
+          "name": "path_hash",
+          "type": "digest"
+        },
+        {
+          "name": "line",
+          "type": "int",
+          "min": 1,
+          "max": 10000000
+        },
+        {
+          "name": "evidence_hash",
+          "type": "digest"
+        }
+      ],
+      "variants": [
+        {
+          "requires": [
+            "policy_rule",
+            "rule_id",
+            "severity",
+            "confidence"
+          ],
+          "optional": [
+            "path_hash",
+            "line",
+            "evidence_hash"
+          ],
+          "template": "policy rule {policy_rule}: {rule_id} ({severity}, {confidence})"
+        },
+        {
+          "requires": [
+            "policy_rule"
+          ],
+          "optional": [],
+          "template": "policy rule {policy_rule}"
+        }
+      ]
+    },
+    {
+      "code": "R504",
+      "name": "lookalike_name",
+      "params": [
+        {
+          "name": "policy_rule",
+          "type": "id",
+          "pattern": "[A-Za-z0-9][A-Za-z0-9._:/-]*",
+          "max_length": 64
+        },
+        {
+          "name": "rule_id",
+          "type": "id",
+          "pattern": "[A-Z][A-Z0-9_]*(\\.[A-Z0-9_]+)+",
+          "max_length": 96
+        },
+        {
+          "name": "severity",
+          "type": "enum",
+          "values": [
+            "info",
+            "low",
+            "medium",
+            "high",
+            "critical"
+          ]
+        },
+        {
+          "name": "confidence",
+          "type": "enum",
+          "values": [
+            "low",
+            "medium",
+            "high",
+            "confirmed"
+          ]
+        },
+        {
+          "name": "path_hash",
+          "type": "digest"
+        },
+        {
+          "name": "line",
+          "type": "int",
+          "min": 1,
+          "max": 10000000
+        },
+        {
+          "name": "evidence_hash",
+          "type": "digest"
+        }
+      ],
+      "variants": [
+        {
+          "requires": [
+            "policy_rule",
+            "rule_id",
+            "severity",
+            "confidence"
+          ],
+          "optional": [
+            "path_hash",
+            "line",
+            "evidence_hash"
+          ],
+          "template": "policy rule {policy_rule}: {rule_id} ({severity}, {confidence})"
+        },
+        {
+          "requires": [
+            "policy_rule"
+          ],
+          "optional": [],
+          "template": "policy rule {policy_rule}"
+        }
+      ]
+    },
+    {
+      "code": "R505",
+      "name": "registry_not_allowed",
+      "params": [
+        {
+          "name": "policy_rule",
+          "type": "id",
+          "pattern": "[A-Za-z0-9][A-Za-z0-9._:/-]*",
+          "max_length": 64
+        },
+        {
+          "name": "rule_id",
+          "type": "id",
+          "pattern": "[A-Z][A-Z0-9_]*(\\.[A-Z0-9_]+)+",
+          "max_length": 96
+        },
+        {
+          "name": "severity",
+          "type": "enum",
+          "values": [
+            "info",
+            "low",
+            "medium",
+            "high",
+            "critical"
+          ]
+        },
+        {
+          "name": "confidence",
+          "type": "enum",
+          "values": [
+            "low",
+            "medium",
+            "high",
+            "confirmed"
+          ]
+        },
+        {
+          "name": "path_hash",
+          "type": "digest"
+        },
+        {
+          "name": "line",
+          "type": "int",
+          "min": 1,
+          "max": 10000000
+        },
+        {
+          "name": "evidence_hash",
+          "type": "digest"
+        }
+      ],
+      "variants": [
+        {
+          "requires": [
+            "policy_rule",
+            "rule_id",
+            "severity",
+            "confidence"
+          ],
+          "optional": [
+            "path_hash",
+            "line",
+            "evidence_hash"
+          ],
+          "template": "policy rule {policy_rule}: {rule_id} ({severity}, {confidence})"
+        },
+        {
+          "requires": [
+            "policy_rule"
+          ],
+          "optional": [],
+          "template": "policy rule {policy_rule}"
+        }
+      ]
+    },
+    {
+      "code": "R600",
+      "name": "mcp_tool_poisoning",
+      "params": [
+        {
+          "name": "policy_rule",
+          "type": "id",
+          "pattern": "[A-Za-z0-9][A-Za-z0-9._:/-]*",
+          "max_length": 64
+        },
+        {
+          "name": "rule_id",
+          "type": "id",
+          "pattern": "[A-Z][A-Z0-9_]*(\\.[A-Z0-9_]+)+",
+          "max_length": 96
+        },
+        {
+          "name": "severity",
+          "type": "enum",
+          "values": [
+            "info",
+            "low",
+            "medium",
+            "high",
+            "critical"
+          ]
+        },
+        {
+          "name": "confidence",
+          "type": "enum",
+          "values": [
+            "low",
+            "medium",
+            "high",
+            "confirmed"
+          ]
+        },
+        {
+          "name": "path_hash",
+          "type": "digest"
+        },
+        {
+          "name": "line",
+          "type": "int",
+          "min": 1,
+          "max": 10000000
+        },
+        {
+          "name": "evidence_hash",
+          "type": "digest"
+        }
+      ],
+      "variants": [
+        {
+          "requires": [
+            "policy_rule",
+            "rule_id",
+            "severity",
+            "confidence"
+          ],
+          "optional": [
+            "path_hash",
+            "line",
+            "evidence_hash"
+          ],
+          "template": "policy rule {policy_rule}: {rule_id} ({severity}, {confidence})"
+        },
+        {
+          "requires": [
+            "policy_rule"
+          ],
+          "optional": [],
+          "template": "policy rule {policy_rule}"
+        }
+      ]
+    },
+    {
+      "code": "R601",
+      "name": "skill_instruction_attack",
+      "params": [
+        {
+          "name": "policy_rule",
+          "type": "id",
+          "pattern": "[A-Za-z0-9][A-Za-z0-9._:/-]*",
+          "max_length": 64
+        },
+        {
+          "name": "rule_id",
+          "type": "id",
+          "pattern": "[A-Z][A-Z0-9_]*(\\.[A-Z0-9_]+)+",
+          "max_length": 96
+        },
+        {
+          "name": "severity",
+          "type": "enum",
+          "values": [
+            "info",
+            "low",
+            "medium",
+            "high",
+            "critical"
+          ]
+        },
+        {
+          "name": "confidence",
+          "type": "enum",
+          "values": [
+            "low",
+            "medium",
+            "high",
+            "confirmed"
+          ]
+        },
+        {
+          "name": "path_hash",
+          "type": "digest"
+        },
+        {
+          "name": "line",
+          "type": "int",
+          "min": 1,
+          "max": 10000000
+        },
+        {
+          "name": "evidence_hash",
+          "type": "digest"
+        }
+      ],
+      "variants": [
+        {
+          "requires": [
+            "policy_rule",
+            "rule_id",
+            "severity",
+            "confidence"
+          ],
+          "optional": [
+            "path_hash",
+            "line",
+            "evidence_hash"
+          ],
+          "template": "policy rule {policy_rule}: {rule_id} ({severity}, {confidence})"
+        },
+        {
+          "requires": [
+            "policy_rule"
+          ],
+          "optional": [],
+          "template": "policy rule {policy_rule}"
+        }
+      ]
+    },
+    {
+      "code": "R602",
+      "name": "excessive_capability",
+      "params": [
+        {
+          "name": "policy_rule",
+          "type": "id",
+          "pattern": "[A-Za-z0-9][A-Za-z0-9._:/-]*",
+          "max_length": 64
+        },
+        {
+          "name": "rule_id",
+          "type": "id",
+          "pattern": "[A-Z][A-Z0-9_]*(\\.[A-Z0-9_]+)+",
+          "max_length": 96
+        },
+        {
+          "name": "severity",
+          "type": "enum",
+          "values": [
+            "info",
+            "low",
+            "medium",
+            "high",
+            "critical"
+          ]
+        },
+        {
+          "name": "confidence",
+          "type": "enum",
+          "values": [
+            "low",
+            "medium",
+            "high",
+            "confirmed"
+          ]
+        },
+        {
+          "name": "path_hash",
+          "type": "digest"
+        },
+        {
+          "name": "line",
+          "type": "int",
+          "min": 1,
+          "max": 10000000
+        },
+        {
+          "name": "evidence_hash",
+          "type": "digest"
+        }
+      ],
+      "variants": [
+        {
+          "requires": [
+            "policy_rule",
+            "rule_id",
+            "severity",
+            "confidence"
+          ],
+          "optional": [
+            "path_hash",
+            "line",
+            "evidence_hash"
+          ],
+          "template": "policy rule {policy_rule}: {rule_id} ({severity}, {confidence})"
+        },
+        {
+          "requires": [
+            "policy_rule"
+          ],
+          "optional": [],
+          "template": "policy rule {policy_rule}"
+        }
+      ]
+    },
+    {
+      "code": "R603",
+      "name": "model_or_provider_not_approved",
+      "params": [
+        {
+          "name": "policy_rule",
+          "type": "id",
+          "pattern": "[A-Za-z0-9][A-Za-z0-9._:/-]*",
+          "max_length": 64
+        },
+        {
+          "name": "rule_id",
+          "type": "id",
+          "pattern": "[A-Z][A-Z0-9_]*(\\.[A-Z0-9_]+)+",
+          "max_length": 96
+        },
+        {
+          "name": "severity",
+          "type": "enum",
+          "values": [
+            "info",
+            "low",
+            "medium",
+            "high",
+            "critical"
+          ]
+        },
+        {
+          "name": "confidence",
+          "type": "enum",
+          "values": [
+            "low",
+            "medium",
+            "high",
+            "confirmed"
+          ]
+        },
+        {
+          "name": "path_hash",
+          "type": "digest"
+        },
+        {
+          "name": "line",
+          "type": "int",
+          "min": 1,
+          "max": 10000000
+        },
+        {
+          "name": "evidence_hash",
+          "type": "digest"
+        }
+      ],
+      "variants": [
+        {
+          "requires": [
+            "policy_rule",
+            "rule_id",
+            "severity",
+            "confidence"
+          ],
+          "optional": [
+            "path_hash",
+            "line",
+            "evidence_hash"
+          ],
+          "template": "policy rule {policy_rule}: {rule_id} ({severity}, {confidence})"
+        },
+        {
+          "requires": [
+            "policy_rule"
+          ],
+          "optional": [],
+          "template": "policy rule {policy_rule}"
+        }
+      ]
+    },
+    {
+      "code": "R604",
+      "name": "tool_list_changed",
+      "params": [
+        {
+          "name": "policy_rule",
+          "type": "id",
+          "pattern": "[A-Za-z0-9][A-Za-z0-9._:/-]*",
+          "max_length": 64
+        },
+        {
+          "name": "rule_id",
+          "type": "id",
+          "pattern": "[A-Z][A-Z0-9_]*(\\.[A-Z0-9_]+)+",
+          "max_length": 96
+        },
+        {
+          "name": "severity",
+          "type": "enum",
+          "values": [
+            "info",
+            "low",
+            "medium",
+            "high",
+            "critical"
+          ]
+        },
+        {
+          "name": "confidence",
+          "type": "enum",
+          "values": [
+            "low",
+            "medium",
+            "high",
+            "confirmed"
+          ]
+        },
+        {
+          "name": "path_hash",
+          "type": "digest"
+        },
+        {
+          "name": "line",
+          "type": "int",
+          "min": 1,
+          "max": 10000000
+        },
+        {
+          "name": "evidence_hash",
+          "type": "digest"
+        }
+      ],
+      "variants": [
+        {
+          "requires": [
+            "policy_rule",
+            "rule_id",
+            "severity",
+            "confidence"
+          ],
+          "optional": [
+            "path_hash",
+            "line",
+            "evidence_hash"
+          ],
+          "template": "policy rule {policy_rule}: {rule_id} ({severity}, {confidence})"
+        },
+        {
+          "requires": [
+            "policy_rule"
+          ],
+          "optional": [],
+          "template": "policy rule {policy_rule}"
+        }
+      ]
+    },
+    {
+      "code": "R700",
+      "name": "approval_required",
+      "params": [
+        {
+          "name": "policy_rule",
+          "type": "id",
+          "pattern": "[A-Za-z0-9][A-Za-z0-9._:/-]*",
+          "max_length": 64
+        },
+        {
+          "name": "default",
+          "type": "enum",
+          "values": [
+            "allow",
+            "allow_with_conditions",
+            "review",
+            "block"
+          ]
+        }
+      ],
+      "variants": [
+        {
+          "requires": [
+            "policy_rule"
+          ],
+          "optional": [],
+          "template": "policy rule {policy_rule}"
+        },
+        {
+          "requires": [
+            "default"
+          ],
+          "optional": [],
+          "template": "no rule matched; the policy's default is {default}"
+        }
+      ]
+    },
+    {
+      "code": "R701",
+      "name": "approval_expired",
+      "params": [
+        {
+          "name": "approval_id",
+          "type": "id",
+          "pattern": "[A-Za-z0-9][A-Za-z0-9_.:-]*",
+          "max_length": 64
+        }
+      ],
+      "variants": [
+        {
+          "requires": [
+            "approval_id"
+          ],
+          "optional": [],
+          "template": "the approval {approval_id} has expired"
+        }
+      ]
+    },
+    {
+      "code": "R702",
+      "name": "exception_active",
+      "params": [
+        {
+          "name": "exception_id",
+          "type": "id",
+          "pattern": "[A-Za-z0-9][A-Za-z0-9_.:-]*",
+          "max_length": 64
+        },
+        {
+          "name": "policy_rule",
+          "type": "id",
+          "pattern": "[A-Za-z0-9][A-Za-z0-9._:/-]*",
+          "max_length": 64
+        }
+      ],
+      "variants": [
+        {
+          "requires": [
+            "exception_id",
+            "policy_rule"
+          ],
+          "optional": [],
+          "template": "exception {exception_id} covers rule {policy_rule}"
+        }
+      ]
+    },
+    {
+      "code": "R703",
+      "name": "conditions_apply",
+      "params": [
+        {
+          "name": "approval_id",
+          "type": "id",
+          "pattern": "[A-Za-z0-9][A-Za-z0-9_.:-]*",
+          "max_length": 64
+        },
+        {
+          "name": "condition_count",
+          "type": "int",
+          "min": 1,
+          "max": 64
+        },
+        {
+          "name": "conditions_digest",
+          "type": "digest"
+        },
+        {
+          "name": "policy_rule",
+          "type": "id",
+          "pattern": "[A-Za-z0-9][A-Za-z0-9._:/-]*",
+          "max_length": 64
+        },
+        {
+          "name": "default",
+          "type": "enum",
+          "values": [
+            "allow",
+            "allow_with_conditions",
+            "review",
+            "block"
+          ]
+        }
+      ],
+      "variants": [
+        {
+          "requires": [
+            "approval_id",
+            "condition_count",
+            "conditions_digest"
+          ],
+          "optional": [],
+          "template": "allowed with {condition_count} condition(s) set in approval {approval_id}"
+        },
+        {
+          "requires": [
+            "policy_rule"
+          ],
+          "optional": [],
+          "template": "policy rule {policy_rule}"
+        },
+        {
+          "requires": [
+            "default"
+          ],
+          "optional": [],
+          "template": "no rule matched; the policy's default is {default}"
+        }
+      ]
+    },
+    {
+      "code": "R900",
+      "name": "allowed_by_policy",
+      "params": [
+        {
+          "name": "policy_rule",
+          "type": "id",
+          "pattern": "[A-Za-z0-9][A-Za-z0-9._:/-]*",
+          "max_length": 64
+        }
+      ],
+      "variants": [
+        {
+          "requires": [
+            "policy_rule"
+          ],
+          "optional": [],
+          "template": "policy rule {policy_rule}"
+        }
+      ]
+    },
+    {
+      "code": "R901",
+      "name": "approved_digest",
+      "params": [
+        {
+          "name": "approval_id",
+          "type": "id",
+          "pattern": "[A-Za-z0-9][A-Za-z0-9_.:-]*",
+          "max_length": 64
+        },
+        {
+          "name": "covers",
+          "type": "id_list",
+          "pattern": "[A-Za-z0-9][A-Za-z0-9._:/-]*",
+          "max_length": 64,
+          "max_items": 8
+        },
+        {
+          "name": "covers_count",
+          "type": "int",
+          "min": 1,
+          "max": 100000
+        }
+      ],
+      "variants": [
+        {
+          "requires": [
+            "approval_id",
+            "covers"
+          ],
+          "optional": [
+            "covers_count"
+          ],
+          "template": "approved for this digest by {approval_id} (covers: {covers})"
+        }
+      ]
+    },
+    {
+      "code": "R902",
+      "name": "tenant_allow_list",
+      "params": [],
+      "variants": [
+        {
+          "requires": [],
+          "optional": [],
+          "template": "the subject is on the tenant's allow list"
+        }
+      ]
+    },
+    {
+      "code": "R903",
+      "name": "no_findings_above_threshold",
+      "params": [
+        {
+          "name": "policy_rule",
+          "type": "id",
+          "pattern": "[A-Za-z0-9][A-Za-z0-9._:/-]*",
+          "max_length": 64
+        },
+        {
+          "name": "default",
+          "type": "enum",
+          "values": [
+            "allow",
+            "allow_with_conditions",
+            "review",
+            "block"
+          ]
+        }
+      ],
+      "variants": [
+        {
+          "requires": [
+            "policy_rule"
+          ],
+          "optional": [],
+          "template": "policy rule {policy_rule}"
+        },
+        {
+          "requires": [
+            "default"
+          ],
+          "optional": [],
+          "template": "no rule matched; the policy's default is {default}"
+        }
+      ]
+    }
+  ]
+}
