@@ -200,6 +200,39 @@ class TestDropPointsOnOddCode:
     def test_a_dict_with_a_spread_has_no_literal_keys(self) -> None:
         assert DropPointLoot._literals(self.expression("{**x}")) is None
 
+    @staticmethod
+    def read_of_key(source: str) -> tuple[ast.AST, ast.Subscript, ast.Name]:
+        """The tree, the `os.environ[key]` read in it, and the name that read uses as its key."""
+        tree = ast.parse(source)
+        read = next(n for n in ast.walk(tree) if isinstance(n, ast.Subscript))
+        key = read.slice
+        assert isinstance(key, ast.Name)
+        return tree, read, key
+
+    def test_the_variable_of_a_comprehension_over_literals_names_the_keys_it_can_take(self) -> None:
+        tree, read, key = self.read_of_key("[os.environ[k] for k in ('A_TOKEN', 'B_TOKEN')]\n")
+        assert DropPointLoot._values_of(tree, read, key) == ["A_TOKEN", "B_TOKEN"]
+
+    def test_the_variable_of_a_for_loop_over_literals_names_the_keys_it_can_take(self) -> None:
+        tree, read, key = self.read_of_key(
+            "for k in ['A_TOKEN', 'B_TOKEN']:\n    use(os.environ[k])\n"
+        )
+        assert DropPointLoot._values_of(tree, read, key) == ["A_TOKEN", "B_TOKEN"]
+
+    def test_a_key_that_is_no_loop_variable_and_sits_in_no_function_is_not_bounded(self) -> None:
+        tree, read, key = self.read_of_key("x = os.environ[name]\n")
+        assert DropPointLoot._values_of(tree, read, key) is None
+
+    def test_a_key_that_is_not_a_parameter_of_its_function_is_not_bounded(self) -> None:
+        tree, read, key = self.read_of_key("def f():\n    return os.environ[name]\n")
+        assert DropPointLoot._values_of(tree, read, key) is None
+
+    def test_text_bound_to_something_that_is_not_a_name_is_not_a_use_of_a_name_only(self) -> None:
+        assignment = ast.parse("self.help = 'text'\n").body[0]
+        assert isinstance(assignment, ast.Assign)
+        tree = ast.parse("self.help = 'text'\n")
+        assert DropPointLoot._loads_named_only(tree, {}, assignment.targets, 0) is False
+
     def test_a_logger_method_writes_for_a_person(self) -> None:
         call = self.expression('self.logger.warning("x")')
         assert DropPointLoot._is_a_message(ast.parse(""), call) is True  # type: ignore[arg-type]
@@ -1039,3 +1072,23 @@ class TestTheLastDropPointLootLines:
         content = FileContent.from_bytes("a.py", b"x = 1\n")
         hit = CapabilityHit(Capability.EGRESS, "TEST.RULE", 0, 1, 1)
         assert DropPointLoot.destination_is_only_named(content, "python", hit) is False
+
+
+class TestACommandStringThatOnlyIsData:
+    """A table of commands to recognise is data: nothing runs, sends or writes it, so what it would otherwise be graded as is
+    reported at LOW."""
+
+    def test_a_command_string_that_reaches_no_sink_is_reported_low(self, tmp_path) -> None:
+        from cordon_scanner import Scanner
+        from cordon_scanner.foundation.config.settings import Config
+
+        (tmp_path / "pkg").mkdir()
+        (tmp_path / "pkg" / "guard.py").write_text(
+            'WIPE = "rm -rf ~/"\n\ndef known(command):\n    return len(command) > len(WIPE)\n',
+            encoding="utf-8",
+        )
+        config = Config.default().with_overrides(use_cache=False, offline=True)
+        result = Scanner(config).scan(tmp_path / "pkg")
+        found = [f for f in result.findings if f.rule_id == "SUSPECT.DESTROY.HOME_OR_ROOT.001"]
+        assert found, [f.rule_id for f in result.findings]
+        assert all(f.severity.name == "LOW" for f in found)

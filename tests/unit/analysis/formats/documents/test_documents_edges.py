@@ -138,3 +138,22 @@ class TestAPackageOfManyParts:
     def test_a_word_part_with_no_field_to_run_adds_no_signal(self) -> None:
         raw = FormatKit.ooxml({"word/document.xml": b"<w:p>hello</w:p>"})
         assert DocumentReader.read(raw, "a.docx").signals == []
+
+
+class TestAZipByItsEndRecord:
+    """Python 3.14 raises `ValueError` from `zipfile.is_zipfile` for an end record whose directory lies before the bytes held, where
+    earlier versions answer True: the reader takes such bytes for a zip (and refuses them as unreadable) on every version."""
+
+    END = b"PK\x05\x06" + b"\0" * 18
+
+    def test_an_end_record_that_the_standard_library_refuses_is_still_a_zip(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        def refuses(_file: object) -> bool:
+            raise ValueError("the directory lies before the bytes held")
+
+        monkeypatch.setattr(module.zipfile, "is_zipfile", refuses)
+        assert DocumentReader.is_zip(b"prefix" + self.END) is True
+
+    def test_bytes_with_no_end_record_and_no_local_header_are_not_a_zip(self) -> None:
+        assert DocumentReader.is_zip(b"not a zip at all") is False

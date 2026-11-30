@@ -4,6 +4,7 @@ connects, and a policy that names a limit nothing defines."""
 
 from __future__ import annotations
 
+import json
 import socket
 import types
 from dataclasses import replace
@@ -17,7 +18,7 @@ from cordon_scanner.foundation.config.resolver import ConfigResolver
 from cordon_scanner.foundation.config.settings import Config
 from cordon_scanner.foundation.errors import ConfigError
 from cordon_scanner.foundation.files.trees import Trees
-from cordon_scanner.foundation.formats import safexml
+from cordon_scanner.foundation.formats import safexml, scanned_json
 from cordon_scanner.foundation.formats.jsonc import Jsonc
 from cordon_scanner.foundation.formats.restricted_yaml import RestrictedYamlParser, _YamlError
 from cordon_scanner.foundation.formats.safexml import SafeXml, SafeXmlError, _Reader
@@ -92,6 +93,20 @@ class TestTheRestrictedYamlReader:
     def test_an_empty_scalar_is_none(self) -> None:
         assert RestrictedYamlParser._scalar("", number=1, source="t.yml") is None
 
+    def test_a_document_of_nothing_but_comments_is_an_empty_mapping(self) -> None:
+        assert self.load("# nothing here\n\n") == {}
+
+    def test_a_top_level_line_with_no_colon_is_refused_with_its_line(self) -> None:
+        with pytest.raises(_YamlError, match=r"t\.yml:1: expected 'key: value'"):
+            self.load("just some words\n")
+
+    def test_a_key_with_nothing_after_it_and_no_children_is_none(self) -> None:
+        assert self.load("a:\nb: 1") == {"a": None, "b": 1}
+
+    def test_a_flow_mapping_that_is_never_closed_is_refused(self) -> None:
+        with pytest.raises(_YamlError, match=r"unterminated flow mapping"):
+            RestrictedYamlParser._scalar("{a: 1", number=1, source="t.yml")
+
     def test_a_flow_mapping_item_with_no_colon_is_refused(self) -> None:
         with pytest.raises(_YamlError, match=r"expected 'key: value' in flow mapping"):
             RestrictedYamlParser._scalar("{a}", number=1, source="t.yml")
@@ -100,6 +115,26 @@ class TestTheRestrictedYamlReader:
 class TestJsonWithComments:
     def test_an_escaped_quote_and_a_backslash_inside_a_string_are_kept(self) -> None:
         assert Jsonc._strip('{"a": "x\\"y\\\\z"} // c') == '{"a": "x\\"y\\\\z"} '
+
+
+class TestTheStackDecoderAtTheEdges:
+    def test_whitespace_after_a_delimiter_is_skipped_and_the_text_ending_there_is_not_an_error(
+        self,
+    ) -> None:
+        assert _Iterative._space_after("[1,", 3) == 3
+        assert _Iterative._space_after("[1, ", 3) == 4
+        assert _Iterative._space_after("[1, 2]", 3) == 4
+        assert _Iterative._space_after("[1,  \n 2]", 3) == 7
+
+    @pytest.mark.parametrize(("text", "place"), [("[1,]", "array"), ('{"a": 1,}', "object")])
+    def test_a_trailing_comma_is_refused_in_the_words_a_newer_python_uses(
+        self, monkeypatch: pytest.MonkeyPatch, text: str, place: str
+    ) -> None:
+        monkeypatch.setattr(scanned_json, "TRAILING_COMMA_SAID", True)
+        with pytest.raises(
+            json.JSONDecodeError, match=rf"Illegal trailing comma before end of {place}"
+        ):
+            _Iterative.loads(text)
 
 
 class TestJsonNestedTooDeep:
@@ -133,6 +168,9 @@ class TestCutOrMalformedXml:
             ("<a><?pi", "unterminated processing instruction"),
             ("<1/>", "malformed element name"),
             ("<a b='1' <c>", "'<' inside a tag"),
+            ("<a/> and then some text", "text outside the root element"),
+            ("<?xml version='1.0'?><!-- nothing else -->", "no root element"),
+            ("", "no root element"),
         ],
     )
     def test_each_is_refused_in_words(self, text: str, said: str) -> None:

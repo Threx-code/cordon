@@ -56,6 +56,15 @@ class TestPersistenceBesideARun:
         )
         assert "persist and run" in Kit.facts(source)
 
+    def test_a_task_registered_at_module_level_beside_a_run_at_module_level(self) -> None:
+        source = (
+            "import subprocess, urllib.request\n"
+            "urllib.request.urlretrieve(url, exe)\n"
+            "subprocess.run([exe])\n"
+            f"subprocess.run(['{SCHTASKS}', '/create', '/tn', 'agent', '/tr', exe])\n"
+        )
+        assert "persist and run" in Kit.facts(source)
+
     def test_a_task_for_a_program_the_package_ships_is_not(self) -> None:
         source = (
             "import os, subprocess\n"

@@ -9,6 +9,7 @@ from __future__ import annotations
 import gc
 import tracemalloc
 from pathlib import Path
+from typing import ClassVar
 
 import pytest
 
@@ -209,6 +210,52 @@ class TestTheHeadroom:
 
         monkeypatch.setattr(whole_bytes, "Path", Unreadable)
         assert WholeBytes._address_space() is None
+
+
+class TestTheContainerMemoryLimit:
+    """The memory a container may still use is its limit less what it uses now (cgroup v2); `max` means no limit."""
+
+    class Cgroup:
+        """Stands in for `Path` over the two cgroup files."""
+
+        FILES: ClassVar[dict[str, str]] = {}
+
+        def __init__(self, name: str) -> None:
+            self.name = name
+
+        def read_text(self, *args: object, **kwargs: object) -> str:
+            if self.name not in self.FILES:
+                raise OSError("no such cgroup file")
+            return self.FILES[self.name]
+
+    @staticmethod
+    def unlimited_address_space(monkeypatch: pytest.MonkeyPatch) -> None:
+        import resource
+
+        monkeypatch.setattr(
+            resource, "getrlimit", lambda which: (resource.RLIM_INFINITY, resource.RLIM_INFINITY)
+        )
+
+    @requires_posix_calls
+    def test_a_limit_less_what_is_in_use_is_the_headroom(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        self.unlimited_address_space(monkeypatch)
+        self.Cgroup.FILES = {
+            "/sys/fs/cgroup/memory.max": "1048576\n",
+            "/sys/fs/cgroup/memory.current": "262144\n",
+        }
+        monkeypatch.setattr(whole_bytes, "Path", self.Cgroup)
+        assert WholeBytes.headroom() == 786432
+
+    @requires_posix_calls
+    def test_a_container_with_no_limit_has_no_headroom_to_report(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        self.unlimited_address_space(monkeypatch)
+        self.Cgroup.FILES = {"/sys/fs/cgroup/memory.max": "max\n"}
+        monkeypatch.setattr(whole_bytes, "Path", self.Cgroup)
+        assert WholeBytes.headroom() is None
 
 
 class TestWholeCopyEdges:

@@ -4,9 +4,11 @@ from __future__ import annotations
 
 import types
 
+from cordon_scanner.detect.base import FileUnit
 from cordon_scanner.detect.secrets.assembly import SecretAssembly
 from cordon_scanner.detect.secrets.detector import SecretDetector
 from cordon_scanner.detect.secrets.secrets import SourceSpans
+from cordon_scanner.foundation.content import FileContent
 
 
 class TestWhereAnItemBegins:
@@ -47,3 +49,18 @@ class TestOtherUnits:
 
         findings = [finding(), finding()]
         assert SecretAssembly.one_per_credential(findings) == findings  # type: ignore[arg-type]
+
+
+class TestWhatAnAssembledValueIs:
+    def test_a_value_of_one_repeated_character_has_too_little_entropy_to_be_a_credential(
+        self,
+    ) -> None:
+        assert SecretAssembly.assembled_spec(b"a" * 30, name="api_secret") is None
+
+    def test_an_empty_string_in_python_is_not_a_value_to_read(self) -> None:
+        unit = FileUnit(
+            content=FileContent.from_bytes("a.py", b'empty = ""\njoined = "abc" + "def"\n'),
+            language="python",
+        )
+        values = [item[2] for item in SecretAssembly.folded_values(unit)]
+        assert b"" not in values and b"abcdef" in values

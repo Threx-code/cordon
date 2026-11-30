@@ -17,6 +17,8 @@ from cordon_scanner.contracts.reason_codes import ReasonCodes
 from cordon_scanner.contracts.reason_templates import (
     MAX_PARAM_CHARS,
     MAX_PARAMS,
+    CodeTemplate,
+    Param,
     ReasonTemplates,
     Variant,
 )
@@ -417,3 +419,86 @@ class TestTheVectors:
                     }
                 )
                 assert said == item["sentence"]
+
+
+class TestARecordThatIsNotShapedLikeOne:
+    def test_a_predicate_that_is_not_an_object_names_its_explanation(self) -> None:
+        assert ReasonTemplates.record_errors(["not", "an", "object"]) == ["explanation"]
+
+    def test_a_reason_that_is_not_an_object_is_named_by_its_place(self) -> None:
+        predicate = Kit.predicate(["R400"], ["R400"])
+        assert "reasons[0]" in ReasonTemplates.record_errors(predicate)
+
+    def test_a_reason_whose_code_is_not_a_string_is_named_by_its_place(self) -> None:
+        predicate = Kit.predicate([{"code": 400, "params": {}}], ["R400"])
+        assert "reasons[0]" in ReasonTemplates.record_errors(predicate)
+
+    def test_a_parameter_of_a_type_the_registry_does_not_know_is_an_error(self) -> None:
+        odd = Param("x", "colour")
+        assert odd.errors("R999", "red") == ["R999.x: unknown type colour"]
+
+
+class TestARegistryThatIsBroken:
+    """`ReasonTemplates.problems` finds each way an entry can be wrong, so a registry edit that breaks one fails a test."""
+
+    @staticmethod
+    def with_entry(monkeypatch: pytest.MonkeyPatch, entry: CodeTemplate) -> list[str]:
+        monkeypatch.setattr(ReasonTemplates, "ALL", (*ReasonTemplates.ALL, entry))
+        return [found for found in ReasonTemplates.problems() if found.startswith("R400")]
+
+    def entry(self, *, params: tuple[Param, ...], variants: tuple[Variant, ...]) -> CodeTemplate:
+        return CodeTemplate("R400", params, variants)
+
+    def test_two_parameters_with_one_name_are_not_unique(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        twin = Param("a", "enum", values=("x",))
+        entry = self.entry(params=(twin, twin), variants=(Variant(("a",), "{a}"),))
+        assert "R400: parameter names are not unique or too many" in self.with_entry(
+            monkeypatch, entry
+        )
+
+    def test_an_unknown_type_is_named_with_its_parameter(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        entry = self.entry(params=(Param("a", "colour"),), variants=(Variant(("a",), "{a}"),))
+        assert "R400.a: unknown type colour" in self.with_entry(monkeypatch, entry)
+
+    def test_an_id_without_a_pattern_or_a_length_is_refused(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        entry = self.entry(params=(Param("a", "id"),), variants=(Variant(("a",), "{a}"),))
+        assert "R400.a: an id needs a pattern and a length" in self.with_entry(monkeypatch, entry)
+
+    def test_a_code_with_no_variant_is_refused(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        entry = self.entry(params=(Param("a", "enum", values=("x",)),), variants=())
+        assert "R400: no variant" in self.with_entry(monkeypatch, entry)
+
+    def test_a_variant_naming_a_parameter_the_code_does_not_declare_is_refused(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        entry = self.entry(
+            params=(Param("a", "enum", values=("x",)),), variants=(Variant(("a", "b"), "{a}"),)
+        )
+        assert "R400: a variant names a parameter the code does not declare" in self.with_entry(
+            monkeypatch, entry
+        )
+
+    def test_a_variant_with_too_many_parameters_is_refused(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        names = tuple(f"p{n}" for n in range(MAX_PARAMS + 1))
+        params = tuple(Param(name, "enum", values=("x",)) for name in names)
+        entry = self.entry(params=params, variants=(Variant(names, "{p0}"),))
+        assert f"R400: a variant has more than {MAX_PARAMS} parameters" in self.with_entry(
+            monkeypatch, entry
+        )
+
+    def test_a_template_using_a_parameter_its_variant_does_not_require_is_refused(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        params = (Param("a", "enum", values=("x",)), Param("b", "enum", values=("y",)))
+        entry = self.entry(params=params, variants=(Variant(("a",), "{a} {b}", optional=("b",)),))
+        assert "R400: a template uses a parameter its variant does not require" in self.with_entry(
+            monkeypatch, entry
+        )

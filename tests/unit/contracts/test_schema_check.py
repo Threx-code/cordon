@@ -71,3 +71,21 @@ class TestWhatFails:
     def test_a_reference_outside_the_document_is_refused(self) -> None:
         with pytest.raises(ValueError):
             SchemaChecker.errors({"$ref": "http://elsewhere/x.json"}, 1)
+
+
+class TestHowAPatternIsAnchored:
+    def test_a_pattern_with_no_end_anchor_matches_a_prefix(self) -> None:
+        schema = {"type": "string", "pattern": "^abc"}
+        assert SchemaChecker.errors(schema, "abcdef") == []
+        assert SchemaChecker.errors(schema, "xabc") != []
+
+    def test_an_escaped_dollar_at_the_end_is_a_dollar_sign_not_an_anchor(self) -> None:
+        schema = {"type": "string", "pattern": "^cost\\$"}
+        assert SchemaChecker.errors(schema, "cost$ and more") == []
+
+    def test_an_end_anchor_is_the_end_of_the_text_and_not_before_a_trailing_line_break(
+        self,
+    ) -> None:
+        schema = {"type": "string", "pattern": "^abc$"}
+        assert SchemaChecker.errors(schema, "abc") == []
+        assert SchemaChecker.errors(schema, "abc\n") != []

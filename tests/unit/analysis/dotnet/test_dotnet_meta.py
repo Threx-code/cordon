@@ -9,6 +9,8 @@ from __future__ import annotations
 
 import struct
 
+import pytest
+
 from cordon_scanner.analysis.dotnet.dotnet_meta import DotNetMetadata
 
 
@@ -62,3 +64,27 @@ class TestTheReader:
         assert DotNetMetadata.view(b"MZ" + b"\0" * 300) is None
         assert DotNetMetadata.view(b"\x7fELF" + b"\0" * 300) is None
         assert DotNetMetadata.view(b"") is None
+
+
+class TestTheViewTheRulesRead:
+    def test_each_referenced_member_is_a_call_once_and_each_literal_is_quoted(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        members = [
+            ("System.Diagnostics", "Process", "Start"),
+            ("System.Diagnostics", "Process", "Start"),
+            ("", "", "Ignored"),
+            ("System", "", "NoOwner"),
+            ("System", "Uri`1", ""),
+            ("", "Console", ".ctor"),
+        ]
+        literal = 'say "hi"'
+        monkeypatch.setattr(
+            DotNetMetadata, "references", classmethod(lambda cls, data: (members, [literal]))
+        )
+        assert DotNetMetadata.view(b"assembly") == (
+            "// .NET metadata: the members this assembly calls, then its string literals\n"
+            "Process.Start(  // System.Diagnostics.Process\n"
+            "new Console(  // Console\n"
+            '"say \\"hi\\""\n'
+        )

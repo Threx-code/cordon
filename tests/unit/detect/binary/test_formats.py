@@ -656,6 +656,17 @@ class TestZipAndOpaqueTrailers:
         )
         assert "SUSPECT.MEDIA.OPAQUE_TRAILER.001" in {f.rule_id for f in result.findings}
 
+    def test_an_image_with_trailing_data_under_test_material_is_reported_at_low(
+        self, tmp_path
+    ) -> None:
+        import random
+
+        noise = random.Random(7).randbytes(8192)  # noqa: S311 - test data, not a secret
+        result = FormatsHelpers._scan(tmp_path, {"tests/fixtures/banner.png": FormatKit.png(noise)})
+        found = FormatsHelpers._rules(result)["SUSPECT.MEDIA.OPAQUE_TRAILER.001"]
+        assert [f.severity.name for f in found] == ["LOW"]
+        assert "test material" in found[0].message
+
     def test_metadata_after_the_end_is_not_opaque(self) -> None:
         found = media.ImageTrailers.trailer(FormatKit.png(b"Software: an editor\n" * 300))
         assert found is not None and not found.opaque
