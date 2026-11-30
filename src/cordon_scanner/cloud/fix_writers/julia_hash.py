@@ -95,8 +95,8 @@ class Kit:
             out.append(Range.of(lo, up))
             lo, up = r.lower, r.upper
         final = Range.of(lo, up)
-        if not final.empty():
-            out.append(final)
+        assert not final.empty()  # noqa: S101 - the merged range starts at a live range's lower bound and ends at no lower an upper bound
+        out.append(final)
         return out
 
 
