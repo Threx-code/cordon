@@ -48,6 +48,7 @@ Two sets, read differently, and one of them partly written by the code.
 | [14-NOTIFICATIONS.md](14-NOTIFICATIONS.md) | Telling people what a scan found: channels, events, and what is never sent |
 | [15-DATA-AND-NETWORK.md](15-DATA-AND-NETWORK.md) | Every call that leaves the machine, what it sends, and the flag that stops it |
 | [16-DECISION-RECORDS.md](16-DECISION-RECORDS.md) | The signed decision: its shape in v1 and v2, reason codes and sentences, how to verify it, and what the contracts keep stable |
+| [17-VERIFYING-A-RELEASE.md](17-VERIFYING-A-RELEASE.md) | How to check that the wheel, the image, the SBOM, the advisory bundle and the feed are the ones this project built |
 
 ## Tutorials
 
