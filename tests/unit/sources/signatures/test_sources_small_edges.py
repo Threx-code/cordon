@@ -10,6 +10,8 @@ import struct
 import tarfile
 from pathlib import Path, PurePosixPath
 
+import pytest
+
 from cordon_scanner.sources.ar_reader import ArReader
 from cordon_scanner.sources.archive_names import MemberNames
 from cordon_scanner.sources.base import WorkingTreeSource
@@ -70,6 +72,31 @@ class TestAnArMember:
     def test_a_bsd_long_name_is_read_from_the_front_of_the_body(self) -> None:
         name, body = ArReader._name(b"#1/5", b"ab.c\x00rest", b"")
         assert (name, body) == ("ab.c", b"rest")
+
+    def test_a_size_that_is_no_number_is_a_damaged_archive_not_a_crash(self) -> None:
+        from cordon_scanner.foundation.errors import ArchiveError
+
+        header = (
+            b"a.o".ljust(16)
+            + b"0".ljust(12)
+            + b"0".ljust(6)
+            + b"0".ljust(6)
+            + b"644".ljust(8)
+            + b"12x4".ljust(10)
+        )
+        with pytest.raises(ArchiveError, match="no number"):
+            ArReader._size(header + b"`\n", "lib.a", 8)
+
+    def test_a_blank_size_is_an_empty_member(self) -> None:
+        header = (
+            b"a.o".ljust(16)
+            + b"0".ljust(12)
+            + b"0".ljust(6)
+            + b"0".ljust(6)
+            + b"644".ljust(8)
+            + b"".ljust(10)
+        )
+        assert ArReader._size(header + b"`\n", "lib.a", 8) == 0
 
 
 class TestADecompressingStream:
