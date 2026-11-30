@@ -22,6 +22,7 @@ from cordon_scanner.intel.registries.registry_client import PackageArchive
 from cordon_scanner.intel.registries.registry_http import RegistryHttp
 from cordon_scanner.sources.package import PackageTarget
 from cordon_scanner.sources.previous import Identity, PreviousRelease
+from support import requires_forked_workers
 
 POM = """<project><modelVersion>4.0.0</modelVersion><groupId>x</groupId><artifactId>app</artifactId><version>1</version>
 <dependencies><dependency><groupId>org.slf4j</groupId><artifactId>slf4j-api</artifactId><version>[2.0,2.0.10)</version></dependency></dependencies></project>
@@ -151,6 +152,7 @@ class TestTheGoChecksumDatabase:
 
 
 class TestMavenRanges:
+    @requires_forked_workers
     def test_resolved_online_to_the_highest_admitted_release(self, monkeypatch, tmp_path) -> None:
         monkeypatch.setattr(
             ArchiveSources,
