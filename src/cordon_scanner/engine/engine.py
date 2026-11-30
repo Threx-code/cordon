@@ -448,7 +448,7 @@ class Engine:
         unsorted or past its age is not used, and that is an advisory gap, as stale intel is. A build
         with none has no reuse check and nothing to say, as a build with no feed has no age check.
         Past its age in a build with no feed it is used, and its age is a low note, not a gap: there
-        is nothing newer to fetch (`ReuseIndex._load`, owner 2026-11-14)."""
+        is nothing newer to fetch (`ReuseIndex._load`)."""
         from cordon_scanner.intel.registry import ReuseIndex
 
         if self.config.max_intel_age == 0:

@@ -185,7 +185,7 @@ class TestByCause:
 
 class TestUnreadBytesBlock:
     """Whether a gap may pass is "is any byte of the package unread?", never "whose fault is it?":
-    a machine's cause can be provoked (cordon-47's rule under the owner's decision, 1 Nov)."""
+    a machine's cause can be provoked."""
 
     @staticmethod
     def gate(errors: list[WalkError], policy: Policy) -> ExitCode:

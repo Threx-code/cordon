@@ -199,7 +199,7 @@ class CompositeGrading:
         if self._self_propagating() and PublishReach.unreached(
             rule.id, self.unit.content.path, self.ctx
         ):
-            # The owner's exception to the reach ceiling (item 57): said, so the reader knows why an
+            # The exception to the reach ceiling (item 57): said, so the reader knows why an
             # unreached script blocks.
             escalations.append(PublishReach.SELF_PROPAGATING)
 
@@ -452,7 +452,7 @@ class CompositeGrading:
         # `_is_minified` and the obfuscated Python it excused.
         smuggled = any(hit.rule_id == "CAP.INVISIBLE_SMUGGLING.001" for hit in hits)
         if category is Category.MALICIOUS or smuggled or self._self_propagating():
-            # A self-renaming republish loop (item 57, the owner's exception) is lowered by no
+            # A self-renaming republish loop (item 57) is lowered by no
             # ceiling: neither the reach ceiling nor a path one, or moving it into tools/ would hide it.
             return "", FIXTURE_CEILING
         self._clients()
@@ -480,8 +480,8 @@ class CompositeGrading:
             or not self.ctx.package_distribution
         ):
             # JavaScript only: a Python or shell file's strings tokenised as JavaScript could
-            # satisfy the shape (outer-layer review of ba09ea52). And a published package only, as
-            # the owner's decision is worded: in a repository scan a security tool's fixture holding
+            # satisfy the shape (outer-layer review of ba09ea52). And a published package only:
+            # in a repository scan a security tool's fixture holding
             # the loop keeps its test and fixture ceilings.
             return False
         if self._propagates is None:

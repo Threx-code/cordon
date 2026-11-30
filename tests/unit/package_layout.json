@@ -1526,6 +1526,7 @@
   "test_distrodb.py": "images",
   "test_dockerfile_bases.py": "repository/release",
   "test_documentation.py": "repository/documentation",
+  "test_no_owner_references.py": "repository/documentation",
   "test_no_third_party.py": "repository",
   "test_regex_scaling.py": "repository",
   "test_byte_offsets.py": "foundation",

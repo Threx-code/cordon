@@ -51,7 +51,7 @@ class Decision:
 class UnparsedSource:
     RULE = "OPERATIONAL.SOURCE.UNPARSED"
     BROKEN = "OPERATIONAL.SOURCE.BROKEN"
-    #: The gap as a verdict (owner's fail-closed rule): code that will run and cannot be read
+    #: The gap as a verdict (fail closed): code that will run and cannot be read
     #: blocks. 17 of 16,267 benign units carry the gap, 7 already blocking (package-37's gate
     #: rows, 2026-11-11): at most 10 added.
     RUNNING = "SUSPECT.SOURCE.UNPARSED_RUNNING.001"

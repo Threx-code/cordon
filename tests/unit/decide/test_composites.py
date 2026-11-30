@@ -227,7 +227,7 @@ class TestTheCorroboratedInjectionComposite:
             suppressed=Suppression(
                 rule=self.PHRASE,
                 path="skill/SKILL.md",
-                justification="reviewed by the owner",
+                justification="reviewed by a maintainer",
                 expires="2999-01-01",
                 approved_by="security@example.org",
             ),

@@ -99,7 +99,7 @@ class TestPackageSourceThatDoesNotParse:
         assert UnparsedKit.gapped(result)
 
     def test_a_running_module_that_does_not_parse_blocks(self, tmp_path) -> None:
-        # timeweave 1.0.0: the module `__init__` imports does not parse (owner's fail-closed rule).
+        # timeweave 1.0.0: the module `__init__` imports does not parse (fail closed).
         result = UnparsedKit.sdist(
             tmp_path, {"pkg/__init__.py": "from .core import run\n", "pkg/core.py": self.BROKEN}
         )

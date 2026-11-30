@@ -291,7 +291,7 @@ class TestTheRecordFormat:
 
 
 class TestNoSizeEscapesTheModel:
-    """No cap a file's size can defeat (the owner's no-caps rule; cordon-47, 2 Nov): a file is scored
+    """No cap a file's size can defeat (no caps): a file is scored
     window by window, and its score is its highest window's."""
 
     @staticmethod

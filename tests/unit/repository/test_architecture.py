@@ -3,7 +3,7 @@
 Each rule names what it holds and why. Where the code does not meet a rule yet, the site is listed
 in architecture_debt.json, keyed by module and symbol so an edit elsewhere does not disturb it, and
 the list may only shrink: a site not listed fails the rule, and a listed site that is gone fails
-`test_the_debt_lists_only_what_is_left` until it is deleted. The owner's rule (2026-10-30): every
+`test_the_debt_lists_only_what_is_left` until it is deleted. The rule: every
 gap fixed, and tests so none comes back. A rule is final when its list is empty; the release waits
 for every list to be.
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""No co-author or tool-attribution line in a commit message or a pull request (owner's rule).
+"""No co-author or tool-attribution line in a commit message or a pull request.
 
 A commit or PR names no co-author and credits no tool: no `Co-Authored-By:` trailer of any kind,
 no "Generated with ..." footer, no assistant's noreply address. Tools that write commits add these

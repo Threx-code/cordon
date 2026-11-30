@@ -304,7 +304,7 @@ class Moves:
         if not a.place or not a.until:
             p.error("a place and --until are required")
         if a.place == "all":
-            # Every place in one commit: the owner's call (2026-10-20), one gate and one proof.
+            # Every place in one commit: one gate and one proof.
             total_m, total_t = 0, 0
             layout = json.loads(LAYOUT.read_text(encoding="utf-8"))
             places = sorted(

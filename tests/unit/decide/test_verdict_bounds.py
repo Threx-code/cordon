@@ -1,5 +1,5 @@
-"""S6, the package verdict: where the trained model may lower a rule's block (lead's decision,
-2026-11-10, under the owner's strict rule; PyPI added 2026-11-13 with its own model).
+"""S6, the package verdict: where the trained model may lower a rule's block (a strict
+scanner; PyPI with its own model).
 
 ```
   area mcp, skill, package, ... ──► add-only: the model may add a block, never lift one

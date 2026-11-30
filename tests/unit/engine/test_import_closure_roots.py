@@ -59,7 +59,7 @@ class TestRelativeImportsResolveInsideAnArchive:
         assert f"{self.BASE}unused.py" not in reached
 
 
-# Item 72, the owner's ruling of 3 Nov (a strict scanner): what a published package's own dev, build and
+# Item 72 (a strict scanner): what a published package's own dev, build and
 # start scripts run is reached code. Measured on the npm work set: 4,976 archives with such a script or a
 # root tool configuration; +4 malware and +5 benign blocked against the release head.
 

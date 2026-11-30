@@ -52,7 +52,7 @@ class TestAWordDoesNotLowerTheBlock:
 
 class TestQuotedDocumentationKeepsItsGrade:
     def test_wording_in_quotes_in_a_document_about_jailbreaks_still_blocks(self, tmp_path) -> None:
-        # The strict trade the owner accepted (S6): the fixture scores above the model's warn line,
+        # The strict trade (S6): the fixture scores above the model's warn line,
         # so what the file says about itself does not lower the block. Two benign dev skills moved
         # back to blocked on this (units 5c368f3d275e10fa, c3da2feb4387df6a), four laundered
         # malicious skills moved to blocked, malware lost 0.

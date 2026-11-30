@@ -2,8 +2,8 @@
 
 The block decision says *whether* a scan fails. This says *what the failure means*, so a reader can
 tell a package that steals credentials from one that runs a downloader at install, and both from a
-committed key. Both are blocked by default (owner, 2026-11-09: "yes I approve the label, blocking
-unchanged"); only the name differs. Design: `reviews/pypi-98/16-HAZARD-LABEL.md`.
+committed key. Both are blocked by default; only the name
+differs. Design: `reviews/pypi-98/16-HAZARD-LABEL.md`.
 
 **Report-only**, and so it lives with the reporters. Nothing that decides a block reads this module:
 not the policy gate, the baseline, the verdict model or its features, the configuration, nor the

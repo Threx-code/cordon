@@ -108,8 +108,8 @@ class Gate:
 
     @staticmethod
     def malware_class_block(row: dict[str, Any] | None) -> bool:
-        """A benign unit blocked for malware, not only for a leaked secret or a policy finding (the
-        owner's ruling: SECRET.* and policy-only blocks are reported apart)."""
+        """A benign unit blocked for malware, not only for a leaked secret or a policy finding (SECRET.*
+        and policy-only blocks are reported apart)."""
         if not Gate.blocked(row):
             return False
         findings = row.get("findings") or []
@@ -337,7 +337,7 @@ class Gate:
             "policy_id": policy["policy_id"],
             "gates": {k: {"result": v[0], "reason": v[1]} for k, v in gates.items()},
             # A pass earns SHADOW, never blocking: promotion to blocking needs the shadow period and a
-            # team approval (owner decision, 2026-10-22).
+            # team approval.
             "outcome": outcome,
             "approver": policy["policy_id"],
             # Binds the decision to the exact evaluation it was drawn from.

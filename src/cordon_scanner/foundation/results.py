@@ -681,7 +681,7 @@ NOT_CONTENT_GAPS: dict[str, str] = {
     ),
 }
 """The only gaps that do not block: those that leave no byte of the scanned content unread (item 27;
-cordon-47's rule under the owner's fail-closed decision, 1 Nov). The test is "is any byte of the
+fail closed). The test is "is any byte of the
 package unread?", never "whose fault is it?": an attacker can provoke the machine's causes (a
 mode-000 directory is EACCES, a file swapped during the read is changed-while-read, a member past a
 limit is unexpanded). A gap carrying one of these is reported and blocks only with

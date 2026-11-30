@@ -55,7 +55,7 @@ class TestMalware:
 
     def test_a_named_trade_passes_and_is_reported(self, tmp_path) -> None:
         accept = tmp_path / "accept.tsv"
-        accept.write_text("m1\tthe hook is a person-run CLI (owner 11-07)\n", encoding="utf-8")
+        accept.write_text("m1\tthe hook is a person-run CLI\n", encoding="utf-8")
         report = tmp_path / "r.json"
         code = GateKit.run(
             tmp_path, "malware", [GateKit.row("m1", CONTENT)], [GateKit.row("m1", exit=0)],

@@ -549,10 +549,9 @@ class Verdict:
         return sorted({f"{f.location.path}:{f.location.line or 1}" for f in held})[:5]
 
     LIFT_AREAS_ALLOWED: ClassVar[frozenset[str]] = frozenset({"npm", "pypi"})
-    """The only areas the model may lower a block in, whatever the model file lists (S6, lead
-    2026-11-10). MCP is add-only from 0.8.0 (mcp-98 gap 1). npm keeps its measured lift as a trade
-    recorded for the owner. PyPI lifts from 0.8.0 with its own model (`PYPI_MODEL_PATH`; owner
-    2026-11-13: build the model into the product), the trade measured by the release gate's LOST
+    """The only areas the model may lower a block in, whatever the model file lists (S6). MCP is add-only from 0.8.0 (mcp-98 gap 1). npm keeps its measured lift as a recorded
+    trade. PyPI lifts from 0.8.0 with its own model (`PYPI_MODEL_PATH`, built into the
+    product), the trade measured by the release gate's LOST
     and GAINED on the PyPI sets. A new lift area is a change to this line and to
     test_verdict_bounds.py, never a model file."""
 
