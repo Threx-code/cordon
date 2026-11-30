@@ -1376,6 +1376,7 @@
   "test_retrain.py": "bench/cdi",
   "test_start_path.py": "bench/cdi",
   "test_pack_emitter.py": "bench/cdi",
+  "test_discover_hypothesis.py": "bench/discovery",
   "test_retrain_check.py": "bench/cdi",
   "test_pretest.py": "bench/cdi",
   "test_stages.py": "bench/cdi",
