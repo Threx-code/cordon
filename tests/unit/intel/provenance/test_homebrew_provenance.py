@@ -128,6 +128,15 @@ class TestTheApiReads:
             message[key] = value
         return urllib.error.HTTPError("https://x.test", code, "no", message, io.BytesIO())
 
+    @classmethod
+    def why(cls, code: int, headers: dict[str, str] | None = None) -> str:
+        """What `_why` says of a response with this status; the response is closed after it is read."""
+        error = cls.http_error(code, headers)
+        try:
+            return HomebrewProvenance._why(error)
+        finally:
+            error.close()
+
     def test_githubs_own_api_is_asked_with_githubs_token(self, monkeypatch) -> None:
         import io
         import urllib.request
@@ -165,9 +174,9 @@ class TestTheApiReads:
 
     def test_the_rate_limit_is_named_with_a_token_too(self, monkeypatch) -> None:
         monkeypatch.setenv("GITHUB_TOKEN", "t")
-        why = HomebrewProvenance._why(self.http_error(429, {"X-RateLimit-Remaining": "0"}))
+        why = self.why(429, {"X-RateLimit-Remaining": "0"})
         assert why == "its rate limit was reached"
-        assert HomebrewProvenance._why(self.http_error(500)) == "HTTP 500"
+        assert self.why(500) == "HTTP 500"
         assert HomebrewProvenance._why(TimeoutError()) == "TimeoutError"
 
 

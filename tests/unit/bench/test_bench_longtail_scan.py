@@ -92,7 +92,9 @@ class TestThePeakMemoryOfAScan:
     def test_a_row_carries_it_next_to_the_seconds(self, tmp_path: Path) -> None:
         out = tmp_path / "scan.json"
         out.write_text(json.dumps({"findings": [], "content_complete": True}), encoding="utf-8")
-        row = LongtailScan.record("npm/a.tgz", 0, out, 1.234, self.usage(300 * 1024))
+        # kilobytes on Linux, bytes on macOS: the row is read with this platform's unit
+        unit = 1 << 20 if sys.platform == "darwin" else 1 << 10
+        row = LongtailScan.record("npm/a.tgz", 0, out, 1.234, self.usage(300 * unit))
         assert (row["seconds"], row["peak_rss_mb"]) == (1.23, 300.0)
 
     def test_a_row_without_usage_has_no_peak(self, tmp_path: Path) -> None:

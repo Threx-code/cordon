@@ -250,11 +250,12 @@ class TestTheFetchItself:
     def test_anything_else_is_an_error(self, monkeypatch, answer: str, reason: str) -> None:
         import urllib.error
 
+        # built only for the case that needs it: an HTTPError is an open response, and one made and never raised leaks
         given = {
-            "http": urllib.error.HTTPError("u", 503, "busy", {}, None),  # type: ignore[arg-type]
-            "down": urllib.error.URLError("refused"),
-            "large": b"x" * 20,
-        }[answer]
+            "http": lambda: urllib.error.HTTPError("u", 503, "busy", {}, None),  # type: ignore[arg-type]
+            "down": lambda: urllib.error.URLError("refused"),
+            "large": lambda: b"x" * 20,
+        }[answer]()
         self.answering(monkeypatch, given)
         with pytest.raises(osv_delta.OsvDeltaError, match=reason):
             OsvDelta._get("npm/x.json", limit=10)

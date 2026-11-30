@@ -20,6 +20,7 @@ from typing import TYPE_CHECKING, ClassVar
 from cordon_scanner.cloud.fix_builders.base import BuildRefused
 from cordon_scanner.cloud.fix_builders.hosts.nar_stream import NarRefused, NarStream
 from cordon_scanner.foundation.network.downloads import Download
+from cordon_scanner.foundation.network.failures import NetworkFailure
 from cordon_scanner.foundation.network.redirects import NoRedirects
 from cordon_scanner.intel.base import PrivateRegistry
 from cordon_scanner.intel.registries.private_registries import PrivateRegistries
@@ -164,6 +165,7 @@ class HostArchive:
                 )
                 response = self.opener(request, timeout=self.TIMEOUT)
             except urllib.error.HTTPError as exc:
+                NetworkFailure.release(exc)
                 if exc.code in (301, 302, 303, 307, 308) and exc.headers.get("Location"):
                     url = urllib.parse.urljoin(url, exc.headers["Location"])
                     continue

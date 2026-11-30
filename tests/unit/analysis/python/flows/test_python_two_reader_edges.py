@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import sys
+
 import pytest
 
 from cordon_scanner.analysis.python.python_two_reader import PythonTwoReader
@@ -98,7 +100,12 @@ class TestTheLastRewrites:
     ) -> None:
         text = "try:\n    pass\nexcept ValueError, \\\n        e:\n    pass\n"
         read = PythonTwoReader.read(text)
-        assert read.text == "try:\n    pass\nexcept Exception:\n\n    pass\n"
+        if sys.version_info >= (3, 14):
+            # `except A, B:` without parentheses is valid Python from 3.14 (PEP 758): this interpreter does not refuse the
+            # text, so there is nothing to rewrite and it is read as it is, a handler of two expressions
+            assert read.text == text
+        else:
+            assert read.text == "try:\n    pass\nexcept Exception:\n\n    pass\n"
 
     def test_a_raise_with_no_comma_is_left_as_it_is(self) -> None:
         read = PythonTwoReader.read("raise ValueError\nprint 'x'\n")

@@ -6,6 +6,7 @@ from __future__ import annotations
 import os
 import signal
 import socket
+import sys
 import threading
 import time
 from pathlib import Path
@@ -75,7 +76,7 @@ class TestTheControlStream:
 class TestAWorkersFate:
     @staticmethod
     def child(code: int | None = None) -> int:
-        pid = os.fork()
+        pid = Template.fork_from_host()
         if pid == 0:
             if code is not None:
                 os._exit(code)
@@ -210,8 +211,12 @@ class TestWorkersAndTheirTemplate:
 
 
 class TestWhatAForkedChildKeeps:
+    @pytest.mark.skipif(
+        not sys.platform.startswith("linux"),
+        reason="the kernel's signal for a dead parent is Linux's",
+    )
     def test_a_child_whose_parent_is_not_the_one_named_ends_itself(self) -> None:
-        pid = os.fork()
+        pid = Template.fork_from_host()
         if pid == 0:
             Lifeline.die_with_parent(os.getppid() + 1)
             os._exit(0)
@@ -242,7 +247,7 @@ class TestWhatAForkedChildKeeps:
         held_near, held_far = socket.socketpair()
         control_near, control_far = socket.socketpair()
         reader, writer = os.pipe()
-        pid = os.fork()
+        pid = Template.fork_from_host()
         if pid == 0:
             os.close(reader)
             TemplateMain.close_inherited_sockets(control_near)

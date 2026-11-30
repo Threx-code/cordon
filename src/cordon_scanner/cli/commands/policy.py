@@ -19,6 +19,7 @@ from pathlib import Path
 
 from cordon_scanner.foundation.errors import ConfigError, ExitCode
 from cordon_scanner.foundation.network.downloads import Download
+from cordon_scanner.foundation.network.failures import NetworkFailure
 from cordon_scanner.foundation.network.redirects import NoRedirects
 from cordon_scanner.version import PROGRAM
 
@@ -73,6 +74,7 @@ class PolicyCommand:
                     Download.read(response, MAX_BYTES),
                 )
         except urllib.error.HTTPError as exc:
+            NetworkFailure.release(exc)
             return int(exc.code), dict(exc.headers), b""
 
     @classmethod

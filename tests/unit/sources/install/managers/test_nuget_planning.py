@@ -124,7 +124,6 @@ class TestSavedFiles:
         for name in (
             "packages.lock.json",
             "NuGet.Config",
-            "nuget.config",
             "Directory.Packages.props",
             "Directory.Build.props",
             "app.sln",
@@ -136,6 +135,9 @@ class TestSavedFiles:
             (project / name).write_text("x", encoding="utf-8")
         (project / "sub").mkdir()
         (project / "sub" / "inner.csproj").write_text("x", encoding="utf-8")
+        # the lower-case spelling goes in another folder: on a case-insensitive disk (macOS, Windows) `nuget.config` and
+        # `NuGet.Config` in one folder are one file
+        (project / "sub" / "nuget.config").write_text("x", encoding="utf-8")
         for skipped in ("bin", "obj", "node_modules"):
             (project / skipped).mkdir()
             (project / skipped / "packages.lock.json").write_text("x", encoding="utf-8")
@@ -148,9 +150,9 @@ class TestSavedFiles:
             "app.slnx",
             "lib.fsproj",
             "lib.vbproj",
-            "nuget.config",
             "packages.lock.json",
             "sub/inner.csproj",
+            "sub/nuget.config",
         ]
 
 

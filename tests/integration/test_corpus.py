@@ -392,6 +392,9 @@ class TestSelfScan(CorpusFixtures):
             and not f.location.path.startswith("src/cordon_scanner/rules/builtin/mcp-techniques-")
             and f.location.path != "tests/unit/detect/agents/mcp_servers/technique_fixtures.json"
             and f.location.path != "src/cordon_scanner/foundation/samples.py"
+            # A captured Podfile the dependency fixer is run on: it pins pods by branch and by git source, the very things
+            # the dependency rules report, and it is input data, never installed.
+            and f.location.path != "tests/unit/cloud/fixes/fix_captures/Podfile"
             # Recovered malware shapes, rebuilt as minimal fixtures to keep them caught.
             and f.location.path
             != "tests/unit/detect/code/capability/test_recovered_malware_shapes.py"
