@@ -366,3 +366,10 @@ class TestTheLastOddCases:
         )
         profile = Profile.of(types.SimpleNamespace(findings=[finding]))  # type: ignore[arg-type]
         assert profile.binaries == frozenset({"package/a.node"})
+
+
+class TestEntryPointsThatDoNotParse:
+    def test_a_setup_cfg_that_does_not_parse_declares_no_plugins(self) -> None:
+        from cordon_scanner.engine.entries import PythonScripts
+
+        assert PythonScripts._plugins("setup.cfg", "[options.entry_points\nx = y\n") == []

@@ -555,3 +555,81 @@ class TestFilesAddedBeside:
 
         monkeypatch.setattr(RegistryRequest, "fetch_bytes", staticmethod(unserved))
         assert GoModBeside.checked(GomodArchive(), "example.com/m", "v1.0.0") is None
+
+
+class TestRegistriesThatNameNoVersion:
+    """Each registry answering with nothing current is a refusal, never a guessed version."""
+
+    @pytest.fixture
+    def empty(self, monkeypatch):  # type: ignore[no-untyped-def]
+        monkeypatch.setattr(RegistryHttp, "text", staticmethod(lambda url, **kw: ""))
+        monkeypatch.setattr(RegistryHttp, "json", staticmethod(lambda url, **kw: {}))
+        monkeypatch.setattr(RegistryHttp, "get", staticmethod(lambda url, **kw: b"0000"))
+
+    @pytest.mark.parametrize(
+        "call, expected",
+        [
+            (lambda c: c.cargo("serde"), "cargo names no current version"),
+            (
+                lambda c: c.terraform("hashicorp/aws", "linux_amd64"),
+                "terraform names no current version",
+            ),
+            (lambda c: c.pod("Alamofire"), "cocoapods names no current version"),
+            (lambda c: c.julia("JSON"), "julia names no current version"),
+            (lambda c: c.formula("wget"), "homebrew names no current version"),
+        ],
+    )
+    def test_an_empty_answer_is_refused(self, empty, call, expected) -> None:
+        from cordon_scanner.intel.registries.archive_sources.current import Current
+
+        with pytest.raises(RegistryError, match=expected):
+            call(Current)
+
+    def test_a_repository_with_no_tags_is_refused(self, empty) -> None:
+        from cordon_scanner.intel.registries.archive_sources.current import GitTags
+
+        with pytest.raises(RegistryError, match="has no tags"):
+            GitTags.newest("swift", "acme", "lib")
+
+    def test_a_name_that_is_neither_a_provider_nor_a_module_is_refused(self) -> None:
+        from cordon_scanner.intel.registries.archive_sources.current import Current
+
+        with pytest.raises(RegistryError, match="not a Terraform provider or module"):
+            Current.terraform("aws", "linux_amd64")
+
+    def test_a_terraform_listing_that_is_not_a_mapping_or_holds_odd_entries_lists_what_is_well_formed(
+        self,
+    ) -> None:
+        from cordon_scanner.intel.registries.archive_sources.current import Listing
+
+        assert Listing.terraform(["1.0.0"], None) == []
+        document = {"versions": [{"version": "1.0.0"}, "2.0.0", {"version": 3}]}
+        assert Listing.terraform(document, None) == ["1.0.0"]
+
+
+class TestOverlayOnArchivesItCannotRewrite:
+    def test_a_zip_whose_directory_does_not_read_is_returned_unchanged(self) -> None:
+        import struct
+
+        from cordon_scanner.intel.registries.archive_sources.overlay import Overlay
+
+        broken = b"PK\x05\x06" + struct.pack("<HHHHIIH", 0, 0, 1, 1, 46, 0, 0)
+        assert Overlay.add(broken, "LICENSE", b"x", present=frozenset({"LICENSE"})) == broken
+
+    def test_a_compressed_tar_that_does_not_read_is_returned_unchanged(self) -> None:
+        from cordon_scanner.intel.registries.archive_sources.overlay import Overlay
+
+        broken = b"\x1f\x8b\x08\x00" + b"\x00" * 6 + b"not a deflate stream"
+        assert Overlay.add(broken, "LICENSE", b"x", present=frozenset({"LICENSE"})) == broken
+
+    def test_a_zip_that_already_holds_the_member_is_returned_unchanged(self) -> None:
+        import io
+        import zipfile
+
+        from cordon_scanner.intel.registries.archive_sources.overlay import Overlay
+
+        buffer = io.BytesIO()
+        with zipfile.ZipFile(buffer, "w") as archive:
+            archive.writestr("LICENSE", "MIT")
+        data = buffer.getvalue()
+        assert Overlay.add(data, "LICENSE", b"x", present=frozenset({"LICENSE"})) == data

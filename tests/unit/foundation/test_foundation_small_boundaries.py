@@ -175,3 +175,16 @@ class TestScoringWeights:
         assert listed["dev_only"] == -8
         assert listed["credential_access"] == 12
         assert set(listed) == set(ScoringWeights.__dataclass_fields__)
+
+
+class TestEvidenceKeyMadeByAnother:
+    def test_a_key_another_process_wrote_first_is_read_and_a_short_one_refused(
+        self, tmp_path
+    ) -> None:
+        from cordon_scanner.foundation.evidence_key import KEY_BYTES, EvidenceKey
+
+        path = tmp_path / "evidence.key"
+        path.write_bytes(b"k" * KEY_BYTES)
+        assert EvidenceKey._create(path) == b"k" * KEY_BYTES
+        path.write_bytes(b"short")
+        assert EvidenceKey._create(path) is None

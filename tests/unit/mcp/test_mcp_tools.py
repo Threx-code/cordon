@@ -996,3 +996,65 @@ class TestInstallCommandsThatChooseLater:
         outcome = call("check_mcp_server", tmp_path, {"name": "s", "config": config}, runner)
         assert len(runner.calls) == 1
         assert not any(n.startswith("launches ") for n in outcome.structured["notes"])
+
+
+class TestInstallCommandSources:
+    @pytest.mark.parametrize(
+        "command",
+        [
+            "bunx git+https://example.invalid/acme/tool.git",
+            "pnpm dlx ./local-tool",
+            "cargo install ./local-crate",
+            "gem install ./local.gem",
+            "dotnet add package ./local.nupkg",
+            "go install ./cmd/tool",
+            "dnx ./local-tool",
+        ],
+    )
+    def test_a_source_that_is_not_a_registry_name_is_said_unchecked(self, command: str) -> None:
+        from cordon_scanner.mcp.packages import InstallCommand
+
+        parsed = InstallCommand.parse(command)
+        assert not parsed.packages or any("not a registry package" in u for u in parsed.unchecked)
+
+    def test_a_tool_two_ecosystems_both_declare_is_refused(self, monkeypatch) -> None:
+        from types import SimpleNamespace
+
+        from cordon_scanner.mcp import packages
+
+        spec = SimpleNamespace(names=("dup",))
+        monkeypatch.setattr(
+            packages.RegistryFacts, "install_tool", staticmethod(lambda ecosystem: [spec])
+        )
+        packages.InstallCommand._tools.cache_clear()
+        try:
+            with pytest.raises(RuntimeError, match="is declared by"):
+                packages.InstallCommand._tools()
+        finally:
+            monkeypatch.undo()
+            packages.InstallCommand._tools.cache_clear()
+
+
+class TestWarmCallEnding:
+    def test_a_child_that_ignores_term_is_killed(self, monkeypatch) -> None:
+        import signal
+        import threading
+
+        from cordon_scanner.mcp import warm
+
+        class Never:
+            waits: list[float] = []
+
+            def wait(self, seconds: float) -> bool:
+                self.waits.append(seconds)
+                return False
+
+        sent: list[int] = []
+        monkeypatch.setattr(warm.os, "killpg", lambda pid, sig: sent.append(sig))
+        scanner = warm.WarmScanner({})
+        started = threading.Event()
+        started.set()
+        done = Never()
+        scanner._calls[1] = {"started": started, "pid": 4242, "exit": None, "done": done}
+        scanner.end(1)
+        assert sent == [signal.SIGTERM, signal.SIGKILL] and done.waits == [3, 5]
