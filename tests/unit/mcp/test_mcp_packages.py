@@ -182,6 +182,14 @@ class Projects:
     }
 
     @staticmethod
+    def write(project: Path, ecosystem: str, name: str, version: str) -> None:
+        """The stand-in lockfile a package check writes for one release, under `project`."""
+        for relative, body in Lockfiles.write([PackageSpec.of(ecosystem, name, version)]).items():
+            target = project / relative
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text(body, encoding="utf-8")
+
+    @staticmethod
     def read(ecosystem: str, files: dict[str, str]) -> list[tuple[str, str]]:
         """What the ecosystem's own parser finds in the files: (name, version or declared spec)."""
         adapter = EcosystemRegistry.BY_ID[ecosystem]
@@ -240,7 +248,7 @@ class TestEveryEcosystemWritesAProject:
 
 class Records:
     @staticmethod
-    def affected(ecosystem: str) -> tuple[str, str, str]:
+    def affected(ecosystem: str) -> tuple[str, str, str] | None:
         """A real record from the bundled database whose affected version can be named exactly."""
         database = ShippedAdvisories.database()
         database._load(ecosystem)
@@ -263,7 +271,29 @@ class Records:
                     and all(c.isalnum() or c in "-_.:/@" for c in advisory.name)
                 ):
                     return advisory.name, version, advisory.identifier
-        pytest.skip(f"no exact-version {ecosystem} record in this database")
+        return None
+
+    @staticmethod
+    def own(ecosystem: str, folder: Path) -> tuple[str, str, str, Path]:
+        """A record of the test's own, for an ecosystem the shipped database names no exact release
+        for: those whose records arrive from Cordon's feed, which names known-malicious releases by
+        name and exact version. Written as the advisory file `scan --advisories` reads (the route an
+        air-gapped site uses), so the real command reads it in its own process."""
+        name, version = Projects.SAMPLES[ecosystem]
+        identifier = f"CORDON-TEST-{ecosystem.upper()}-0001"
+        record = {
+            "ecosystem": ecosystem,
+            "name": name,
+            "versions": [version],
+            "malicious": True,
+            "summary": "a release this test marks known-malicious",
+            "id": identifier,
+            "severity": "HIGH",
+        }
+        folder.mkdir(parents=True, exist_ok=True)
+        path = folder / "advisories.json"
+        path.write_text(json.dumps([record]), encoding="utf-8")
+        return name, version, identifier, path
 
 
 class Scanned:
@@ -304,33 +334,27 @@ class TestAGradleDependencyIsAMavenArtifact:
 class TestLockfilesGiveTheRealVerdict:
     @pytest.mark.parametrize("ecosystem", ECOSYSTEMS)
     def test_a_known_affected_release_is_reported(self, ecosystem: str, tmp_path: Path) -> None:
-        name, version, identifier = Records.affected(ecosystem)
-        for relative, body in Lockfiles.write([PackageSpec.of(ecosystem, name, version)]).items():
-            target = tmp_path / relative
-            target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_text(body, encoding="utf-8")
+        arguments = ["--offline", "--format", "json", "--no-cache", "--severity", "info"]
+        record = Records.affected(ecosystem)
+        if record is None:
+            name, version, identifier, own = Records.own(ecosystem, tmp_path / "advisories")
+            arguments += ["--advisories", str(own)]
+        else:
+            name, version, identifier = record
+        project = tmp_path / "project"
+        Projects.write(project, ecosystem, name, version)
         run = subprocess.run(
-            [
-                sys.executable,
-                "-m",
-                "cordon_scanner",
-                "scan",
-                str(tmp_path),
-                "--offline",
-                "--format",
-                "json",
-                "--no-cache",
-                "--severity",
-                "info",
-            ],
+            [sys.executable, "-m", "cordon_scanner", "scan", str(project), *arguments],
             capture_output=True,
             text=True,
             check=False,
             timeout=600,
         )
-        findings = json.loads(run.stdout)["findings"]
+        output = run.stdout
+        findings = json.loads(output)["findings"]
         assert any(identifier in json.dumps(f) for f in findings), (
-            f"{ecosystem} {name}@{version} {identifier}"
+            f"{ecosystem} {name}@{version} {identifier}; found "
+            f"{sorted({str(f.get('rule_id') or f.get('rule')) for f in findings})}"
         )
 
 

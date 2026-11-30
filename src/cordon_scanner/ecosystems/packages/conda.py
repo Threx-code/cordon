@@ -578,8 +578,9 @@ class CondaEcosystem(BaseEcosystem):
     # -- the projects mcp writes for a package check (EcosystemProjects) ------------
 
     def pinned_project(self, pins: Sequence[tuple[str, str]]) -> dict[str, str] | None:
-        """An environment file pinning these packages: `{path: content}`."""
-        deps = "".join(f"  - {name}={version}\n" for name, version in pins)
+        """An environment file pinning these packages: `{path: content}`. Exactly: in a conda match spec
+        `name=1.2` is the fuzzy `1.2.*`, and only `name==1.2` names the one release a record is about."""
+        deps = "".join(f"  - {name}=={version}\n" for name, version in pins)
         return {
             "environment.yml": f"name: check\nchannels:\n  - conda-forge\ndependencies:\n{deps}"
         }

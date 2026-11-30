@@ -392,7 +392,7 @@ class AdvisoryFinding:
             message = (
                 f"{dependency.name} {dependency.version} is a known-malicious release. "
                 f"{advisory.summary} This is an exact match against a recorded "
-                f"incident, not a heuristic."
+                f"incident{f' ({advisory.identifier})' if advisory.identifier else ''}, not a heuristic."
             )
             remediation = (
                 f"Remove {dependency.name} {dependency.version} and pin a version the "
