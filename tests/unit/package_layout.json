@@ -2089,6 +2089,7 @@
   "test_ole_edges.py": "analysis/formats/ole",
   "test_engine_small_edges.py": "engine/canonical",
   "test_budget_edges.py": "sources/budget",
+  "test_budget_boundaries.py": "sources/budget",
   "test_bundle_edges.py": "engine/bundle",
   "test_accumulator_edges.py": "engine/pipeline/accumulator",
   "test_findings_edges.py": "detect/agents/mcp_servers/findings",
