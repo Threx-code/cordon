@@ -116,7 +116,7 @@ cordon-scanner scan ./candidate --fail-on high --fail-on-incomplete -f json:resu
 
 The JSON follows the schema in `schemas/`, versioned with the release, so a consumer can
 validate what it reads. For a dashboard, `-f sarif:` feeds any SARIF viewer and
-`--upload` sends results to Cordon Cloud (tutorials 31 and 36).
+`--upload` sends results to Cordon Cloud (tutorials 31 and 35).
 
 That is the last implementation tutorial. Tutorials 24 to 27 are the reference: every
 ecosystem, command, agent location and rule.

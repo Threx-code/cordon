@@ -28,7 +28,7 @@ One scan, any number of renderings. Pick by audience.
 ```
 
 
-## Two formats for somebody else's tooling
+## Formats for somebody else's tooling
 
 ```
    codeclimate   GitLab Code Quality. The only report GitLab renders inline on
@@ -42,6 +42,14 @@ One scan, any number of renderings. Pick by audience.
                  as not_affected / code_not_reachable, so a consumer's tooling
                  can drop what you have already ruled out instead of raising it
                  again in their inbox.
+
+   statement     the scan as an in-toto statement (scan/v1 record): the document
+                 `--upload` signs. Checked against its schema before it is written;
+                 nothing is written for one that does not pass.
+
+   facts         facts/v1: what a scan found out about a package, as counts and
+                 names from closed lists. Carries no text the package wrote: no
+                 path, file name, message, evidence or host name.
 ```
 
 ```yaml

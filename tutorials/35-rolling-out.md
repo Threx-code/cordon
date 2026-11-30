@@ -184,7 +184,7 @@ verifying the webhook's signature and rotating its secret: `docs/14-NOTIFICATION
 
 ```
    week 1   publish policy.yaml; the action or template in a few repositories with
-            dependency review (tutorials 31 to 34); baselines created
+            dependency review (tutorials 31 to 33); baselines created
    week 2   every repository: the template at a release tag, --policy by digest
    week 3   fail_on_incomplete everywhere; the nightly sweep; notifications on
    after    baselines shrink; suppressions expire and are renewed or fixed;

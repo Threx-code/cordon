@@ -81,7 +81,7 @@ fact rather than a memory, and a policy naming an attribute a provider does not
 have can never fire -- it looks exactly like a clean scan.
 
 ```
-   terraform providers schema -json     ->  3,845 resources, with every
+   terraform providers schema -json     ->  every resource, with every
                                             attribute and its type
    a control table                      ->  what deletion_protection means,
                                             and why its absence matters
