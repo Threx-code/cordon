@@ -20,6 +20,7 @@ from cordon_scanner.decide.decision.compiler import PolicyCompiler
 from cordon_scanner.decide.decision.evidence import ArtifactRef, EvidenceSet
 from cordon_scanner.decide.decision.outcome import Decision
 from cordon_scanner.decide.decision.policy_source import PolicySource
+from cordon_scanner.decide.decision.v2 import DecisionV2
 from cordon_scanner.decide.points import PointRuntime
 from cordon_scanner.intel.provenance._ed25519_signer import Ed25519Signer
 from kits.bundle_kit import T0, TENANT, Kit, Platform
@@ -170,7 +171,12 @@ class TestTheRuntimeSignsWhatItQueues:
         answer = Kit.ask(runtime, NOW)
         queued = json.loads(store.pending()[0].body)
         found = Fixture.verify(queued["signed"], platform, Fixture.delegation(platform))
-        assert found["predicate"] == answer.to_json() and queued["decision"] == found["predicate"]
+        # the signed predicate is decision/v2 (codes and parameters); the upload's own `decision` field is still the v1 predicate
+        assert (
+            found["predicate"] == DecisionV2.predicate(answer)
+            and queued["decision"] == answer.to_json()
+        )
+        assert set(found["predicate"]["explanation"]) == {"reasons"}
 
     def test_with_no_signer_the_upload_carries_no_envelope(self, tmp_path: Path) -> None:
         runtime, store, _ = self.runtime(tmp_path, None)
@@ -184,9 +190,57 @@ class TestThePlatformsShape:
         statement = json.loads(base64.b64decode(envelope["payload"]))
         assert envelope["payloadType"] == "application/vnd.in-toto+json"
         assert statement["_type"] == "https://in-toto.io/Statement/v1"
-        assert statement["predicateType"] == "https://cordonscan.com/decision/v1"
+        assert statement["predicateType"] == "https://cordonscan.com/decision/v2"
         subject = statement["subject"][0]
         assert subject["name"] == "pkg:npm/left-pad" and list(subject["digest"]) == ["sha256"]
+
+    def test_a_decision_v1_statement_already_written_still_verifies(self) -> None:
+        platform = Platform()
+        decision = Fixture.decision()
+        statement = DecisionEnvelope.statement(
+            decision, "pkg:npm/left-pad", ArtifactDigests.of_bytes(b"artifact")
+        )
+        statement["predicateType"] = DecisionEnvelope.LEGACY_PREDICATE
+        statement["predicate"] = decision.to_json()
+        body = ArtifactDigests.canonical_json(statement)
+        envelope = {
+            "payloadType": DecisionEnvelope.TYPE,
+            "payload": base64.b64encode(body).decode("ascii"),
+            "signatures": [
+                {
+                    "keyid": Dsse.keyid(DECIDER.public),
+                    "sig": base64.b64encode(
+                        DECIDER.sign(Dsse.pae(DecisionEnvelope.TYPE, body))
+                    ).decode("ascii"),
+                }
+            ],
+        }
+        found = Fixture.verify(envelope, platform, Fixture.delegation(platform))
+        assert found["predicateType"] == "https://cordonscan.com/decision/v1"
+        assert found["predicate"] == decision.to_json()
+
+    def test_a_statement_that_is_not_about_a_decision_is_refused(self) -> None:
+        platform = Platform()
+        decision = Fixture.decision()
+        statement = DecisionEnvelope.statement(
+            decision, "pkg:npm/left-pad", ArtifactDigests.of_bytes(b"artifact")
+        )
+        statement["predicateType"] = "https://example.test/not-a-decision"
+        body = ArtifactDigests.canonical_json(statement)
+        envelope = {
+            "payloadType": DecisionEnvelope.TYPE,
+            "payload": base64.b64encode(body).decode("ascii"),
+            "signatures": [
+                {
+                    "keyid": Dsse.keyid(DECIDER.public),
+                    "sig": base64.b64encode(
+                        DECIDER.sign(Dsse.pae(DecisionEnvelope.TYPE, body))
+                    ).decode("ascii"),
+                }
+            ],
+        }
+        with pytest.raises(BundleError, match="not about a decision"):
+            Fixture.verify(envelope, platform, Fixture.delegation(platform))
 
     def test_a_key_delegated_for_a_role_the_platform_does_not_have_is_refused(self) -> None:
         platform = Platform()

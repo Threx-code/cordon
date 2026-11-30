@@ -28,10 +28,12 @@ from typing import Any, ClassVar, Final
 from cordon_scanner.contracts.catalogue import SubjectCatalogue
 from cordon_scanner.contracts.obligations import Obligations
 from cordon_scanner.contracts.reason_codes import ReasonCodes
+from cordon_scanner.contracts.reason_templates import ReasonTemplates
+from cordon_scanner.contracts.reason_vectors import ReasonVectors
 from cordon_scanner.contracts.schemas import ContractSchemas
 
 #: Bump on any change to any contract file: a new schema, a new reason code, a changed part list.
-CONTRACTS_VERSION: Final = "1.7.0"
+CONTRACTS_VERSION: Final = "1.8.0"
 
 
 class ContractData:
@@ -41,8 +43,18 @@ class ContractData:
         "data/subject-kinds.json",
         "data/reason-codes.json",
         "data/obligations.json",
+        "data/reason-templates-v1.json",
+        "data/reason-vectors-v1.json",
     )
     MANIFEST: ClassVar[str] = "manifest.json"
+
+    @classmethod
+    def reason_templates(cls) -> dict[str, Any]:
+        return {"contracts_version": CONTRACTS_VERSION, **ReasonTemplates.as_json()}
+
+    @classmethod
+    def reason_vectors(cls) -> dict[str, Any]:
+        return {"contracts_version": CONTRACTS_VERSION, **ReasonVectors.as_json()}
 
     @classmethod
     def reason_codes(cls) -> dict[str, Any]:
@@ -98,6 +110,8 @@ class ContractData:
             "data/subject-kinds.json": cls.text(cls.subject_kinds()),
             "data/reason-codes.json": cls.text(cls.reason_codes()),
             "data/obligations.json": cls.text(cls.obligations()),
+            "data/reason-templates-v1.json": cls.text(cls.reason_templates()),
+            "data/reason-vectors-v1.json": cls.text(cls.reason_vectors()),
         }
 
     @classmethod

@@ -19,6 +19,7 @@ from cordon_scanner.cloud.bundle_chain import BundleError
 from cordon_scanner.cloud.transport import CloudTransport, Transport
 from cordon_scanner.decide.decision.outcome import Decision
 from cordon_scanner.decide.decision.records import DecisionError
+from cordon_scanner.decide.decision.v2 import DecisionV2
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -119,6 +120,8 @@ class CloudDecisions:
             or subject[0]["digest"] != {algorithm: value}
         ):
             raise ValueError("the decision is about another subject or digest")
+        if statement.get("predicateType") == DecisionV2.PREDICATE:
+            return DecisionV2.read(statement["predicate"])
         return Decision.from_json(statement["predicate"])
 
 

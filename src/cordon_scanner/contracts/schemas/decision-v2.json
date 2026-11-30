@@ -1,0 +1,220 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://cordonscan.com/schemas/decision-v2.json",
+  "$defs": {
+    "digest": {
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}$"
+    },
+    "reason_code": {
+      "type": "string",
+      "pattern": "^R[1-9][0-9]{2}$"
+    },
+    "timestamp": {
+      "type": "string",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]+)?Z$"
+    },
+    "subject_id": {
+      "type": "string",
+      "pattern": "^(pkg|ci|ext|skill|mcp|model|agent|repo|art):[^\\s]+$"
+    },
+    "severity": {
+      "enum": [
+        "info",
+        "low",
+        "medium",
+        "high",
+        "critical"
+      ]
+    },
+    "confidence": {
+      "enum": [
+        "low",
+        "medium",
+        "high",
+        "confirmed"
+      ]
+    }
+  },
+  "title": "https://cordonscan.com/decision/v2: the outcome of decide() for one artifact in one context, its reasons as codes and typed parameters, no free text (spec 5.1, invariant I6)",
+  "type": "object",
+  "required": [
+    "state",
+    "reason_codes",
+    "explanation",
+    "obligations",
+    "inputs_digest",
+    "policy"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "state": {
+      "enum": [
+        "ALLOW",
+        "ALLOW_WITH_CONDITIONS",
+        "REVIEW",
+        "BLOCK"
+      ]
+    },
+    "reason_codes": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "$ref": "#/$defs/reason_code"
+      }
+    },
+    "explanation": {
+      "type": "object",
+      "required": [
+        "reasons"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "reasons": {
+          "type": "array",
+          "maxItems": 101,
+          "items": {
+            "type": "object",
+            "required": [
+              "code",
+              "params"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "code": {
+                "$ref": "#/$defs/reason_code"
+              },
+              "params": {
+                "description": "The code's closed set of parameters (contracts/data/reason-templates-v1.json): checked per code by ReasonTemplates, not by this schema. No value is a free string: an id of a stated pattern and length, an enum word, a bounded whole number, a sha256 digest or a short list of ids.",
+                "type": "object",
+                "maxProperties": 8,
+                "additionalProperties": {
+                  "type": [
+                    "string",
+                    "integer",
+                    "array"
+                  ],
+                  "maxLength": 128,
+                  "maxItems": 8,
+                  "items": {
+                    "type": "string",
+                    "maxLength": 128
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "obligations": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^O[0-9]{3}$"
+      }
+    },
+    "inputs_digest": {
+      "$ref": "#/$defs/digest"
+    },
+    "policy": {
+      "type": "object",
+      "required": [
+        "id",
+        "version",
+        "sha256"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "description": "The policy scope: up to 8 segments joined by `/`, each a name of at most 100 characters from a closed alphabet (for example `org:acme/team:payments/repo:github.com:acme:ledger~1a2b3c4d`); at most 200 characters.",
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.@:~+=%-]{0,99}(/[A-Za-z0-9][A-Za-z0-9_.@:~+=%-]{0,99}){0,7}$",
+          "maxLength": 200
+        },
+        "version": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "sha256": {
+          "$ref": "#/$defs/digest"
+        }
+      }
+    },
+    "context": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "point": {
+          "enum": [
+            "cli",
+            "ide",
+            "agent_hook",
+            "firewall",
+            "ci_gate",
+            "deploy_admission",
+            "inventory_sweep"
+          ]
+        },
+        "environment": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/-]*$",
+          "maxLength": 64
+        },
+        "relation": {
+          "enum": [
+            "direct",
+            "transitive",
+            "bundled",
+            "runtime",
+            "tool"
+          ]
+        }
+      }
+    },
+    "clock_bucket": {
+      "$ref": "#/$defs/timestamp"
+    },
+    "relaxations": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": [
+          "code",
+          "setting",
+          "level",
+          "environment"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "$ref": "#/$defs/reason_code"
+          },
+          "setting": {
+            "enum": [
+              "on_incomplete",
+              "unresolved",
+              "on_gaps",
+              "serve_last_allow"
+            ]
+          },
+          "level": {
+            "enum": [
+              "warn",
+              "review",
+              "allow"
+            ]
+          },
+          "environment": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/-]*$",
+            "maxLength": 64
+          }
+        }
+      },
+      "description": "The fail-closed defaults the policy relaxed for this environment that this call used; absent when none was. The environment is in the closed alphabet of the context's."
+    }
+  }
+}

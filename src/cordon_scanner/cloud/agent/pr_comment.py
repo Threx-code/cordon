@@ -84,9 +84,10 @@ class PrComment:
             lines.append(
                 f"- **{cls.text(name)}**: {decision.state} ({', '.join(cls.text(c) for c in decision.reason_codes)})"
             )
-            lines.append(f"  {cls.text(decision.explanation.summary)}")
+            lines.append(f"  {cls.text(decision.summary_line)}")
             lines.extend(
-                f"  - {cls.text(r.text)}" for r in decision.explanation.reasons[: cls.MAX_REASONS]
+                f"  - {cls.text(r.sentence)}"
+                for r in decision.explanation.reasons[: cls.MAX_REASONS]
             )
         if len(results) > cls.MAX_ROWS:
             lines.append(f"- and {len(results) - cls.MAX_ROWS} more")

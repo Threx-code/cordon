@@ -33,6 +33,7 @@ from cordon_scanner.decide.decision.pipeline import (
     QualityGuard,
     RuleStage,
 )
+from cordon_scanner.decide.decision.reason_params import ReasonParams
 from cordon_scanner.decide.decision.records import DecisionError, Instants
 from cordon_scanner.decide.decision.table import CompiledPolicy
 
@@ -123,6 +124,7 @@ class Decider:
                 Reason(
                     "R300",
                     "a content rule in an ecosystem the policy marks warn-until-measured: reviewed, not blocked",
+                    params=(),
                 )
             )
 
@@ -160,7 +162,13 @@ class Decider:
             "review": "R700",
             "block": "R700",
         }[outcome]
-        draft.reasons.append(Reason(code, f"no rule matched; the policy's default is {outcome}"))
+        draft.reasons.append(
+            Reason(
+                code,
+                f"no rule matched; the policy's default is {outcome}",
+                params=ReasonParams.of(default=outcome),
+            )
+        )
         return outcome == "block"
 
     # -- step 7 ----------------------------------------------------------------------------------

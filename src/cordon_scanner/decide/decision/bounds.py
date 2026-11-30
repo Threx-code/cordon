@@ -13,6 +13,7 @@ The structured fields of a reason (`rule_id`, `path`, `line`, `evidence_hash`) a
 
 from __future__ import annotations
 
+import re
 import unicodedata
 from dataclasses import replace
 from typing import ClassVar
@@ -73,6 +74,13 @@ class Bounds:
         if not rest:
             return bounded
         return (*bounded, Reason(rest[0].code, f"and {len(rest)} more reasons, not listed"))
+
+    MARKER: ClassVar[re.Pattern[str]] = re.compile(r"and [0-9]+ more reasons, not listed")
+
+    @classmethod
+    def is_marker(cls, reason: Reason) -> bool:
+        """The one reason that counts the ones cut past the limit; it has no parameters and says nothing a template does."""
+        return reason.params is None and cls.MARKER.fullmatch(reason.text) is not None
 
 
 __all__ = ["Bounds"]

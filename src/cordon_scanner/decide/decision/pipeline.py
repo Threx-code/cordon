@@ -22,6 +22,7 @@ from cordon_scanner.decide.decision.evidence import Approval, FindingFact
 from cordon_scanner.decide.decision.facts import Facts, Matcher
 from cordon_scanner.decide.decision.outcome import Reason, Relaxation, States
 from cordon_scanner.decide.decision.reason_map import ReasonMap
+from cordon_scanner.decide.decision.reason_params import ReasonParams
 from cordon_scanner.decide.decision.records import Instants
 from cordon_scanner.decide.decision.table import CompiledPolicy, CompiledRule
 
@@ -65,14 +66,20 @@ class HardStops:
         found: list[Reason] = []
         for match in evidence.known_malware():
             found.append(
-                Reason("R100", f"known malware for this digest: {match.id} ({match.source})")
+                Reason(
+                    "R100",
+                    f"known malware for this digest: {match.id} ({match.source})",
+                    params=ReasonParams.of(advisory_id=match.id, source=match.source),
+                )
             )
         if evidence.revoked:
-            found.append(Reason("R101", "the artifact was revoked"))
+            found.append(Reason("R101", "the artifact was revoked", params=()))
         if evidence.integrity_ok is False:
-            found.append(Reason("R102", "the digest is not what the registry or the lock claims"))
+            found.append(
+                Reason("R102", "the digest is not what the registry or the lock claims", params=())
+            )
         if evidence.kill_listed:
-            found.append(Reason("R103", "the subject is on the tenant's kill list"))
+            found.append(Reason("R103", "the subject is on the tenant's kill list", params=()))
         return found
 
 
@@ -93,22 +100,34 @@ class Completeness:
         found: list[tuple[str, Reason]] = []
         expired = policy.expires_at is not None and Instants.parse(policy.expires_at) <= facts.clock
         if expired or cls._over(context.bundle_age_s, defaults.bundle_max_age_s):
-            found.append((incomplete, Reason("R202", "the policy bundle has expired")))
+            found.append((incomplete, Reason("R202", "the policy bundle has expired", params=())))
         if cls._over(context.intel_age_s, defaults.max_intel_age_s):
             found.append(
-                (incomplete, Reason("R201", "the intelligence is older than the policy allows"))
+                (
+                    incomplete,
+                    Reason("R201", "the intelligence is older than the policy allows", params=()),
+                )
             )
         if evidence.unresolved:
             found.append(
                 (
                     defaults.unresolved,
-                    Reason("R203", "the subject or its version could not be resolved"),
+                    Reason("R203", "the subject or its version could not be resolved", params=()),
                 )
             )
         for name in sorted(evidence.required_missing):
-            found.append((incomplete, Reason("R200", f"required evidence is missing: {name}")))
+            found.append(
+                (
+                    incomplete,
+                    Reason(
+                        "R200",
+                        f"required evidence is missing: {name}",
+                        params=ReasonParams.of(evidence=name),
+                    ),
+                )
+            )
         if not evidence.complete:
-            found.append((incomplete, Reason("R204", "the scan did not complete")))
+            found.append((incomplete, Reason("R204", "the scan did not complete", params=())))
         for gap in sorted(evidence.gaps, key=lambda item: (item.rule_id, item.path)):
             where = f" at {Bounds.path(gap.path)}" if gap.path else ""
             found.append(
@@ -119,13 +138,20 @@ class Completeness:
                         f"part of the content was not examined ({gap.rule_id}{where})",
                         rule_id=gap.rule_id,
                         path=gap.path or None,
+                        params=ReasonParams.of(
+                            rule_id=gap.rule_id,
+                            path_hash=ReasonParams.digest(gap.path) if gap.path else None,
+                        ),
                     ),
                 )
             )
         provenance = evidence.provenance
         if provenance is not None and not provenance.verified and cls.reads_provenance(policy):
             found.append(
-                (incomplete, Reason("R205", "provenance is present but cannot be verified"))
+                (
+                    incomplete,
+                    Reason("R205", "provenance is present but cannot be verified", params=()),
+                )
             )
         return found
 
@@ -196,11 +222,20 @@ class RuleStage:
                     path=item.path or None,
                     line=item.line,
                     evidence_hash=item.evidence_hash,
+                    params=ReasonParams.of(
+                        policy_rule=rule.id,
+                        rule_id=item.rule_id,
+                        severity=item.severity,
+                        confidence=item.confidence,
+                        path_hash=ReasonParams.digest(item.path) if item.path else None,
+                        line=item.line,
+                        evidence_hash=item.evidence_hash,
+                    ),
                 )
                 for item in findings
             ]
         code = rule.reason or ("R900" if rule.tier == "allow" else "R700")
-        return [Reason(code, f"policy rule {rule.id}")]
+        return [Reason(code, f"policy rule {rule.id}", params=ReasonParams.of(policy_rule=rule.id))]
 
     @staticmethod
     def _code_of(findings: tuple[FindingFact, ...]) -> str:
@@ -226,11 +261,28 @@ class Overrides:
         names = ", ".join(sorted(item.rule.id for item in blocking))
         if approval is not None:
             conditions = approval.kind == "approve_with_conditions" or bool(approval.conditions)
-            added = [Reason("R901", f"approved for this digest by {approval.id} (covers: {names})")]
+            covered = sorted(item.rule.id for item in blocking)
+            added = [
+                Reason(
+                    "R901",
+                    f"approved for this digest by {approval.id} (covers: {names})",
+                    params=ReasonParams.of(
+                        approval_id=approval.id,
+                        covers=covered[: ReasonParams.COVERS],
+                        covers_count=len(covered) if len(covered) > ReasonParams.COVERS else None,
+                    ),
+                )
+            ]
             if conditions:
                 added.append(
                     Reason(
-                        "R703", "allowed with conditions: " + Bounds.conditions(approval.conditions)
+                        "R703",
+                        "allowed with conditions: " + Bounds.conditions(approval.conditions),
+                        params=ReasonParams.of(
+                            approval_id=approval.id,
+                            condition_count=len(approval.conditions),
+                            conditions_digest=ReasonParams.digest("\n".join(approval.conditions)),
+                        ),
                     )
                 )
             kept = [item for item in fired if item not in blocking]
@@ -243,7 +295,13 @@ class Overrides:
             if lowered is None:
                 standing.append(item)
                 continue
-            added.append(Reason("R702", f"exception {lowered[0].id} covers rule {item.rule.id}"))
+            added.append(
+                Reason(
+                    "R702",
+                    f"exception {lowered[0].id} covers rule {item.rule.id}",
+                    params=ReasonParams.of(exception_id=lowered[0].id, policy_rule=item.rule.id),
+                )
+            )
             if lowered[1] in (States.ALLOW, States.ALLOW_WITH_CONDITIONS):
                 lifted.append(lowered[1])
             else:
@@ -278,7 +336,11 @@ class Overrides:
         """R701: an approval that speaks for this digest in this scope ran out (it was not revoked), and a rule still asks for more.
         It changes nothing in the outcome: it says why the approval that would have lifted it does not."""
         return [
-            Reason("R701", f"approval {item.id} expired at {item.expires_at}")
+            Reason(
+                "R701",
+                f"approval {item.id} expired at {item.expires_at}",
+                params=ReasonParams.of(approval_id=item.id),
+            )
             for item in sorted(facts.evidence.approvals, key=lambda entry: entry.id)
             if item.kind != "exception"
             and not item.revoked

@@ -2,7 +2,7 @@
 
 `decide()` signs nothing: the caller that holds a decision key signs the decision it was given. The signed bytes are an in-toto
 Statement v1 whose subject is the artifact (its name and its digest keyed by algorithm) and whose predicate is the decision
-(`decision/v1`), in a DSSE envelope of type `application/vnd.in-toto+json`: the shape `POST /v1/evidence` verifies. The key must
+(`decision/v2`: reason codes and typed parameters; `decision/v1` records already written are still read), in a DSSE envelope of type `application/vnd.in-toto+json`: the shape `POST /v1/evidence` verifies. The key must
 be one the tenant's root delegated for deciding (`decision.cli`, `.hook`, `.firewall`, `.gate` or `.cloud`) and valid at the time.
 """
 
@@ -17,6 +17,7 @@ from cordon_scanner.cloud.agent.decision_delegation import DecisionDelegation
 from cordon_scanner.cloud.bundle_chain import BundleChain, BundleError, Dsse
 from cordon_scanner.contracts.digests import ArtifactDigests
 from cordon_scanner.decide.decision.outcome import Decision
+from cordon_scanner.decide.decision.v2 import DecisionV2
 from cordon_scanner.intel.provenance._ed25519_signer import Ed25519Signer
 
 
@@ -25,7 +26,11 @@ class DecisionEnvelope:
 
     TYPE: ClassVar[str] = "application/vnd.in-toto+json"
     STATEMENT: ClassVar[str] = "https://in-toto.io/Statement/v1"
-    PREDICATE: ClassVar[str] = "https://cordonscan.com/decision/v1"
+    #: What a decision is signed as now: reason codes and typed parameters, no sentence (`decide/decision/v2.py`).
+    PREDICATE: ClassVar[str] = DecisionV2.PREDICATE
+    #: What the decisions already written are: still read, never written again.
+    LEGACY_PREDICATE: ClassVar[str] = "https://cordonscan.com/decision/v1"
+    PREDICATES: ClassVar[tuple[str, ...]] = (PREDICATE, LEGACY_PREDICATE)
     ROLES: ClassVar[tuple[str, ...]] = (
         "decision.cloud",
         "decision.cli",
@@ -42,7 +47,7 @@ class DecisionEnvelope:
             "_type": cls.STATEMENT,
             "subject": [{"name": subject_id, "digest": {algorithm: value}}],
             "predicateType": cls.PREDICATE,
-            "predicate": decision.to_json(),
+            "predicate": DecisionV2.predicate(decision),
         }
 
     @classmethod
@@ -90,4 +95,6 @@ class DecisionEnvelope:
         document = json.loads(Dsse.verify(envelope, keys, payload_type=cls.TYPE))
         if not isinstance(document, dict) or document.get("_type") != cls.STATEMENT:
             raise BundleError("the payload is not an in-toto statement")
+        if document.get("predicateType") not in cls.PREDICATES:
+            raise BundleError("the statement is not about a decision")
         return document
