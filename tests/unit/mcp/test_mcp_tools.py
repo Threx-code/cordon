@@ -1043,7 +1043,8 @@ class TestWarmCallEnding:
         from cordon_scanner.mcp import warm
 
         class Never:
-            waits: list[float] = []
+            def __init__(self) -> None:
+                self.waits: list[float] = []
 
             def wait(self, seconds: float) -> bool:
                 self.waits.append(seconds)
