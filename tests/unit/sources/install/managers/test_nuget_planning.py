@@ -455,14 +455,14 @@ class TestTheScannedSource:
             "-c",
             "Release",
             "-p:RestoreLockedMode=true",
-            "-p:RestoreConfigFile=/c/nuget.config",
+            f"-p:RestoreConfigFile={config}",
             "--",
             "arg",
         ]
         assert NuGetPlanner.locked(["build"], config) == [
             "build",
             "-p:RestoreLockedMode=true",
-            "-p:RestoreConfigFile=/c/nuget.config",
+            f"-p:RestoreConfigFile={config}",
         ]
 
     def test_the_scanned_packages_are_written_under_the_names_a_folder_source_reads(
