@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import sys
+
 import pytest
 
 from cordon_scanner.analysis.python.python_two_reader import PythonTwoReader
@@ -93,6 +95,10 @@ class TestTheLastRewrites:
         assert PythonTwoReader.targeted(lines, 1, "invalid syntax") is True
         assert lines == ["def f[T: (int)](x): pass\n"]
 
+    @pytest.mark.skipif(
+        sys.version_info >= (3, 14),
+        reason="Python 3.14 reads `except A, e:` as a valid handler of two exception types (PEP 758), so the clause needs no rewrite there",
+    )
     def test_an_except_clause_whose_comma_and_name_sit_on_two_lines_is_read_as_a_bare_handler(
         self,
     ) -> None:

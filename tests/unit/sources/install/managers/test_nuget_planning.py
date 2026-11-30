@@ -13,6 +13,7 @@ import pytest
 
 from cordon_scanner.sources.install.managers.nuget import NuGetPlanner
 from cordon_scanner.sources.install.plan import InstallRefused
+from support import requires_case_sensitive_files
 
 DIGEST = bytes(range(64))
 HASH = base64.b64encode(DIGEST).decode()
@@ -117,6 +118,7 @@ class TestWhichCommandsRestore:
 
 
 class TestSavedFiles:
+    @requires_case_sensitive_files
     def test_the_project_files_and_locks_are_saved_and_build_output_is_not(
         self, tmp_path: Path
     ) -> None:
@@ -435,7 +437,7 @@ class TestTheScannedSource:
             "restore",
             "--locked-mode",
             "--configfile",
-            "/c/nuget.config",
+            str(config),
         ]
         assert NuGetPlanner.locked(["restore", "-v", "q"], config) == [
             "restore",
@@ -443,7 +445,7 @@ class TestTheScannedSource:
             "q",
             "--locked-mode",
             "--configfile",
-            "/c/nuget.config",
+            str(config),
         ]
         assert NuGetPlanner.locked(["restore", "--locked-mode"], config).count("--locked-mode") == 1
         assert NuGetPlanner.locked(["build", "-c", "Release", "--", "arg"], config) == [

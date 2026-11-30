@@ -20,7 +20,7 @@ from cordon_scanner.cli.commands.install.homebrew import HomebrewTools
 from cordon_scanner.intel.registries.registry_image import Pull, RegistryImage, RegistryImageError
 from cordon_scanner.sources.install.managers.homebrew import HomebrewPlanner
 from cordon_scanner.sources.install.plan import InstallRefused
-from support import ROOT
+from support import ROOT, requires_posix_modes
 
 CAPTURES = ROOT / "tests" / "unit" / "sources" / "install" / "homebrew_captures"
 COWSAY_DIGEST = "345e99255a69e9cb188a5a8e6bd8e6f50c334830c8a72877fc6b504c95e5cbd1"
@@ -238,6 +238,7 @@ class TestThePlan:
                 ["install", "cowsay"], tmp_path, Brew.answers("oops"), Stub([]).make
             )
 
+    @requires_posix_modes
     def test_the_bottles_are_private(self, tmp_path: Path) -> None:
         ask = Brew.answers(Brew.text("info-cowsay.json"))
         HomebrewPlanner.plan(

@@ -61,12 +61,24 @@ class TestRealPackages:
 
 
 class TestWhatCannotBeTrusted:
-    @pytest.mark.parametrize("package", [REPOSITORY_ONLY, AUTHOR_AND_REPOSITORY])
+    @pytest.mark.parametrize(
+        "package",
+        [
+            pytest.param(REPOSITORY_ONLY, id="repository-signature-only"),
+            pytest.param(AUTHOR_AND_REPOSITORY, id="author-and-repository-signatures"),
+        ],
+    )
     def test_a_changed_byte_in_a_file_fails_the_hash(self, package: bytes) -> None:
         found = NuGetSignature.verify(Archive.flip(package, Archive.first_entry_body(package)))
         assert found.outcome == "invalid" and "its hash differs" in found.detail
 
-    @pytest.mark.parametrize("package", [REPOSITORY_ONLY, AUTHOR_AND_REPOSITORY])
+    @pytest.mark.parametrize(
+        "package",
+        [
+            pytest.param(REPOSITORY_ONLY, id="repository-signature-only"),
+            pytest.param(AUTHOR_AND_REPOSITORY, id="author-and-repository-signatures"),
+        ],
+    )
     def test_a_changed_byte_in_a_signature_or_its_time_stamp_is_refused(
         self, package: bytes
     ) -> None:

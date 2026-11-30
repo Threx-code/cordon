@@ -26,6 +26,8 @@ asserts its discovery found something whenever the directory exists.
 
 from __future__ import annotations
 
+import sys
+import tempfile
 from pathlib import Path
 
 import pytest
@@ -181,6 +183,53 @@ requires_forked_workers = pytest.mark.skipif(
 """ For a test that patches the scanner in the test process and then scans (4 Nov: 27 Windows
 failures, every one reproduced on Linux by spawning workers instead of forking them). """
 
+requires_posix_modes = pytest.mark.skipif(
+    sys.platform == "win32",
+    reason=(
+        "asserts POSIX permission bits; Windows keeps access in ACLs and `chmod` only toggles read-only, so the files the "
+        "product makes private there are private by their ACLs, which these bits cannot show. Linux and macOS test it"
+    ),
+)
+
+requires_symlinks = pytest.mark.skipif(
+    sys.platform == "win32",
+    reason=(
+        "makes or follows symbolic links, which a Windows account may not create without a privilege; the product's "
+        "link handling is tested on Linux and macOS"
+    ),
+)
+
+
+class Probes:
+    @staticmethod
+    def case_sensitive_files() -> bool:
+        """Whether the temporary directory tells `a` from `A`: it does on most Linux file systems, and does not on
+        Windows or on a default macOS volume."""
+        with tempfile.TemporaryDirectory() as folder:
+            (Path(folder) / "a").write_text("x", encoding="utf-8")
+            return not (Path(folder) / "A").exists()
+
+
+requires_case_sensitive_files = pytest.mark.skipif(
+    not Probes.case_sensitive_files(),
+    reason=(
+        "makes two files whose names differ only in case, which are one file on this file system; the product keeps "
+        "both names apart where the file system does"
+    ),
+)
+
+requires_posix_filenames = pytest.mark.skipif(
+    sys.platform == "win32",
+    reason="makes files named with a quote or a newline, which Windows does not allow; the product's reading of such names is tested on Linux and macOS",
+)
+requires_posix_calls = pytest.mark.skipif(
+    sys.platform == "win32",
+    reason=(
+        "uses a call Windows does not have (`resource`, `killpg`, `sysconf`, Unix sockets, user ids); the product takes "
+        "its Windows branch there, which its own tests cover"
+    ),
+)
+
 __all__ = [
     "BENIGN",
     "CORPUS",
@@ -188,9 +237,14 @@ __all__ = [
     "ROOT",
     "WORKFLOWS",
     "Support",
+    "requires_case_sensitive_files",
     "requires_corpus",
     "requires_forked_workers",
     "requires_malicious_corpus",
+    "requires_posix_calls",
+    "requires_posix_filenames",
+    "requires_posix_modes",
+    "requires_symlinks",
     "requires_workflows",
 ]
 

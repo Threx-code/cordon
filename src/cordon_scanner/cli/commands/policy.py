@@ -73,7 +73,10 @@ class PolicyCommand:
                     Download.read(response, MAX_BYTES),
                 )
         except urllib.error.HTTPError as exc:
-            return int(exc.code), dict(exc.headers), b""
+            try:
+                return int(exc.code), dict(exc.headers), b""
+            finally:
+                exc.close()
 
     @classmethod
     def run(

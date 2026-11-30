@@ -21,7 +21,7 @@ from cordon_scanner.cli.commands.install.image import ImageTools
 from cordon_scanner.intel.registries.registry_image import RegistryImage, RegistryImageError
 from cordon_scanner.sources.install.managers.image import ImagePlanner
 from cordon_scanner.sources.install.plan import InstallPlan, InstallRefused
-from support import ROOT
+from support import ROOT, requires_posix_modes
 
 CAPTURES = ROOT / "tests" / "unit" / "sources" / "install" / "image_captures"
 
@@ -248,6 +248,7 @@ class TestThePlan:
         with pytest.raises(InstallRefused, match="do not match its digest"):
             Plans.make(hub=FakeHub(layer=Captured.layer + b"x"), into=tmp_path)
 
+    @requires_posix_modes
     def test_the_layout_is_private(self, tmp_path: Path) -> None:
         plan, _, _ = Plans.make(into=tmp_path)
         assert (plan.local[0] / "image.tar").stat().st_mode & 0o077 == 0

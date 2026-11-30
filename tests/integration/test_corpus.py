@@ -459,6 +459,7 @@ class TestSelfScan(CorpusFixtures):
             and f.location.path
             not in {
                 "tests/unit/cloud/fixes/fix_captures/Manifest.toml",
+                "tests/unit/cloud/fixes/fix_captures/Podfile",
                 "tests/unit/sources/install/julia_captures/Manifest.toml",
                 "tests/unit/sources/install/managers/hackage_captures/cabal.project.freeze",
                 "tests/unit/sources/install/homebrew_captures/cowsay.bottle.tar.gz!cowsay/3.8.4/sbom.spdx.json",

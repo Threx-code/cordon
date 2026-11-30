@@ -164,10 +164,12 @@ class HostArchive:
                 )
                 response = self.opener(request, timeout=self.TIMEOUT)
             except urllib.error.HTTPError as exc:
-                if exc.code in (301, 302, 303, 307, 308) and exc.headers.get("Location"):
-                    url = urllib.parse.urljoin(url, exc.headers["Location"])
+                code, location = exc.code, exc.headers.get("Location")
+                exc.close()
+                if code in (301, 302, 303, 307, 308) and location:
+                    url = urllib.parse.urljoin(url, location)
                     continue
-                raise self.failure(exc.code) from None
+                raise self.failure(code) from None
             except (urllib.error.URLError, OSError, TimeoutError):
                 raise BuildRefused("the host could not be reached") from None
             return self.chunks(response, budget)

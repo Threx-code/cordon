@@ -233,15 +233,14 @@ class TestTheRecipeIsTheOneTheLockNames:
     def test_a_manifest_that_lists_an_absolute_path_is_refused_not_read(
         self, tmp_path: Path
     ) -> None:
-        outside = tmp_path / "outside.txt"
-        outside.write_text("host file", encoding="utf-8")
+        name = "/outside.txt"
         import hashlib
 
         md5 = hashlib.md5(b"host file").hexdigest()  # noqa: S324
         folder = tmp_path / "recipe"
         folder.mkdir()
-        listed = {str(outside): md5}
-        (folder / "conanmanifest.txt").write_text(f"1\n{outside}: {md5}\n", encoding="utf-8")
+        listed = {name: md5}
+        (folder / "conanmanifest.txt").write_text(f"1\n{name}: {md5}\n", encoding="utf-8")
         revision = ConanPlanner.revision_of(listed)
         with pytest.raises(InstallRefused, match="not a file in its folder"):
             ConanPlanner.verified(folder, f"x/1.0#{revision}")
