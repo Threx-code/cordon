@@ -394,6 +394,9 @@ addopts = [
     "--tb=short",
     "-ra",
 ]
+# A test still running after ten minutes has every thread's stack printed (pytest's own faulthandler), so a
+# hang names its test and line instead of only stopping the job.
+faulthandler_timeout = 600
 # A warning is a failure. The suite runs clean, and every warning it has reported so far was a
 # real defect: a leaked pipe in the git batch reader, workers forked from a threaded process.
 filterwarnings = ["error"]

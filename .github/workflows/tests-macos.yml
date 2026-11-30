@@ -35,6 +35,9 @@ jobs:
     # pull request is ready for review, and on main, a v* tag and a manual run.
     if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: macos-latest
+    # A test that hangs fails the job here instead of at GitHub's six-hour limit (a part takes about 40 minutes);
+    # `faulthandler_timeout` in pyproject.toml prints where it hung.
+    timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
