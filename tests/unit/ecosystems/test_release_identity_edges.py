@@ -12,6 +12,7 @@ import pytest
 
 from cordon_scanner.ecosystems.editors.vscode import VsCodeEcosystem
 from cordon_scanner.ecosystems.infra.ansible import AnsibleGalaxyEcosystem
+from cordon_scanner.ecosystems.infra.ci_images import CiImages
 from cordon_scanner.ecosystems.infra.ci_yaml import CiYaml
 from cordon_scanner.ecosystems.install_marks import PrivateMarkReaders
 from cordon_scanner.ecosystems.packages.cargo import CargoEcosystem
@@ -86,3 +87,28 @@ class TestAnAnchorBlock:
     def test_blank_lines_are_left_out_of_its_entries(self) -> None:
         block = ["image: node", "", "  tag: 20", "script: run"]
         assert CiYaml._children(block, {"script"}) == ["image: node", "  tag: 20"]
+
+
+class TestImagesInCiFiles:
+    @pytest.mark.parametrize("walk", ["_images_key", "_azure_uses", "_plugin_images"])
+    def test_a_pipeline_nested_past_the_limit_is_not_walked_further(
+        self, monkeypatch: pytest.MonkeyPatch, walk: str
+    ) -> None:
+        monkeypatch.setattr(CiImages, "MAX_DEPTH", 0)
+        node = {"a": {"image": "deep:1", "container": "deep:1", "docker#v5": {"image": "deep:1"}}}
+        args = {
+            "_images_key": (node, "x", 1),
+            "_azure_uses": (node, set(), 1),
+            "_plugin_images": (node, 1),
+        }
+        assert list(getattr(CiImages, walk)(*args[walk])) == []
+
+    def test_an_azure_job_names_its_service_images_but_not_the_declared_ones(self) -> None:
+        text = (
+            "resources:\n  containers:\n    - container: db\n      image: postgres:16\n"
+            "jobs:\n  - job: test\n    container: node:20\n    services:\n      cache: redis:7\n      db: db\n      odd: 3\n"
+        )
+        found = list(CiImages.azure(text))
+        assert ("services cache", "redis:7") in found
+        assert ("container", "node:20") in found
+        assert all(name != "services db" for name, _ in found)
