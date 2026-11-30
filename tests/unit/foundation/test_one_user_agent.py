@@ -112,10 +112,9 @@ class TestEveryRequestTakesIt:
                 f"{Sites.label(path)}:{value.lineno}: {ast.unparse(value)}"
             )
 
-    @pytest.mark.parametrize("path", SOURCES, ids=Sites.label)
+    # Every module but the agent's own home (`version.py`), which is where it is defined.
+    @pytest.mark.parametrize("path", [p for p in SOURCES if p != VERSION_FILE], ids=Sites.label)
     def test_no_module_keeps_an_agent_of_its_own(self, path: Path) -> None:
-        if path == VERSION_FILE:
-            pytest.skip("the home")
         assert Sites.defined(path) == [], Sites.label(path)
 
     @pytest.mark.parametrize("path", SOURCES, ids=Sites.label)
