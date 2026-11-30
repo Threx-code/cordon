@@ -312,6 +312,11 @@ class TestPoliciesOnOddPatterns:
     def test_a_pattern_for_another_ecosystem_does_not_match(self) -> None:
         assert PackagePatterns.matches(self.dependency(), "pypi:lodash") is False
 
+    def test_a_unit_that_is_not_a_dependency_graph_is_not_judged(self) -> None:
+        ctx = types.SimpleNamespace(config=types.SimpleNamespace(policy=None))
+        unit = types.SimpleNamespace(dependencies=[self.dependency()])
+        assert list(PackagePolicyDetector().inspect(unit, ctx)) == []  # type: ignore[arg-type]
+
     def test_a_local_dependency_is_not_judged(self) -> None:
         policy = types.SimpleNamespace(package_allow=(), package_deny=())
         ctx = types.SimpleNamespace(config=types.SimpleNamespace(policy=policy))

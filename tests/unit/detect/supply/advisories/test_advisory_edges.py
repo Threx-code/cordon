@@ -7,6 +7,7 @@ from typing import Any
 
 import pytest
 
+from cordon_scanner.detect.base import GraphUnit
 from cordon_scanner.detect.supply.advisories import detector as detector_module
 from cordon_scanner.detect.supply.advisories.detector import AdvisoryDetector
 from cordon_scanner.detect.supply.advisories.distinct import DistinctAdvisories
@@ -108,3 +109,57 @@ class TestARecordThatIsNotTheShippedKind:
 
         first, second = record("A-1"), record("B-2")
         assert DistinctAdvisories._one([first, second]) is first
+
+
+class TestWhatTheDetectorSaysWhenTheDataIsThin:
+    def test_an_empty_database_is_reported_and_nothing_is_checked(self) -> None:
+        database = types.SimpleNamespace(is_empty=True)
+        unit = GraphUnit.__new__(GraphUnit)
+        found = list(AdvisoryDetector(database).inspect(unit, None))  # type: ignore[arg-type]
+        assert [f.rule_id for f in found] == ["OPERATIONAL.ADVISORY.EMPTY"]
+
+    def test_a_hold_the_feed_keeps_on_a_release_is_added_to_its_findings(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(AdvisoryDetector, "_own_records", lambda self, d: ())
+        monkeypatch.setattr(AdvisoryDetector, "_provisional_hold", lambda self, d, f, c: "HELD")
+        monkeypatch.setattr(AdvisoryDetector, "_repository_matches", lambda self, d: None)
+        unit = types.SimpleNamespace(
+            dependencies=[Kit.dependency(local=False, declared_spec=None, version="1.0")]
+        )
+        ctx = types.SimpleNamespace(package_distribution=False)
+        findings: list[Any] = []
+        Kit.detector()._dependency_findings(ctx, findings, unit, None)  # type: ignore[arg-type]
+        assert findings == ["HELD"]
+
+    def test_advice_for_a_database_that_lists_affected_releases_names_the_highest(self) -> None:
+        record = types.SimpleNamespace(fixed=None, versions=("1.0", "1.1"), affects=lambda v: True)
+        database = types.SimpleNamespace(for_package=lambda *a, **k: [record])
+        advice = AdvisoryDetector(database)._advise(  # type: ignore[arg-type]
+            Kit.dependency(version="1.0")
+        )
+        assert advice.startswith("Upgrade past 1.1:")
+
+    def test_a_release_the_feed_holds_is_paused_by_name_and_exact_version(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        held = [{"name": "X", "versions": ["1.0"], "id": "P-1", "summary": "flagged"}]
+        monkeypatch.setattr(AdvisoryDetector, "_provisional", lambda self, ecosystem: held)
+        dependency = Kit.dependency(
+            version="1.0", purl="pkg:npm/x@1.0", project=None, declared_in="package.json"
+        )
+        ctx = types.SimpleNamespace(
+            scorer=types.SimpleNamespace(score=lambda severity, confidence: 5)
+        )
+        finding = Kit.detector()._provisional_hold(dependency, [], ctx)  # type: ignore[arg-type]
+        assert finding is not None
+        assert finding.rule_id == detector_module.PROVISIONAL_RULE
+        assert "P-1" in finding.message
+
+    def test_advice_for_records_that_name_no_release_is_the_generic_advice(self) -> None:
+        record = types.SimpleNamespace(fixed=None, versions=(), affects=lambda v: True)
+        database = types.SimpleNamespace(for_package=lambda *a, **k: [record])
+        advice = AdvisoryDetector(database)._advise(  # type: ignore[arg-type]
+            Kit.dependency(version="1.0")
+        )
+        assert advice == "Upgrade to a version the advisory does not name."
