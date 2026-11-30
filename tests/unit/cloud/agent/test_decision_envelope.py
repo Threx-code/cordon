@@ -79,12 +79,15 @@ class Fixture:
         return Platform.sign("application/vnd.cordon.delegation+json", document, platform.root)
 
     @staticmethod
-    def sign(decision: Decision, signer: Ed25519Signer) -> dict[str, Any]:
+    def sign(
+        decision: Decision, signer: Ed25519Signer, format: str | None = None
+    ) -> dict[str, Any]:
         return DecisionEnvelope.sign(
             decision,
             signer,
             subject_id="pkg:npm/left-pad",
             digest=ArtifactDigests.of_bytes(b"artifact"),
+            format=format,
         )
 
     @staticmethod
@@ -152,7 +155,7 @@ class TestADecisionSignedByTheDecider:
 
 class TestTheRuntimeSignsWhatItQueues:
     def runtime(
-        self, tmp_path: Path, signer: Ed25519Signer | None
+        self, tmp_path: Path, signer: Ed25519Signer | None, decision_format: str | None = None
     ) -> tuple[LocalRuntime, LocalStore, Platform]:
         platform = Platform()
         store = LocalStore(tmp_path)
@@ -163,6 +166,7 @@ class TestTheRuntimeSignsWhatItQueues:
             baseline=Kit.compiled(1, T0 + timedelta(days=3650), default="allow"),
             store=store,
             signer=signer,
+            decision_format=decision_format,
         )
         return runtime, store, platform
 
@@ -171,12 +175,28 @@ class TestTheRuntimeSignsWhatItQueues:
         answer = Kit.ask(runtime, NOW)
         queued = json.loads(store.pending()[0].body)
         found = Fixture.verify(queued["signed"], platform, Fixture.delegation(platform))
-        # the signed predicate is decision/v2 (codes and parameters); the upload's own `decision` field is still the v1 predicate
-        assert (
-            found["predicate"] == DecisionV2.predicate(answer)
-            and queued["decision"] == answer.to_json()
-        )
-        assert set(found["predicate"]["explanation"]) == {"reasons"}
+        assert found["predicate"] == answer.to_json() and queued["decision"] == found["predicate"]
+        assert "decision_format" not in queued
+
+    def test_written_as_v2_the_upload_carries_the_signed_record_only(self, tmp_path: Path) -> None:
+        runtime, store, platform = self.runtime(tmp_path, DECIDER, "v2")
+        answer = Kit.ask(runtime, NOW)
+        queued = json.loads(store.pending()[0].body)
+        found = Fixture.verify(queued["signed"], platform, Fixture.delegation(platform))
+        assert found["predicateType"] == "https://cordonscan.com/decision/v2"
+        assert found["predicate"] == DecisionV2.predicate(answer)
+        assert queued["decision_format"] == "v2" and "decision" not in queued
+        assert "summary" not in json.dumps(queued) and '"text"' not in json.dumps(queued)
+
+    def test_written_as_v2_without_a_signer_the_upload_is_v2_too_never_the_old_shape(
+        self, tmp_path: Path
+    ) -> None:
+        runtime, store, _ = self.runtime(tmp_path, None, "v2")
+        answer = Kit.ask(runtime, NOW)
+        queued = json.loads(store.pending()[0].body)
+        assert queued["decision_format"] == "v2" and "signed" not in queued
+        assert queued["decision"] == DecisionV2.predicate(answer)
+        assert set(queued["decision"]["explanation"]) == {"reasons"}
 
     def test_with_no_signer_the_upload_carries_no_envelope(self, tmp_path: Path) -> None:
         runtime, store, _ = self.runtime(tmp_path, None)
@@ -190,9 +210,30 @@ class TestThePlatformsShape:
         statement = json.loads(base64.b64decode(envelope["payload"]))
         assert envelope["payloadType"] == "application/vnd.in-toto+json"
         assert statement["_type"] == "https://in-toto.io/Statement/v1"
-        assert statement["predicateType"] == "https://cordonscan.com/decision/v2"
+        assert statement["predicateType"] == "https://cordonscan.com/decision/v1"
         subject = statement["subject"][0]
         assert subject["name"] == "pkg:npm/left-pad" and list(subject["digest"]) == ["sha256"]
+
+    def test_it_is_signed_as_v1_unless_v2_is_asked_for(self) -> None:
+        decision = Fixture.decision()
+        digest = ArtifactDigests.of_bytes(b"artifact")
+        assert DecisionEnvelope.WRITES == "v1"
+        assert (
+            DecisionEnvelope.statement(decision, "pkg:npm/left-pad", digest)["predicate"]
+            == decision.to_json()
+        )
+        asked = DecisionEnvelope.statement(decision, "pkg:npm/left-pad", digest, format="v2")
+        assert asked["predicateType"] == "https://cordonscan.com/decision/v2"
+        assert asked["predicate"] == DecisionV2.predicate(decision)
+        with pytest.raises(ValueError, match="v1 or v2"):
+            DecisionEnvelope.statement(decision, "pkg:npm/left-pad", digest, format="v3")
+
+    def test_a_decision_signed_as_v2_verifies_and_reads_back(self) -> None:
+        platform = Platform()
+        envelope = Fixture.sign(Fixture.decision(), DECIDER, "v2")
+        found = Fixture.verify(envelope, platform, Fixture.delegation(platform))
+        assert found["predicateType"] == "https://cordonscan.com/decision/v2"
+        assert DecisionV2.read(found["predicate"]).state == Fixture.decision().state
 
     def test_a_decision_v1_statement_already_written_still_verifies(self) -> None:
         platform = Platform()

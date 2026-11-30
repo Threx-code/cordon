@@ -26,11 +26,15 @@ class DecisionEnvelope:
 
     TYPE: ClassVar[str] = "application/vnd.in-toto+json"
     STATEMENT: ClassVar[str] = "https://in-toto.io/Statement/v1"
-    #: What a decision is signed as now: reason codes and typed parameters, no sentence (`decide/decision/v2.py`).
+    #: The two predicate types a decision statement may carry: `decision/v2` (reason codes and typed parameters, no sentence;
+    #: `decide/decision/v2.py`) and `decision/v1` (the records already written, still read).
     PREDICATE: ClassVar[str] = DecisionV2.PREDICATE
-    #: What the decisions already written are: still read, never written again.
     LEGACY_PREDICATE: ClassVar[str] = "https://cordonscan.com/decision/v1"
     PREDICATES: ClassVar[tuple[str, ...]] = (PREDICATE, LEGACY_PREDICATE)
+    #: Which a decision is signed as when the caller does not say. It stays `v1` until the platform accepts both; the switch to
+    #: `v2` is its own change, made after that.
+    WRITES: ClassVar[str] = "v1"
+    FORMATS: ClassVar[dict[str, str]] = {"v1": LEGACY_PREDICATE, "v2": PREDICATE}
     ROLES: ClassVar[tuple[str, ...]] = (
         "decision.cloud",
         "decision.cli",
@@ -40,21 +44,34 @@ class DecisionEnvelope:
     )
 
     @classmethod
-    def statement(cls, decision: Decision, subject_id: str, digest: str) -> dict[str, Any]:
-        """The in-toto Statement for a decision about the artifact `subject_id` whose digest is `<algorithm>:<hex>`."""
+    def statement(
+        cls, decision: Decision, subject_id: str, digest: str, *, format: str | None = None
+    ) -> dict[str, Any]:
+        """The in-toto Statement for a decision about the artifact `subject_id` whose digest is `<algorithm>:<hex>`, as `v1` or `v2`."""
+        chosen = format or cls.WRITES
+        if chosen not in cls.FORMATS:
+            raise ValueError(f"a decision is signed as v1 or v2, not {chosen!r}")
         algorithm, _, value = digest.partition(":")
         return {
             "_type": cls.STATEMENT,
             "subject": [{"name": subject_id, "digest": {algorithm: value}}],
-            "predicateType": cls.PREDICATE,
-            "predicate": DecisionV2.predicate(decision),
+            "predicateType": cls.FORMATS[chosen],
+            "predicate": DecisionV2.predicate(decision) if chosen == "v2" else decision.to_json(),
         }
 
     @classmethod
     def sign(
-        cls, decision: Decision, signer: Ed25519Signer, *, subject_id: str, digest: str
+        cls,
+        decision: Decision,
+        signer: Ed25519Signer,
+        *,
+        subject_id: str,
+        digest: str,
+        format: str | None = None,
     ) -> dict[str, Any]:
-        body = ArtifactDigests.canonical_json(cls.statement(decision, subject_id, digest))
+        body = ArtifactDigests.canonical_json(
+            cls.statement(decision, subject_id, digest, format=format)
+        )
         signature = signer.sign(Dsse.pae(cls.TYPE, body))
         return {
             "payloadType": cls.TYPE,

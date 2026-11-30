@@ -9,20 +9,27 @@ from __future__ import annotations
 
 import copy
 import json
+import re
+from dataclasses import replace
 from functools import cache
 from typing import Any
 
 import pytest
 
 from cordon_scanner.cloud.agent.cloud_decisions import CloudDecisions
+from cordon_scanner.cloud.agent.device_runtime import DeviceRuntime
 from cordon_scanner.cloud.agent.pr_comment import PrComment
 from cordon_scanner.contracts.reason_templates import ReasonTemplates
+from cordon_scanner.contracts.schemas import ContractSchemas
+from cordon_scanner.decide.decision.bounds import Bounds
 from cordon_scanner.decide.decision.decider import Decider
 from cordon_scanner.decide.decision.evidence import ArtifactRef, Context, EvidenceSet
-from cordon_scanner.decide.decision.outcome import Decision
+from cordon_scanner.decide.decision.legacy import LegacyBridge
+from cordon_scanner.decide.decision.outcome import Decision, Explanation, Reason
 from cordon_scanner.decide.decision.reason_params import ReasonParams
 from cordon_scanner.decide.decision.records import DecisionError, Instants
 from cordon_scanner.decide.decision.v2 import DecisionV2
+from cordon_scanner.foundation.config.policy import Policy
 from kits.decision_goldens import CASES_FILE, DecisionGoldens
 from support import ROOT
 
@@ -146,6 +153,59 @@ class TestARecordWithFreeTextIsRefused:
         )  # a v1 record: sentences, no parameters
         with pytest.raises(DecisionError, match="no free text"):
             DecisionV2.predicate(read_back)
+
+
+class TestEveryShippedPolicyIdFitsTheGrammar:
+    """The id of the policy a decision names is a scope in a closed alphabet (`decision-v2.json`): a policy whose id is outside it
+    could not be signed as v2. The policies the scanner ships or builds itself are checked here; the ids of a tenant's own policies
+    are the platform's to keep inside the same grammar."""
+
+    @staticmethod
+    def pattern() -> re.Pattern[str]:
+        schema = ContractSchemas.load("decision-v2")
+        return re.compile(schema["properties"]["policy"]["properties"]["id"]["pattern"])
+
+    def test_the_strict_baseline_a_device_asks_before_it_holds_a_bundle(self) -> None:
+        policy = DeviceRuntime.baseline("acme")
+        assert self.pattern().fullmatch(policy.id) is not None
+
+    def test_the_legacy_bridge_policy(self) -> None:
+        policy = LegacyBridge.compiled(Policy())
+        assert self.pattern().fullmatch(policy.id) is not None
+
+    def test_every_golden_policy(self) -> None:
+        for decision in Goldens.decisions():
+            assert self.pattern().fullmatch(decision.policy.id) is not None
+
+    @pytest.mark.parametrize(
+        "name", ["default", "org:acme", "org:acme/team:pay", "cordon/strict-baseline", "a" * 100]
+    )
+    def test_ids_of_the_shapes_the_platform_uses_fit(self, name: str) -> None:
+        assert self.pattern().fullmatch(name) is not None
+
+    @pytest.mark.parametrize(
+        "name", ["", "has space", "-lead", "a/", "/a", "a//b", "a" * 101, "a/" * 8 + "a", "é"]
+    )
+    def test_ids_outside_it_do_not(self, name: str) -> None:
+        assert self.pattern().fullmatch(name) is None
+
+
+class TestMoreThanAHundredReasons:
+    def test_a_code_that_appears_only_past_the_hundredth_reason_is_still_signed(self) -> None:
+        base = Goldens.one_with("R400")
+        finding = next(item for item in base.explanation.reasons if item.code == "R400")
+        revoked = Reason("R101", "the artifact was revoked", params=())
+        reasons = (*(replace(finding, text=f"finding {n}") for n in range(150)), revoked)
+        decision = replace(
+            base,
+            reason_codes=("R400", "R101"),
+            explanation=Explanation(base.explanation.summary, Bounds.reasons(reasons)),
+        )
+        predicate = DecisionV2.predicate(decision)
+        assert predicate["reason_codes"] == ["R400", "R101"]
+        assert [item["code"] for item in predicate["explanation"]["reasons"]].count("R101") == 1
+        assert len(predicate["explanation"]["reasons"]) == 100
+        assert DecisionV2.read(predicate).reason_codes == ("R400", "R101")
 
 
 class TestTheSameSentenceEverywhere:
