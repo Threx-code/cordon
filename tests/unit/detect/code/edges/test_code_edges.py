@@ -1024,3 +1024,18 @@ class TestSmallTextPositionEdges:
         text = "x='éé`ls`'\n".encode()
         content = FileContent.from_bytes("run.sh", text)
         assert TextPosition.is_literal_backtick(content, text.index(b"`")) is False
+
+
+class TestTheLastDropPointLootLines:
+    def test_a_key_passed_by_keyword_is_read_from_the_call(self) -> None:
+        source = 'def f(a, key):\n    return table[key]\nf(1, key="x")\n'
+        tree = ast.parse(source)
+        read = next(node for node in ast.walk(tree) if isinstance(node, ast.Subscript))
+        assert DropPointLoot._values_of(tree, read, read.slice) == ["x"]  # type: ignore[arg-type]
+
+    def test_a_label_that_is_not_inside_any_string_stays_a_destination(self) -> None:
+        from cordon_scanner.detect.code.capability.hits import Capability, CapabilityHit
+
+        content = FileContent.from_bytes("a.py", b"x = 1\n")
+        hit = CapabilityHit(Capability.EGRESS, "TEST.RULE", 0, 1, 1)
+        assert DropPointLoot.destination_is_only_named(content, "python", hit) is False
