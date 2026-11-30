@@ -31,6 +31,7 @@ from cordon_scanner.detect.base import (
     FileUnit,
     ScanContext,
 )
+from cordon_scanner.engine.pipeline.engine_flows import EngineFlows
 from cordon_scanner.engine.pipeline.history import History
 from cordon_scanner.foundation.errors import SourceError
 
@@ -274,7 +275,10 @@ class ScanFactsGathering:
     ) -> tuple[dict[str, float], dict[str, Any]]:
         """(the verdict's facts, the modules' facts). `facts` is the workers' (`Accumulator.facts`)."""
         verdict = ScanFactsGathering.verdict(engine, units, ctx, facts)
+        engine_flows, engine_complete = EngineFlows.of(units, ctx)
         return verdict, {
+            "engine_flows": engine_flows,
+            "engine_complete": engine_complete,
             "identity": ScanFactsGathering.identity(units),
             "can": ScanFactsGathering.capabilities(verdict),
             "flows": ScanFactsGathering.flows(verdict),

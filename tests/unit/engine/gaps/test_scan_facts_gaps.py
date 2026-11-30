@@ -37,6 +37,10 @@ class Context:
     cross_file_flows: Any = None
     cross_file_unresolved: Any = None
     remote_code_unexternal: Any = None
+    install_hook_paths: frozenset[str] = frozenset()
+    install_entry_paths: frozenset[str] = frozenset()
+    import_entry_paths: frozenset[str] = frozenset()
+    library_closure_paths: frozenset[str] = frozenset()
 
 
 @dataclass
@@ -344,6 +348,8 @@ class TestTheVerdictsFacts:
         )
         assert verdict["reg_releases"] == 3.0
         assert modules == {
+            "engine_flows": [],
+            "engine_complete": True,
             "identity": None,
             "can": [["import", "spawn"]],
             "flows": [["import", "env", "request", "external"]],
