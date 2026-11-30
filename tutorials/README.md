@@ -38,7 +38,7 @@ picture, run the command, move on. They assume nothing beyond a terminal.
   RUNNING IT FOR REAL
     ├─ 09  The advisory database ....... keep the intel fresh (OSV + signed bundle)
     ├─ 10  CI & git hooks .............. fail-on gates, SARIF, fail-closed pre-commit
-    ├─ 11  Air-gapped .................. offline bundles, deterministic scans
+    ├─ 11  Air-gapped .................. a verified install and current intel, offline bundles
     ├─ 12  Vetting a package ........... answer "should I install this?" before you do
     │
   GOING DEEPER
@@ -47,11 +47,10 @@ picture, run the command, move on. They assume nothing beyond a terminal.
     ├─ 15  Output formats .............. text | json | sarif | junit | markdown | github
     ├─ 16  The sandbox ................. the one component that executes, and its isolation
     ├─ 17  Source, build & binaries .... build systems, binaries, licences, scan scope
-    ├─ 18  AI agents, MCP & skills ..... every agent's instruction, MCP and hook files
+    ├─ 18  AI agents, MCP & skills ..... agent files read, and the MCP server agents ask first
     ├─ 19  Release comparison .......... what changed since the version you trust
     ├─ 20  In the editor ............... findings on the line, in VS Code and JetBrains IDEs
-    ├─ 29  The MCP server .............. AI agents check packages, skills and servers first
-    ├─ 30  Rule files .................. your own signatures, matched against every file
+    ├─ 29  Rule files .................. your own signatures, matched against every file
     │
   ACROSS A TEAM
     ├─ 21  Dependency review ........... what an update adds, on every pull request
@@ -59,15 +58,13 @@ picture, run the command, move on. They assume nothing beyond a terminal.
     ├─ 23  Machines & vendor SBOMs ..... installed packages, images, supplier SBOMs
     │
   PUTTING IT TO WORK: COPY-PASTE IMPLEMENTATIONS, BASIC TO ADVANCED
-    ├─ 31  Guard your installs ......... pnpm, npm and pip: read before anything runs
-    ├─ 32  GitHub Actions .............. one step to a full workflow, SARIF, PR review
-    ├─ 33  GitLab CI ................... the template, code quality, merge-request gate
-    ├─ 34  Other CI systems ............ Jenkins, Azure, Bitbucket, CircleCI, Buildkite, shell
-    ├─ 35  Containers and images ....... an image before it is pushed or run
-    ├─ 36  Rolling out ................. one policy, baselines, expiring suppressions, alerts
-    ├─ 37  Air-gapped .................. a verified install and current intel, no network
-    ├─ 38  AI agents ................... the MCP server, set up for each coding agent
-    ├─ 39  From your own code .......... the Python API and the JSON result
+    ├─ 30  Guard your installs ......... pnpm, npm and pip: read before anything runs
+    ├─ 31  GitHub Actions .............. one step to a full workflow, SARIF, PR review
+    ├─ 32  GitLab CI ................... the template, code quality, merge-request gate
+    ├─ 33  Other CI systems ............ Jenkins, Azure, Bitbucket, CircleCI, Buildkite, shell
+    ├─ 34  Containers and images ....... an image before it is pushed or run
+    ├─ 35  Rolling out ................. one policy, baselines, expiring suppressions, alerts
+    ├─ 36  From your own code .......... the Python API and the JSON result
     │
   REFERENCE
     ├─ 24  Every ecosystem ............. all 29: the files read, the checks, the commands

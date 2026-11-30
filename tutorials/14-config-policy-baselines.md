@@ -121,7 +121,7 @@ Only pin files are opened, so a version in a README or a test fixture is never r
    The STRICTER of --evidence and each rule's own policy wins.
 ```
 
-Tutorial 36 builds all of this into an organisation rollout: a policy pinned by digest, a
+Tutorial 35 builds all of this into an organisation rollout: a policy pinned by digest, a
 baseline on day 0, and suppressions that name an approver and expire.
 
 Next: **[15 · Output formats](15-output-formats.md)**.

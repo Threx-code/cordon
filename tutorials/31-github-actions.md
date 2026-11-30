@@ -1,4 +1,4 @@
-# 32 · GitHub Actions, from one step to a full workflow
+# 31 · GitHub Actions, from one step to a full workflow
 
 > **For Cordon 0.7.0.** Using another version? Open the tutorials at its tag: `https://github.com/Threx-code/cordon/tree/v<version>/tutorials`. `cordon-scanner --help` prints the link for the version you have installed.
 
@@ -144,7 +144,7 @@ jobs:
                                       # workflow, and every installed file against it
           fail-on: high
           fail-on-incomplete: "true"
-          policy: .github/cordon-policy.yaml   # the organisation's ceiling (tutorial 36)
+          policy: .github/cordon-policy.yaml   # the organisation's ceiling (tutorial 35)
 ```
 
 ## Level 5: send results to Cordon Cloud
@@ -198,4 +198,4 @@ with a pull request per new release:
       - uses: Threx-code/cordon/action@<40-character commit id>   # v0.7.0
 ```
 
-Next: **[33 · GitLab CI](33-gitlab-ci.md)**.
+Next: **[32 · GitLab CI](32-gitlab-ci.md)**.

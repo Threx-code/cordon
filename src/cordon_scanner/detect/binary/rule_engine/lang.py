@@ -11,7 +11,7 @@ Cordon's own, in four parts:
 - this module ties them together: `Rules.compile(text)`, then `rules.match(data)`.
 
 The language it reads, and what each part means, is documented for operators in
-`tutorials/30-rule-files.md`; the conformance suite (`tests/unit/detect/binary/rule_engine/test_lang.py`)
+`tutorials/29-rule-files.md`; the conformance suite (`tests/unit/detect/binary/rule_engine/test_lang.py`)
 and the differentials over generated rules hold the engine to it.
 
 No file can make a scan unbounded: a string records at most `MAX_MATCHES` matches, a pattern

@@ -5,7 +5,7 @@ Two sets, read differently, and one of them partly written by the code.
 ```
   +------------------------------ this repository -----------------------------------------+
   |                                                                                        |
-  |  tutorials/  (39 numbered, walked by a chain of `Next:` links)                         |
+  |  tutorials/  (36 numbered, walked by a chain of `Next:` links)                         |
   |     01 first scan -> 02 how detection works -> ... -> 39 from your own code           |
   |     index and map: tutorials/README.md                                                 |
   |                                                                                        |

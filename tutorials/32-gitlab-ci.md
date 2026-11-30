@@ -1,4 +1,4 @@
-# 33 · GitLab CI: the template, code quality and a merge-request gate
+# 32 · GitLab CI: the template, code quality and a merge-request gate
 
 > **For Cordon 0.7.0.** Using another version? Open the tutorials at its tag: `https://github.com/Threx-code/cordon/tree/v<version>/tutorials`. `cordon-scanner --help` prints the link for the version you have installed.
 
@@ -114,7 +114,7 @@ trust rule for the project first.
 
 Extend `.cordon-airgapped` instead. The runner's image must already carry the scanner,
 installed from the release wheel and its hash pin mirrored inside your network, and a signed
-intel bundle (tutorial 37 builds one):
+intel bundle (tutorial 11 builds one):
 
 ```yaml
 cordon:scan-offline:
@@ -128,4 +128,4 @@ cordon:scan-offline:
 `CORDON_OFFLINE: "1"` stops every network request, the advisory refresh included; intel
 older than a week then makes the scan incomplete, so refresh the image's bundle weekly.
 
-Next: **[34 · Other CI systems](34-other-ci.md)**.
+Next: **[33 · Other CI systems](33-other-ci.md)**.

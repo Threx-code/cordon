@@ -38,7 +38,7 @@ installed; neither sends anything anywhere.
 
 On VS Code 1.101 and later the extension also registers **Cordon's MCP server** with the editor,
 so Copilot's agent mode and any other agent that reads VS Code's MCP servers can check packages,
-install commands, skills and MCP servers before acting (tutorial 29) -- with no configuration
+install commands, skills and MCP servers before acting (tutorial 18) -- with no configuration
 file. On an editor without that API, **Cordon: Show MCP configuration** prints what to add.
 
 Findings without a line -- repository-wide ones, or members of an archive -- go to the

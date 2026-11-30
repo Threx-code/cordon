@@ -129,7 +129,7 @@ verdicts.
 cordon-rule, Cordon's own rule engine: nothing to install, and the `math`, `hash`, `time`,
 `console`, `string`, `pe`, `elf`, `dotnet`, `macho`, `dex`, `olecf`, `msi`, `vba`, `androguard`, `cuckoo` and `magic` modules. A rule whose metadata says
 `category = "malicious"` is reported as malware; a `severity` meta sets the severity. A
-repository's own config cannot name the rules. See **[30 · Rule files](30-rule-files.md)**.
+repository's own config cannot name the rules. See **[29 · Rule files](29-rule-files.md)**.
 
 ## Licences
 

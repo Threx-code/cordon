@@ -42,7 +42,7 @@ Cordon reads; it never runs the code it scans.
 ```
    default     asks OSV for advisories published since this release: the same request for
                everyone, naming nothing you scan
-   --offline   makes no request at all (an air gap; tutorial 37)
+   --offline   makes no request at all (an air gap; tutorial 11)
    --online    also fetches the packages being checked, from their own registries, to read them
 ```
 

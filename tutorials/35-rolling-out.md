@@ -1,4 +1,4 @@
-# 36 · Rolling out across an organisation
+# 35 · Rolling out across an organisation
 
 > **For Cordon 0.7.0.** Using another version? Open the tutorials at its tag: `https://github.com/Threx-code/cordon/tree/v<version>/tutorials`. `cordon-scanner --help` prints the link for the version you have installed.
 
@@ -184,11 +184,11 @@ verifying the webhook's signature and rotating its secret: `docs/14-NOTIFICATION
 
 ```
    week 1   publish policy.yaml; the action or template in a few repositories with
-            dependency review (tutorials 32 to 34); baselines created
+            dependency review (tutorials 31 to 34); baselines created
    week 2   every repository: the template at a release tag, --policy by digest
    week 3   fail_on_incomplete everywhere; the nightly sweep; notifications on
    after    baselines shrink; suppressions expire and are renewed or fixed;
             the pin-bump workflow keeps the action and the templates current
 ```
 
-Next: **[37 · Air-gapped](37-air-gapped.md)**.
+Next: **[36 · From your own code](36-from-your-own-code.md)**.

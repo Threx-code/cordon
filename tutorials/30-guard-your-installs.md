@@ -1,4 +1,4 @@
-# 31 · Guard your installs: pnpm, npm and pip
+# 30 · Guard your installs: pnpm, npm and pip
 
 > **For Cordon 0.7.0.** Using another version? Open the tutorials at its tag: `https://github.com/Threx-code/cordon/tree/v<version>/tutorials`. `cordon-scanner --help` prints the link for the version you have installed.
 
@@ -164,7 +164,7 @@ steps:
 
 The scan reads the whole tree, lockfiles included, so a dependency that slipped in without a
 guard is still caught before `install`; the dependency review fails the job for a
-known-malicious or high or critical release the pull request adds. Tutorial 32 builds this
+known-malicious or high or critical release the pull request adds. Tutorial 31 builds this
 into a complete workflow, and 33 and 34 do the same for the other CI systems.
 
-Next: **[32 · GitHub Actions](32-github-actions.md)**.
+Next: **[31 · GitHub Actions](31-github-actions.md)**.

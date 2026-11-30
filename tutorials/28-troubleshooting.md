@@ -300,4 +300,4 @@ cordon-scanner scan . -v --format json:result.json --audit-log audit.jsonl
 records what the scan did. Both name paths in the repository and nothing else. For a crash
 (exit 2), the smallest file that reproduces it is worth more than any description.
 
-Next: **[29 · Cordon for AI agents: the MCP server](29-mcp-server.md)**.
+Next: **[29 · Rule files](29-rule-files.md)**.
