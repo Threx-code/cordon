@@ -1,0 +1,17 @@
+{
+  "opa": {
+    "version": "1.22.4",
+    "url": "https://github.com/open-policy-agent/opa/releases/download/v1.22.4/opa_linux_amd64_static",
+    "sha256": "35e3b352e715e80624ead6c89930d8585f6f7d94cdc409eb2a9fe36620dcccba",
+    "size": 64271340,
+    "source": "the release's opa_linux_amd64_static.sha256 file and the GitHub release asset digest, which agree"
+  },
+  "cedar": {
+    "version": "4.15.0",
+    "url": "https://github.com/cedar-policy/cedar/releases/download/cedar-policy-cli-v4.15.0/cedar-policy-cli-x86_64-unknown-linux-gnu.tar.xz",
+    "sha256": "befc810b9527bfd97813bf061c45958dccf2ce6c8496ad725eab14a472c30a3c",
+    "size": 3419480,
+    "program": "cedar",
+    "source": "the release's cedar-policy-cli-x86_64-unknown-linux-gnu.tar.xz.sha256 file and the GitHub release asset digest, which agree"
+  }
+}
