@@ -396,3 +396,36 @@ class TestAccuracyFigures:
         for row in RecordedFigures.ledger_rows():
             if row[-1].startswith("unmeasured"):
                 assert len(row[-1]) > len("unmeasured: "), f"{row[0]}: no reason given"
+
+
+class IntentFigures:
+    """The figures docs/13-INTENT.md states about the shipped weights, read from the weights file."""
+
+    @staticmethod
+    def weights() -> dict:
+        with gzip.open(ROOT / "src/cordon_scanner/detect/data/intent.json.gz") as handle:
+            data: dict = json.load(handle)
+        return data
+
+    @classmethod
+    def phrases(cls) -> dict[str, str]:
+        model = cls.weights()
+        benign, popular = model["threshold_benign"], model["threshold_popular"]
+        return {
+            "version": f"(version `{model['version']}`, facts version {model['facts_version']}",
+            "rows": f"{len(model['rows'])}",
+            "line": f"{model['threshold']:.2f}",
+            "cosmetic cap": f"{model['cheap_cap']:.3f}",
+            "benign held out": f"{benign['k']} of {benign['n']:,}",
+            "benign bound": f"{benign['upper'] * 100:.4f}%",
+            "popular": f"{popular['k']} of {popular['n']:,}",
+            "popular bound": f"{popular['upper'] * 100:.4f}%",
+        }
+
+
+class TestIntentFigures:
+    @pytest.mark.parametrize("name", sorted(IntentFigures.phrases()))
+    def test_a_figure_about_the_shipped_weights_is_the_figure_in_the_file(self, name: str) -> None:
+        page = (ROOT / "docs" / "13-INTENT.md").read_text(encoding="utf-8")
+        phrase = IntentFigures.phrases()[name]
+        assert phrase in page, f"{name}: the weights file gives {phrase!r}"
