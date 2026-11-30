@@ -23,11 +23,16 @@ from cordon_scanner.detect.binary.modules.formats.macho import Macho
 from cordon_scanner.detect.binary.modules.formats.macho_tables import MachoTables
 from cordon_scanner.detect.binary.modules.formats.msi import Msi
 from cordon_scanner.detect.binary.modules.formats.olecf import Olecf
-from support import ROOT
+from support import ROOT, Probes
 
 DIR = ROOT / "tests" / "unit" / "data" / "rule_reference" / "signed"
 YARA: dict[str, Any] = json.loads((DIR / "reference-4.5.8.json").read_text(encoding="utf-8"))
 YARA_X: dict[str, Any] = json.loads((DIR / "reference-x-1.21.0.json").read_text(encoding="utf-8"))
+#: The files are kept beside the dumps in a checkout; an sdist does not ship binaries, and skips these tests.
+pytestmark = [
+    Probes.checkout_file(DIR / "files" / name)
+    for name in ("gh_2.102.0_windows_386.msi", "gh-macos-arm64")
+]
 READERS = {
     "macho": (Macho.SCHEMA, Macho.data),
     "msi": (Msi.SCHEMA, Msi.data),

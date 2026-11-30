@@ -22,7 +22,7 @@ from pathlib import Path
 import pytest
 
 from cordon_scanner.detect.binary.modules.formats.apk import Apk, ApkFacts
-from support import ROOT
+from support import ROOT, Probes
 
 DIR = ROOT / "tests" / "unit" / "data" / "rule_reference" / "android" / "fdroid"
 FIXTURES = DIR / "apks"
@@ -89,7 +89,15 @@ class Recorded:
 
 
 class TestTheFDroidPackages:
-    @pytest.mark.parametrize("name", sorted(ROWS))
+    @pytest.mark.parametrize(
+        "name",
+        [
+            pytest.param(name, marks=Probes.checkout_file(FIXTURES / name))
+            if ROWS[name]["licence"] in PERMISSIVE
+            else name
+            for name in sorted(ROWS)
+        ],
+    )
     def test_every_value_is_googles(self, name: str) -> None:
         r = Recorded(name)
         f = r.facts
