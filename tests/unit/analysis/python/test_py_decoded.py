@@ -63,6 +63,16 @@ class TestUnreached:
         assert excused(source)
 
 
+class TestAFileWrittenWithNothingDecoded:
+    def test_a_plain_text_written_and_then_run_is_not_a_run_of_the_decoded_value(self) -> None:
+        source = HEAD + (
+            f"label = base64.{DECODE}('aGVsbG8=')\n"
+            "path.write_text('print(1)')\n"
+            "subprocess." + RUN + "(['python', str(path)])\n"
+        )
+        assert excused(source)
+
+
 class TestReached:
     def test_the_decoded_command_itself(self) -> None:
         source = HEAD + f"cmd = base64.{DECODE}(blob).decode()\nsubprocess.{RUN}(cmd, shell=True)\n"

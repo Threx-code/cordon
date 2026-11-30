@@ -190,6 +190,23 @@ class TestEveryShippedPolicyIdFitsTheGrammar:
         assert self.pattern().fullmatch(name) is None
 
 
+class TestADecisionThatDoesNotFitTheContract:
+    def test_a_policy_id_outside_the_grammar_cannot_be_written_as_v2(self) -> None:
+        base = Goldens.one_with("R400")
+        outside = replace(base, policy=replace(base.policy, id="has a space"))
+        with pytest.raises(DecisionError, match="decision/v2"):
+            DecisionV2.predicate(outside)
+
+
+class TestTheSentencesOfAPredicate:
+    def test_each_reason_reads_as_its_templates_sentence_in_order(self) -> None:
+        decision = Goldens.one_with("R400")
+        predicate = DecisionV2.predicate(decision)
+        sentences = DecisionV2.sentences(predicate)
+        assert sentences == [item.sentence for item in DecisionV2.listed(decision)]
+        assert all(sentences)
+
+
 class TestMoreThanAHundredReasons:
     def test_a_code_that_appears_only_past_the_hundredth_reason_is_still_signed(self) -> None:
         base = Goldens.one_with("R400")

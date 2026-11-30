@@ -90,6 +90,15 @@ class TestEachRefusalInTurn:
         monkeypatch.setattr(SecretNames, "value_is_the_name", staticmethod(lambda name, v: True))
         assert Built.scan(GENERIC) == []
 
+    def test_a_value_that_reads_as_words_is_not_a_secret(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(SecretValues, "reads_as_words", staticmethod(lambda value: True))
+        assert Built.scan(GENERIC) == []
+
+    def test_identifiers_joined_together_are_not_a_generated_value(self) -> None:
+        assert Built.scan('api_key = "bdc1DischargePower"\n') == []
+
     def test_a_line_that_is_a_comment_is_not_a_secret(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
