@@ -88,7 +88,9 @@ class DocumentTruth:
         """The coding agents the README names: the entries of `AGENTS` in the script that draws its marks."""
         import ast
 
-        tree = ast.parse((ROOT / "scripts/build/render_readme_marks.py").read_text(encoding="utf-8"))
+        tree = ast.parse(
+            (ROOT / "scripts/build/render_readme_marks.py").read_text(encoding="utf-8")
+        )
         for node in ast.walk(tree):
             if isinstance(node, ast.Assign) and any(
                 isinstance(t, ast.Name) and t.id == "AGENTS" for t in node.targets
@@ -439,3 +441,14 @@ class TestIntentFigures:
         page = (ROOT / "docs" / "13-INTENT.md").read_text(encoding="utf-8")
         phrase = IntentFigures.phrases()[name]
         assert phrase in page, f"{name}: the weights file gives {phrase!r}"
+
+
+class TestOutputFormats:
+    def test_every_report_format_the_scanner_has_is_named_in_the_output_formats_tutorial(
+        self,
+    ) -> None:
+        from cordon_scanner.engine.registry import BUILTIN_REPORTERS
+
+        page = (ROOT / "tutorials" / "15-output-formats.md").read_text(encoding="utf-8")
+        missing = [name for name in BUILTIN_REPORTERS if not re.search(rf"\b{name}\b", page)]
+        assert not missing, f"tutorial 15 does not name these formats: {missing}"
