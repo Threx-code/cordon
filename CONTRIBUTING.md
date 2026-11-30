@@ -34,7 +34,58 @@ should say what it prevents and what it costs.
 
 **No new runtime dependency.**
 
-**Coverage at or above 85 percent**, which CI enforces.
+**Every line and branch covered.** CI fails a source file with an untested line or branch. Code no
+input can reach becomes an assert that says why, never a guard on hostile input.
+
+**Tests that pass everywhere** (next section).
+
+## Tests that pass on every platform and Python
+
+CI runs the suite on Linux, macOS and Windows, on Python 3.11 to 3.15. A test written to the rules
+below passes on all fifteen; a test that relies on one of them is found only in CI, one push at a time.
+
+Run tests with the project's own configuration (`python -m pytest`, never `-o addopts=`): it turns
+warnings into errors, as CI does, so an unclosed file or response fails here and not only there.
+
+**Files and text**
+- Open, read and write text with `encoding="utf-8"`. Windows defaults to another encoding.
+- Build paths with `pathlib` and the `tmp_path` fixture, never `/tmp/...` or a `/`-joined string; compare
+  paths with `.as_posix()` when the test means the POSIX spelling.
+- Never give two files in one folder names that differ only by case (`NuGet.Config` and
+  `nuget.config`): macOS and Windows hold them as one file.
+- Keep test ids short and printable: parametrize with `ids=`. A raw-bytes id can overflow the
+  environment variable Windows passes it in.
+
+**Things Windows does not have.** Mark the test with the marker from `tests/support.py`, and give the
+reason in one line, when it needs:
+- `os.fork` or a forked worker: `requires_forked_workers`;
+- Unix permission bits (`0o600`, `stat.S_IMODE`): `requires_posix_modes`;
+- symlinks: `requires_symlinks`;
+- Unix-only calls (`os.getuid`, `chown`, `AF_UNIX`, `fcntl`, `resource`, most signals): `requires_posix_calls`;
+- file names Windows refuses (`:`, `?`, a trailing dot or space): `requires_posix_filenames`;
+- case-sensitive file names: `requires_case_sensitive_files`.
+
+When the product itself does something different on Windows, test that behaviour there instead of
+skipping it.
+
+**Things that differ by platform even where they exist**
+- `resource.getrusage().ru_maxrss` is kilobytes on Linux and bytes on macOS.
+- The kernel's parent-death signal is Linux only.
+- A venv's interpreter is `bin/python` on POSIX and `Scripts\python.exe` on Windows.
+
+**Things that differ by Python version.** Call these through the project's adapter where one exists,
+and assert the behaviour of every version where they differ:
+- `zipfile.is_zipfile` raises `ValueError` on 3.14 for some damaged archives (`ZipEntries.has_directory`);
+- an `urllib.error.HTTPError` holds an open response: close it where it is caught
+  (`NetworkFailure.release`), and in a test build it with a body and close it;
+- `shutil.rmtree` takes `onexc` from 3.12 and `onerror` before it: a test double accepts both;
+- the tokenizer and the grammar change (`except A, e:` is valid from 3.14): assert per version with
+  `sys.version_info`.
+
+**Threads and processes**
+- Never call `os.fork()` in a test while threads run: 3.12 and later warn, and the warning is an error.
+- Close every server, socket, response and temporary file the test opens; use `with` or a fixture.
+- Never assert a timing on a shared machine except in `tests/perf`, which has its own allowance.
 
 ## Where code goes
 
