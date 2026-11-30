@@ -1362,6 +1362,8 @@
   "test_area_fit.py": "bench",
   "test_distill.py": "bench/cdi",
   "test_distill_run.py": "bench/cdi",
+  "test_window_run.py": "bench/measure",
+  "test_split_run.py": "bench/measure",
   "test_census.py": "bench/cdi",
   "test_pairs.py": "bench/cdi",
   "test_siblings.py": "bench/cdi",
