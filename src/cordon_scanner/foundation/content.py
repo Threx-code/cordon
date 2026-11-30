@@ -782,13 +782,8 @@ class FileContent(LineIndex, ContentKind):
             # path is a statement about what was there a moment ago.
             if stat_module.S_ISLNK(stat.st_mode):
                 return Skipped(rel_path, SkipReason.SYMLINK, "symlinks are not followed")
-            if examined is not None and (stat.st_dev, stat.st_ino) != (
-                examined.st_dev,
-                examined.st_ino,
-            ):
-                return Skipped(
-                    rel_path, SkipReason.SYMLINK, "replaced by a link while it was opened"
-                )
+            if examined is not None and not os.path.samestat(stat, examined):
+                return Skipped(rel_path, SkipReason.SYMLINK, "replaced by a link once examined")
             if not stat_module.S_ISREG(stat.st_mode):
                 return Skipped(rel_path, SkipReason.NOT_REGULAR, "not a regular file")
 

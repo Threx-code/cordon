@@ -7,6 +7,7 @@ from __future__ import annotations
 import hashlib
 import os
 import subprocess
+import threading
 import types
 from pathlib import Path
 from typing import Any
@@ -242,3 +243,36 @@ class TestWhetherAShimDirectoryComesFirst:
         assert Shims.on_path(tmp_path / "b") is False
         monkeypatch.setenv("PATH", "")
         assert Shims.on_path(tmp_path / "a") is False
+
+
+class TestTheFirstFailedDownloadStopsTheRest:
+    def test_a_file_still_waiting_when_one_fails_is_never_fetched(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ) -> None:
+        # One worker: `a` fails at once, `b` holds the worker a moment, so `c` is still queued when
+        # the failure is seen, and is cancelled rather than downloaded.
+        monkeypatch.setattr(InstallGuard, "WORKERS", 1)
+        files = [
+            PackageFile(
+                "npm",
+                name,
+                "1.0.0",
+                f"https://registry.npmjs.org/{name}/-/{name}-1.0.0.tgz",
+                "sha512",
+                hashlib.sha512(name.encode()).digest(),
+            )
+            for name in ("a", "b", "c")
+        ]
+        asked: list[str] = []
+        held = threading.Event()
+
+        def fetcher(url: str, ecosystem: str) -> bytes:
+            asked.append(url.rsplit("/", 1)[-1])
+            if url.endswith("/b-1.0.0.tgz"):
+                held.wait(0.5)
+            raise OSError("refused")
+
+        with pytest.raises(InstallRefused, match="could not be downloaded"):
+            InstallGuard.fetch(InstallPlan("npm", files), tmp_path, fetcher)
+        assert "c-1.0.0.tgz" not in asked
+        assert list(tmp_path.iterdir()) == []

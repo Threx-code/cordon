@@ -51,6 +51,13 @@ class TestTransport(_Base):
         assert self.error_of(reply) == (-32603, "internal error")
         assert "could not handle a message: RuntimeError" in capsys.readouterr().err
 
+    def test_a_call_still_running_when_the_input_ends_is_cancelled(self, tmp_path: Path) -> None:
+        wire = Wire(tmp_path)
+        token = CancelToken()
+        wire.server.inflight[7] = token
+        wire.server.serve(io.StringIO(""))
+        assert token.cancelled
+
 
 class TestDispatch(_Base):
     def test_an_empty_batch_is_refused(self, tmp_path: Path) -> None:
