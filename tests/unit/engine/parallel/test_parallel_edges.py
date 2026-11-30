@@ -17,6 +17,7 @@ from cordon_scanner.engine.isolation import supervisor as supervisor_module
 from cordon_scanner.engine.parallel import MAX_WORKERS, ParallelScanner
 from cordon_scanner.foundation.config.settings import Config
 from cordon_scanner.foundation.limits import DEFAULT_LIMITS
+from support import requires_posix_calls
 
 
 class TestCoresAndMemory:
@@ -36,6 +37,7 @@ class TestCoresAndMemory:
         monkeypatch.setattr(ParallelScanner, "WORKER_BUDGET", 0)
         assert ParallelScanner.memory_workers(str(tmp_path)) == MAX_WORKERS
 
+    @requires_posix_calls
     def test_a_cgroup_limit_that_is_not_a_number_is_passed_over_for_the_machines_memory(
         self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
     ) -> None:
@@ -43,6 +45,7 @@ class TestCoresAndMemory:
         monkeypatch.setattr(os, "sysconf", lambda name: 4096)
         assert ParallelScanner.available_memory(str(tmp_path)) == 4096 * 4096
 
+    @requires_posix_calls
     def test_a_machine_that_cannot_say_how_much_memory_it_has_has_no_limit(
         self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
     ) -> None:

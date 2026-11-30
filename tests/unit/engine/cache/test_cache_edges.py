@@ -9,6 +9,7 @@ import pytest
 
 from cordon_scanner.engine.cache import CacheSignature, ScanCache
 from cordon_scanner.foundation.paths import PackagePaths
+from support import requires_posix_modes
 
 
 class TestTheRunningUsersHome:
@@ -32,6 +33,7 @@ class TestASourceTreesIdentity:
 
 
 class TestAKeyOtherUsersCanRead:
+    @requires_posix_modes
     def test_it_is_replaced_by_a_private_one(
         self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
     ) -> None:

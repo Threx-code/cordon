@@ -13,6 +13,7 @@ from finds import BASE_KEY, CacheHelpers
 from cordon_scanner.engine import cache as cache_module
 from cordon_scanner.engine.cache import CacheKey, CacheSignature, ScanCache, Watch
 from cordon_scanner.foundation.models import Suppression
+from support import requires_posix_modes
 
 
 class Keyed:
@@ -209,6 +210,7 @@ class TestTheRuleFileDigest:
 
 
 class TestTheAuthenticationKey:
+    @requires_posix_modes
     def test_a_key_is_made_private_and_reused(self, tmp_path, monkeypatch) -> None:
         cache = Keyed.cache(tmp_path, monkeypatch)
         secret = cache._secret()
@@ -217,6 +219,7 @@ class TestTheAuthenticationKey:
         assert path.stat().st_mode & 0o777 == 0o600
         assert ScanCache(tmp_path / "entries")._secret() == secret
 
+    @requires_posix_modes
     def test_a_key_readable_by_others_is_replaced(self, tmp_path, monkeypatch) -> None:
         cache = Keyed.cache(tmp_path, monkeypatch)
         keys = cache.key_dir()

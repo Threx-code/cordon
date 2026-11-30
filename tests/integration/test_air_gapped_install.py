@@ -48,6 +48,21 @@ print("ok" if report.ok else "refused", "authentic" if report.authenticated else
 
 class AirGap:
     @staticmethod
+    def bare(home: Path, posix_path: str) -> dict[str, str]:
+        """A minimal environment that has no network settings and nothing of the caller's: the fixed system path on Linux and
+        macOS, and on Windows the caller's own path and system root, without which no process starts there."""
+        if sys.platform != "win32":
+            return {"PATH": posix_path, "HOME": str(home)}
+        import os
+
+        keep = {
+            k: os.environ[k]
+            for k in ("PATH", "SYSTEMROOT", "COMSPEC", "PATHEXT")
+            if k in os.environ
+        }
+        return {**keep, "USERPROFILE": str(home), "HOME": str(home)}
+
+    @staticmethod
     def run(args: list[str], **kw) -> subprocess.CompletedProcess:
         return subprocess.run(args, capture_output=True, text=True, timeout=600, check=False, **kw)
 
@@ -85,7 +100,8 @@ class TestAnAirGappedInstall:
         env = work / "env"
         made = AirGap.run([sys.executable, "-m", "venv", str(env)])
         assert made.returncode == 0, made.stderr
-        python = env / "bin" / "python"
+        scripts = env / ("Scripts" if sys.platform == "win32" else "bin")
+        python = scripts / ("python.exe" if sys.platform == "win32" else "python")
         wheel = next(wheels.glob("cordon_scanner-*.whl"))
         installed = AirGap.run(
             [
@@ -98,7 +114,7 @@ class TestAnAirGappedInstall:
                 "--disable-pip-version-check",
                 str(wheel),
             ],
-            env={"PATH": "/usr/local/bin:/usr/bin:/bin", "HOME": str(work)},
+            env=AirGap.bare(work, "/usr/local/bin:/usr/bin:/bin"),
         )
         assert installed.returncode == 0, installed.stderr[-500:]
         import zipfile
@@ -110,14 +126,19 @@ class TestAnAirGappedInstall:
             installed.stdout[-400:],
         )
         probe = AirGap.run(
-            [str(python), "-c", "import cordon_scanner"], env={"PATH": "/usr/bin:/bin"}
+            [str(python), "-c", "import cordon_scanner"], env=AirGap.bare(work, "/usr/bin:/bin")
         )
         assert probe.returncode == 0, probe.stderr[-500:] + "||" + installed.stdout[-300:]
         purelib = AirGap.run(
             [str(python), "-c", "import sysconfig; print(sysconfig.get_paths()['purelib'])"]
         )
         (Path(purelib.stdout.strip()) / "sitecustomize.py").write_text(RECORDER, encoding="utf-8")
-        return {"work": work, "python": python, "cli": env / "bin" / "cordon-scanner"}
+        return {
+            "work": work,
+            "python": python,
+            "cli": scripts
+            / ("cordon-scanner.exe" if sys.platform == "win32" else "cordon-scanner"),
+        }
 
     @pytest.fixture
     def environment(self, tmp_path: Path) -> dict[str, str]:

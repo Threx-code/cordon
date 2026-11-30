@@ -16,6 +16,7 @@ class TestWorkspace:
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         monkeypatch.setenv("HOME", str(tmp_path))
+        monkeypatch.setenv("USERPROFILE", str(tmp_path))
         monkeypatch.chdir(tmp_path)
         assert Workspace.of(None).roots == ()
         with pytest.raises(OutsideWorkspace, match="started without a project directory"):

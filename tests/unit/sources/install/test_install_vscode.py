@@ -22,7 +22,7 @@ from cordon_scanner.intel.registries.openvsx import OpenVsx
 from cordon_scanner.intel.registries.registry_request import RegistryError
 from cordon_scanner.sources.install.managers.vscode import VscodePlanner
 from cordon_scanner.sources.install.plan import InstallRefused
-from support import ROOT
+from support import ROOT, requires_posix_modes
 
 CAPTURES = ROOT / "tests" / "unit" / "sources" / "install" / "vscode_captures"
 THEME = "Catppuccin.catppuccin-vsc-3.19.0"
@@ -185,6 +185,7 @@ class TestThePlan:
         with pytest.raises(InstallRefused, match="manifest cannot be read"):
             Plans.make(["--install-extension", "a.b"], Registry({"a.b": b"not a zip"}), tmp_path)
 
+    @requires_posix_modes
     def test_the_packages_are_private(self, tmp_path: Path) -> None:
         registry = Registry({"catppuccin.catppuccin-vsc": Files.theme})
         result = Plans.make(

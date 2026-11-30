@@ -16,6 +16,7 @@ from cordon_scanner.mcp.runner import CancelToken, Run, Runner, TimedOut
 from cordon_scanner.mcp.tools.base import Outcome, Settings, ToolError
 from cordon_scanner.mcp.tools.catalogue import TOOLS
 from cordon_scanner.mcp.workspace import Workspace
+from support import requires_posix_calls
 
 BY_NAME = {t.name: t for t in TOOLS}
 
@@ -1036,6 +1037,7 @@ class TestInstallCommandSources:
 
 
 class TestWarmCallEnding:
+    @requires_posix_calls
     def test_a_child_that_ignores_term_is_killed(self, monkeypatch) -> None:
         import signal
         import threading

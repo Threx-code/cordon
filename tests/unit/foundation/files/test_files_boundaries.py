@@ -27,6 +27,7 @@ from cordon_scanner.foundation.files.windows import (
     WindowSource,
     WindowSourceChanged,
 )
+from support import requires_posix_calls
 
 
 class TestGlobCharacterClass:
@@ -88,6 +89,7 @@ class TestSpill:
         Spill._clear(str(kept), os.getpid())
         assert not kept.exists()
 
+    @requires_posix_calls
     def test_a_process_another_user_owns_counts_as_running(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:

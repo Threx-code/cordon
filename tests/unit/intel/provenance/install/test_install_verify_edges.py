@@ -266,7 +266,9 @@ class TestCompiledCaches:
         ((argv, kwargs),) = calls
         assert argv[:4] == [sys.executable, "-I", "-S", "-c"]
         pairs = json.loads(kwargs["input"])
-        assert len(pairs) == 1 and pairs[0][1].endswith("cordon_scanner/engine/core.py")
+        assert len(pairs) == 1 and Path(pairs[0][1]).as_posix().endswith(
+            "cordon_scanner/engine/core.py"
+        )
         assert kwargs["timeout"] == 300 and kwargs["check"] is False
 
     def test_another_interpreters_cache_is_not_this_ones_to_check(self) -> None:

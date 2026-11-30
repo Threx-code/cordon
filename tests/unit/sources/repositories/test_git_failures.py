@@ -18,6 +18,7 @@ from cordon_scanner.foundation.errors import SourceError
 from cordon_scanner.foundation.files.walk import Walker
 from cordon_scanner.sources import git as git_module
 from cordon_scanner.sources.git import GitIndexSource, GitRepository, GitTreeSource
+from support import requires_posix_filenames
 
 pytestmark = pytest.mark.skipif(shutil.which("git") is None, reason="git is not installed")
 
@@ -155,14 +156,17 @@ class TestReadsWhenTheBatchCannotAnswer:
         (root / self.NAME).write_bytes(b"const working = 2;\n")
         return root
 
+    @requires_posix_filenames
     def test_a_staged_path_the_protocol_cannot_name_is_read_from_the_index(self, tmp_path) -> None:
         git = GitRepository(self.staged(tmp_path))
         assert git.staged_content(self.NAME) == b"const staged = 1;\n"
 
+    @requires_posix_filenames
     def test_a_path_that_is_not_staged_reads_as_absent(self, tmp_path) -> None:
         git = GitRepository(self.staged(tmp_path))
         assert git.staged_content("not\nstaged.js") is None
 
+    @requires_posix_filenames
     def test_a_committed_path_the_protocol_cannot_name_is_read_from_the_commit(
         self, tmp_path
     ) -> None:
@@ -172,6 +176,7 @@ class TestReadsWhenTheBatchCannotAnswer:
         assert git.blob_at("HEAD", self.NAME) == b"const staged = 1;\n"
         assert git.blob_at("HEAD", "not\nthere.js") is None
 
+    @requires_posix_filenames
     def test_a_single_shot_read_that_cannot_run_reads_as_absent(
         self, monkeypatch, tmp_path
     ) -> None:

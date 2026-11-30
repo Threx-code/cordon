@@ -21,7 +21,7 @@ from cordon_scanner.foundation.config.settings import Config
 from cordon_scanner.foundation.content import FileContent
 from cordon_scanner.foundation.limits import Limits
 from kits.paddedkit import PAD, PaddedKit
-from support import requires_forked_workers
+from support import requires_forked_workers, requires_posix_calls
 
 INJECTION = "SUSPECT.BINARY.PROCESS_INJECTION.001"
 
@@ -190,6 +190,7 @@ class TestWhereTheWholeCopyComesFrom:
 
 
 class TestTheHeadroom:
+    @requires_posix_calls
     def test_an_address_space_limit_counts_against_what_is_used(self, monkeypatch) -> None:
         import resource
 

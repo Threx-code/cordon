@@ -14,6 +14,7 @@ import pytest
 from cordon_scanner.cloud.fix_builders.base import BuildRefused
 from cordon_scanner.cloud.fix_builders.git_host import GitHost
 from cordon_scanner.intel.base import PrivateRegistry
+from support import requires_posix_modes
 
 HOST = "git.acme.test"
 SECRET = "s3cr3t-token-value"
@@ -286,6 +287,7 @@ class TestTheAddress(Operator):
 
 
 class TestTheThrowawayDirectory(Operator):
+    @requires_posix_modes
     def test_it_is_removed_when_the_request_ends_and_when_it_fails(self) -> None:
         homes: list[Path] = []
 

@@ -23,6 +23,8 @@ from __future__ import annotations
 import http.client
 import json
 import os
+import ssl
+import threading
 import time
 import urllib.error
 import urllib.parse
@@ -31,7 +33,7 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
-from typing import Any, Final
+from typing import Any, ClassVar, Final
 
 from cordon_scanner.foundation.files.atomic import AtomicFile
 from cordon_scanner.foundation.files.seal import LocalSeal
@@ -83,6 +85,18 @@ class DeltaResult:
 
 class OsvDelta:
     """The incremental refresh: what changed since, as an overlay on the database."""
+
+    _context: ClassVar[ssl.SSLContext | None] = None
+    _context_lock: ClassVar[threading.Lock] = threading.Lock()
+
+    @classmethod
+    def tls(cls) -> ssl.SSLContext:
+        """The TLS context every fetch of a refresh shares, made once and on the calling thread: building one loads the
+        system certificates, which is slow, and on Windows crashed the interpreter when eight threads did it at once."""
+        with cls._context_lock:
+            if cls._context is None:
+                cls._context = ssl.create_default_context()
+            return cls._context
 
     @staticmethod
     def state_dir() -> Path:
@@ -151,7 +165,9 @@ class OsvDelta:
         if byte_range is not None:
             headers["Range"] = f"bytes={byte_range[0]}-{byte_range[1]}"
         request = urllib.request.Request(url, headers=headers)
-        opener = urllib.request.build_opener(NoRedirects)
+        opener = urllib.request.build_opener(
+            NoRedirects, urllib.request.HTTPSHandler(context=OsvDelta.tls())
+        )
         try:
             with opener.open(request, timeout=TIMEOUT) as response:
                 body = Download.read(response, limit + 1, budget=TIMEOUT * 4)
@@ -226,6 +242,7 @@ class OsvDelta:
         upserts: dict[str, list[dict[str, Any]]] = dict(state.get("upsert", {}) or {})
         withdrawn: set[str] = {str(i) for i in state.get("withdraw", ())}
         ids = list(dict.fromkeys(record_id for _, record_id in changes))
+        OsvDelta.tls()
         with ThreadPoolExecutor(max_workers=8) as pool:
             records = list(pool.map(lambda i: OsvDelta._record(osv_name, i), ids))
         for record_id, record in zip(ids, records, strict=True):

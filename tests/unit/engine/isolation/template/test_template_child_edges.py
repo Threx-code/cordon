@@ -11,6 +11,7 @@ import pytest
 
 from cordon_scanner.engine.isolation import template as module
 from cordon_scanner.engine.isolation.template import Lifeline, Template, TemplateMain
+from support import requires_forked_workers
 
 
 class Left(BaseException):
@@ -36,6 +37,7 @@ class Child:
 
 
 class TestAWorkerForkedByTheTemplate:
+    @requires_forked_workers
     def test_the_child_runs_the_worker_on_its_socket_and_leaves(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
@@ -58,6 +60,7 @@ class TestAWorkerForkedByTheTemplate:
 
 
 class TestTheTemplateStartedInTheChild:
+    @requires_forked_workers
     def test_the_child_serves_the_worker_main_and_never_returns(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
@@ -76,6 +79,7 @@ class TestTheTemplateStartedInTheChild:
 
 
 class TestTheParentsSideOfAFork:
+    @requires_forked_workers
     def test_the_child_s_pid_is_kept_and_the_workers_end_of_the_pair_is_closed_here(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
@@ -89,6 +93,7 @@ class TestTheParentsSideOfAFork:
             other.close()
         assert children == {4242}
 
+    @requires_forked_workers
     def test_the_template_s_own_fork_is_the_hosts_fork(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:

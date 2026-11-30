@@ -27,6 +27,7 @@ from cordon_scanner.engine.isolation.expander import (
 from cordon_scanner.foundation.errors import ArchiveError
 from cordon_scanner.foundation.files.locks import FileLocks
 from cordon_scanner.foundation.limits import DEFAULT_LIMITS
+from support import requires_posix_modes, requires_symlinks
 
 
 class Spills:
@@ -52,6 +53,7 @@ class Spills:
 
 
 class TestTheSpillDirectoryOfAScan(Spills):
+    @requires_posix_modes
     def test_a_live_scans_directory_is_private_and_held(self) -> None:
         spill = SpillDirectory()
         try:
@@ -123,6 +125,7 @@ class TestTheSpillDirectoryOfAScan(Spills):
 
 
 class TestMembersLeavingTheExpander(Spills):
+    @requires_posix_modes
     def test_bytes_are_written_under_a_generated_name_with_their_digest(self) -> None:
         name, size, digest, prefix = ExpandWork.spill(b"hello", self.area)
         assert len(name) == 32 and (self.area / name).read_bytes() == b"hello"
@@ -167,6 +170,7 @@ class TestReadingAMemberBack(Spills):
         with pytest.raises(ArchiveError, match="could not be read back"):
             ArchiveExpander._read_back(self.area / "absent", 1, "0" * 64, -1)
 
+    @requires_symlinks
     def test_a_link_is_never_followed(self) -> None:
         target = self.area / "secret"
         target.write_bytes(b"payload")
