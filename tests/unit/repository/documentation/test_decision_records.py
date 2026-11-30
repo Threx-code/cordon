@@ -29,7 +29,11 @@ class TestTheNamesAreTheCodes:
 
     def test_both_predicate_types_and_the_statement_type_are_named(self) -> None:
         text = Doc.text()
-        for name in (*DecisionEnvelope.PREDICATES, DecisionEnvelope.STATEMENT, DecisionEnvelope.TYPE):
+        for name in (
+            *DecisionEnvelope.PREDICATES,
+            DecisionEnvelope.STATEMENT,
+            DecisionEnvelope.TYPE,
+        ):
             assert name in text, name
 
     def test_every_role_that_may_sign_is_named(self) -> None:
@@ -39,7 +43,9 @@ class TestTheNamesAreTheCodes:
 
     @pytest.mark.parametrize("schema", ["decision-v1", "decision-v2"])
     def test_every_top_level_field_of_a_predicate_is_drawn(self, schema: str) -> None:
-        document = json.loads((CONTRACTS / "schemas" / f"{schema}.json").read_text(encoding="utf-8"))
+        document = json.loads(
+            (CONTRACTS / "schemas" / f"{schema}.json").read_text(encoding="utf-8")
+        )
         text = Doc.text()
         for field in document["properties"]:
             assert re.search(rf"\b{field}\b", text), f"{schema}: {field} is not in docs/16"
@@ -49,7 +55,10 @@ class TestTheNamesAreTheCodes:
         text = Doc.text()
         assert f"at most {limits['max_params']} parameters" in text
         assert f"no value longer than {limits['max_param_chars']} characters" in text
-        assert f"at\n  most {limits['max_reasons']} reasons" in text or f"at most {limits['max_reasons']} reasons" in text
+        assert (
+            f"at\n  most {limits['max_reasons']} reasons" in text
+            or f"at most {limits['max_reasons']} reasons" in text
+        )
 
     def test_the_default_format_is_the_one_the_code_writes(self) -> None:
         assert DecisionEnvelope.WRITES == "v1"
