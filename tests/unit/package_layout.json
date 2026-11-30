@@ -1543,6 +1543,7 @@
   "test_scanned_json.py": "foundation/formats",
   "test_served_json_edges.py": "foundation/formats",
   "test_deep_documents.py": "engine",
+  "test_decision_records.py": "repository/documentation",
   "test_documentation_counts.py": "repository/documentation",
   "test_dotnet_meta.py": "analysis/dotnet",
   "test_download_flow.py": "detect/code",
