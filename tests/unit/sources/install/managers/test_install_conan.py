@@ -159,6 +159,31 @@ class TestThePlan:
         with pytest.raises(InstallRefused, match="failed"):
             self.plan(tmp_path, Client(Kit.cache(tmp_path / "again"), download=1))
 
+    def test_a_cache_that_cannot_say_where_the_recipe_is_stored_is_refused(
+        self, tmp_path: Path
+    ) -> None:
+        class Lost(Client):
+            def __call__(self, argv, cwd, env):
+                if argv[1:3] == ["cache", "path"]:
+                    return subprocess.CompletedProcess(argv, 1, "", "")
+                return super().__call__(argv, cwd, env)
+
+        with pytest.raises(InstallRefused, match="could not say where"):
+            self.plan(tmp_path, Lost(Kit.cache(tmp_path)))
+
+    def test_a_recipe_folder_with_no_manifest_is_refused(self, tmp_path: Path) -> None:
+        folder = tmp_path / "empty"
+        folder.mkdir()
+        with pytest.raises(InstallRefused, match=r"no conanmanifest\.txt"):
+            ConanPlanner.verified(folder, REFERENCE)
+
+    def test_a_manifest_line_that_is_not_a_file_and_a_hash_is_refused(self, tmp_path: Path) -> None:
+        folder = tmp_path / "odd"
+        folder.mkdir()
+        (folder / "conanmanifest.txt").write_text("1\nthis is not a listing\n", encoding="utf-8")
+        with pytest.raises(InstallRefused, match="line Cordon cannot read"):
+            ConanPlanner.verified(folder, REFERENCE)
+
     def test_the_manifest_itself_is_the_captured_one_whose_md5s_the_files_have(
         self, tmp_path: Path
     ) -> None:
@@ -167,6 +192,11 @@ class TestThePlan:
 
 
 class TestTheLock:
+    def test_a_lock_that_is_not_json_is_refused(self, tmp_path: Path) -> None:
+        (tmp_path / "conan.lock").write_text("{not json", encoding="utf-8")
+        with pytest.raises(InstallRefused, match="not JSON"):
+            ConanPlanner.references(tmp_path, ["install", "."])
+
     def test_no_lock_is_refused_with_the_command_that_writes_it(self, tmp_path: Path) -> None:
         with pytest.raises(InstallRefused, match="conan lock create"):
             ConanPlanner.references(tmp_path, ["install", "."])
@@ -334,6 +364,7 @@ class TestTheBinariesAreCheckedToo:
         [
             "not json",
             {"graph": {}},
+            {"graph": {"nodes": []}},
             {"graph": {"nodes": {"1": {"ref": "zlib/1.3.1", "package_id": PACKAGE_ID}}}},
             {"graph": {"nodes": {"1": {"ref": f"zlib/1.3.1#{REVISION}", "package_id": "short"}}}},
         ],
@@ -345,6 +376,37 @@ class TestTheBinariesAreCheckedToo:
             self.plan(
                 tmp_path, BinaryClient(Kit.cache(tmp_path), self.binary(tmp_path), graph=graph)
             )
+
+    def test_the_profile_flags_of_the_command_reach_the_graph_it_is_asked_for(
+        self, tmp_path: Path
+    ) -> None:
+        flag = ConanPlanner.PROFILE_FLAGS[0]
+        client = BinaryClient(Kit.cache(tmp_path), self.binary(tmp_path))
+        self.plan(tmp_path, client, ["install", ".", flag, "mine", f"{flag}=other", "--unrelated"])
+        [graph] = [argv for argv in client.asked if argv[1:3] == ["graph", "info"]]
+        assert [flag, "mine", f"{flag}=other"] == [
+            a for a in graph if a in (flag, "mine", f"{flag}=other")
+        ]
+        assert "--unrelated" not in graph
+
+    def test_a_graph_the_client_could_not_build_is_refused_with_what_it_said(
+        self, tmp_path: Path
+    ) -> None:
+        class Broken(BinaryClient):
+            def __call__(self, argv, cwd, env):
+                if argv[1:3] == ["graph", "info"]:
+                    return subprocess.CompletedProcess(argv, 1, "", "no such profile")
+                return super().__call__(argv, cwd, env)
+
+        with pytest.raises(InstallRefused, match="no such profile"):
+            self.plan(tmp_path, Broken(Kit.cache(tmp_path), self.binary(tmp_path)))
+
+    def test_a_binary_larger_than_the_most_it_checks_is_refused(
+        self, tmp_path: Path, monkeypatch
+    ) -> None:
+        monkeypatch.setattr(ConanPlanner, "MOST_BINARY_BYTES", 3)
+        with pytest.raises(InstallRefused, match="larger than Cordon checks"):
+            self.plan(tmp_path, BinaryClient(Kit.cache(tmp_path), self.binary(tmp_path)))
 
     @pytest.mark.parametrize("flag", ["--build=missing", "--build", "-b", "--build=*"])
     def test_a_build_from_source_is_refused_because_source_runs_code_nothing_scanned(

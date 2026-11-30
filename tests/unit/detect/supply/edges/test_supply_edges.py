@@ -374,6 +374,17 @@ class TestEntryPointsThatDoNotParse:
 
         assert PythonScripts._plugins("setup.cfg", "[options.entry_points\nx = y\n") == []
 
+    def test_an_entry_points_txt_declares_the_targets_of_every_group(self) -> None:
+        from cordon_scanner.engine.entries import PythonScripts
+
+        text = "[console_scripts]\nx = a:b\n[other]\ny = c:d\n"
+        assert PythonScripts._plugins("entry_points.txt", text) == ["a:b", "c:d"]
+
+    def test_a_file_that_is_not_a_plugin_manifest_declares_none(self) -> None:
+        from cordon_scanner.engine.entries import PythonScripts
+
+        assert PythonScripts._plugins("README.md", "[options.entry_points]\nx = a:b\n") == []
+
 
 class TestARecipeAtTheRootOfAnArchive:
     def test_each_recipe_is_found_after_the_bang_as_after_a_slash(self) -> None:

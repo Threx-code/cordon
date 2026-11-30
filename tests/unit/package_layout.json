@@ -2158,6 +2158,7 @@
   "test_parallel_edges.py": "engine/parallel",
   "test_foundation_edges.py": "foundation/rule_model",
   "test_archive_edges.py": "sources/archive",
+  "test_stream_and_zip_paths.py": "sources/archive",
   "test_sources_small_edges.py": "sources/signatures",
   "test_import_library_edges.py": "sources/import_library",
   "test_dotnet_meta_edges.py": "analysis/dotnet/dotnet_meta",

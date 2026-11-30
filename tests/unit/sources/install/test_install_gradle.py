@@ -41,6 +41,19 @@ class TestTheVerificationMetadata:
         with pytest.raises(InstallRefused, match="write-verification-metadata"):
             GradlePlanner.plan(tmp_path)
 
+    def test_a_file_larger_than_the_most_it_reads_is_refused(
+        self, tmp_path: Path, monkeypatch
+    ) -> None:
+        (tmp_path / "gradle").mkdir()
+        (tmp_path / GradlePlanner.METADATA).write_text(REAL, encoding="utf-8")
+        monkeypatch.setattr(GradlePlanner, "MOST_BYTES", 10)
+        with pytest.raises(InstallRefused, match="larger than Cordon reads"):
+            GradlePlanner.plan(tmp_path)
+
+    def test_xml_that_is_not_well_formed_is_refused(self) -> None:
+        with pytest.raises(InstallRefused, match="not well-formed XML"):
+            GradlePlanner.files("<verification-metadata><components>")
+
     def test_a_file_with_no_sha256_is_refused(self) -> None:
         with pytest.raises(InstallRefused, match="no sha256"):
             GradlePlanner.files(REAL.replace("<sha256 ", "<md5 ", 1).replace("</sha256>", "</md5>"))

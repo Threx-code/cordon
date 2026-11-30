@@ -228,3 +228,22 @@ class TestUrlsAreNotComments:
     def test_a_real_comment_after_a_url_string_still_is(self) -> None:
         line = 'const u = "https://a.invalid"; // the base URL'
         assert SourceComments.comment_column(line, "javascript") == line.rindex("//")
+
+
+class TestAnOversizedMemberOfAnArchiveInADirectory:
+    def test_it_is_read_past_the_limit_and_the_prefix_is_said(self, tmp_path: Path) -> None:
+        buffer = io.BytesIO()
+        # Compressible, so the archive stays under the limit while its member goes past it.
+        body = (
+            "\n".join(f"function f{i}(a) {{ return a + {i}; }}" for i in range(4000))
+            + "\n"
+            + HIJACK
+        )
+        with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
+            archive.writestr("dist/big.js", body)
+        assert len(buffer.getvalue()) < 65_536 < len(body)
+        (tmp_path / "bundle.zip").write_bytes(buffer.getvalue())
+        result = Scanner(SweepKit.config(max_file_bytes=65_536)).scan(tmp_path)
+        notes = [f for f in result.findings if f.rule_id == "OPERATIONAL.FILE.TRUNCATED"]
+        assert [n.location.path for n in notes] == ["bundle.zip!dist/big.js"]
+        assert "MALWARE.AGENT.HIJACK.001" in {f.rule_id for f in result.findings}

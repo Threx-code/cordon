@@ -103,6 +103,23 @@ class TestTheReleaseComparison:
         )
         assert out is result
 
+    def test_an_earlier_release_that_cannot_be_read_is_said_and_the_result_kept(
+        self, tmp_path, monkeypatch, capsys
+    ) -> None:
+        target = tmp_path / "p.tgz"
+        target.write_bytes(b"x")
+        result = Enrich.scanned(Enrich.package(tmp_path / "p"))
+
+        def unreadable(t):
+            raise OSError("the disk went away")
+
+        monkeypatch.setattr(previous_release.PreviousRelease, "identify", staticmethod(unreadable))
+        out = ScanEnrichment.add_release_diff(
+            Enrich.flags(online=True), target, result, Config.default(), None
+        )
+        assert out is result
+        assert "release comparison skipped: the disk went away" in capsys.readouterr().err
+
     def test_a_new_publisher_is_a_change_even_with_the_same_code(
         self, tmp_path, monkeypatch
     ) -> None:

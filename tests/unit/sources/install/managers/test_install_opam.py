@@ -283,3 +283,87 @@ class TestEverythingTheLockNamesIsChecked:
         repository = Kit.repository(tmp_path, mangle=lambda t: t + 'patches: ["fix.patch"]\n')
         with pytest.raises(InstallRefused, match="patches"):
             OpamPlanner.plan(Kit.project(tmp_path), repository)
+
+
+class TestWhereOpamKeepsItsFiles:
+    def test_the_repository_and_the_download_cache_are_where_opam_puts_them(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.delenv("OPAM_REPOSITORY", raising=False)
+        monkeypatch.delenv("OPAMROOT", raising=False)
+        monkeypatch.setattr(Path, "home", classmethod(lambda cls: tmp_path))
+        assert OpamPlanner.repository() == tmp_path / ".opam" / "repo" / "default"
+        assert OpamPlanner.cache() == tmp_path / ".opam" / "download-cache"
+
+    def test_the_two_environment_variables_move_them(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setenv("OPAM_REPOSITORY", str(tmp_path / "mirror"))
+        monkeypatch.setenv("OPAMROOT", str(tmp_path / "root"))
+        assert OpamPlanner.repository() == tmp_path / "mirror"
+        assert OpamPlanner.cache() == tmp_path / "root" / "download-cache"
+
+
+class TestWhereABracketCloses:
+    def test_a_triple_quoted_string_may_hold_the_closing_bracket(self) -> None:
+        text = '"""a ] b""" ]'
+        assert OpamPlanner.closing(text, 0, "[", "]") == len(text) - 1
+
+    def test_a_triple_quoted_string_that_never_ends_hides_the_rest(self) -> None:
+        assert OpamPlanner.closing('"""a ] b', 0, "[", "]") == -1
+
+    def test_a_bracket_that_is_never_closed_is_minus_one(self) -> None:
+        assert OpamPlanner.closing('"a" {= "1"', 0, "{", "}") == -1
+
+
+class TestALockThatIsNotWhatOpamWrites:
+    @staticmethod
+    def plan(tmp_path: Path, body: str):
+        project = tmp_path / "project"
+        project.mkdir(exist_ok=True)
+        (project / "app.opam.locked").write_text(f'opam-version: "2.0"\n{body}', encoding="utf-8")
+        return OpamPlanner.plan(project, Kit.repository(tmp_path))
+
+    def test_a_depends_list_that_is_never_closed_is_refused(self, tmp_path: Path) -> None:
+        with pytest.raises(InstallRefused, match="never closed"):
+            self.plan(tmp_path, 'depends: [\n  "dune" {= "3.25.0"}\n')
+
+    def test_a_depends_entry_that_is_not_a_package_is_refused(self, tmp_path: Path) -> None:
+        with pytest.raises(InstallRefused, match="entry Cordon cannot read"):
+            self.plan(tmp_path, 'depends: [\n  "dune" {= "3.25.0"} 42\n]\n')
+
+    def test_a_condition_that_is_never_closed_is_refused(self, tmp_path: Path) -> None:
+        with pytest.raises(InstallRefused, match="entry for dune is never closed"):
+            self.plan(tmp_path, 'depends: [\n  "dune" {= "3.25.0"\n]\n')
+
+    def test_a_package_name_opam_does_not_use_is_refused(self, tmp_path: Path) -> None:
+        with pytest.raises(InstallRefused, match="names a package opam does not"):
+            self.plan(tmp_path, 'depends: [\n  "bad name" {= "1.0"}\n]\n')
+
+    def test_more_packages_than_cordon_reads_are_refused(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(OpamPlanner, "MOST_ENTRIES", 1)
+        with pytest.raises(InstallRefused, match="more packages than Cordon reads"):
+            self.plan(tmp_path, 'depends: [\n  "dune" {= "3.25.0"}\n  "other" {= "1.0"}\n]\n')
+
+
+class TestAnOpamFileThatIsNotWhatTheRepositoryServes:
+    def test_a_virtual_compiler_package_with_no_url_is_left_out(self, tmp_path: Path) -> None:
+        folder = tmp_path / "repo" / "packages" / "base-extra" / "base-extra.base"
+        folder.mkdir(parents=True)
+        (folder / "opam").write_text('opam-version: "2.0"\n', encoding="utf-8")
+        assert OpamPlanner.sources(tmp_path / "repo", "base-extra", "base") == ([], [])
+
+    def test_an_extra_source_that_is_never_closed_is_refused(self, tmp_path: Path) -> None:
+        repository = Kit.repository(
+            tmp_path,
+            mangle=lambda t: t + 'extra-source "e.tgz" {\n  src: "https://example.test/e"\n',
+        )
+        with pytest.raises(InstallRefused, match="extra-source section is never closed"):
+            OpamPlanner.plan(Kit.project(tmp_path), repository)
+
+    def test_a_url_section_with_no_source_is_refused(self, tmp_path: Path) -> None:
+        repository = Kit.repository(tmp_path, mangle=lambda t: t.replace("src:", "address:"))
+        with pytest.raises(InstallRefused, match="no source or checksum"):
+            OpamPlanner.plan(Kit.project(tmp_path), repository)
