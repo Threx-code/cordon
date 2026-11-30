@@ -136,6 +136,15 @@ class _Scope:
             return f"@{self.klass}.{node.attr}"
         return ""
 
+    def is_variable(self, name: str) -> bool:
+        """Whether `name` is a variable of this function, of one around it, or of the module (and not a function or import)."""
+        return (
+            name in self.locals
+            or name in self.shared
+            or (name in self.module_vars and name not in self.module.imports)
+            or any(name in names for _, names in self.scopes)
+        )
+
 
 class _Expressions(_Scope):
     """Expressions: each lowered to a variable that holds its value."""
@@ -203,9 +212,7 @@ class _Expressions(_Scope):
             self.assign(node.target, value, node)
             return value
         if isinstance(node, ast.Lambda):
-            for item in node.args.args:
-                self.locals.add(item.arg)
-            return self.expr(node.body)
+            return self.lambda_value(node)
         if isinstance(node, (ast.UnaryOp, ast.Await, ast.Starred, ast.YieldFrom, ast.Yield)):
             inner = getattr(node, "operand", None) or getattr(node, "value", None)
             value = self.expr(inner)
@@ -231,7 +238,9 @@ class _Expressions(_Scope):
     def attribute(self, node: ast.Attribute) -> str:
         cell = self.cell(node)
         if cell:
-            return cell
+            method = self.temp()
+            self.emit("fn", node, dst=method, name=f"{self.klass}.{node.attr}")
+            return self.join([cell, method], node)
         path = self.resolved(node)
         if path is not None:
             out = self.temp()
@@ -244,6 +253,7 @@ class _Expressions(_Scope):
         path = self.resolved(func) if isinstance(func, (ast.Name, ast.Attribute)) else None
         if isinstance(func, ast.Name) and path is None:
             name = func.id
+            recv = self.var(func.id) if self.is_variable(func.id) else ""
         elif path is not None:
             name = path
         elif isinstance(func, ast.Attribute):
@@ -264,6 +274,9 @@ class _Expressions(_Scope):
         return out
 
     def assign(self, target: ast.AST, value: str, node: ast.AST) -> None:
+        raise NotImplementedError
+
+    def lambda_value(self, node: ast.Lambda) -> str:
         raise NotImplementedError
 
 
@@ -461,6 +474,28 @@ class _Builder(_Assigns):
         if not outer[1]:
             self.scopes.pop()
         self.fn, self.at_module, self.locals, self.shared, self.self_name, self.klass = outer
+        if not method:
+            self.emit("fn", node, dst=self.var(node.name), name=name)
+
+    def lambda_value(self, node: ast.Lambda) -> str:
+        """A lambda as a function of its own, so that what calls it can bind its parameters and take its value back."""
+        name = f"<lambda{node.lineno}.{node.col_offset}>"
+        params = tuple(
+            item.arg for item in [*node.args.posonlyargs, *node.args.args, *node.args.kwonlyargs]
+        )
+        function = Function(name=name, params=params, line=node.lineno)
+        self.module.functions[name] = function
+        outer = (self.fn, self.at_module, self.locals, self.shared)
+        if not outer[1]:
+            self.scopes.append((outer[0].name, outer[2]))
+        self.fn, self.at_module, self.locals, self.shared = function, False, set(params), set()
+        self.emit("ret", node, args=self.args([self.expr(node.body)]))
+        if not outer[1]:
+            self.scopes.pop()
+        self.fn, self.at_module, self.locals, self.shared = outer
+        out = self.temp()
+        self.emit("fn", node, dst=out, name=name)
+        return out
 
     def klass_def(self, node: ast.ClassDef) -> None:
         outer = (self.klass, self.self_name, self.nested)

@@ -195,6 +195,10 @@ class _Scope:
             else None
         )
 
+    def is_local(self, name: str) -> bool:
+        """A parameter or variable of this function or of one around it (not of the module, where an import is declared)."""
+        return name in self.locals or any(name in names for _, names in self.scopes)
+
     def known(self, head: str) -> bool:
         return (
             head in self.locals
@@ -228,7 +232,10 @@ class _Builder(_Scope):
             for item in node["declarations"] or []:
                 self.declarator(item)
         elif kind == "FunctionDeclaration":
-            self.function(node, node["id"]["name"] if node["id"] else "")
+            declared = node["id"]["name"] if node["id"] else ""
+            qualified = self.function(node, declared)
+            if declared:
+                self.emit("fn", node, dst=self.var(declared), name=qualified)
         elif kind == "ClassDeclaration":
             self.klass_def(node)
         elif kind == "ExpressionStatement":
@@ -276,7 +283,8 @@ class _Builder(_Scope):
         if init is None:
             return
         if init.type in self.FUNCTIONS and target.type == "Identifier":
-            self.function(init, target["name"])
+            qualified = self.function(init, target["name"])
+            self.emit("fn", init, dst=self.var(target["name"]), name=qualified)
             return
         if self.required(init) is not None:
             return
@@ -471,7 +479,7 @@ class _Builder(_Scope):
             return ""
         if kind == "Identifier":
             name = node["name"]
-            if name in self.module.imports and not self.known(name):
+            if name in self.module.imports and not self.is_local(name):
                 out = self.temp()
                 self.emit("ref", node, dst=out, name=self.module.imports[name])
                 return out
@@ -495,8 +503,9 @@ class _Builder(_Scope):
                     parts.append(out)
             return self.join(parts, node)
         if kind in self.FUNCTIONS:
-            self.function(node, "")
-            return ""
+            out = self.temp()
+            self.emit("fn", node, dst=out, name=self.function(node, ""))
+            return out
         if kind == "ObjectExpression":
             return self.object_literal(node)
         if kind == "ThisExpression":
@@ -526,7 +535,9 @@ class _Builder(_Scope):
     def member(self, node: Node) -> str:
         cell = self.cell(node)
         if cell:
-            return cell
+            method = self.temp()
+            self.emit("fn", node, dst=method, name=f"{self.klass}.{node['property']['name']}")
+            return self.join([cell, method], node)
         path = self.resolved(node)
         if path is not None:
             out = self.temp()
@@ -572,6 +583,7 @@ class _Builder(_Scope):
         )
         if callee is not None and callee.type == "Identifier" and path is None:
             name = callee["name"]
+            recv = self.var(name) if self.known(name) and name not in self.module.imports else ""
         elif path is not None:
             name = path
         elif callee is not None and callee.type == "MemberExpression":

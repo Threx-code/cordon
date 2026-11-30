@@ -25,9 +25,12 @@ from cordon_scanner.foundation.capabilities import Capability
 
 @dataclass(frozen=True, slots=True, order=True)
 class Origin:
+    """Where a value came from. A `fn` origin is a function used as a value: `ref` names it in `path`."""
+
     kind: str
     path: str
     line: int
+    ref: str = ""
 
 
 @dataclass(frozen=True, slots=True)
@@ -132,9 +135,9 @@ class _Run:
                 path, fname, op.dst, frozenset(Origin(kind, path, op.line) for kind in made if kind)
             )
         elif op.kind == "ref":
-            kind = FlowVocabulary.source_of(op.name)
-            if kind is not None:
-                self.put(path, fname, op.dst, frozenset({Origin(kind, path, op.line)}))
+            self.reference(path, fname, op)
+        elif op.kind == "fn":
+            self.put(path, fname, op.dst, self.function_values([(path, op.name)], op.line))
         elif op.kind == "ret":
             key = (path, fname)
             held = self.returns.get(key, FlowEngine.EMPTY)
@@ -144,6 +147,34 @@ class _Run:
                 self.changed = True
         else:
             self.call(path, fname, op)
+
+    def reference(self, path: str, fname: str, op: Op) -> None:
+        """A name read as a value: a source (`os.environ`), or a function of the project (a callback passed by name)."""
+        found = {
+            (where, function.name) for where, function in self.project.resolve(path, fname, op.name)
+        }
+        kind = FlowVocabulary.source_of(op.name)
+        values = self.function_values(sorted(found), op.line)
+        if kind is not None:
+            values = values | {Origin(kind, path, op.line)}
+        self.put(path, fname, op.dst, values)
+
+    @staticmethod
+    def function_values(places: list[tuple[str, str]], line: int) -> frozenset[Origin]:
+        return frozenset(Origin("fn", where, line, name) for where, name in places)
+
+    def functions_in(self, values: frozenset[Origin]) -> list[tuple[str, Function]]:
+        """The project functions a set of values holds as function values."""
+        found = []
+        for origin in sorted(values):
+            function = (
+                self.project.modules[origin.path].functions.get(origin.ref)
+                if origin.kind == "fn"
+                else None
+            )
+            if function is not None:
+                found.append((origin.path, function))
+        return found
 
     def call(self, path: str, fname: str, op: Op) -> None:
         args = [self.get(path, fname, name) for name in op.args]
@@ -157,16 +188,41 @@ class _Run:
             if self.is_constructor(targets):
                 result = result | carried
         else:
-            result = carried
-            if op.recv and op.name[1:] in FlowVocabulary.STORES and op.name[0] == ".":
-                self.put(path, fname, op.recv, self.union(path, fname, op.args))
-            self.vocabulary(path, op, carried)
-            kind = FlowVocabulary.source_of(op.name)
-            if kind is not None:
-                result = result | {Origin(kind, path, op.line)}
-            if op.name in FlowVocabulary.CODEC_DECODERS and any(o.kind == "codec" for o in carried):
-                result = result | {Origin("decoded", path, op.line)}
+            result = self.unknown(path, fname, op, args, recv, carried)
         self.put(path, fname, op.dst, result)
+
+    def unknown(
+        self,
+        path: str,
+        fname: str,
+        op: Op,
+        args: list[frozenset[Origin]],
+        recv: frozenset[Origin],
+        carried: frozenset[Origin],
+    ) -> frozenset[Origin]:
+        """A call the project does not define: a variable holding a function, a returned function, a library call that may call
+        the function it is given back, or a library call whose result carries what went in."""
+        result = carried
+        if not op.name.startswith("."):
+            for where, function in self.functions_in(recv):
+                result = result | self.bind(path, op, where, function, args, FlowEngine.EMPTY)
+        callbacks = [item for value in args for item in self.functions_in(value)]
+        callbacks += self.functions_in(recv) if op.name.startswith(".") else []
+        if callbacks:
+            given = frozenset(o for value in [*args, recv] for o in value if o.kind != "fn")
+            for where, function in callbacks:
+                for param in function.params:
+                    self.put(where, function.name, param, given)
+                result = result | self.returns.get((where, function.name), FlowEngine.EMPTY)
+        if op.recv and op.name[:1] == "." and op.name[1:] in FlowVocabulary.STORES:
+            self.put(path, fname, op.recv, self.union(path, fname, op.args))
+        self.vocabulary(path, op, carried)
+        kind = FlowVocabulary.source_of(op.name)
+        if kind is not None:
+            result = result | {Origin(kind, path, op.line)}
+        if op.name in FlowVocabulary.CODEC_DECODERS and any(o.kind == "codec" for o in carried):
+            result = result | {Origin("decoded", path, op.line)}
+        return result
 
     @staticmethod
     def is_constructor(targets: list[tuple[str, Function]]) -> bool:

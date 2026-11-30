@@ -356,6 +356,6 @@ class FlowVocabulary:
         """What an origin of this kind reaching a sink of this group is, or None when it is nothing."""
         if (kind, group) in cls.OVERRIDES:
             return cls.OVERRIDES[kind, group]
-        if kind in {name for name, _ in cls.RULE_LITERALS}:
+        if kind == "fn" or kind in {name for name, _ in cls.RULE_LITERALS}:
             return None
         return cls.DEFAULTS.get(group)

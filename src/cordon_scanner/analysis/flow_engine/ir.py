@@ -12,6 +12,7 @@ reduced by its lowering to the five kinds below, so the engine is written once.
     call    dst = name(args), `recv` the variable a method is called on, `kw[i]` the keyword args[i] was passed as; an argument
             that carries no value is the empty name, so a position is always its place in the call
     ret     the function returns the join of args
+    fn      dst = the function named `name` of this file, as a value (a callback, a returned function)
 
 Variables starting with `@` are a class's attribute cells and those starting with `$` a module's own variables: each is shared
 by every function of its module. `^function^name` is the variable `name` of an enclosing function (a closure's capture). Every
