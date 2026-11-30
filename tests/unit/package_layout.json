@@ -1374,6 +1374,8 @@
   "test_bench_budgets.py": "bench",
   "test_training_lane_pins.py": "bench",
   "test_area_fit.py": "bench",
+  "test_flow_engine_constructs.py": "analysis/flow_engine",
+  "test_flow_engine_edges.py": "analysis/flow_engine",
   "test_flow_engine_fixture.py": "analysis/flow_engine",
   "test_proofdiff.py": "bench/proof",
   "test_wheelcheck.py": "bench/proof",

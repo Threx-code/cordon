@@ -142,7 +142,7 @@ class _Run:
             if now != held:
                 self.returns[key] = now
                 self.changed = True
-        elif op.kind == "call":
+        else:
             self.call(path, fname, op)
 
     def call(self, path: str, fname: str, op: Op) -> None:
@@ -158,6 +158,8 @@ class _Run:
                 result = result | carried
         else:
             result = carried
+            if op.recv and op.name[1:] in FlowVocabulary.STORES and op.name[0] == ".":
+                self.put(path, fname, op.recv, self.union(path, fname, op.args))
             self.vocabulary(path, op, carried)
             kind = FlowVocabulary.source_of(op.name)
             if kind is not None:

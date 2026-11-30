@@ -26,10 +26,10 @@ class JsLowering:
         typescript = path.endswith((".ts", ".tsx", ".mts", ".cts"))
         try:
             program = Parser(text, typescript=typescript, jsx=not typescript).program()
+            return _Builder(path, text, program).build()
         except (RecursionError, ValueError, MemoryError):
-            # S2: a file the front end cannot read is named in `Result.skipped`, not dropped unseen
+            # S2: a file nested deeper than the interpreter reads is named in `Result.skipped`, not dropped unseen
             return None
-        return _Builder(path, text, program).build()
 
 
 class _Scope:
@@ -130,9 +130,7 @@ class _Scope:
         if node.type == "ImportDeclaration":
             base = self.target(str(node["source"]["value"]))
             for item in node["specifiers"] or []:
-                local = item["local"]["name"] if item["local"] is not None else None
-                if local is None:
-                    continue
+                local = item["local"]["name"]
                 if item.type == "ImportSpecifier":
                     self.module.imports[local] = self.join_path(base, item["imported"]["name"])
                 elif item.type == "ImportDefaultSpecifier":
@@ -151,12 +149,7 @@ class _Scope:
             elif target.type == "ObjectPattern":
                 for prop in target["properties"] or []:
                     key, value = prop["key"], prop["value"]
-                    if (
-                        prop.type == "Property"
-                        and key is not None
-                        and key.type == "Identifier"
-                        and value is not None
-                    ):
+                    if prop.type == "Property" and key.type == "Identifier":
                         for name in self.pattern_names(value):
                             self.module.imports[name] = self.join_path(base, key["name"])
 
@@ -170,14 +163,12 @@ class _Scope:
                 return f"^{fname}^{name}"
         return f"${name}" if name in self.module_vars else name
 
-    def chain(self, node: Node | None) -> tuple[str, str] | None:
+    def chain(self, node: Node) -> tuple[str, str] | None:
         """(`a.b.c`, root name) of a chain of plain member reads that ends in a name, or in `require('x')` (root is `require`)."""
         parts: list[str] = []
-        while node is not None and node.type == "MemberExpression" and not node["computed"]:
+        while node.type == "MemberExpression" and not node["computed"]:
             parts.append(node["property"]["name"])
             node = node["object"]
-        if node is None:
-            return None
         rest = ".".join(reversed(parts))
         if node.type == "Identifier":
             return (node["name"] + ("." + rest if rest else ""), node["name"])
@@ -186,7 +177,7 @@ class _Scope:
             return (self.join_path(base, rest), "require")
         return None
 
-    def resolved(self, node: Node | None) -> str | None:
+    def resolved(self, node: Node) -> str | None:
         found = self.chain(node)
         if found is None:
             return None
@@ -293,13 +284,24 @@ class _Builder(_Scope):
         self.bind(target, value, node)
 
     def bind(self, target: Node | None, value: str, node: Node) -> None:
-        if target is None or not value:
+        if target is None:
             return
         if target.type == "MemberExpression":
-            self.store(target, value, node)
+            if value:
+                self.store(target, value, node)
             return
+        value = self.join([value, *[self.expr(d["right"]) for d in self.defaults(target)]], node)
         for name in self.pattern_names(target):
             self.emit("copy", node, dst=self.var(name), args=(value,))
+
+    @staticmethod
+    def defaults(pattern: Node) -> list[Node]:
+        """The `= default` parts inside a destructuring pattern: what a missing field becomes is a value it may hold."""
+        return [
+            n
+            for n in Syntax.walk(pattern)
+            if n.type == "AssignmentPattern" and n["right"] is not None
+        ]
 
     def store(self, target: Node, value: str, node: Node) -> None:
         cell = self.cell(target)
@@ -307,9 +309,9 @@ class _Builder(_Scope):
             self.emit("copy", node, dst=cell, args=(value,))
             return
         base = target["object"]
-        while base is not None and base.type == "MemberExpression":
+        while base.type == "MemberExpression":
             base = base["object"]
-        if base is not None and base.type == "Identifier":
+        if base.type == "Identifier":
             held = self.var(base["name"])
             self.emit("join", node, dst=held, args=(held, value))
 
@@ -327,10 +329,10 @@ class _Builder(_Scope):
 
     # ------------------------------------------------------------------ functions, classes, exports
 
-    def function(self, node: Node, name: str) -> str:
+    def function(self, node: Node, name: str, *, member: bool = False) -> str:
         name = name or f"<anon{self.line(node)}.{self.counter}>"
         self.counter += 1
-        qualified = f"{self.klass}.{name}" if self.klass and not self.scopes else name
+        qualified = f"{self.klass}.{name}" if self.klass and member else name
         if qualified in self.module.functions:
             qualified = f"{qualified}~{self.counter}"
         params: list[str] = []
@@ -358,11 +360,10 @@ class _Builder(_Scope):
                 for n in self.pattern_names(item["left"]):
                     if value:
                         self.emit("copy", node, dst=n, args=(value,))
-        if body is not None:
-            if body.type == "BlockStatement":
-                self.statements(body["body"] or [])
-            else:
-                self.emit("ret", body, args=self.args([self.expr(body)]))
+        if body is not None and body.type != "BlockStatement":
+            self.emit("ret", body, args=self.args([self.expr(body)]))
+        else:  # a block, or no body at all (an overload or an ambient declaration)
+            self.statements((body["body"] if body is not None else None) or [])
         self.fn, self.at_module, self.locals = outer
         if outer[1] is False:
             self.scopes.pop()
@@ -380,6 +381,7 @@ class _Builder(_Scope):
                 self.function(
                     member["value"],
                     key["name"] if key is not None and key.type == "Identifier" else "",
+                    member=True,
                 )
         self.klass = outer
         self.module.exports[name] = name
@@ -390,8 +392,7 @@ class _Builder(_Scope):
         if declaration is None:
             for item in node["specifiers"] or []:
                 local, exported = item["local"], item["exported"]
-                if local is not None and exported is not None:
-                    self.module.exports[exported["name"]] = local["name"]
+                self.module.exports[exported["name"]] = local["name"]
             return
         if declaration.type == "VariableDeclaration":
             self.statement(declaration)
@@ -403,13 +404,12 @@ class _Builder(_Scope):
             name = declaration["id"]["name"] if declaration["id"] is not None else ""
             if name:
                 self.module.exports["default" if default else name] = name
-        elif default:
-            if declaration.type == "Identifier":
-                self.module.exports["default"] = declaration["name"]
-            elif declaration.type in self.FUNCTIONS:
-                self.module.exports["default"] = self.function(declaration, "")
-            else:
-                self.expr(declaration)
+        elif default and declaration.type == "Identifier":
+            self.module.exports["default"] = declaration["name"]
+        elif default and declaration.type in self.FUNCTIONS:
+            self.module.exports["default"] = self.function(declaration, "")
+        else:
+            self.expr(declaration)
 
     def export_assignment(self, left: Node, right: Node) -> bool:
         """`module.exports = ...`, `module.exports.x = ...`, `exports.x = ...`: what the file offers other files."""
@@ -436,9 +436,7 @@ class _Builder(_Scope):
                 return True
         return False
 
-    def exported_name(self, value: Node | None, fallback: str) -> str:
-        if value is None:
-            return fallback
+    def exported_name(self, value: Node, fallback: str) -> str:
         if value.type == "Identifier":
             return str(value["name"])
         if value.type in self.FUNCTIONS:

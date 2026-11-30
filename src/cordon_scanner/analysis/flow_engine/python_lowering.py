@@ -21,11 +21,10 @@ class PythonLowering:
     def lower(cls, path: str, text: str) -> Module | None:
         """The module, or None when the file is not Python the interpreter reads."""
         try:
-            tree = ast.parse(text)
+            return _Builder(path, ast.parse(text)).build()
         except (SyntaxError, ValueError, RecursionError, MemoryError):
-            # S2: a file that does not parse is named in `Result.skipped`, not dropped unseen
+            # S2: a file that does not parse, or nests deeper than the interpreter reads, is named in `Result.skipped`
             return None
-        return _Builder(path, tree).build()
 
 
 class _Scope:
@@ -217,7 +216,7 @@ class _Expressions(_Scope):
             return self.join(
                 [self.expr(node.lower), self.expr(node.upper), self.expr(node.step)], node
             )
-        return ""
+        return self.join([self.expr(child) for child in ast.iter_child_nodes(node)], node)
 
     def comprehension(self, node: Any) -> str:
         for gen in node.generators:
@@ -448,8 +447,15 @@ class _Builder(_Assigns):
             params[0] if (method and params) else (self.self_name if self.klass else None)
         )
         self.nested.append(node.name)
-        for default in [*args.defaults, *[d for d in args.kw_defaults if d is not None]]:
-            self.expr(default)
+        positional = [*args.posonlyargs, *args.args]
+        pairs = list(
+            zip(positional[len(positional) - len(args.defaults) :], args.defaults, strict=True)
+        )
+        pairs += [
+            (p, d) for p, d in zip(args.kwonlyargs, args.kw_defaults, strict=True) if d is not None
+        ]
+        for param, default in pairs:
+            self.assign(ast.Name(id=param.arg, ctx=ast.Store()), self.expr(default), node)
         self.statements(node.body)
         self.nested.pop()
         if not outer[1]:

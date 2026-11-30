@@ -309,6 +309,10 @@ class FlowVocabulary:
         ("pool", "spawn"): Capability.MINE,
         ("agent_flag", "spawn"): Capability.AGENT,
     }
+    #: Methods that put what they are given into the object they are called on: the object carries it from then on.
+    STORES: ClassVar[frozenset[str]] = frozenset(
+        {"append", "extend", "insert", "add", "update", "setdefault", "push", "unshift", "set"}
+    )
     #: A call that reads a codec name as an argument and decodes by it.
     CODEC_DECODERS: ClassVar[frozenset[str]] = frozenset({"Buffer.from"})
 
