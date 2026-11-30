@@ -379,3 +379,113 @@ class TestHexMetadataWithUtf8Strings:
         )
         assert facts is not None
         assert facts.name == "example"
+
+
+class TestMetadataThatNamesNothing:
+    """A metadata file with no name gives no facts, so name risk has less to block on, never more."""
+
+    NONE = frozenset()
+
+    @pytest.mark.parametrize(
+        "reader, text, member",
+        [
+            ("cargo", '[package]\nversion = "1.0.0"\n', "Cargo.toml"),
+            ("gomod", "go 1.21\n", "go.mod"),
+            ("maven", "<project><version>1</version></project>", "META-INF/maven/a/b/pom.xml"),
+            ("hex", '{<<"version">>,<<"1.0.0">>}.\n', "metadata.config"),
+            ("cocoapods", '{"version": "1.0.0"}', "a.podspec.json"),
+            ("conda", '{"version": "1.0.0"}', "info/index.json"),
+            ("ansible", '{"collection_info": {"version": "1.0.0"}}', "MANIFEST.json"),
+            ("vscode", '{"version": "1.0.0"}', "extension/package.json"),
+        ],
+    )
+    def test_no_name_is_no_facts(self, reader: str, text: str, member: str) -> None:
+        from cordon_scanner.detect.supply.published_metadata import Readers
+
+        assert getattr(Readers, reader)(text, member, self.NONE) is None
+
+    def test_a_terraform_provider_file_naming_nothing_is_no_facts(self) -> None:
+        from cordon_scanner.detect.supply.published_metadata import ImageReaders
+
+        assert (
+            ImageReaders.terraform("", "terraform-provider-x_1.0.0_SHA256SUMS", self.NONE) is None
+        )
+
+    def test_an_ecosystem_read_by_package_identities_is_not_read_here(self) -> None:
+        with pytest.raises(KeyError, match="PackageIdentities"):
+            PublishedMetadata.read("npm", "{}", "package/package.json", self.NONE)
+
+    def test_a_reader_that_cannot_make_sense_of_the_file_gives_no_facts(self, monkeypatch) -> None:
+        from cordon_scanner.detect.supply.published_metadata import Readers
+
+        def raises(text, member, paths):
+            raise ValueError("unreadable")
+
+        monkeypatch.setattr(Readers, "cargo", staticmethod(raises))
+        assert PublishedMetadata.read("cargo", "x", "Cargo.toml", self.NONE) is None
+
+
+class TestTextHelpersAtTheEnd:
+    def test_an_opening_tag_with_no_closing_tag_ends_the_blocks(self) -> None:
+        from cordon_scanner.detect.supply.published_metadata import Text
+
+        assert Text.blocks("<dependency>a</dependency><dependency>b", "dependency") == ["a"]
+
+    def test_an_opening_bracket_with_no_closing_bracket_is_kept(self) -> None:
+        from cordon_scanner.detect.supply.published_metadata import Text
+
+        assert "(b" in Text.unparen("a (b")
+
+    def test_a_require_line_counts_its_module(self) -> None:
+        from cordon_scanner.detect.supply.published_metadata import Text
+
+        assert Text.go_requirements("module x\nrequire github.com/a/b v1.2.3\n") == 1
+
+
+class TestIdentitiesThatCannotBeRead:
+    @staticmethod
+    def unit(path: str, raw: bytes):  # type: ignore[no-untyped-def]
+        from cordon_scanner.detect.base import FileUnit
+        from cordon_scanner.foundation.content import FileContent
+
+        return FileUnit(content=FileContent.from_bytes(path, raw))
+
+    def test_an_exploded_wheel_that_repeats_its_member_is_rooted_above_the_first(self) -> None:
+        unit = self.unit("x-1.0.dist-info/METADATA/x-1.0.dist-info/METADATA", b"Name: x\n")
+        assert PackageIdentities._root(unit) == ""
+
+    def test_a_gem_metadata_that_is_not_gzip_or_names_nothing_is_no_identity(self) -> None:
+        import gzip
+
+        assert PackageIdentities._rubygems(self.unit("metadata.gz", b"not gzip"), None) is None  # type: ignore[arg-type]
+        nameless = gzip.compress(b"--- !ruby/object:Gem::Specification\nversion: 1.0.0\n")
+        assert PackageIdentities._rubygems(self.unit("metadata.gz", nameless), None) is None  # type: ignore[arg-type]
+
+    def test_a_member_that_is_no_metadata_file_is_no_published_identity(self) -> None:
+        assert (
+            PackageIdentities._published(self.unit("pkg.tgz!package/index.js", b"x"), None) is None
+        )  # type: ignore[arg-type]
+
+    def test_python_metadata_with_no_name_is_no_identity(self) -> None:
+        unit = self.unit("pkg-1.0.dist-info/METADATA", b"Metadata-Version: 2.1\nVersion: 1.0\n")
+        assert PackageIdentities._pypi(unit, None) is None  # type: ignore[arg-type]
+
+
+class TestInstallFactsEdges:
+    def test_a_file_outside_the_sdist_root_is_not_counted(self) -> None:
+        from cordon_scanner.detect.supply.name_risk import InstallFacts
+
+        units = [
+            TestIdentitiesThatCannotBeRead.unit(
+                "pkg-1.0/PKG-INFO", b"Metadata-Version: 2.1\nName: pkg\n"
+            ),
+            TestIdentitiesThatCannotBeRead.unit("pkg-1.0/pkg/core.py", b"x = 1\n"),
+            TestIdentitiesThatCannotBeRead.unit("elsewhere/other.py", b"y = 2\n" * 50),
+        ]
+        total, _ = InstallFacts.of(units)
+        assert total == len(b"x = 1\n")
+
+    def test_a_setup_py_that_does_not_parse_has_no_message(self) -> None:
+        from cordon_scanner.detect.supply.name_risk import InstallFacts
+
+        assert InstallFacts.refusal("def (:\n") == ""
