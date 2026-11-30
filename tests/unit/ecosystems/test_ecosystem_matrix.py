@@ -9,8 +9,6 @@ prevents happening again.
 
 from __future__ import annotations
 
-import pytest
-
 from cordon_scanner.detect.supply.provenance import SUPPORTED_ECOSYSTEMS
 from cordon_scanner.ecosystems.registry import EcosystemRegistry
 from cordon_scanner.foundation.dependencies import (
@@ -20,11 +18,12 @@ from cordon_scanner.foundation.dependencies import (
 )
 from kits.ecosystems import EcosystemsPage
 from support import ROOT as REPO
+from support import requires_checkout_file
 
 DOCUMENT = REPO / "docs" / "07-ECOSYSTEMS.md"
 
 
-@pytest.mark.skipif(not DOCUMENT.exists(), reason="docs/ is not shipped in the sdist")
+@requires_checkout_file(DOCUMENT)
 class TestTheEcosystemTableIsCurrent:
     def test_it_matches_what_the_tool_ships(self) -> None:
         assert DOCUMENT.read_text(encoding="utf-8") == EcosystemsPage.render(), (

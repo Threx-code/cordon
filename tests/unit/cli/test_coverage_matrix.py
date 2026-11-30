@@ -13,15 +13,14 @@ from __future__ import annotations
 
 import re
 
-import pytest
-
 from kits.matrix import CoverageMatrix
 from support import ROOT as REPO
+from support import requires_checkout_file
 
 MATRIX = REPO / "docs" / "05-COVERAGE-MATRIX.md"
 
 
-@pytest.mark.skipif(not MATRIX.exists(), reason="docs/ is not shipped in the sdist")
+@requires_checkout_file(MATRIX)
 class TestTheMatrixIsCurrent:
     def test_it_matches_what_the_tool_ships(self) -> None:
         assert MATRIX.read_text(encoding="utf-8") == CoverageMatrix.render(), (
@@ -76,7 +75,7 @@ class TestTheMatrixIsCurrent:
         assert not missing, f"the matrix names flags nothing here has: {missing}"
 
 
-@pytest.mark.skipif(not MATRIX.exists(), reason="docs/ is not shipped in the sdist")
+@requires_checkout_file(MATRIX)
 class TestItSaysWhatIsMissing:
     """A matrix listing only what exists is an advertisement, not a document."""
 

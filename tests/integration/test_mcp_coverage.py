@@ -87,10 +87,24 @@ class Cases:
         return found
 
     @staticmethod
-    def baseline() -> set[str]:
+    def held() -> set[str]:
+        """The positives the baseline records as flagged; empty when there is no baseline yet (`--update` makes it)."""
         if not BASELINE.is_file():
             return set()
         return set(json.loads(BASELINE.read_text(encoding="utf-8")).get("flagged", []))
+
+    @staticmethod
+    def baseline() -> set[str]:
+        """The baseline the suite checks against. A missing or empty one is an error, never "nothing is caught":
+        read as empty, every positive would be marked a gap without being scanned, and the suite would pass whatever
+        the scanner detects."""
+        held = Cases.held()
+        if not held:
+            raise RuntimeError(
+                f"{BASELINE.relative_to(ROOT)} is missing or empty: run "
+                "`python tests/integration/test_mcp_coverage.py --update` and commit it"
+            )
+        return held
 
 
 class Outcome:
@@ -219,7 +233,7 @@ class CoverageReport:
         print("false blocks: " + " ".join(sorted(false_blocks)))
         print("flagged by name comparison only (intel in the bar): " + " ".join(by_name))
         if "--update" in argv:
-            held = sorted(Cases.baseline() | flagged_now)
+            held = sorted(Cases.held() | flagged_now)
             BASELINE.write_text(json.dumps({"flagged": held}, indent=1) + "\n", encoding="utf-8")
             print(f"baseline holds {len(held)} flagged positives")
         return 0
