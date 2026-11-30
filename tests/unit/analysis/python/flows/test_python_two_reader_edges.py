@@ -83,3 +83,37 @@ class TestMoreShapes:
     def test_a_default_that_is_not_a_name_keeps_the_line_as_written(self) -> None:
         line = "def f[1 = int](a): pass\n"
         assert PythonTwoReader.with_type_defaults_kept(line) == line
+
+
+class TestTheLastRewrites:
+    def test_a_type_parameter_default_is_kept_in_a_bound_when_the_failure_is_something_else(
+        self,
+    ) -> None:
+        lines = ["def f[T = int](x): pass\n"]
+        assert PythonTwoReader.targeted(lines, 1, "invalid syntax") is True
+        assert lines == ["def f[T: (int)](x): pass\n"]
+
+    def test_an_except_clause_whose_comma_and_name_sit_on_two_lines_is_read_as_a_bare_handler(
+        self,
+    ) -> None:
+        text = "try:\n    pass\nexcept ValueError, \\\n        e:\n    pass\n"
+        read = PythonTwoReader.read(text)
+        assert read.text == "try:\n    pass\nexcept Exception:\n\n    pass\n"
+
+    def test_a_raise_with_no_comma_is_left_as_it_is(self) -> None:
+        read = PythonTwoReader.read("raise ValueError\nprint 'x'\n")
+        assert read.text == "raise ValueError\nprint('x')\n"
+
+    def test_a_handler_naming_a_tuple_of_classes_is_left_as_it_is(self) -> None:
+        read = PythonTwoReader.read("try:\n    pass\nexcept (A, B):\n    pass\nprint 'x'\n")
+        assert read.text is not None
+        assert "except (A, B):" in read.text
+
+    def test_a_file_that_opens_with_a_string_is_read(self) -> None:
+        read = PythonTwoReader.read("'''doc'''\nprint 'x'\n")
+        assert read.text is not None
+        assert "print('x')" in read.text
+
+    def test_a_file_that_ends_in_a_comment_with_no_newline_is_read(self) -> None:
+        read = PythonTwoReader.read("print 'x'\n# end")
+        assert read.text == "print('x')\n# end"
