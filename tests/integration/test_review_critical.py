@@ -501,14 +501,15 @@ class TestRuleMaterialNeverLowersAttacks:
 
     # One test a sample, so the samples run side by side (as one loop, 60 s on one worker, 5 Nov).
     @pytest.mark.parametrize("sample", samples(), ids=lambda sample: sample.name)
-    def test_every_blocking_sample_still_blocks(
+    def test_the_judgement_leaves_every_sample_verdict_unchanged(
         self, sample: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         from cordon_scanner.foundation.samples import SampleKinds
 
-        blocked_before = self.blocking(sample)
+        before = self.blocking(sample)
         monkeypatch.setattr(
             SampleKinds, "is_rule_material", staticmethod(lambda raw, path="": True)
         )
-        # A sample that did not block has nothing for the judgement to lower; one that did must still.
-        assert self.blocking(sample) or not blocked_before, sample.name
+        # The verdict is the same either way: a sample that blocks still blocks, and one that
+        # does not block is not made to block by the judgement.
+        assert self.blocking(sample) is before, sample.name
