@@ -25,7 +25,7 @@ Cordon is built as **ports and adapters** (hexagonal architecture) around an imm
    |   +--------------------------------+-------------------------------+
    |   +--------------------------------v-------------------------------+
    |   | decide                                         (3)             |
-   |   |   verdict, intent, scoring, policy, VEX, decisions             |
+   |   |   verdict, intent, points, policy, VEX, decisions              |
    |   +--------------------------------+-------------------------------+
    |   +--------------------------------v-------------------------------+
    |   | adapters (2): detect  ecosystems  intel  images  sources  rules|
@@ -66,7 +66,7 @@ product requires:
 | **Extensibility without forking** | A new detector, reporter or notification channel is a class implementing a protocol, registered by entry point; a new ecosystem is a class in `ecosystems/`. The engine never learns its name. |
 | **Horizontal scalability** | Detectors are pure functions over immutable inputs with no shared state, so they run unchanged in a thread, a worker process, or a distributed queue. Scaling out is a deployment decision, not a rewrite. |
 | **Testability** | Every phase can be driven with a hand-built domain object. Detectors are tested without a filesystem; reporters without a scan. |
-| **Auditability** | Detection content lives in signed, versioned data, separate from engine code, so a security team can review rules without reading Python. |
+| **Auditability** | Detection content lives in versioned data, separate from engine code, so a security team can review rules without reading Python. |
 
 ### 1.1 Patterns used, and why
 
@@ -110,11 +110,12 @@ makes air-gapped installation a single wheel with nothing to vendor.
 ### C2. Nothing about the scanned code leaves the machine unless explicitly enabled
 
 A scan never sends the code, its file contents or its dependency names anywhere
-by default. The one default request is a pull of Cordon's signed intel feed --
-static files, the same for everyone, so it reveals nothing about what is scanned
--- and `--offline` / `CORDON_OFFLINE=1` removes even that. Checks that name a
-package to a third party (registries, OSV, Amazon's ALAS, an MCP server's
-package) need `--online`. Advisory data also ships as a local database, so a scan
+by default. The one default request is OSV's list of the advisories changed since the
+intel was built (`intel/advisories/osv_delta.py`), plus, in a build that pins a feed
+root key, a pull of Cordon's signed intel feed. Neither names a package: both are the
+same for everyone, so they reveal nothing about what is scanned, and `--offline` /
+`CORDON_OFFLINE=1` removes both. Checks that name a package to a third party (registries, OSV records for a
+named package, Amazon's ALAS, an MCP server's package) need `--online`. Advisory data also ships as a local database, so a scan
 with no network at all is still a full scan.
 
 There is one network operation and it is not part of scanning: fetching a
@@ -134,7 +135,7 @@ Precedence is fixed, and the org layer acts as a ceiling rather than a default:
 
 ```
 CLI flags  >  organisation policy  >  repository cordon.yaml  >  built-in defaults
-                     ^ ceiling: the repo layer is clamped to what policy permits
+                     ^ ceiling: a repo setting that breaks it is refused (exit 3), never silently clamped
 ```
 
 An attacker who can commit to a repository can commit a configuration file. If
@@ -196,7 +197,7 @@ prints the secret. Reports travel further than the repository does.
      v           v           v           v            v             v            v format
   +---------+ +-----------+ +-----------+ +--------+ +-----------+ +---------+ +----------+
   | sources | | ecosystems| | detect    | | intel  | | decide    | | judge   | | report   |
-  | base    | | parse     | | Detector  | | feed + | | scoring,  | | model   | | Reporter |
+  | base    | | parse     | | Detector  | | feed + | | points,   | | model   | | Reporter |
   | registry| | manifests | | protocol, | | bundled| | policy,   | | provid- | | protocol |
   |         | | and locks | | pure over | | data,  | | VEX       | | ers     | | text,    |
   |         | |           | | one unit  | | offline| |           | |         | | json,    |
@@ -235,7 +236,7 @@ src/cordon_scanner/
     files/                Walking, globs, atomic writes, spill, windows over large files, seals
     formats/ text/        Hardened readers (restricted YAML, XML, JSONC); comments, prose, redaction
   analysis/               Reading code: facts, never verdicts
-    javascript/ python/ go/ dotnet/ jvm/ nix/ formats/ shared/
+    javascript/ python/ go/ dotnet/ jvm/ nix/ formats/ gates/ shared/
   detect/                 Detectors: base.py (the contract), catalogue.py, registry.py, then
     code/ agents/ supply/ binary/ infra/ secrets/ source/
   ecosystems/             Package-ecosystem adapters: base.py, registry.py, packages/, infra/
@@ -244,7 +245,7 @@ src/cordon_scanner/
   images/                 Container images: layers, OS packages, distribution advisories
   sources/                Where a scan's files come from: base, registry, archive, git, package
   rules/                  Rule loading, validation, compilation; the built-in packs
-  decide/                 Package-level decisions: verdict, intent, scoring, policy, VEX
+  decide/                 Package-level decisions: verdict, intent, points, policy, VEX
   engine/                 Running a scan
     engine.py             Phase orchestration
     pipeline/             The phases: units, facts, detection, stages, graph, hooks, results
@@ -569,7 +570,8 @@ matches nothing, the scan exits successfully, and no signal anywhere indicates a
 problem. The gate looks green precisely because the check is broken.
 
 Rules are therefore authored as YAML, versioned independently of the engine,
-signed as a pack, and required to carry executable self-tests.
+content-hashed (and, when delivered through the signed feed, signed), and required to carry
+executable self-tests.
 
 ### 8.2 Pack format
 
@@ -784,30 +786,32 @@ will be installed is not knowable in advance.
 
 ### 10.3 Analyses
 
-| Analysis | Method | Category |
-|---|---|---|
-| Known malicious | Package URL or artefact hash against the local intel database | `MALICIOUS` / `CONFIRMED` |
-| Known vulnerable | Range matching against the bundled advisory database | `VULNERABLE` |
-| Typosquat | Edit distance, keyboard adjacency, and popularity of the target, all three required after name normalisation | `SUSPICIOUS` |
-| Dependency confusion | An internal-scope name resolvable from a public registry, or a public name resolved from a private host | `SUSPICIOUS` |
-| Non-registry source | Resolution from a git URL, archive URL or local path, which bypasses lockfile integrity and advisory matching in one move | `POLICY` / `SUSPICIOUS` |
-| Missing integrity | Lockfile entry carrying no hash | `POLICY` |
-| Version anomaly | A jump beyond one major, a version outside the declared range, a pre-release in a production lockfile | `SUSPICIOUS` |
-| Stale security pin | A version pin written to satisfy an advisory that the pinned range no longer satisfies | `POLICY` / `HIGH` |
-| Dormant control | A security setting placed in a file its tool does not read, or expressed in the wrong unit | `POLICY` / `HIGH` |
-| Abandonment | Release age and archived status from local metadata | `POLICY` |
-| Unexpected change | Lockfile diff against a baseline: new transitive packages, or a changed integrity hash for an unchanged version | `SUSPICIOUS` |
+```
+  lockfile + manifests --> dependency graph --+--> intel (bundled, offline)   known malicious / vulnerable
+                                              +--> names                      typosquat, confusion, unvetted
+                                              +--> where it resolves from     source, host, mutable ref
+                                              +--> lockfile entries           integrity
+                                              `--> release facts (--online)   yanked, deprecated, abandoned
+```
 
-The last two are worth calling out because almost nothing ships them.
+| Analysis | What it reads | Rules (`05-COVERAGE-MATRIX.md`) | Category |
+|---|---|---|---|
+| Known malicious | The dependency's package URL or artefact hash against the local intel database | `MALWARE.DEPENDENCY.KNOWN.001` | `MALICIOUS` |
+| Malicious by its own content | A declared dependency's archive, scanned from a `--dependency-store` or fetched with `--online` | `MALWARE.DEPENDENCY.PAYLOAD.001` | `MALICIOUS` |
+| Known vulnerable | Range matching against the bundled advisory database | `VULNERABLE.DEPENDENCY.KNOWN.001`, `.EXPLOITED.001` | `VULNERABLE` |
+| Typosquat | A name one edit from a popular package that is not itself a known package | `SUSPECT.DEPENDENCY.TYPOSQUAT.001` | `SUSPICIOUS` |
+| Invented names | A name that is a documented AI hallucination, is new and unknown, or does not exist on its registry | `SUSPECT.DEPENDENCY.HALLUCINATED.001`, `.UNVETTED.001`, `.UNREGISTERED.001` | `SUSPICIOUS` |
+| Dependency confusion | An internal name resolved from a public registry, a private index merged with a public one, a local name shared with a known-malicious one | `SUSPECT.DEPENDENCY.CONFUSION.001`, `.SOURCE_PRIORITY.001`, `.LOCAL_SHADOW.001` | `SUSPICIOUS` |
+| Non-registry source | Resolution from a git URL, a URL, a plain-HTTP source or an unknown host, which bypasses lockfile integrity and advisory matching | `POLICY.DEPENDENCY.SOURCE.001`, `SUSPECT.DEPENDENCY.SOURCE.001`, `.UNKNOWN_HOST.001`, `.REMOTE_TARBALL.001`, `POLICY.DEPENDENCY.MUTABLE_REF.001`, `.CLEARTEXT_SOURCE.001` | `POLICY` / `SUSPICIOUS` |
+| Integrity | A dependency or lockfile entry with no hash, a value that is not a hash, or one version locked with two different hashes | `POLICY.DEPENDENCY.INTEGRITY.001`, `POLICY.LOCKFILE.INTEGRITY.001`, `SUSPECT.LOCKFILE.INTEGRITY_MALFORMED.001`, `.INTEGRITY_CONFLICT.001` | `POLICY` / `SUSPICIOUS` |
+| A pin that should not be held | A version its publisher withdrew or deprecated (for a security reason or not), one far behind the current release, or npm's security placeholder | `SUSPECT.DEPENDENCY.YANKED.001`, `.DEPRECATED_SECURITY.001`, `POLICY.DEPENDENCY.DEPRECATED.001`, `.DOWNGRADE.001`, `.SECURITY_PLACEHOLDER.001` | `POLICY` / `SUSPICIOUS` |
+| Abandonment | No release in five years, or abandoned by its maintainer | `POLICY.DEPENDENCY.UNMAINTAINED.001`, `.ABANDONED.001` | `POLICY` |
 
-A **stale security pin** is a pin added to force a patched version that has since
-fallen behind the advisory it was written for. It reads as protective in review
-while holding a vulnerable version in place, which makes it worse than no pin at
-all, and no advisory scanner detects it because the pin looks deliberate.
-
-A **changed integrity hash for an unchanged version** means the registry content
-was replaced under a name that had already been reviewed. It is only detectable
-because baselines are first-class.
+The integrity conflict is the one worth calling out: one version locked with two different hashes
+means the content behind a name that was already reviewed has been replaced. What a release adds
+against the one before it (a new install hook, a new capability, a dependency published days ago)
+is the `review` command and `--compare-with` (`SUSPECT.RELEASE.NEW_YOUNG_DEPENDENCY.001` is one
+of its rules).
 
 ---
 
@@ -859,7 +863,7 @@ Full treatment in `02-THREAT-MODEL.md`. The architectural hooks:
 | Organisation policy | YAML (`--policy`) | none |
 
 Third-party plugins are **disabled by default**: `allow_plugins` is `false`, and a
-scanned repository's own configuration cannot turn it on (the setting is clamped
-and reported at HIGH). A scanner that silently loads executable plugins from its
+scanned repository's own configuration cannot turn it on (the setting is withheld
+from it and reported at HIGH). A scanner that silently loads executable plugins from its
 environment has the same shape as the attacks it detects. Plugins are never
 loaded from the scanned repository (C3, C4).

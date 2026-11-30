@@ -23,16 +23,16 @@ The governing assumption is stated once and never relaxed:
   |  +-----------------------+  +----------------------+  +-------------------+  |
   |  | Cordon code and       |  | organisation policy  |  | CLI flags and     |  |
   |  | bundled rule packs    |  | --policy / CORDON_   |  | environment typed |  |
-  |  | (hash-verified)       |  | POLICY               |  | by the operator   |  |
+  |  | (content-hashed)      |  | POLICY               |  | by the operator   |  |
   |  +-----------+-----------+  +----------+-----------+  +---------+---------+  |
   |              |                         | ceiling                |            |
   |              |                         v                        |            |
-  |  SEMI-TRUSTED: validated, then clamped by the ceiling           |            |
+  |  SEMI-TRUSTED: validated against the ceiling (a breach: exit 3) |            |
   |  +------------------------------+   +---------------------------------+     |
   |  | cordon.yaml in the repository|   | third-party rule packs          |     |
-  |  | (may narrow, never widen)    |   | (signature checked when a key   |     |
-  |  +--------------+---------------+   |  is configured; patterns        |     |
-  |                 |                   |  validated at load)             |     |
+  |  | (may narrow, never widen)    |   | (patterns validated at load;    |     |
+  |  +--------------+---------------+   |  delivered ones also need two   |     |
+  |                 |                   |  signatures)                    |     |
   |                 |                   +----------------+----------------+     |
   |                 | settings                            | rules                 |
   |                 v                                     v                       |
@@ -131,8 +131,9 @@ prints it as evidence; a symlink loop; a hardlink to a file outside the root.
 **Controls.**
 - Every archive member path is normalised; absolute paths and any `..` segment are
   rejected outright, and members are read in memory, not written under their own name.
-- Symlink and hardlink archive members are **never materialised**. Their existence
-  is recorded as a finding.
+- Symlink and hardlink archive members are **never materialised**. A link that points
+  outside the archive is rejected with a finding naming it; one that stays inside is
+  recorded, not followed.
 - During directory traversal, symlinks are not followed. A symlink is inventoried
   as a symlink; its target is scanned only if the target is independently inside
   the scan root.
@@ -193,10 +194,13 @@ keeps the list of such patterns; one remains open (`_FRONT_FIELD` in `decide/ver
 
 ### T5 — Memory exhaustion
 
-**Controls.** Files above `mmap_threshold` (1 MiB) are memory-mapped rather than read; a
-hard `max_findings` cap (default 50,000) is itself reported; the dependency graph is bounded
-by `max_dependencies`; file content held at once is bounded by `max_memory_bytes`; worker
-processes carry an `RLIMIT_AS` where the platform supports it.
+**Controls.** Files are read, never memory-mapped: a file truncated by another process during a
+mapping raises `SIGBUS`, a fatal signal a hostile repository on a shared runner could use to kill
+the scanner. A hard `max_findings` cap (default 50,000) is itself reported; the dependency graph
+is bounded by `max_dependencies`; the file content a scan holds at once is bounded by
+`max_memory_bytes`; worker processes carry an `RLIMIT_AS` on Linux, and on macOS a worker that
+passes its memory budget is stopped and its unit run once on its own
+(`engine/isolation/platform_limits.py`).
 
 ### T6 — Scanner blinding via configuration
 
@@ -211,8 +215,10 @@ disables the `capability` detector, adds a permanent suppression, or lowers
   suppression without an `expires` and a justification; suppress `MALICIOUS`;
   lower a threshold; enable network access; add rule packs; add plugins; raise a
   limit.
-- Every effective-config decision is written to the audit log with its origin
-  layer, and `cordon-scanner config explain` prints where each value came from.
+- Each scan appends one line to the audit log (`engine/audit.py`): the rule pack and its hash,
+  the hash of the effective configuration, the policy, and every suppression that was applied, so
+  what a scan was told to ignore can be answered from the log. `cordon-scanner config explain`
+  prints where each effective value came from.
 - Exclusions are reported: an exclusion that matches nothing is `POLICY.EXCLUDE.UNMATCHED`,
   and a configuration that drops 80% or more of the files of a tree of 25 or more is
   `POLICY.COVERAGE.BROAD_EXCLUSION`.
@@ -266,8 +272,8 @@ third party.
 **Controls (C7).**
 - Default `RedactionMode.MASKED`: the snippet retains structure and masks
   high-entropy runs. `--evidence none|masked|hash_only` sets the mode; the stricter of
-  the flag and the rule's own policy wins, and `none` (raw text) is refused for
-  secret-category rules.
+  the flag and the rule's own policy wins, so `none` (no evidence at all) takes effect only for
+  a rule that permits it, and no shipped rule does.
 - Findings carry a `match_hash` (sha256), so two scans are comparable and a responder can
   confirm a match without the tool ever transporting the value.
 - SARIF `partialFingerprints` carry a hash, never the matched value.
@@ -287,8 +293,9 @@ a detector.
 **Controls.** Packs are declarative only — there is no code execution path in the
 pack format. Patterns are validated (T4). A pack may **add** rules and may not
 disable another pack's rules; disabling is a policy operation, not a pack one.
-Third-party packs are signature-verified when a key is configured, and a pack's
-hash appears in the scan result.
+A pack given with `--rules` is validated at load and its hash appears in the scan result; a
+pack delivered through the signed feed is taken only with both a gate signature and a pack
+signature (T7).
 
 ### T10 — Supply-chain compromise of Cordon's own distribution
 
@@ -297,8 +304,8 @@ almost nothing to compromise. Reproducible builds with a recorded
 `SOURCE_DATE_EPOCH`. SBOM (CycloneDX + SPDX) attached to every release. Sigstore
 keyless signing of the wheel, sdist and both SBOMs, and cosign signing of the container
 images. SLSA build
-provenance. All GitHub Actions pinned to commit SHAs. Release branch protected by
-CODEOWNERS. The project scans itself with its own scanner in CI, and dogfoods
+provenance. All GitHub Actions pinned to commit SHAs. A CODEOWNERS file names the
+reviewer of the guard manifest, the workflows, the entry points and the package layout. The project scans itself with its own scanner in CI, and dogfoods
 `cordon-scanner guard verify` on every commit.
 
 ### T11 — Denial of service against a CI pipeline
@@ -464,8 +471,9 @@ Static analysis cannot see through a sufficiently dynamic payload, so `cordon-sa
 isolation and reports what it did. It is a separate command, and no module of the scanner imports it. It has no override:
 if isolation cannot be established it does not run the code. The container root is
 writable and destroyed after the run, so a payload that tries to persist is observed
-instead of failing. One capability,
-`CAP_SYS_PTRACE`, is added back for the tracer. A container is a kernel boundary, and the
+instead of failing. All capabilities are dropped and four are added back for the root
+tracer only (`SYS_PTRACE`, and `CHOWN`, `SETUID`, `SETGID` to hand the install to an unprivileged
+user); the install itself runs holding none. A container is a kernel boundary, and the
 report says which runtime held it.
 
 ---
@@ -486,9 +494,9 @@ underclaims:
 - **An attacker with commit access who also controls review.** The guard-integrity
   model converts tampering into a visible diff; it needs a reviewer to mean
   anything.
-- **Registry-side attacks that leave the lockfile unchanged**, except in the one
-  case where an integrity hash changed for an unchanged version, which is
-  detected.
+- **Registry-side attacks that leave the lockfile unchanged**, except where one
+  lockfile locks a version with two different hashes (`SUSPECT.LOCKFILE.INTEGRITY_CONFLICT.001`),
+  or where a release is compared with the one before it (`review`, `--compare-with`).
 
 Defence in depth remains the posture. Cordon belongs alongside advisory
 scanning, secret scanning, SAST, image scanning, deny-by-default install scripts,

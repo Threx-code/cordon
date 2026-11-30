@@ -138,8 +138,9 @@ for. Each measurement, the method behind it and what it is not:
 ```
 
 Cordon never executes the code it scans, and sends nothing about your code anywhere unless you ask.
-By default it asks OSV which advisories changed since its intel was built, naming no package;
-`--offline` makes no request at all. `--online` adds registry checks (npm and PyPI only).
+By default it asks OSV which advisories changed since its intel was built, naming no package (a
+build that pins a feed root key also pulls Cordon's signed intel feed, the same way). `--offline`
+makes no request at all. `--online` adds registry checks (npm and PyPI only).
 
 ## Install
 
@@ -149,8 +150,9 @@ docker run --rm -v "$PWD:/scan" ghcr.io/threx-code/cordon:<version>
 ```
 
 Python 3.11 to 3.15 on Linux, macOS and Windows, with zero third-party runtime dependencies. The
-image and the Action are distroless, non-root, signed with `cosign` and carry SLSA provenance; pin
-them by digest, not by tag.
+image is distroless and non-root, signed with `cosign` and carries SLSA provenance; pin it by
+digest, not by tag. The Action installs a hash-pinned wheel and refuses an artefact that does not
+match the pin.
 
 ## Into your pipeline
 
