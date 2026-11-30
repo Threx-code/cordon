@@ -11,7 +11,7 @@ pick the next tutorial for what you run.
    cordon-scanner scan .
 ```
 
-No config, no network, no setup. Cordon has no third-party runtime dependencies and runs on
+No config and no setup. Cordon has no third-party runtime dependencies and runs on
 Python 3.11 to 3.15.
 
 ## 1. What goes where
@@ -182,44 +182,42 @@ of date. On a machine that is often offline:
 
 ## 10. Choose your next tutorial
 
-The tutorials from 31 on are ready-made: each is something you copy into a machine, a
+The tutorials from 30 on are ready-made: each is something you copy into a machine, a
 repository or a pipeline and it works. Each level adds to the one before.
 
 ```
    +-----------------------------------------------------------------------------------+
    | LEVEL 1  one machine                                                              |
-   |   31  Guard your installs .... pnpm, npm and pip: checked before fetch, read      |
+   |   30  Guard your installs .... pnpm, npm and pip: checked before fetch, read      |
    |                                before anything runs                               |
    +-----------------------------------------------------------------------------------+
    | LEVEL 2  every repository's pipeline                                              |
-   |   32  GitHub Actions ......... the action, SARIF, dependency review               |
-   |   33  GitLab CI .............. the template, code quality, merge gate             |
-   |   34  Other CI systems ....... Jenkins, Azure, Bitbucket, CircleCI, Buildkite,    |
+   |   31  GitHub Actions ......... the action, SARIF, dependency review               |
+   |   32  GitLab CI .............. the template, code quality, merge gate             |
+   |   33  Other CI systems ....... Jenkins, Azure, Bitbucket, CircleCI, Buildkite,    |
    |                                and any shell                                      |
-   |   35  Containers and images .. an image before it is pushed or deployed           |
+   |   34  Containers and images .. an image before it is pushed or deployed           |
    +-----------------------------------------------------------------------------------+
    | LEVEL 3  the organisation                                                         |
-   |   36  Rolling out ............ one policy ceiling, baselines, expiring            |
+   |   35  Rolling out ............ one policy ceiling, baselines, expiring            |
    |                                suppressions, notifications                        |
-   |   37  Air-gapped ............. mirrored intel, offline scans, a verified install  |
-   |   38  AI agents .............. the MCP server for each coding agent               |
-   |   39  From your own code ..... the Python API and the JSON result                 |
+   |   36  From your own code ..... the Python API and the JSON result                 |
    +-----------------------------------------------------------------------------------+
 ```
 
 ```
    Do you run code from a package registry on this machine?
       |
-      +-- yes --> 31: nothing new lands unread
+      +-- yes --> 30: nothing new lands unread
       |
    Does a pipeline build or deploy what you write?
       |
-      +-- yes --> 32, 33 or 34, whichever runs your pipeline; 35 if it ships images
+      +-- yes --> 31, 32 or 33, whichever runs your pipeline; 34 if it ships images
       |
    Are there many repositories, or rules you must prove you follow?
       |
-      +-- yes --> 36 for the policy; 37 if the machines are offline; 38 if coding
-                  agents install things for you; 39 to wire results into your own systems
+      +-- yes --> 35 for the policy; 11 if the machines are offline; 18 if coding
+                  agents install things for you; 36 to wire results into your own systems
 ```
 
 Next: **[02 · How detection works](02-how-detection-works.md)**, to understand *why* a finding fired.
