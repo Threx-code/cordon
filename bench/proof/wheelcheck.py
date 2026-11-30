@@ -18,7 +18,8 @@ class WheelCheck:
     @classmethod
     def missing(cls, root: Path, wheel: Path) -> tuple[list[str], list[str], int, int]:
         """(data files missing from the wheel, Python modules missing from it, data files in the snapshot, modules in it)."""
-        names = set(zipfile.ZipFile(wheel).namelist())
+        with zipfile.ZipFile(wheel) as archive:
+            names = set(archive.namelist())
         src = root / "src"
         data = [
             path.relative_to(src).as_posix()
