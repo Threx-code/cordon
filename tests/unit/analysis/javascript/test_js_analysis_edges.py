@@ -149,3 +149,15 @@ class TestCoverAndSummaryOnOddInput:
         analysis.run()
         monkeypatch.setattr(_Analysis, "local_callee", lambda self, k: ("", "x"))
         assert isinstance(JsSummaries.of_analysis(analysis), dict)
+
+
+class TestTheLastJsFlowLines:
+    def test_a_target_that_is_a_bracket_pair_from_the_first_token_has_no_base(self) -> None:
+        analysis = _Analysis("[a] = b;\n")
+        closing = next(k for k, tok in enumerate(analysis.t) if tok.value == "]")
+        assert analysis._assign_base(closing) is None
+
+    def test_a_question_mark_and_a_dot_apart_still_name_the_member_after_them(self) -> None:
+        analysis = _Analysis("x ? . g;\n")
+        name = next(k for k, tok in enumerate(analysis.t) if tok.value == "x")
+        assert analysis._member_at(name) == name + 3
