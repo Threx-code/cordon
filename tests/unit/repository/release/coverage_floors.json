@@ -1,8 +1,4 @@
 {
- "src/cordon_scanner/analysis/python/analyzer_core.py": 1,
- "src/cordon_scanner/analysis/python/flows/implants/swept_hosting.py": 1,
- "src/cordon_scanner/analysis/python/flows/staged/dormant_decodes.py": 1,
- "src/cordon_scanner/analysis/python/pyast.py": 1,
  "src/cordon_scanner/analysis/python/python_two_reader.py": 1,
  "src/cordon_scanner/detect/code/obfuscation/packing.py": 1
 }
