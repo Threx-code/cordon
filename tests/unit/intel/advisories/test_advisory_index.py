@@ -496,6 +496,7 @@ class TestTheIndexWhenSomethingIsWrong:
         built = AdvisoryIndex.for_file("e" * 64, lambda: self.RECORDS)
         assert built is not None and built.get("left-pad")
         base = AdvisoryIndex.directory() / f"{'e' * 64}-v{SCHEMA}"
+        built._connection.close()  # an open database cannot be deleted on Windows
         base.with_suffix(".sqlite").unlink()
         assert (
             AdvisoryIndex._verified(

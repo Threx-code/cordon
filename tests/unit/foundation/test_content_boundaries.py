@@ -68,6 +68,68 @@ class TestLoadingAFile:
         assert got.reason == SkipReason.SYMLINK
         assert "not followed" in got.detail
 
+    def test_without_a_no_follow_open_a_link_is_refused_before_it_is_opened(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        # Windows has no O_NOFOLLOW: the open would follow the link, so the path is examined first.
+        target = tmp_path / "real.txt"
+        target.write_text("hello", encoding="utf-8")
+        link = tmp_path / "link.txt"
+        link.symlink_to(target)
+        monkeypatch.delattr(content_module.os, "O_NOFOLLOW", raising=False)
+        got = FileContent.load(link, "link.txt")
+        assert isinstance(got, Skipped)
+        assert got.reason == SkipReason.SYMLINK
+
+    def test_without_a_no_follow_open_a_reparse_point_is_refused_as_a_link(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        # A junction is no symlink to S_ISLNK, only a reparse point by its attributes.
+        target = tmp_path / "real.txt"
+        target.write_text("hello", encoding="utf-8")
+        real = os.lstat(target)
+        junction = SimpleNamespace(
+            st_mode=real.st_mode, st_dev=real.st_dev, st_ino=real.st_ino, st_file_attributes=0x400
+        )
+        monkeypatch.delattr(content_module.os, "O_NOFOLLOW", raising=False)
+        monkeypatch.setattr(content_module.os, "lstat", lambda path: junction)
+        got = FileContent.load(target, "real.txt")
+        assert isinstance(got, Skipped)
+        assert got.reason == SkipReason.SYMLINK
+
+    def test_without_a_no_follow_open_a_file_that_cannot_be_examined_is_unreadable(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.delattr(content_module.os, "O_NOFOLLOW", raising=False)
+        got = FileContent.load(tmp_path / "gone.txt", "gone.txt")
+        assert isinstance(got, Skipped)
+        assert got.reason == SkipReason.UNREADABLE
+
+    def test_without_a_no_follow_open_a_file_swapped_after_it_was_examined_is_refused(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        # Examined as one file, opened as another: a link put in its place between the two.
+        examined = tmp_path / "examined.txt"
+        examined.write_text("a", encoding="utf-8")
+        opened = tmp_path / "opened.txt"
+        opened.write_text("b", encoding="utf-8")
+        before = os.lstat(examined)
+        monkeypatch.delattr(content_module.os, "O_NOFOLLOW", raising=False)
+        monkeypatch.setattr(content_module.os, "lstat", lambda path: before)
+        got = FileContent.load(opened, "opened.txt")
+        assert isinstance(got, Skipped)
+        assert got.reason == SkipReason.SYMLINK
+        assert "replaced" in got.detail
+
+    def test_without_a_no_follow_open_an_ordinary_file_is_read(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        plain = tmp_path / "plain.txt"
+        plain.write_text("hello", encoding="utf-8")
+        monkeypatch.delattr(content_module.os, "O_NOFOLLOW", raising=False)
+        got = FileContent.load(plain, "plain.txt")
+        assert isinstance(got, FileContent)
+
     def test_a_system_that_refuses_a_link_with_another_code_is_still_told_it_is_a_link(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:

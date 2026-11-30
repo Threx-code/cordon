@@ -36,7 +36,8 @@ class TestListingAFolder:
     def test_links_and_special_files_are_not_members_and_the_rest_are(self, tmp_path: Path) -> None:
         (tmp_path / "real.js").write_text("x", encoding="utf-8")
         (tmp_path / "link.js").symlink_to(tmp_path / "real.js")
-        os.mkfifo(tmp_path / "pipe")
+        if hasattr(os, "mkfifo"):  # Windows has no named pipes in the file system
+            os.mkfifo(tmp_path / "pipe")
         assert set(InstalledExtensions.members(tmp_path) or {}) == {"extension/real.js"}
 
     def test_a_folder_that_cannot_be_listed_is_skipped(

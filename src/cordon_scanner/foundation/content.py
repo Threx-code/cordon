@@ -760,6 +760,20 @@ class FileContent(LineIndex, ContentKind):
         import stat as stat_module
 
         flags = FileContent._open_flags()
+        # Where the open cannot refuse a link (Windows has no O_NOFOLLOW), the path is examined
+        # first -- a symlink or any reparse point, junctions included, is refused -- and the file
+        # opened must then be the very file examined, so a link swapped in between is refused too.
+        examined: os.stat_result | None = None
+        if not getattr(os, "O_NOFOLLOW", 0):
+            try:
+                examined = os.lstat(real_path)
+            except OSError as exc:
+                return Skipped(rel_path, SkipReason.UNREADABLE, str(exc))
+            reparse = getattr(examined, "st_file_attributes", 0) & getattr(
+                stat_module, "FILE_ATTRIBUTE_REPARSE_POINT", 0x400
+            )
+            if stat_module.S_ISLNK(examined.st_mode) or reparse:
+                return Skipped(rel_path, SkipReason.SYMLINK, "symlinks are not followed")
         try:
             descriptor = os.open(real_path, flags)
         except OSError as exc:
@@ -779,6 +793,13 @@ class FileContent(LineIndex, ContentKind):
             # path is a statement about what was there a moment ago.
             if stat_module.S_ISLNK(stat.st_mode):
                 return Skipped(rel_path, SkipReason.SYMLINK, "symlinks are not followed")
+            if examined is not None and (stat.st_dev, stat.st_ino) != (
+                examined.st_dev,
+                examined.st_ino,
+            ):
+                return Skipped(
+                    rel_path, SkipReason.SYMLINK, "replaced by a link while it was opened"
+                )
             if not stat_module.S_ISREG(stat.st_mode):
                 return Skipped(rel_path, SkipReason.NOT_REGULAR, "not a regular file")
 

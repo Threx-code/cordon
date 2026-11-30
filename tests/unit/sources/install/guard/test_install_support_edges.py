@@ -142,6 +142,7 @@ class TestWhereTheVerdictsAreKept:
         monkeypatch.delenv("CORDON_CACHE_DIR", raising=False)
         monkeypatch.delenv("XDG_CACHE_HOME", raising=False)
         monkeypatch.setenv("HOME", str(tmp_path))
+        monkeypatch.setenv("USERPROFILE", str(tmp_path))  # the home directory on Windows
         assert (
             VerdictCache.default("id").root == tmp_path / ".cache" / "cordon" / "install-verdicts"
         )
@@ -226,6 +227,7 @@ class TestWhereTheShimsLive:
         assert Shims.default_directory() == tmp_path / "shims"
         monkeypatch.delenv("CORDON_SHIM_DIR")
         monkeypatch.setenv("HOME", str(tmp_path))
+        monkeypatch.setenv("USERPROFILE", str(tmp_path))  # the home directory on Windows
         assert Shims.default_directory() == tmp_path / ".cordon" / "shims"
 
 
