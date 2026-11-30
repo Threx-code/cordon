@@ -1,8 +1,9 @@
 """The androguard module's values on 20 real open-source APKs from F-Droid (GPL, Apache or MIT, each
 checked against F-Droid's index sha256; PROVENANCE.tsv in tests/unit/data/rule_reference/android/fdroid),
 held to aapt2 dump badging and xmltree and apksigner verify --print-certs, recorded there once. The APKs
-themselves are not kept here: they are read from the directory CORDON_ANDROID_APKS names (the Docker
-volume cordon-android-apks, read only); without it these tests are skipped, and say why.
+themselves: the eight under the MIT or Apache-2.0 licence are kept in `apks/` beside the records; the twelve GPL ones
+are not redistributed in this repository, and are read from the directory CORDON_ANDROID_APKS names (the Docker
+volume cordon-android-apks, read only) where it is set, and skipped, saying so, where it is not.
 
 Held per APK: the package, the three SDK levels (from uses-sdk; 0 where it gives none), the label, the
 requested permissions (aapt2's implied ones left out), the main activity (one of aapt2's launchable
@@ -23,6 +24,8 @@ from cordon_scanner.detect.binary.modules.formats.apk import Apk, ApkFacts
 from support import ROOT
 
 DIR = ROOT / "tests" / "unit" / "data" / "rule_reference" / "android" / "fdroid"
+FIXTURES = DIR / "apks"
+PERMISSIVE = frozenset({"MIT", "Apache-2.0"})
 ROWS = {
     r["file"]: r
     for r in csv.DictReader(
@@ -34,14 +37,24 @@ ROWS = {
 class Recorded:
     """One APK's recorded reference output, and the package read from the volume."""
 
-    def __init__(self, name: str) -> None:
+    @staticmethod
+    def located(name: str) -> Path:
+        """The committed file, else the volume's; a permissive app that is in neither is a skip until its copy lands
+        (`scripts/reference/copy_permissive_fixtures.py`), and a GPL app is a skip that says why."""
+        committed = FIXTURES / name
+        if committed.is_file():
+            return committed
         root = os.environ.get("CORDON_ANDROID_APKS")
-        if not root:
-            pytest.skip("CORDON_ANDROID_APKS is not set: the F-Droid APKs live in a Docker volume")
-        path = Path(root) / name
-        if not path.is_file():
-            pytest.skip(f"{name} is not in {root}")
-        data = path.read_bytes()
+        if root and (Path(root) / name).is_file():
+            return Path(root) / name
+        if ROWS[name]["licence"] in PERMISSIVE:
+            pytest.skip(
+                f"{name} is not committed yet: scripts/reference/copy_permissive_fixtures.py copies it"
+            )
+        pytest.skip("GPL app, not redistributed in this repository")
+
+    def __init__(self, name: str) -> None:
+        data = Recorded.located(name).read_bytes()
         assert hashlib.sha256(data).hexdigest() == ROWS[name]["sha256"]
         found = Apk.facts(data)
         assert found is not None

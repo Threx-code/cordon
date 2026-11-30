@@ -1,10 +1,11 @@
 """The certificate paths on two real signed files, held to both references: GitHub CLI 2.102.0's
 Windows installer (a version 4 compound file with an Authenticode signature, its metadata signed too, and
 a Microsoft timestamp) and its notarised macOS arm64 binary (a code signature with three certificates).
-The files are too large to keep here; their dumps by `yara -D` (YARA 4.5.8) and `yr dump` (YARA-X
-1.21.0) are recorded with their SHA-256 in tests/unit/data/rule_reference/signed, and the files are read
-from the directory CORDON_SIGNED_FIXTURES names (the Docker volume cordon-signed-fixtures, mounted read
-only). Without it these tests are skipped, and say why.
+Their dumps by `yara -D` (YARA 4.5.8) and `yr dump` (YARA-X 1.21.0) are recorded with their SHA-256 in
+tests/unit/data/rule_reference/signed. Both files are MIT-licensed (Copyright 2019 GitHub Inc.) and are kept in
+`files/` beside the dumps; until `scripts/reference/copy_permissive_fixtures.py` has copied them, they are read from the
+directory CORDON_SIGNED_FIXTURES names (the Docker volume cordon-signed-fixtures, read only), and skipped, saying why,
+where neither is there.
 
 One named divergence from YARA-X, on the installer: its file digest is not the signed content (see
 modules.formats.msi), so YARA-X's `file_digest` differs from the signed `digest` and its `verified` is
@@ -42,14 +43,17 @@ class Fixture:
     @staticmethod
     def read(name: str) -> bytes:
         """The file, held to its recorded SHA-256; the test is skipped, with the reason, without it."""
-        root = os.environ.get("CORDON_SIGNED_FIXTURES")
-        if not root:
-            pytest.skip(
-                "CORDON_SIGNED_FIXTURES is not set: the signed files live in a Docker volume"
-            )
-        path = Path(root) / name
+        path = DIR / "files" / name
         if not path.is_file():
-            pytest.skip(f"{name} is not in {root}")
+            root = os.environ.get("CORDON_SIGNED_FIXTURES")
+            if not root:
+                pytest.skip(
+                    f"{name} is not committed yet (scripts/reference/copy_permissive_fixtures.py copies it) "
+                    "and CORDON_SIGNED_FIXTURES is not set"
+                )
+            path = Path(root) / name
+            if not path.is_file():
+                pytest.skip(f"{name} is not in {root}")
         data = path.read_bytes()
         assert hashlib.sha256(data).hexdigest() == YARA_X[name]["sha256"]
         return data

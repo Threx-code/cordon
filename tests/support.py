@@ -191,14 +191,6 @@ requires_posix_modes = pytest.mark.skipif(
     ),
 )
 
-requires_symlinks = pytest.mark.skipif(
-    sys.platform == "win32",
-    reason=(
-        "makes or follows symbolic links, which a Windows account may not create without a privilege; the product's "
-        "link handling is tested on Linux and macOS"
-    ),
-)
-
 
 class Probes:
     @staticmethod
@@ -219,6 +211,27 @@ class Probes:
             reason=f"{path.relative_to(ROOT)} is not part of this distribution",
         )
 
+    @staticmethod
+    def symlinks_work() -> bool:
+        """Whether this account can make a symbolic link here: tried in a temporary directory, not assumed from the
+        platform. Windows allows it only with a privilege or developer mode; a restricted container may not either."""
+        with tempfile.TemporaryDirectory() as folder:
+            target = Path(folder) / "target"
+            target.write_text("x", encoding="utf-8")
+            try:
+                (Path(folder) / "link").symlink_to(target)
+            except (OSError, NotImplementedError):
+                return False
+            return (Path(folder) / "link").is_symlink()
+
+
+requires_symlinks = pytest.mark.skipif(
+    not Probes.symlinks_work(),
+    reason=(
+        "makes or follows symbolic links, which this account cannot create here (a Windows account needs a privilege "
+        "or developer mode); the product's link handling is tested where it can"
+    ),
+)
 
 requires_case_sensitive_files = pytest.mark.skipif(
     not Probes.case_sensitive_files(),

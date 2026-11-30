@@ -616,6 +616,23 @@ class TestOverlayOnArchivesItCannotRewrite:
         broken = b"PK\x05\x06" + struct.pack("<HHHHIIH", 0, 0, 1, 1, 46, 0, 0)
         assert Overlay.add(broken, "LICENSE", b"x", present=frozenset({"LICENSE"})) == broken
 
+    def test_a_zip_python_314_refuses_to_check_is_still_read_as_one(self, monkeypatch) -> None:
+        import io
+        import zipfile
+
+        from cordon_scanner.intel.registries.archive_sources.overlay import Overlay
+
+        def refuse(reader):
+            raise ValueError("negative seek value -46")
+
+        monkeypatch.setattr(zipfile, "is_zipfile", refuse)
+        buffer = io.BytesIO()
+        with zipfile.ZipFile(buffer, "w") as archive:
+            archive.writestr("pkg/a.txt", b"a")
+        added = Overlay.add(buffer.getvalue(), "LICENSE", b"text", present=frozenset({"LICENSE"}))
+        with zipfile.ZipFile(io.BytesIO(added)) as archive:
+            assert "LICENSE" in archive.namelist()
+
     def test_a_compressed_tar_that_does_not_read_is_returned_unchanged(self) -> None:
         from cordon_scanner.intel.registries.archive_sources.overlay import Overlay
 

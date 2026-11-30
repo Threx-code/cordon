@@ -506,9 +506,9 @@ class TestRuleMaterialNeverLowersAttacks:
     ) -> None:
         from cordon_scanner.foundation.samples import SampleKinds
 
-        if not self.blocking(sample):
-            pytest.skip("this sample does not block, so the judgement cannot lower it")
+        blocked_before = self.blocking(sample)
         monkeypatch.setattr(
             SampleKinds, "is_rule_material", staticmethod(lambda raw, path="": True)
         )
-        assert self.blocking(sample), sample.name
+        # A sample that did not block has nothing for the judgement to lower; one that did must still.
+        assert self.blocking(sample) or not blocked_before, sample.name
