@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import json
 import os
+import subprocess
 import sys
 import types
 from pathlib import Path
@@ -105,12 +106,17 @@ class TestThePeakMemoryOfAScan:
     @pytest.mark.skipif(
         sys.platform != "linux", reason="a forked child's peak is read in kilobytes on Linux"
     )
-    def test_a_forked_child_that_holds_memory_is_read_by_wait4(self) -> None:
-        pid = os.fork()
-        if pid == 0:
-            block = bytearray(80 * 1024 * 1024)
-            block[::4096] = b"x" * len(block[::4096])
-            os._exit(0)
-        _, status, usage = os.wait4(pid, 0)
+    def test_a_child_that_holds_memory_is_read_by_wait4(self) -> None:
+        # A child process started by subprocess, not os.fork: forking a test process that other
+        # tests left threads in raises a DeprecationWarning on newer Pythons.
+        child = subprocess.Popen(
+            [
+                sys.executable,
+                "-c",
+                "b = bytearray(80 * 1024 * 1024); b[::4096] = b'x' * len(b[::4096])",
+            ]
+        )
+        _, status, usage = os.wait4(child.pid, 0)
+        child.returncode = os.waitstatus_to_exitcode(status)
         assert os.waitstatus_to_exitcode(status) == 0
         assert LongtailScan.peak_rss_mb(usage) >= 80.0
