@@ -48,11 +48,12 @@ class TestStringMethods:
         text = 'x = "hello".replace(/l/g, "L");'
         assert JsEval.resolve(text) == text
 
-    @pytest.mark.xfail(
-        strict=True, reason="a string argument that is a comma is read as the separator"
-    )
     def test_a_comma_string_argument_splits(self) -> None:
         assert JsEval.resolve('x = "a,b".split(",").reverse().join("+");') == 'x = "b+a";'
+
+    def test_a_bracket_or_parenthesis_string_is_an_argument_and_an_element(self) -> None:
+        assert JsEval.resolve('x = ["a", "]", "b"].join("");') == 'x = "a]b";'
+        assert JsEval.resolve('x = "a)b".split(")").join("-");') == 'x = "a-b";'
 
 
 class TestArrayMethods:

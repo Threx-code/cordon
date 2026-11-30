@@ -606,8 +606,9 @@ class _Evaluator(_BuiltinCalls, _Rewrites):
         if t.kind == "punct" and t.value == "[":
             items: list[Any] = []
             k = j + 1
-            while k < len(toks) and toks[k].value != "]":
-                if toks[k].value == ",":
+            # Punctuation only: a string whose text is `,` or `]` is an element, not a separator.
+            while k < len(toks) and not (toks[k].kind == "punct" and toks[k].value == "]"):
+                if toks[k].kind == "punct" and toks[k].value == ",":
                     k += 1
                     continue
                 v, k = self._expr(k, depth + 1, local)
@@ -650,8 +651,9 @@ class _Evaluator(_BuiltinCalls, _Rewrites):
         toks = self.toks
         args: list[Any] = []
         k = j + 1
-        while k < len(toks) and toks[k].value != ")":
-            if toks[k].value == ",":
+        # Punctuation only: `"a,b".split(",")` passes the string `,`, which is an argument.
+        while k < len(toks) and not (toks[k].kind == "punct" and toks[k].value == ")"):
+            if toks[k].kind == "punct" and toks[k].value == ",":
                 k += 1
                 continue
             if toks[k].value == "...":
