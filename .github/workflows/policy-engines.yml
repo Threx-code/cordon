@@ -1,0 +1,47 @@
+# The Rego and Cedar exports, evaluated by the real engines. The export tests skip unless CORDON_OPA and CORDON_CEDAR name a
+# program, so on every other job they never run. This job fetches Open Policy Agent and the Cedar command-line program from
+# their GitHub releases, holds each to the SHA-256 in ci/policy-engines.json before anything is unpacked or run, and runs only
+# tests/unit/decide/export. The programs are used here and nowhere else: nothing is shipped and nothing is added to Cordon's
+# dependencies.
+
+name: policy engines
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+    paths:
+      - "src/cordon_scanner/decide/export/**"
+      - "tests/unit/decide/export/**"
+      - "tests/kits/export_cases.py"
+      - "scripts/checks/policy_engines.py"
+      - "ci/policy-engines.json"
+      - ".github/workflows/policy-engines.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  engines:
+    name: policy engines (OPA and Cedar)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
+      - uses: actions/setup-python@e797f83bcb11b83ae66e0230d6156d7c80228e7c # v6.0.0
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - run: pip install --require-hashes -r ci/dev-requirements.txt && pip install --no-deps -e .
+      # A download whose SHA-256 or size is not the pinned one is deleted and fails the job here, before the
+      # program is unpacked or run. The script prints CORDON_OPA=<path> and CORDON_CEDAR=<path>.
+      - name: fetch the engines, each held to its pinned SHA-256
+        run: python scripts/checks/policy_engines.py ci/policy-engines.json "$RUNNER_TEMP/engines" >> "$GITHUB_ENV"
+      - name: the export tests, on the real engines
+        run: python -m pytest -q -p no:cacheprovider tests/unit/decide/export

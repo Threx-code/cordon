@@ -1930,6 +1930,7 @@
   "test_pickle_own_package.py": "detect/binary",
   "test_pin_bump.py": "repository/release",
   "test_policy_pins.py": "engine",
+  "test_policy_engines.py": "repository/release",
   "test_polyglot_noise.py": "detect/binary",
   "test_portability.py": "repository",
   "test_private_registries.py": "intel/registries",
