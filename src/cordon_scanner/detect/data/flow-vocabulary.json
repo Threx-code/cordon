@@ -1,0 +1,14 @@
+{
+  "probe": [
+    "sys.gettrace",
+    "ctypes.windll.kernel32.IsDebuggerPresent",
+    "inspector.url",
+    "sys.getprofile",
+    "process.debugPort"
+  ],
+  "agent_flags": [
+    "--dangerously-skip-permissions",
+    "--yolo",
+    "--trust-all-tools"
+  ]
+}

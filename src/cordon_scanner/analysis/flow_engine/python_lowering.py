@@ -12,6 +12,7 @@ import ast
 from typing import Any, ClassVar
 
 from cordon_scanner.analysis.flow_engine.ir import Function, Module, Op
+from cordon_scanner.analysis.python.pysyntax import PythonSyntax
 
 
 class PythonLowering:
@@ -21,7 +22,8 @@ class PythonLowering:
     def lower(cls, path: str, text: str) -> Module | None:
         """The module, or None when the file is not Python the interpreter reads."""
         try:
-            return _Builder(path, ast.parse(text)).build()
+            # Through the one guarded parse: a scanned file's own warnings never reach the user's output.
+            return _Builder(path, PythonSyntax.parse(text)).build()
         except (SyntaxError, ValueError, RecursionError, MemoryError):
             # S2: a file that does not parse, or nests deeper than the interpreter reads, is named in `Result.skipped`
             return None

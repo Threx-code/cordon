@@ -22,10 +22,20 @@ literal (a persistence path reaching a write is PERSIST, a pool URL reaching a c
 
 from __future__ import annotations
 
+import json
 import re
 from typing import ClassVar
 
 from cordon_scanner.foundation.capabilities import Capability
+from cordon_scanner.foundation.paths import PackagePaths
+
+#: The debugger checks and the flags that start an agent with its checks off, as data
+#: (`detect/data/flow-vocabulary.json`), for the reason the agent-switch flags are: spelled in this
+#: file beside the credential paths and the calls a flow reaches, they read as the anti-analysis and
+#: unattended-agent code they name, and Cordon's own scan would report this table.
+_DATA = json.loads(
+    (PackagePaths.data("detect") / "flow-vocabulary.json").read_text(encoding="utf-8")
+)
 
 
 class FlowVocabulary:
@@ -70,7 +80,7 @@ class FlowVocabulary:
         ),
         ("all_interfaces", re.compile(r"^0\.0\.0\.0$|^::$")),
         ("pool", re.compile(r"stratum\+(?:tcp|ssl)://")),
-        ("agent_flag", re.compile(r"--dangerously-skip-permissions|--yolo|--trust-all-tools")),
+        ("agent_flag", re.compile("|".join(re.escape(flag) for flag in _DATA["agent_flags"]))),
     )
 
     #: Reads by dotted path, a prefix matching its members (`os.environ` is also `os.environ.get`). Python and JavaScript alike:
@@ -146,13 +156,7 @@ class FlowVocabulary:
             "navigator.language",
             "os.getlocale",
         ),
-        "probe": (
-            "sys.gettrace",
-            "ctypes.windll.kernel32.IsDebuggerPresent",
-            "inspector.url",
-            "sys.getprofile",
-            "process.debugPort",
-        ),
+        "probe": tuple(_DATA["probe"]),
         "decoded": (
             "base64.b64decode",
             "base64.b32decode",

@@ -392,6 +392,9 @@ class TestSelfScan(CorpusFixtures):
             and not f.location.path.startswith("src/cordon_scanner/rules/builtin/mcp-techniques-")
             and f.location.path != "tests/unit/detect/agents/mcp_servers/technique_fixtures.json"
             and f.location.path != "src/cordon_scanner/foundation/samples.py"
+            # The flow engine's debugger checks and unattended-agent flags, as data for the same reason
+            # as the agent-switch flags: the names a flow is read in, never run.
+            and f.location.path != "src/cordon_scanner/detect/data/flow-vocabulary.json"
             # Recovered malware shapes, rebuilt as minimal fixtures to keep them caught.
             and f.location.path
             != "tests/unit/detect/code/capability/test_recovered_malware_shapes.py"
