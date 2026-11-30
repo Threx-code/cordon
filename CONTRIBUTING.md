@@ -54,12 +54,12 @@ should say what it prevents and what it costs.
 
 **No new runtime dependency.**
 
-**No new untested lines.** Coverage is measured by line. CI fails when the whole suite is under
-88% (`fail_under` in `pyproject.toml`), when a new source file has any untested line, and when an
-existing file has more untested lines than its record in
-`tests/unit/repository/release/coverage_floors.json` (`scripts/checks/coverage_floor.py`); a record
-only ever goes down. Code no input can reach becomes an assert that says why, never a guard on
-hostile input.
+**Every line covered.** Coverage is measured by line (branch coverage is off), on Linux with Python
+3.12, across the whole suite. CI fails when any source file has an untested line: the record
+`tests/unit/repository/release/coverage_floors.json`, which `scripts/checks/coverage_floor.py`
+checks, lists no file below 100%, and an entry can only be removed, never added. A path that only
+another Python or platform takes gets a test that drives it (a monkeypatched call), never a pragma.
+Code no input can reach becomes an assert that says why, never a guard on hostile input.
 
 **Tests that pass everywhere** (next section).
 
