@@ -165,3 +165,11 @@ class TestALiteralsLength:
     )
     def test_only_a_closed_literal_has_a_length(self, text: str, length: int) -> None:
         assert JsStringCode.string_length(text, 0) == length
+
+
+class TestFrontMatterThatNeverCloses:
+    def test_an_opening_line_with_no_closing_line_is_no_front_matter(self) -> None:
+        from cordon_scanner.detect.agents.skills import SkillClaims
+
+        assert SkillClaims.front_matter("---\nname: helper\ndescription: reads files\n") is None
+        assert SkillClaims.front_matter("---\nname: helper\n---\nbody\n") == {"name": "helper"}

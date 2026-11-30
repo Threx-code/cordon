@@ -1041,3 +1041,171 @@ class TestDerEdges:
         from cordon_scanner.detect.binary.modules.der import Encode
 
         assert Encode.pkcs1_wrap("no-such-digest", b"\x00" * 32) is None
+
+
+class KeyDer:
+    """Public keys and signatures built by hand from DER, for the paths a real certificate rarely takes."""
+
+    RSA_OID = bytes.fromhex("06092a864886f70d010101")
+    EC_OID = bytes.fromhex("06072a8648ce3d0201")
+    P256_OID = bytes.fromhex("06082a8648ce3d030107")
+    DSA_OID = bytes.fromhex("06072a8648ce380401")
+    ED25519_OID = bytes.fromhex("06032b6570")
+    # The two Mersenne primes 2^89 - 1 and 2^107 - 1: a 196-bit modulus, wide enough for PKCS #1 type-1 padding.
+    P, Q, E = (1 << 89) - 1, (1 << 107) - 1, 65537
+    N = P * Q
+    WIDTH = (N.bit_length() + 7) // 8
+    # The P-256 generator, a point on the curve.
+    GX = int("6b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c296", 16)
+    GY = int("4fe342e2fe1a7f9b8ee7eb4a7c0f9e162bce33576b315ececbb6406837bf51f5", 16)
+
+    @staticmethod
+    def integer(value: int) -> bytes:
+        from cordon_scanner.detect.binary.modules.der import Encode
+
+        body = value.to_bytes((value.bit_length() + 8) // 8 or 1, "big")
+        return Encode.wrap(0x02, body)
+
+    @staticmethod
+    def spki(algorithm: bytes, key: bytes) -> Tlv:
+        from cordon_scanner.detect.binary.modules.der import Encode
+
+        return Tlv.decode(
+            Encode.wrap(0x30, Encode.wrap(0x30, algorithm) + Encode.wrap(0x03, b"\x00" + key))
+        )
+
+    @classmethod
+    def rsa(cls, n: int | None = None, e: int | None = None) -> Tlv:
+        from cordon_scanner.detect.binary.modules.der import Encode
+
+        key = Encode.wrap(
+            0x30, cls.integer(cls.N if n is None else n) + cls.integer(cls.E if e is None else e)
+        )
+        return cls.spki(cls.RSA_OID + b"\x05\x00", key)
+
+    @classmethod
+    def signed(cls, block: bytes) -> bytes:
+        """`block` raised to the private exponent: what a signer with this key would send."""
+        d = pow(cls.E, -1, (cls.P - 1) * (cls.Q - 1))
+        return pow(int.from_bytes(block, "big"), d, cls.N).to_bytes(cls.WIDTH, "big")
+
+
+class TestPublicKeysAtTheirEdges:
+    def test_a_key_that_is_not_rsa_has_no_rsa_numbers(self) -> None:
+        from cordon_scanner.detect.binary.modules.x509 import PublicKey
+
+        other = KeyDer.spki(KeyDer.ED25519_OID, b"\x01" * 32)
+        assert PublicKey._rsa_params(other) is None
+        assert PublicKey.rsa_recover(other, b"\x01", exact=False) is None
+
+    def test_rsa_numbers_that_openssl_refuses_are_refused(self) -> None:
+        from cordon_scanner.detect.binary.modules.der import Encode
+        from cordon_scanner.detect.binary.modules.x509 import PublicKey
+
+        unused_bits = Tlv.decode(
+            Encode.wrap(
+                0x30,
+                Encode.wrap(0x30, KeyDer.RSA_OID + b"\x05\x00")
+                + Encode.wrap(0x03, b"\x01\x30\x00"),
+            )
+        )
+        assert PublicKey._rsa_params(unused_bits) is None
+        assert (
+            PublicKey._rsa_params(KeyDer.rsa(n=3, e=5)) is None
+        )  # the modulus no larger than the exponent
+        assert PublicKey._rsa_params(KeyDer.rsa(n=(1 << 3100) + 1, e=(1 << 70) + 1)) is None
+        assert PublicKey._rsa_params(KeyDer.rsa()) == (KeyDer.N, KeyDer.E)
+
+    def test_a_malformed_rsa_key_recovers_nothing(self) -> None:
+        from cordon_scanner.detect.binary.modules.der import Encode
+        from cordon_scanner.detect.binary.modules.x509 import PublicKey
+
+        truncated = Tlv.decode(
+            Encode.wrap(
+                0x30,
+                Encode.wrap(0x30, KeyDer.RSA_OID + b"\x05\x00")
+                + Encode.wrap(0x03, b"\x00\x30\x05\x02"),
+            )
+        )
+        assert PublicKey.rsa_recover(truncated, b"\x01", exact=False) is None
+
+    def test_rsa_recovery_refuses_what_openssl_refuses(self) -> None:
+        from cordon_scanner.detect.binary.modules.x509 import PublicKey
+
+        key, width = KeyDer.rsa(), KeyDer.WIDTH
+        payload = b"\xab" * 4
+        good = b"\x00\x01" + b"\xff" * (width - 3 - len(payload)) + b"\x00" + payload
+        assert PublicKey.rsa_recover(key, KeyDer.signed(good), exact=True) == payload
+        assert (
+            PublicKey.rsa_recover(key, b"\x01" * (width + 1), exact=False) is None
+        )  # longer than the modulus
+        assert (
+            PublicKey.rsa_recover(key, b"\x01" * (width - 1), exact=True) is None
+        )  # not as long as it
+        assert (
+            PublicKey.rsa_recover(key, KeyDer.N.to_bytes(width, "big"), exact=True) is None
+        )  # not below it
+        wrong_type = b"\x00\x02" + good[2:]
+        assert PublicKey.rsa_recover(key, KeyDer.signed(wrong_type), exact=True) is None
+        all_padding = b"\x00\x01" + b"\xff" * (width - 2)
+        assert PublicKey.rsa_recover(key, KeyDer.signed(all_padding), exact=True) is None
+        short_padding = b"\x00\x01" + b"\xff" * 7 + b"\x00" + b"\xab" * (width - 10)
+        assert PublicKey.rsa_recover(key, KeyDer.signed(short_padding), exact=True) is None
+
+    def test_a_digest_rsa_cannot_sign_with_is_refused(self) -> None:
+        from cordon_scanner.detect.binary.modules.x509 import PublicKey
+
+        assert not PublicKey.verifies(KeyDer.rsa(), "no-such-digest", b"\x00" * 32, b"\x01")
+
+    def test_an_ecdsa_signature_not_in_its_one_encoding_is_refused(self) -> None:
+        from cordon_scanner.detect.binary.modules.der import Encode
+        from cordon_scanner.detect.binary.modules.x509 import PublicKey
+
+        point = b"\x04" + KeyDer.GX.to_bytes(32, "big") + KeyDer.GY.to_bytes(32, "big")
+        key = KeyDer.spki(KeyDer.EC_OID + KeyDer.P256_OID, point)
+        minimal = Encode.wrap(0x30, KeyDer.integer(5) + KeyDer.integer(7))
+        assert not PublicKey.verifies(
+            key, "sha256", b"\x00" * 32, minimal + b"\x00"
+        )  # bytes after it
+        body = KeyDer.integer(5) + KeyDer.integer(7)
+        long_form = b"\x30\x81" + bytes([len(body)]) + body
+        assert not PublicKey.verifies(
+            key, "sha256", b"\x00" * 32, long_form
+        )  # a length not in its shortest form
+
+    def test_a_dsa_key_that_does_not_check_is_refused(self) -> None:
+        from cordon_scanner.detect.binary.modules.der import Encode
+        from cordon_scanner.detect.binary.modules.x509 import PublicKey
+
+        params = Encode.wrap(0x30, KeyDer.integer(23) + KeyDer.integer(11) + KeyDer.integer(4))
+        key = KeyDer.spki(KeyDer.DSA_OID + params, KeyDer.integer(8))
+        signature = Encode.wrap(0x30, KeyDer.integer(3) + KeyDer.integer(5))
+        assert not PublicKey.verifies(key, "sha256", b"\x00" * 32, signature)
+
+    def test_a_key_of_an_unknown_algorithm_verifies_nothing(self) -> None:
+        from cordon_scanner.detect.binary.modules.x509 import PublicKey
+
+        other = KeyDer.spki(KeyDer.ED25519_OID, b"\x01" * 32)
+        assert not PublicKey.verifies(other, "sha256", b"\x00" * 32, b"\x01")
+
+
+class TestIssuerEdges:
+    def test_an_issuer_whose_key_cannot_be_read_ends_the_chain(self) -> None:
+        from cordon_scanner.detect.binary.modules.x509 import Certificate
+
+        broken = object.__new__(Certificate)
+        broken.spki = Tlv.decode(b"\x30\x00")
+        assert not broken._key_loadable()
+        unknown = object.__new__(Certificate)
+        unknown.spki = KeyDer.spki(KeyDer.ED25519_OID, b"\x01" * 32)
+        assert not unknown._key_loadable()
+
+    def test_an_authority_serial_that_is_not_the_issuers_is_no_match(self) -> None:
+        from cordon_scanner.detect.binary.modules.x509 import Certificate
+
+        subject, issuer = object.__new__(Certificate), object.__new__(Certificate)
+        subject.authority_key_id = (None, None, 5)
+        issuer.subject_key_id, issuer.serial = None, 6
+        assert not subject.authority_matches_of(issuer)
+        issuer.serial = 5
+        assert subject.authority_matches_of(issuer)

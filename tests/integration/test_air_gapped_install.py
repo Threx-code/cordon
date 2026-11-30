@@ -18,8 +18,8 @@ import pytest
 
 from cordon_scanner.engine.bundle import Bundle
 from cordon_scanner.intel.provenance._ed25519_signer import Ed25519Signer
+from support import ROOT
 
-ROOT = Path(__file__).resolve().parents[2]
 BACKEND = ROOT / "scripts" / "backend"
 
 #: Runs in every interpreter of the installed environment: every way of reaching a network is recorded, then allowed to
@@ -128,7 +128,7 @@ class TestAnAirGappedInstall:
     @staticmethod
     def attempts(environment: dict[str, str]) -> list[str]:
         log = Path(environment["CORDON_NET_LOG"])
-        return log.read_text().split() if log.exists() else []
+        return log.read_text(encoding="utf-8").split() if log.exists() else []
 
     def test_the_recorder_does_see_an_attempt_to_resolve_a_name(self, site, environment) -> None:
         AirGap.run(

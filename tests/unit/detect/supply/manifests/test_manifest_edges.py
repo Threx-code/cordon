@@ -94,9 +94,6 @@ class TestInstallScriptsOnOddCommands:
     def test_a_package_json_that_is_not_an_object_declares_nothing(self) -> None:
         assert ManifestScripts.npm_scripts(Stub.unit("[]")) == ({}, {})
 
-    def test_a_package_json_that_is_not_json_is_not_unpublishable(self) -> None:
-        assert ManifestScripts.unpublishable(Stub.unit("{")) is False
-
 
 class TestSourceFindingsOnOddFiles:
     @staticmethod

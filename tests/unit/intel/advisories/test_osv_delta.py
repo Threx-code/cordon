@@ -274,3 +274,15 @@ class TestTheFetchItself:
         )
         changes, complete = OsvDelta.changed_since("npm", 0.0)
         assert complete is False and changes
+
+
+class TestARefreshThatDidNotReachTheStart:
+    def test_an_ecosystem_with_too_many_changes_says_to_sync(self, monkeypatch, tmp_path) -> None:
+        monkeypatch.setattr(osv_delta, "ENABLED", True)
+        monkeypatch.setattr(OsvDelta, "state_dir", staticmethod(lambda: tmp_path / "delta"))
+        monkeypatch.setattr(
+            OsvDelta, "refresh_ecosystem", staticmethod(lambda ecosystem, start: (0, False))
+        )
+        result = OsvDelta.refresh(0.0, now=1_000.0)
+        assert result.through == 0.0
+        assert "advisories sync" in result.error

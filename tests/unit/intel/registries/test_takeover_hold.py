@@ -212,3 +212,17 @@ class TestAPopularNameSkipsOnlyLookAlikeChecks:
         for relative in ("detect/supply/release_diff.py", "sources/previous.py"):
             text = (root / relative).read_text(encoding="utf-8")
             assert "PopularPackageNames" not in text and "EstablishedPackageNames" not in text
+
+
+class TestAReleaseTimeWithNoZone:
+    def test_a_naive_publish_time_is_read_as_utc(self) -> None:
+        from datetime import UTC, datetime, timedelta
+        from types import SimpleNamespace
+
+        from cordon_scanner.detect.supply.registries.takeover_hold import TakeoverHold
+
+        now = datetime(2026, 11, 30, 12, 0, tzinfo=UTC)
+        fresh = SimpleNamespace(published=(now - timedelta(hours=1)).replace(tzinfo=None))
+        old = SimpleNamespace(published=datetime(2000, 1, 1))
+        assert TakeoverHold._inside(fresh, now) is True  # type: ignore[arg-type]
+        assert TakeoverHold._inside(old, now) is False  # type: ignore[arg-type]

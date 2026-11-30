@@ -213,3 +213,14 @@ class TestOrganisationPolicies:
         monkeypatch.setenv("CORDON_POLICY", str(policy))
         config = ConfigResolver.resolve(root=tmp_path / "project")
         assert [p.source for p in config.provenance if p.key == "policy"] == ["$CORDON_POLICY"]
+
+
+class TestRestrictedYamlTopLevel:
+    def test_a_top_level_that_is_not_a_mapping_is_refused(self) -> None:
+        from cordon_scanner.foundation.formats.restricted_yaml import (
+            RestrictedYamlParser,
+            _YamlError,
+        )
+
+        with pytest.raises(_YamlError, match="top level must be a mapping"):
+            RestrictedYamlParser._load_yaml_subset("- a\n- b\n", source="list.yml")

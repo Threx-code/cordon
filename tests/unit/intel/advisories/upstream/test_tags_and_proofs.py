@@ -85,6 +85,29 @@ class TestTheTagListing:
         Server.answer(monkeypatch, [advert, Server.Response(listing)])
         assert TagInference.refs(REPO) == {"v1": "f" * 40}
 
+    def test_a_classic_advertisement_lists_tags_with_annotated_ones_peeled(
+        self, monkeypatch
+    ) -> None:
+        tag_object, peeled, light = "a" * 40, "b" * 40, "c" * 40
+        lines = [
+            f"{tag_object} refs/tags/v1\n",
+            f"{peeled} refs/tags/v1^{{}}\n",
+            f"{light} refs/tags/v2\n",
+            f"{'d' * 40} refs/heads/main\n",
+        ]
+        body = (
+            b"001e# service=git-upload-pack\n0000"
+            + b"".join(GitFetch._pkt(line) for line in lines)
+            + b"0000"
+        )
+        advert = Server.Response(
+            body,
+            "application/x-git-upload-pack-advertisement",
+            f"{REPO}.git/info/refs?service=git-upload-pack",
+        )
+        Server.answer(monkeypatch, [advert])
+        assert TagInference.refs(REPO) == {"v1": peeled, "v2": light}
+
     def test_an_ls_refs_answer_over_the_bound_is_refused(self, monkeypatch) -> None:
         Server.answer(monkeypatch, [Server.Response(b"0000" * 4)])
         monkeypatch.setattr(TagInference, "MAX_REFS_BYTES", 4)
