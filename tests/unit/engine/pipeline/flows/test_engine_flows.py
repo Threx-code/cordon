@@ -8,7 +8,7 @@ from typing import Any, ClassVar
 
 from cordon_scanner.detect.base import FileUnit
 from cordon_scanner.detect.binary.modules.scanner_facts.package import Package
-from cordon_scanner.engine.pipeline.engine_flows import EngineFlows
+from cordon_scanner.engine.pipeline.flows.engine_flows import EngineFlows
 from cordon_scanner.foundation.content import FileContent
 
 

@@ -31,7 +31,7 @@ from cordon_scanner.detect.base import (
     FileUnit,
     ScanContext,
 )
-from cordon_scanner.engine.pipeline.engine_flows import EngineFlows
+from cordon_scanner.engine.pipeline.flows.engine_flows import EngineFlows
 from cordon_scanner.engine.pipeline.history import History
 from cordon_scanner.foundation.errors import SourceError
 
