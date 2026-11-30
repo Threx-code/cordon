@@ -282,7 +282,7 @@ class WindowPass:
         windows rather than its prefix (which is cut inside a statement and does not parse): `parses`
         when every window parses and the windows cover the file, else the first window that does not
         (a reading of it counts as a gap: its text is a window, not the file). A file that does not parse
-        and carries an act token in ANY window stays a gap, as the file as a whole would (cordon-47). None
+        and carries an act token in ANY window stays a gap, as the file as a whole would. None
         when `unit` is not a windowed Python file, or the file could not be read again as the same file,
         or the scan's stream total (`budget`) does not cover reading it again."""
         content = unit.content

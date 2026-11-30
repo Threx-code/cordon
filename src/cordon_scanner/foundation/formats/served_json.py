@@ -71,7 +71,7 @@ class ServedJson:
         a worker's answer is decoded, since CPython's decoder recurses per level. A character walk:
         on the facts a worker returns, dense with short strings, it measured 0.81 s per 20,000 against
         1.35 s for visiting only quotes and brackets (`deeper_than`'s way, kept where stopping early
-        on hostile nesting is the point), 4 Nov."""
+        on hostile nesting is the point)."""
         deepest = level = 0
         quoted = escaped = False
         for char in text:
@@ -101,7 +101,7 @@ class ServedJson:
         cost. Linear: each search starts past the last, and a string's end is found by `str.find`.
 
         The bound is ours, not the decoder's: CPython 3.14 decodes nesting that 3.11 to 3.13 refuse
-        with RecursionError, so a limit left to the decoder gave one file two outcomes (4 Nov)."""
+        with RecursionError, so a limit left to the decoder gave one file two outcomes."""
         level = position = 0
         while match := ServedJson._TOKEN.search(text, position):
             char, position = match.group(), match.end()

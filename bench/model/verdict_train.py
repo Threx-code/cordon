@@ -307,7 +307,7 @@ class VerdictTrain:
             # it as a floor keeper is circular. Drop it from every training row's findings -> excluded
             # from the floor (it is already not a feature, via VerdictFeatures.is_code). Intent
             # (LATER_RULES / SUSPECT.INTENT.UNEXPLAINED_EFFECT) is kept: a separate serve-time stage
-            # computed by the same build, so it is legitimate evidence (data-and-measurement team, 2026-10-26).
+            # computed by the same build, so it is legitimate evidence.
             row["findings"] = [f for f in row["findings"] if f[0] != VerdictFeatures.OWN_RULE]
             features = cls.evidence(row, record=not overridden)
             rules = {k[2:]: v for k, v in features.items() if k.startswith("r:") and "#" not in k}
@@ -477,7 +477,7 @@ class VerdictTrain:
         # A share of what the line can reach: a content-free sample (a name, an intel record, no
         # code) is blocked by the floor or not at all, whatever the line. Asking the line for a
         # share of ALL malware it cannot reach would drive it to the bottom of the grid and block a
-        # fifth of benign packages (2026-11-13 first fit: 19.4% benign at 96.1% malware).
+        # fifth of benign packages (the first fit: 19.4% benign at 96.1% malware).
         reachable = sum(1 for r in malware if blocks(r, float(grid[0])))
         need = recall * reachable
         lo, hi = 0, len(grid) - 1
@@ -850,7 +850,7 @@ class VerdictTrain:
         unstable = cls.unstable(a.version_check) if a.version_check else set()
         if unstable:
             # A feature the scanner computes differently now than when these scans were made
-            # teaches the model the scanner's version, not malware (round 1, 2026-10-19: benign
+            # teaches the model the scanner's version, not malware (round 1: benign
             # scans without `import_files`, malware scans with it -> 64% of benign npm blocked).
             print(f"dropped {len(unstable)} version-unstable features: {sorted(unstable)[:40]}")
             for r in data:
@@ -986,7 +986,7 @@ class VerdictTrain:
         def matrix(rows):
             if a.learner == "lightgbm":
                 # Sparse: the package-wide code features run to six figures of columns, and a
-                # dense table of them is what capped the code budget (2026-11-13 width study).
+                # dense table of them is what capped the code budget (the width study).
                 from scipy import sparse
 
                 cols, vals, ptr = [], [], [0]
@@ -1263,7 +1263,7 @@ class VerdictTrain:
                 area_malware = [r for r in work if r["label"] and r["area"] == area]
                 if len(area_malware) < cls.RECALL_LINE_MIN:
                     # Too few samples to place a line by recall: "98% of two" is the bottom of the
-                    # grid (2026-11-13: 371 MCP-shaped benign PyPI units blocked on 2 malware). Such
+                    # grid (371 MCP-shaped benign PyPI units blocked on 2 malware). Such
                     # an area answers to the strictest line measured (set below).
                     thin_areas.add(area)
                     continue

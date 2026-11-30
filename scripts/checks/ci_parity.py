@@ -2,7 +2,7 @@
 """What CI will say about this commit, said before the push. Run by `scripts/checks/prepush.sh`.
 
 The steps are read from the workflows that hold them (`WORKFLOWS`) and run as written, rather than restated
-here: a restated copy drifts, and on 8 October 2026 the release's self-scan had drifted from
+here: a restated copy drifts, and the release's self-scan had drifted from
 CI's and blocked 0.6.0 after CI was green. Around them sit the checks for what CI found only on
 another platform: `scripts/checks/portability.py` (Windows code pages and paths, POSIX-only imports,
 CRLF), the generated tutorials rendered under a runner's environment, and every Dockerfile's
@@ -37,7 +37,7 @@ import yaml
 ROOT = next(
     (p for p in (Path.cwd(), *Path.cwd().parents) if (p / "src" / "cordon_scanner").is_dir()), None
 ) or sys.exit("run this from inside the Cordon repository")
-#: The workflows the jobs below are read from: one ci.yml until 5 Nov, split then into checks.yml,
+#: The workflows the jobs below are read from: one ci.yml, split then into checks.yml,
 #: latency.yml and one file per platform. Reading only ci.yml after the split, every job was "not
 #: found" and the release's self-scan ran nowhere before the tag, which it then blocked.
 WORKFLOWS = tuple(

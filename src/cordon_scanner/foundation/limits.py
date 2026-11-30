@@ -157,7 +157,7 @@ class Limits:
     place a scan's answer can, on a starved machine, change with load, and then
     only to incomplete (``OPERATIONAL.SCAN.TIMEOUT``), never to a pass. Real scans
     sit well inside it: the heaviest measured unit, Sifchain/sifnode (7,230
-    dependencies), takes 124 s quiet on one core, 14% of 900 s (2026-10-31); the
+    dependencies), takes 124 s quiet on one core, 14% of 900 s; the
     same unit took 1,369 s on a heavily loaded machine."""
 
     # -- Archives ----------------------------------------------------------

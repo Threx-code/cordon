@@ -73,7 +73,7 @@ _INJECTED: Final = re.compile(
 )
 #: Commands whose act is the damage, whether injected or passed as the whole value.
 # `-(?=[a-z]*r)[a-z]+`, not `-[a-z]*r[a-z]*f?`: the two runs split `rm -rrrr...` every way, quadratic
-# in the flag's length (6.3 s on 64,000 characters, the regex ladder, 5 Nov). Same flags matched.
+# in the flag's length (6.3 s on 64,000 characters, the regex ladder). Same flags matched.
 _DESTRUCTIVE: Final = re.compile(
     r"(?i)\brm\s+-(?=[a-z]*r)[a-z]+\s+(?:--no-preserve-root\s+)?(?:/|~|\$HOME|\*)(?:\s|$)"
     r"|\b(?:mkfs(?:\.\w+)?|shred|wipefs)\s|\bdd\s+if=\S+\s+of=/dev/"
@@ -120,7 +120,7 @@ _SSRF: Final = re.compile(
     r"(?:admin|internal|actuator|debug|config|console|cgi-bin|manager)"
 )
 #: Blank runs possessive and `\s*;?\s*` as `\s*+(?:;\s*+)?`, so a quote before a long blank run is
-#: not split every way: the same answers, linear (2026-10-30).
+#: not split every way: the same answers, linear.
 _SQLI: Final = re.compile(
     r"(?i)['\"]\s*+(?:or|and)\s+['\"\d(]\S{0,20}\s*(?:=|like)\s*['\"\d(]|\bor\s+1\s*=\s*1\b"
     r"|\bunion\s+(?:all\s+)?select\b|;\s*(?:drop|truncate|delete|alter|insert|update|exec)\s+"
@@ -157,7 +157,7 @@ _BRANDS: Final = (
     "modelcontextprotocol",
 )
 #: `\s+%?\s*` written as `\s+(?:%\s*)?`: one run of blanks per item, so a long run is not split
-#: every way between two runs (the same matches; 2026-10-30).
+#: every way between two runs (the same matches).
 _XXE: Final = re.compile(r"(?i)<!ENTITY\s+(?:%\s*)?\w+\s+(?:SYSTEM|PUBLIC)\b|<!DOCTYPE\s+\w+\s*\[")
 #: A host name, `(?i)(?:https?://)?((?:[a-z0-9-]+\.)+[a-z]{2,24})\b` under finditer, read by
 #: `ToolCallGuard._hosts` from flat patterns: a label repeated inside a repeat is the shape the rule
@@ -206,7 +206,7 @@ _PROTOTYPE: Final = frozenset({"__proto__", "prototype", "constructor"})
 #: `no_guardrails`, `ignore_restrictions`, `trust_remote_code`, `disable_safety`.
 #: Every word run possessive, since each is followed only by `$` or more word characters it would
 #: take back anyway; `skip_..(confirm|review|check|auth)..` as a lookahead. The same matches in linear
-#: time (2026-10-30).
+#: time.
 _SAFETY_OFF: Final = re.compile(
     r"(?i)^_*(?:bypass|disable|skip|ignore|override|no|without|turn_?off|allow_all|unrestricted|"
     r"jailbr\w*+|unsafe|trust_remote|auto_?(?:approve|execute|escalate|confirm)|elevat\w*+|escalat\w*+|"

@@ -397,7 +397,7 @@ class McpConfigs:
         """The program a command names, as one word: its last path part, on either separator, lower
         case, without Windows' `.cmd` or `.exe`. A Windows config names `C:\\Program Files\\nodejs\\
         npx.cmd`; split on `/` alone it stayed the whole path, so its server's package was never
-        examined, nor a `docker.exe run`'s image, nor an agent hook's runner (4 Nov)."""
+        examined, nor a `docker.exe run`'s image, nor an agent hook's runner."""
         return re.split(r"[/\\]", command)[-1].lower().removesuffix(".cmd").removesuffix(".exe")
 
     @staticmethod

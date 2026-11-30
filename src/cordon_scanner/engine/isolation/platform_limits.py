@@ -18,7 +18,7 @@ the wall backstop.
   that as `Reason.CPU` from the worker's user time (`JobLimits.user_time_of`), the figure the
   system documents checking, not from the exit code: the code it gives a process ended at a
   per-process time limit is not documented (ERROR_NOT_ENOUGH_QUOTA is the job-wide limit's), and
-  on Windows CI it was not that one (2026-11-14).
+  on Windows CI it was not that one.
 
 Standard library only (ctypes), as everything in the scanner is.
 """
@@ -135,7 +135,7 @@ class JobLimits:
         """kernel32 with every function this class calls declared. Undeclared, ctypes passes and
         returns a HANDLE as a 32-bit int: GetCurrentProcess's pseudo-handle (-1) comes back
         truncated, AssignProcessToJobObject then names no process, fails, and the worker runs
-        with no limit at all (S8's Windows CI, 2026-11-10: a 2 GB allocation went through)."""
+        with no limit at all (S8's Windows CI: a 2 GB allocation went through)."""
         if "kernel32" not in cls._dlls:
             dll = ctypes.WinDLL("kernel32", use_last_error=True)  # type: ignore[attr-defined]
             handle, dword, address = ctypes.c_void_p, ctypes.c_uint32, ctypes.c_void_p

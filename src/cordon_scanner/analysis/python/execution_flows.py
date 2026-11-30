@@ -286,7 +286,7 @@ class ExecutionFlows(AnalyzerCore):
             return
         # A runner -- a helper that starts a parameter -- depends on nothing found below, and with
         # none the pass finds nothing: looked for first, so a file with no such helper (most) is
-        # done before the two rounds of fetchers (measured 2026-10-31: 2.8 s of
+        # done before the two rounds of fetchers (measured: 2.8 s of
         # azure_storage_blob's 8.8 s of Python analysis was this pass).
         runners = self._helper_runners(functions)
         if not runners:

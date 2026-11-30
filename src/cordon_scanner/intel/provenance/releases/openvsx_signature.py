@@ -10,7 +10,7 @@ and those of each file in it) and an empty `.signature.p7s` (the name VS Code lo
 2. the signature verifies over the package that was fetched;
 3. the manifest, which is not signed on its own, agrees with the package's size and hash (a consistency check, not a proof).
 
-What this does not prove: the pinned key was read from Open VSX itself (on 2026-11-26; it is not published anywhere else that was
+What this does not prove: the pinned key was read from Open VSX itself (it is not published anywhere else that was
 found), so a registry that was already hostile then would have been trusted. What it does prove is that a package now served was
 signed by the key Open VSX held at that time: a later swap of a package, or of the key, is caught.
 

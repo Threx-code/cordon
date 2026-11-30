@@ -462,7 +462,7 @@ class Taint(Sinks):
             return out
         return whole
 
-    #: The labels field sensitivity narrows (item 59, the fallback cordon-47 set): what a reply makes
+    #: The labels field sensitivity narrows (the fallback for an unknown field): what a reply makes
     #: run. Every other label -- a credential, the identity, the environment -- reaches a read of any
     #: field of the object holding it, as before: over-approximating what is sent is the safe side.
     NARROWED: ClassVar[frozenset[str]] = frozenset({"network_response", "decoded"})

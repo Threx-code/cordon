@@ -44,7 +44,7 @@ class CredentialSweep:
     #: file cannot match there, so a file holding fewer than `SWEEP_MIN` of them is no sweep, found
     #: by a substring test without running a pattern. Most of the patterns open with a lookbehind,
     #: which the regular expression engine cannot skip ahead to, so each tested every character
-    #: of every file: 1.2 s of alembic's warm scan (measured 2026-10-31).
+    #: of every file: 1.2 s of alembic's warm scan.
     LITERALS: ClassVar[dict[str, str]] = {
         "ssh": ".ssh/",
         "aws": ".aws/credentials",

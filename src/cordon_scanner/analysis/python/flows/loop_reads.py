@@ -2,7 +2,7 @@
 
 `for chunk in r.iter_content(8192)`, `for line in resp`, `async for part in r.content.iter_chunked(n)`:
 each chunk is the download as much as `r.content` is, so the loop's names join the fetched names
-(runtimeutils, 2026-11-10: a stream written to disk a chunk at a time, then started, raised
+(runtimeutils: a stream written to disk a chunk at a time, then started, raised
 nothing). Run to a fixed point, bounded: a loop over a loop's chunks is the same download.
 """
 

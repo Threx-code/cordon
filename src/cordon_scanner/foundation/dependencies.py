@@ -100,7 +100,7 @@ PROVENANCE_ECOSYSTEMS: Final = frozenset(
         "vscode",
     }
 )
-#: Registries whose own documentation, read on 2026-11-25, states no build-provenance attestation or signature a client can fetch and verify
+#: Registries whose own documentation states no build-provenance attestation or signature a client can fetch and verify
 #: for a released package. Each reason names what was read; a registry that begins to publish one moves out of this table into
 #: `PROVENANCE_ECOSYSTEMS`. (A registry that publishes something not yet verified here is NOT in this table: it is an owed feature.)
 PROVENANCE_NOT_PUBLISHED: Final = MappingProxyType(

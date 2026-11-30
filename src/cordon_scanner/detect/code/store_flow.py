@@ -215,7 +215,7 @@ class StoreFlow:
 
 
 class PythonStoreFlow:
-    """`StoreFlow.reaches` for a Python file, by value, on `ScopedTaint` (review 2026-11-10).
+    """`StoreFlow.reaches` for a Python file, by value, on `ScopedTaint`.
 
     The store's value is what an expression on a store line yields, or what a name imported on
     one gives (`import browser_cookie3` there, `browser_cookie3.chrome()` anywhere). It is carried

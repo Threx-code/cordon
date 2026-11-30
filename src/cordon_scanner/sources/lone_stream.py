@@ -2,7 +2,7 @@
 
 `ArchiveReader.extract` sent every compressed stream to the tar reader, so a gzip of one file failed
 as "not a readable archive" and was reported unread: `scr-database` 1.0.0's 956,126-byte
-`scr-database.sql.gz` was never decompressed (the npm reading screen, 1 Nov). Read here through the
+`scr-database.sql.gz` was never decompressed (the npm reading screen). Read here through the
 same metered stream a tar is read through (`_BudgetedStream`), so the expansion cap, the total
 budget and the deadline hold exactly as they do for a tar.
 

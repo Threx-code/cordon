@@ -131,7 +131,7 @@ DECLARED_RULES: tuple[DeclaredRule, ...] = (
     DeclaredRule(
         id="SUSPECT.BINARY.KEYLOGGER.001",
         title="Committed binary imports keyboard-capture and network calls",
-        # HIGH from 3 Nov: 12 bar-1 misses carried it at MEDIUM (3 families), 0 benign units of
+        # HIGH: 12 bar-1 misses carried it at MEDIUM (3 families), 0 benign units of
         # 36,231 carried it at all.
         severity=Severity.HIGH,
         confidence=Confidence.MEDIUM,
@@ -160,7 +160,7 @@ DECLARED_RULES: tuple[DeclaredRule, ...] = (
         id="SUSPECT.BINARY.CHAT_ENDPOINT.001",
         title="Compiled module names a chat bot's or webhook's API",
         # 0 of 704 benign wheels with native modules, in their bytes or their inflated zlib string
-        # tables (16,274 gate + bench, 2026-11-11/12).
+        # tables (16,274 gate + bench).
         severity=Severity.HIGH,
         confidence=Confidence.MEDIUM,
         category=Category.SUSPICIOUS,

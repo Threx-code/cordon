@@ -319,7 +319,7 @@ CI_RULES: tuple[ConfigRule, ...] = (
         ),
         severity=Severity.HIGH,
         confidence=Confidence.HIGH,
-        # Measured (CDI, 2026-10-22): 0 of 18,062 benign repositories' 81,662 workflow files,
+        # Measured (CDI): 0 of 18,062 benign repositories' 81,662 workflow files,
         # where the same self-named form appears 561 times outside a request (`env:` mappings).
         category=Category.MALICIOUS,
         pattern=SECRET_IN_REQUEST,
@@ -346,7 +346,7 @@ CI_RULES: tuple[ConfigRule, ...] = (
         ),
         severity=Severity.HIGH,
         confidence=Confidence.HIGH,
-        # Measured (CDI, 2026-10-23): 0 of 81,662 benign workflow files (18,062 repositories).
+        # Measured (CDI): 0 of 81,662 benign workflow files (18,062 repositories).
         category=Category.MALICIOUS,
         pattern=SCHEDULED_FETCH_RUN,
         paths=CI_PATHS,
@@ -368,7 +368,7 @@ CI_RULES: tuple[ConfigRule, ...] = (
         ),
         severity=Severity.HIGH,
         confidence=Confidence.HIGH,
-        # Measured (CDI, 2026-10-22): 11 benign repositories search for these formats (their
+        # Measured (CDI): 11 benign repositories search for these formats (their
         # own secret scanning); none sends a variable from the same step.
         category=Category.MALICIOUS,
         pattern=CREDENTIAL_FORMAT_SEARCH,

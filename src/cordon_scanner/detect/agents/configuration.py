@@ -523,7 +523,7 @@ class AgentSafeguards:
         the ones distinctive alone, and the generic ones with the agent that gives them their meaning,
         each pair read on one line. Data, for the reason the import groups and the chat endpoints are:
         `CAP.AGENT.UNATTENDED.001` finds these flags in any code, so spelled in this file they read
-        as the launch they describe (the self-scan said so on 2026-11-17); a test holds the table to
+        as the launch they describe; a test holds the table to
         the rule's own patterns."""
         table = ScannedJson.loads(
             (PackagePaths.data("detect") / "agent-switch-flags.json").read_text(encoding="utf-8")

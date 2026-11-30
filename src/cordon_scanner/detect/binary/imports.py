@@ -381,7 +381,7 @@ class ImportCapabilities:
             out.append(("SUSPECT.BINARY.KEYLOGGER.001", f"imports {named('keylog', 'network')}"))
         # A compiled module that names a chat bot's or a webhook's API: what it sends goes to a
         # channel its author reads, and compiling it keeps the address from the source a reviewer
-        # reads. 0 of 704 benign wheels with native modules carry one (2026-11-11).
+        # reads. 0 of 704 benign wheels with native modules carry one.
         endpoints = [e for e in ImportCapabilities.chat_endpoints() if e in strings] or [
             e
             for e in ImportCapabilities.chat_endpoints()

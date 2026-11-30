@@ -137,7 +137,7 @@ class PairTerms:
     """A pair record as the terms a change detector is made of: the scanner's own vocabulary of change, no identity."""
 
     #: Change kinds the detectors may not use. The publisher flag is withheld: the term policy (LL-66) keeps publishers to
-    #: stratification, and whether a bare 'the publisher changed' flag is allowed is for the lead to decide.
+    #: stratification; whether a bare 'the publisher changed' flag is allowed is left open.
     WITHHELD: ClassVar[frozenset[str]] = frozenset({"publisher"})
 
     @staticmethod

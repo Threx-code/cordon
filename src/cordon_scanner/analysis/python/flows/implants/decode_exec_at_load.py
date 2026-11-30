@@ -7,7 +7,7 @@ cannot be read until it runs: the standard second stage of an obfuscated loader.
 ordinary (a bundled asset, an embedded key), and so is `exec` alone (a plugin system); it is the
 decoded value reaching the code-running call, at load, that is reported.
 
-Measured at the flow (14 Nov, the 0.8.0 combined gate's rows): in a package's top-level
+Measured at the flow (the 0.8.0 combined gate's rows): in a package's top-level
 `__init__.py` it newly catches 5 half-A PyPI malware the rules passed, for 0 of 16,663 benign
 packages the rules passed, selected on one half and held on the other. What runs at load is what
 `FetchRunAtLoad` reads (module level, class bodies, the helpers the module level calls, a function

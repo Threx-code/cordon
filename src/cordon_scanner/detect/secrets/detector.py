@@ -790,7 +790,7 @@ class SecretDetector(BaseDetector):
             #
             # The credential's own line, not the file's longest: one long line anywhere,
             # written by whoever wrote the file, lowered every credential in it (the fail-open
-            # audit, 3 Nov: an appended line takes corpus/malicious/secret-split-literal's three
+            # audit: an appended line takes corpus/malicious/secret-split-literal's three
             # tokens below the gate). In a bundle the credential sits inside the long line.
             or SecretDetector._line_length(content, line) > MINIFIED_LINE
         )

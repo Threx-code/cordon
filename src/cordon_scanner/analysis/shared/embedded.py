@@ -134,7 +134,7 @@ class EmbeddedCommands:
         client, and does not bind the name to `child_process` -- a local module called `ssh` is
         still the local module.
 
-        Granted on a match and an absence (note 18 §6, amended 11-12): the SSH library is read in
+        Granted on a match and an absence (note 18 §6, amended): the SSH library is read in
         the raw text only, so a decoded spelling never earns the excuse; the binding to
         `child_process` withholds it in any reading of the file's language, so
         `require('\\x63hild_process')` does."""

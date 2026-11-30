@@ -545,7 +545,7 @@ class DropPointLoot:
         if any(h.rule_id in cls.SENT_FACTS for h in hits):
             return []
         if any(cls._is_an_address(content, h) for h in hits if h.rule_id == cls.LABEL_RULE):
-            return []  # a fixed public address is the rule's core shape (cordon-a0, 11-13)
+            return []  # a fixed public address is the rule's core shape
         egress = [
             h.line
             for h in hits

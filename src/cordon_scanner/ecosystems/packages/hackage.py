@@ -749,7 +749,7 @@ class HackageEcosystem(BaseEcosystem):
     def claims_manifest(self, content: FileContent, paths: Collection[str]) -> bool:
         """Whether this file is Hackage's, in view of the tree's paths: a stack.yaml only when it
         names a snapshot or sits beside a .cabal, package.yaml or stack.yaml.lock (stackpack 0.1.1's
-        tool registry named stack.yaml failed a PyPI sdist closed, census 2026-11-07). With no
+        tool registry named stack.yaml failed a PyPI sdist closed). With no
         paths given, claimed as before."""
         if content.basename != "stack.yaml" or not paths:
             return True

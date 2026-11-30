@@ -1,5 +1,5 @@
 """A program the file carries as plain source, written out and started in the background with its
-output thrown away (fresh 11-12: qzc690382 and qzc690385 1.0.0).
+output thrown away (fresh: qzc690382 and qzc690385 1.0.0).
 
 Their setup.py holds a server as a string literal, writes it to a file with a made-up extension and
 starts it with `subprocess.Popen(..., start_new_session=True, stdout=DEVNULL, stderr=DEVNULL)` at

@@ -1,4 +1,4 @@
-"""The name a private package leaves the tenant under (design spec 22.2 Q1, settled by cordon-a0).
+"""The name a private package leaves the tenant under (design spec 22.2 Q1).
 
 `canonical_id` is plain and never changes. A name that belongs to one tenant (an internal
 namespace, a private registry, an unpublished package) must not leave that tenant in the clear, so

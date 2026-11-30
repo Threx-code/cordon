@@ -6,7 +6,7 @@ from __future__ import annotations
 #: Constructors of an HTTP client object, and the methods on it that send a request. A request sent
 #: through a client (`client = httpx.Client(); client.post(url, json=data)`, `with requests.Session()
 #: as s`, `self._session = requests.Session()`) is a request as `requests.post` is: group A (a),
-#: 2026-11-10, where 13 of 17 PyPI units sent what they gathered through one and no flow fact fired.
+#: Measured: 13 of 17 PyPI units sent what they gathered through one and no flow fact fired.
 HTTP_CLIENTS: frozenset[str] = frozenset(
     {
         "requests.Session",

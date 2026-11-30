@@ -11,7 +11,7 @@ second reading is added beside it, as its own unit, when the bytes are the other
 language's own strict parser -- Python's `ast`, Cordon's JavaScript parser with no statement it could
 not read -- and carry at least one statement form only that language has. Shell has no strict parser
 here, so a shell reading needs two of its structural forms and the name's own parser rejecting the
-file. Measured on the npm and PyPI work sets (3 Nov, 88,086 archives, each code-named member's first
+file. Measured on the npm and PyPI work sets (88,086 archives, each code-named member's first
 8 KiB): Python in a JavaScript-named file that `ast` accepts was in malware only.
 """
 
