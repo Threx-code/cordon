@@ -35,7 +35,7 @@ Two sets, read differently, and one of them partly written by the code.
 | [01-ARCHITECTURE.md](01-ARCHITECTURE.md) | How a scan is put together: detectors, rule packs, the engine, and the order things happen in |
 | [02-THREAT-MODEL.md](02-THREAT-MODEL.md) | What this defends against, what it does not, and the constraints that follow from scanning untrusted code |
 | [03-INTERFACES.md](03-INTERFACES.md) | The command line, the SDK, the GitHub Action, CI integration, the configuration specification and reporting |
-| [04-OPERATIONS.md](04-OPERATIONS.md) | Performance, the testing strategy, enterprise deployment and the roadmap |
+| [04-OPERATIONS.md](04-OPERATIONS.md) | Performance, the testing strategy, deployment, and the supply-chain security of Cordon's own release |
 | [05-COVERAGE-MATRIX.md](05-COVERAGE-MATRIX.md) | Every rule the tool can emit, generated from the tool itself and asserted by the suite |
 | [06-SANDBOX.md](06-SANDBOX.md) | What the sandbox isolates, and what it cannot |
 | [07-ECOSYSTEMS.md](07-ECOSYSTEMS.md) | Per ecosystem: the manifests and lockfiles read, and which checks reach it |

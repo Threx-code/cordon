@@ -25,29 +25,26 @@ is the difference between a control that runs and one that is routed around.
    bypass the hook            v                      latency job fails
 ```
 
-| Scenario | Target | Ceiling | Measured |
-|---|---|---|---|
-| Pre-commit, 8 of 5,000 staged | < 300 ms | 1 s | 0.31 s |
-| Pre-commit, 2,000 staged | 1 s | 3 s reported; 7.5 s CPU asserted | 3.0 s |
-| 1,000-file repository, cold | < 2 s | 5 s | 2.4 s |
-| 50,000-file monorepo, cold | < 45 s | 180 s | 32.8 s |
-| 50,000-file monorepo, incremental | < 3 s | 10 s | 5.2 s |
+| Scenario | Target | Ceiling asserted |
+|---|---|---|
+| Pre-commit, 8 of 5,000 staged | < 300 ms | 1 s |
+| Pre-commit, 2,000 staged | 1 s | 3 s reported; 7.5 s CPU asserted |
+| 1,000-file repository, cold | < 2 s | 5 s |
+| 50,000-file monorepo, cold | < 45 s | 180 s |
+| 50,000-file monorepo, incremental | < 3 s | 10 s |
 
-The measured column is a four-core container. `tests/perf/test_budgets.py` runs under
-`pytest -m perf` (workflow `latency.yml`: pushes to main, release tags, pull requests that touch
-`src/`, `tests/perf/`, `pyproject.toml` or `ci/`, and nightly with the memory soaks). Each run
-prints its number. Only the ceilings are asserted, not the targets, because a shared runner is
-too variable for a 300 ms assertion and a check that fails at random is one people re-run
-rather than read. CI asserts a multiple of each ceiling (`CORDON_PERF_ALLOWANCE`); the printed
-figures are always the true ones.
+`tests/perf/test_budgets.py` runs under `pytest -m perf` (workflow `latency.yml`: pushes to main,
+release tags, pull requests that touch `src/`, `tests/perf/`, `pyproject.toml` or `ci/`, and nightly
+with the memory soaks). Each run prints its measured time. Only the ceilings are asserted, not the
+targets, because a shared runner is too variable for a 300 ms assertion and a check that fails at
+random is one people re-run rather than read. CI asserts a multiple of each ceiling
+(`CORDON_PERF_ALLOWANCE`); the printed figures are always the true ones.
 
-**The incremental target is not met, for a structural reason.** A warm scan still opens every
+**The incremental target has a structural floor.** A warm scan still opens every
 file, because the cache is addressed by content and computing the address means reading the
-bytes: about 1.2 s of reading and hashing plus 1.7 s of reading cache entries on the
-reference machine, which is roughly the I/O floor. Trusting `(size, mtime)` would skip the
-read, and would be a blinding vector: an attacker can pad an edited file back to its former
-size and restore its mtime in one call, and the scan would reuse the clean result cached for
-the original. So the read stays.
+bytes. Trusting `(size, mtime)` would skip the read, and would be a blinding vector: an attacker
+can pad an edited file back to its former size and restore its mtime in one call, and the scan
+would reuse the clean result cached for the original. So the read stays.
 
 ### 1.2 How a scan is organised
 
@@ -151,7 +148,7 @@ archive and the tag's tree.
      |-- archive download:  30 s per read, 300 s deadline, at most 256 MB
      |-- git pack download: 120 s per read, 900 s deadline, at most 512 MB
      |-- on any limit: that one proof is reported as not made; the scan goes on
-     '-- api.github.com: 60 requests an hour without CORDON_GITHUB_TOKEN
+     '-- api.github.com: GitHub's unauthenticated rate limit without CORDON_GITHUB_TOKEN
 ```
 
 The token is sent to `api.github.com` alone.
@@ -188,7 +185,7 @@ no red build. So every claim the tool makes about its own detection is an execut
 
 | Layer | What it proves | Where |
 |---|---|---|
-| Unit | Parsers, limits, scoring, fingerprints, config merge and clamping | `tests/unit/` |
+| Unit | Parsers, limits, scoring, fingerprints, config merge and the ceiling | `tests/unit/` |
 | Rule self-tests | Every rule fires on its positive samples and not on its negatives; a rule with no tests fails to load | `cordon-scanner rules test`, `RuleLoader` |
 | Conformance | Declared cases against the engine | `tests/conformance/` |
 | Detection and false-positive corpora | Malicious samples produce their findings; benign ones stay quiet | `corpus/malicious`, `corpus/benign`, `tests/attack/` |
@@ -379,8 +376,9 @@ Action by SHA pins the download too.
   from the tag and compare digests with the SBOM.
 - **SBOM** (CycloneDX and SPDX) generated, and signed with the artefacts (Sigstore); **SLSA
   build provenance** attested for the wheel, sdist and images.
-- **Rule packs are signed and versioned separately** (`rules/pack_signatures.py`), so a rule
-  update is not a code update.
+- **Rule packs are versioned separately**, so a rule update is not a code update; a pack delivered
+  through the signed feed is taken only with a gate signature and a pack signature
+  (`rules/pack_signatures.py`).
 - **`cordon-scanner guard verify --manifest-only`** runs on Cordon's own repository in CI, and
   Cordon scans Cordon on every commit at `--fail-on medium`.
 - **Live checks gate the release**: `live-checks.yml` runs real registry requests and is called

@@ -177,11 +177,13 @@ Every rule above holds with no exceptions: no list of allowed overruns exists.
 ## Adding a detection rule
 
 ```
-  rule file (YAML)  ---> loader --+--> pack loads: `rules list` shows it, `rules test` runs it
-  rules/builtin/                  |
-                                  +--> pack refused when: no positive or no negative sample;
-                                       confidence: high with a non-zero benign baseline;
-                                       a pattern that can backtrack catastrophically
+  rule file (YAML)  ---> loader --+--> pack loads: `rules list` shows it,
+  rules/builtin/                  |                  `rules test` runs it
+                                  |
+                                  +--> pack refused when:
+                                         a text rule lacks a positive or a negative sample;
+                                         confidence: high with a non-zero benign baseline;
+                                         a pattern that can backtrack catastrophically
 ```
 
 Most rules live in `src/cordon_scanner/rules/builtin/` as YAML and are data, not code; the rest
@@ -193,7 +195,7 @@ cordon-scanner rules show RULE.ID          # one rule in full
 cordon-scanner rules test                  # every rule's own samples
 ```
 
-Every rule declares at least one positive and one negative sample, and the
+Every text-matching rule declares at least one positive and one negative sample, and the
 loader refuses a pack without them. A rule that parses, compiles, loads and
 matches nothing is the failure a detection tool cannot see from the inside, so
 the samples are what make an inert rule impossible to ship.
