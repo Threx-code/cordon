@@ -1,10 +1,10 @@
-# 41 · AI agents: Cordon as the check before an agent installs anything
+# 38 · AI agents: Cordon as the check before an agent installs anything
 
 > **For Cordon 0.7.0.** Using another version? Open the tutorials at its tag: `https://github.com/Threx-code/cordon/tree/v<version>/tutorials`. `cordon-scanner --help` prints the link for the version you have installed.
 
 A coding agent runs `npm install`, loads a skill or adds an MCP server because a README told
 it to, and nobody reads the package first. `cordon-scanner mcp` gives the agent a tool to ask
-before it acts. Every tool only reads; none installs or runs anything. Tutorial 30 is the
+before it acts. Every tool only reads; none installs or runs anything. Tutorial 29 is the
 reference for the server; this one sets it up for each agent and makes the agent use it.
 
 ```
@@ -132,4 +132,4 @@ cordon-scanner scan --host / --home "$HOME"
 (`.cordon/mcp-tools.json`), so a server that later starts offering different tools is
 reported rather than trusted on its old name.
 
-Next: **[42 · From your own code](42-from-your-own-code.md)**.
+Next: **[39 · From your own code](39-from-your-own-code.md)**.

@@ -1,4 +1,4 @@
-# 29 · Troubleshooting
+# 28 · Troubleshooting
 
 > **For Cordon 0.7.0.** Using another version? Open the tutorials at its tag: `https://github.com/Threx-code/cordon/tree/v<version>/tutorials`. `cordon-scanner --help` prints the link for the version you have installed.
 
@@ -92,7 +92,7 @@ read as source), `OPERATIONAL.FILE.SYMLINK` (links are recorded, never followed)
 `OPERATIONAL.ADVISORY.DATABASE_SCOPE` (the bundled database holds malicious and
 high/critical records; `advisories sync` takes the full set) and
 `OPERATIONAL.IMAGE.CONTENTS` (what an image scan covered). Every rule, these included, is
-in [28 · Every rule](28-every-rule.md).
+in [27 · Every rule](27-every-rule.md).
 
 ## A scan passed that should not have
 
@@ -300,4 +300,4 @@ cordon-scanner scan . -v --format json:result.json --audit-log audit.jsonl
 records what the scan did. Both name paths in the repository and nothing else. For a crash
 (exit 2), the smallest file that reproduces it is worth more than any description.
 
-Next: **[30 · Cordon for AI agents: the MCP server](30-mcp-server.md)**.
+Next: **[29 · Cordon for AI agents: the MCP server](29-mcp-server.md)**.

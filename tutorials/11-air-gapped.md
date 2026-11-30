@@ -56,7 +56,7 @@ Once a release pins the signed feed's root (0.7.0 does not), a site with an inte
 mirror can mirror the feed instead and set `CORDON_FEED_URL`; every byte is still verified
 against the pinned root. Do not copy one
 machine's synced cache to another: it is sealed by the install that wrote it, and copied files
-are reported as `OPERATIONAL.ADVISORY.TAMPERED` and ignored. Tutorial 40 is the full procedure,
+are reported as `OPERATIONAL.ADVISORY.TAMPERED` and ignored. Tutorial 37 is the full procedure,
 the hash-pinned install included.
 
 ## Determinism — the air-gap dividend

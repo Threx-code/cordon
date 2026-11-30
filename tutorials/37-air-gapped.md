@@ -1,4 +1,4 @@
-# 40 · Air-gapped: a verified install and current intel with no network
+# 37 · Air-gapped: a verified install and current intel with no network
 
 > **For Cordon 0.7.0.** Using another version? Open the tutorials at its tag: `https://github.com/Threx-code/cordon/tree/v<version>/tutorials`. `cordon-scanner --help` prints the link for the version you have installed.
 
@@ -122,7 +122,7 @@ where that cannot happen they are inventoried and reported as not matched
 ## In CI on an isolated runner
 
 Bake steps 1 and 2 into the runner's image, rebuilt whenever a release or a fresh bundle
-arrives, and use the templates' offline jobs: `.cordon-airgapped` in GitLab (tutorial 36),
-or `ci/generic/scan.sh`, which runs the scanner image with `--network none` (tutorial 37).
+arrives, and use the templates' offline jobs: `.cordon-airgapped` in GitLab (tutorial 33),
+or `ci/generic/scan.sh`, which runs the scanner image with `--network none` (tutorial 34).
 
-Next: **[41 · AI agents](41-ai-agents.md)**.
+Next: **[38 · AI agents](38-ai-agents.md)**.

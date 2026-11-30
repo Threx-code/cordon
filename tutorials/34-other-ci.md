@@ -1,4 +1,4 @@
-# 37 · Jenkins, Azure Pipelines, Bitbucket, CircleCI, Buildkite, and any shell
+# 34 · Jenkins, Azure Pipelines, Bitbucket, CircleCI, Buildkite, and any shell
 
 > **For Cordon 0.7.0.** Using another version? Open the tutorials at its tag: `https://github.com/Threx-code/cordon/tree/v<version>/tutorials`. `cordon-scanner --help` prints the link for the version you have installed.
 
@@ -143,7 +143,7 @@ Read the script before you run it, as you would any script you download. It is t
 recommended posture for running any scanner: it needs neither write access nor the network,
 so it gets neither. With no network the intel is the image's own, and older than a week it
 makes the scan incomplete (exit 4): use the image of the current release, or one you refresh
-weekly with a signed bundle (tutorial 40).
+weekly with a signed bundle (tutorial 37).
 
 ## The same check without a template
 
@@ -159,4 +159,4 @@ cordon-scanner scan . --fail-on high --fail-on-incomplete \
 Install it hash-verified where you can (`pip install --require-hashes -r` the pin at
 `action/requirements.txt` in the release tag), as every template does.
 
-Next: **[38 · Containers and images](38-containers-and-images.md)**.
+Next: **[35 · Containers and images](35-containers-and-images.md)**.

@@ -1,4 +1,4 @@
-# 28 · Every rule
+# 27 · Every rule
 
 > **For Cordon 0.7.0.** Using another version? Open the tutorials at its tag: `https://github.com/Threx-code/cordon/tree/v<version>/tutorials`. `cordon-scanner --help` prints the link for the version you have installed.
 
@@ -3253,4 +3253,4 @@ rule's own samples.
 | [`ATR-2026-02682`](https://agentthreatrule.org/en/rules/ATR-2026-02682) | medium | production | XML/SVG Entity Expansion Bomb in Content Returned to an Agent |
 | [`ATR-2026-02707`](https://agentthreatrule.org/en/rules/ATR-2026-02707) | high | production | Mail or Attachment Tool Argument Splits into a New Header via Embedded CRLF |
 
-Next: **[29 · Troubleshooting](29-troubleshooting.md)**.
+Next: **[28 · Troubleshooting](28-troubleshooting.md)**.

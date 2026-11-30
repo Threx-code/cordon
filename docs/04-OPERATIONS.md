@@ -1,6 +1,6 @@
 # Operations
 
-Performance, testing, enterprise deployment and roadmap.
+Performance, testing, release and deployment.
 
 ---
 
@@ -8,527 +8,380 @@ Performance, testing, enterprise deployment and roadmap.
 
 ### 1.1 Performance is a security property
 
-A commit-time guard competes directly with the developer's attention. If it costs
-noticeably more than a second, it gets bypassed, and a bypassed guard protects
-nothing at all. The same logic applies one level up: a CI stage slow enough to be
-resented acquires an exemption, and an exempted stage is not a gate.
+A commit-time guard that costs noticeably more than a second gets bypassed, and a bypassed
+guard protects nothing. A CI stage slow enough to be resented acquires an exemption. Latency
+is the difference between a control that runs and one that is routed around.
 
-So latency is not an efficiency concern here, it is the difference between a
-control that runs and one that is routed around. Targets:
+```
+  git commit            git push               pull request / push to main      nightly
+  +-----------+        +--------------+        +----------------------------+   +---------+
+  | pre-commit|        | pre-push     |        | CI scan                    |   | latency |
+  | hook:     |  ok    | hook:        |  ok    | cordon-scanner scan        |   | soaks   |
+  | scan      |------->| scan         |------->| (cold, or cache restored)  |   +---------+
+  | --staged  |        | --tracked    |        +-------------+--------------+
+  +-----+-----+        | --history    |                      |
+        |              +------+-------+              over the ceiling in
+   over 1 s: people    block  |  pass                section 1.1: the
+   bypass the hook            v                      latency job fails
+```
 
-| Scenario | Target | Hard ceiling | Measured |
+| Scenario | Target | Ceiling | Measured |
 |---|---|---|---|
 | Pre-commit, 8 of 5,000 staged | < 300 ms | 1 s | 0.31 s |
-| Pre-commit, 2,000 staged | — | 3 s | **3.0 s** |
+| Pre-commit, 2,000 staged | 1 s | 3 s reported; 7.5 s CPU asserted | 3.0 s |
 | 1,000-file repository, cold | < 2 s | 5 s | 2.4 s |
-| 50,000-file monorepo, cold | < 45 s | 3 min | 32.8 s |
-| 50,000-file monorepo, incremental | < 3 s | 10 s | **5.2 s** |
-| Peak RSS, any scan | < 512 MB | 1 GB | 224 MB |
+| 50,000-file monorepo, cold | < 45 s | 180 s | 32.8 s |
+| 50,000-file monorepo, incremental | < 3 s | 10 s | 5.2 s |
 
-The measured column is an install on a four-core container. JavaScript and
-TypeScript files are parsed by Cordon's own front end for the `kind: ast` rules;
-`tests/perf/test_budgets.py` holds the JavaScript rows to their ceilings with that
-tier on, as every install runs it.
+The measured column is a four-core container. `tests/perf/test_budgets.py` runs under
+`pytest -m perf` (workflow `latency.yml`: pushes to main, release tags, pull requests that touch
+`src/`, `tests/perf/`, `pyproject.toml` or `ci/`, and nightly with the memory soaks). Each run
+prints its number. Only the ceilings are asserted, not the targets, because a shared runner is
+too variable for a 300 ms assertion and a check that fails at random is one people re-run
+rather than read. CI asserts a multiple of each ceiling (`CORDON_PERF_ALLOWANCE`); the printed
+figures are always the true ones.
 
-Measured by `pytest -m perf`, which runs in CI on every push and prints each
-number, so a regression is visible before it reaches a ceiling. The ceilings
-are asserted; the targets are not, because a shared runner is too variable for
-a 300 ms assertion and a check that fails at random is one people re-run rather
-than read.
+**The incremental target is not met, for a structural reason.** A warm scan still opens every
+file, because the cache is addressed by content and computing the address means reading the
+bytes: about 1.2 s of reading and hashing plus 1.7 s of reading cache entries on the
+reference machine, which is roughly the I/O floor. Trusting `(size, mtime)` would skip the
+read, and would be a blinding vector: an attacker can pad an edited file back to its former
+size and restore its mtime in one call, and the scan would reuse the clean result cached for
+the original. So the read stays.
 
-**The incremental budget is not met, and the reason is structural rather than
-an optimisation nobody got to.** A warm scan still opens every file, because
-the cache is addressed by content hash and computing one means reading the
-bytes. On the reference machine that is 1.2 s of reading and hashing plus 1.7 s
-of reading cache entries — the 3 s target is approximately the I/O floor.
-
-The obvious way to beat it is to trust `(size, mtime)` and skip unchanged
-files. That is a blinding vector, not a shortcut: an attacker who edits a file
-can pad it back to its former size and restore its mtime in one call, and the
-scan would then reuse the clean result cached for the original content. It is
-the same class as every other bypass this tool reports, so the read stays and
-the target is recorded as missed. Sharding cache entries into fewer files would
-recover most of the 1.7 s and is the honest way to approach it.
-
-**The 0.4.0 advisory database made every one of these worse before it made them
-better.** It grew from 59,982 records to 268,578, and `AdvisoryDetector` built
-the whole of it -- thirteen files, every record into an object, 1.34 s -- in its
-constructor, before the walker read anything and whether or not the target had a
-dependency. A pre-commit hook over eight staged source files paid it. The
-database is now read one ecosystem at a time, on the first question about that
-ecosystem, and records become objects only for the package names actually asked
-about: scanning a single file with no manifest went from 1.81 s to 0.44 s.
-
-Three more fixes account for the rest, and all three were the same shape as the
-two below -- work repeated per file that could be done once or skipped:
-
-- A `--staged` scan ran in one process, because a worker re-reading by path
-  would read the working tree instead of the index. The bytes the parent already
-  read now travel in the work item, bounded by `MAX_CARRIED_BYTES`.
-- `block_comment_spans` walked the file one character at a time and four
-  detectors each asked for the same file's spans. It jumps between interesting
-  positions now, and the answer is cached for the file being scanned: eleven
-  times faster, byte-identical output.
-- A glob whose last segment ends in a literal -- `**/*.yml`, most of what a
-  rule's `paths:` holds -- is rejected by `str.endswith` before the segment walk
-  runs. That walk ran 302,084 times in a 2,000-file scan, almost all of them
-  misses.
-
-Getting there took two fixes worth naming, because both were the same mistake.
-Asking "which ecosystem owns this path?" ran forty glob patterns per file — 3.4
-million evaluations on a 50,000-file repository to answer "none" every time —
-and asking "is this binary?" scanned sixty-one suffixes per file. Both are now
-lookups on the basename and its extension. Separately, `--staged` ran `git show`
-once per file, so a 2,000-file commit started 2,000 processes and took 11 s
-against a 300 ms budget; one `git cat-file --batch` process makes it 0.52 s.
-
-### 1.2 Why the naive shape is slow, and what replaces it
-
-The obvious implementation evaluates every rule against every file
-independently, which is O(files x rules) with a constant factor set by process or
-match setup. On a few hundred files and a few dozen rules that is already tens of
-thousands of operations, and it does not get better with a faster matcher. The
-fix is to change the complexity, not the constant.
-
-| Technique | Effect |
-|---|---|
-| **One combined automaton per pass** | All enabled regex rules compile into a small number of alternation patterns grouped by flags, with named groups mapping matches back to rule ids. Cost becomes O(bytes), not O(bytes × rules). |
-| **Read each file exactly once** | `FileContent` is lazy and memoised: bytes, decoded text, line index, hashes. `mmap` above 1 MiB. Detectors share one instance. |
-| **Bytes, not str** | Matching against `bytes` avoids decoding entirely for the roughly 99 percent of files with no match. Decoding happens only to build evidence. |
-| **Process pool** | `ProcessPoolExecutor` over file batches. Batches are sized by cumulative bytes, not file count, so one huge file does not stall a worker while others idle. |
-| **Cheap-first gating** | A literal prefilter (Aho-Corasick-style set of required substrings) runs before any regex. A file with none of the required literals skips the regex pass entirely. In practice this eliminates >90% of files. |
-| **Binary short-circuit** | NUL in the first 8 KiB → skip content rules, matching `grep -I`. |
-| **Ignore-first traversal** | Ignore patterns are evaluated on directories during the walk, so `node_modules/` is never descended into rather than being walked and filtered. |
-
-### 1.3 Incremental scanning
-
-The cache is content-addressed, so it is correct across branch switches, rebases
-and CI runners with no shared state beyond the cache directory:
+### 1.2 How a scan is organised
 
 ```
-key = sha256( file_content ‖ rulepack_hash ‖ detector_versions ‖ config_hash )
+  files (walk; pruned dirs such as node_modules are not descended into)
+     |
+     v
+  +-----------------------+  hit: findings stored for this exact input
+  | cache lookup          |------------------------------------------+
+  +-----------+-----------+                                          |
+              | miss                                                 |
+              v                                                      |
+  +-----------------------+   batches sized by bytes                 |
+  | worker processes      |   (none below ~400 small files;          |
+  |  read file once       |    at most 16; --jobs N overrides)       |
+  |  anchor pass: one     |                                          |
+  |  Aho-Corasick sweep   |                                          |
+  |  for many byte needles|                                          |
+  |  detectors, rules     |                                          |
+  +-----------+-----------+                                          |
+              | findings + input index                               |
+              v                                                      v
+  +---------------------------------------------------------------------+
+  | reorder to input order -> graph passes (dependency, correlation)    |
+  | -> ScanResult (sorted by path, rule id, fingerprint)                |
+  +---------------------------------------------------------------------+
 ```
 
-Any rule change, config change or engine upgrade invalidates every entry, which is
-the only safe behaviour — a stale cached "clean" is a false negative, and false
-negatives in a security tool are the failure that matters.
+What the diagram rests on:
 
-Cache entries store the findings produced for that content, so a cache hit
-produces identical output to a cold scan. This is verified by a test that runs a
-corpus twice and asserts byte-identical results (and it is why determinism, C5, is
-a hard requirement rather than a preference).
+- **Processes, not threads.** Matching is CPU-bound; each worker has its own memory, which
+  bounds what a pathological input can do. Workers are initialised once (rules compiled once
+  per worker), not per task. `engine/parallel.py`.
+- **Parallelism is off for small scans.** A pool costs tens of milliseconds per worker, more
+  than a few hundred files take, and a pre-commit hook must not pay it.
+- **Order is restored.** Workers return their input index; the caller reorders, so two runs
+  give identical output regardless of scheduling.
+- **One anchor matcher.** Rule anchors are matched in one pass by an Aho-Corasick automaton: a
+  native C extension when it is importable, else pure Python at roughly nine times the match
+  time. The result's `matcher` field and `--version` say which ran, and a stale native build
+  prints one stderr warning.
+- **`--staged` reads through one `git cat-file --batch` process**, not one `git show` per file
+  (a 2,000-file commit would otherwise start 2,000 processes).
+- **Advisory data is read per ecosystem**, on the first question about that ecosystem.
+- Graph-level analyses (dependency, correlation) are not file-cached; they depend on the whole
+  graph.
 
-Graph-level analyses (dependency, correlation) are not file-cached; they are cheap
-relative to content scanning and depend on the whole graph.
+### 1.3 The cache
 
-### 1.4 Monorepo strategy
+```
+  key = sha256( cache version | schema version | file content hash | rule pack hash
+                | config hash | detector signature | path | hook or plain | language )
 
-Projects are discovered in Layer 0 and scanned independently:
+  detector signature = each detector's version and the hash of its module,
+                       plus a hash of every file of the installed package
+```
 
-- Detector selection is per project, so the Python detectors never run over the
-  TypeScript subtree. This alone is most of the win: without it a polyglot
-  repository gets the union of every rule applied to every file, which produces
-  false positives immediately and false negatives soon after, when a noisy rule
-  is disabled globally to quieten one subtree.
-- `--project <path>` scans one project.
-- `--git-diff` maps changed paths to affected projects; unaffected projects are
-  skipped entirely, but their **dependency analysis still runs** — a malicious
-  transitive dependency does not appear in a diff.
-- Findings carry their project, so reports can be routed by CODEOWNERS.
+Any rule, configuration, detector or engine change misses every affected entry. A stale cached
+"clean" is a false negative, so over-invalidating (a slower scan) is the chosen failure. The
+path, the language and whether the file runs at install time are in the key because identical
+code is suspicious in an application module and malicious in an install hook.
+
+```
+  ~/.cache/cordon/            entries (CORDON_CACHE_DIR, else $XDG_CACHE_HOME/cordon)
+  ~/.cache/cordon/advisories  synced advisory data and feed overlays
+  <account home>/.cache/cordon  the entries' authentication key (not movable by the environment)
+```
+
+Each entry carries a MAC, so an entry planted by anything that cannot read the key does not
+verify. A cache hit produces the same output as a cold scan; the pipeline's `determinism` job
+scans the same tree twice and fails if the findings differ, and the cold-versus-warm
+comparison is part of it. `--no-cache` ignores the cache; `--cache-dir PATH` moves the entries.
+
+### 1.4 Monorepos
+
+```
+  scan .                      all files, one pass
+  scan --git-diff REF         only files that differ from REF
+  scan --staged | --tracked   index, or tracked files only
+```
+
+`--git-diff` narrows the files read; it does not look at a dependency graph, so run a full scan
+(or `cordon-scanner review --base REF`, which compares the dependency graphs) where a changed
+lockfile must be judged as a whole. There is no per-project selector.
 
 ### 1.5 Resource protection
 
-Every limit from `02-THREAT-MODEL` is enforced in the same place it protects, and
-**hitting a limit always produces an `OPERATIONAL` finding**. The scan result
-carries `complete: bool`. A silent skip is treated as a bug: there is a test that
-walks a corpus with limits set absurdly low and asserts that the number of
-`OPERATIONAL` findings equals the number of skipped units.
+Every limit in `Limits` (file size, total bytes, file count, archive ratio, depth and entries,
+per-file and total timeouts) is enforced where it protects, and **reaching a limit always
+produces an `OPERATIONAL` finding** and sets `complete` to false. A silent skip is treated as a
+bug. `--timeout` and `--per-file-timeout` set the two time budgets; defaults are 900 s and 5 s.
 
-### 1.5.1 What an `--online` advisory check costs
+#### 1.5.1 What an `--online` check costs
 
 For an ecosystem OSV has no feed for, `--online` reads what each package was built from
-(`docs/05-COVERAGE-MATRIX.md`), and proving a release against its tag downloads the release
-archive and the tag's tree. Bounded on every side:
+(`docs/05-COVERAGE-MATRIX.md`); proving a release against its tag downloads the release
+archive and the tag's tree.
 
-- **Time.** Each connection and read has a short timeout (30 s for an archive, 120 s for a git
-  server starting a large pack), and each download a deadline (300 s and 900 s): a host that
-  drops packets or trickles bytes fails that one proof, which is reported, never the scan.
-- **Size.** An archive is read to 256 MB, a pack to 512 MB, a conda package's `info` member to
-  64 MB; past that the proof is reported as not made.
-- **Memory.** A release's files are hashed as they stream and not kept; two proofs run at once.
-  A 900-package conda lock peaked at 2.6 GB.
-- **GitHub's API.** A deleted Homebrew formula is found in homebrew-core's history, and a `HEAD`
-  build's commit resolved, through `api.github.com`, which allows 60 requests an hour without a
-  token. Set `GITHUB_TOKEN` for a large estate: it is sent to `api.github.com` alone.
+```
+  --online proof
+     |-- archive download:  30 s per read, 300 s deadline, at most 256 MB
+     |-- git pack download: 120 s per read, 900 s deadline, at most 512 MB
+     |-- on any limit: that one proof is reported as not made; the scan goes on
+     '-- api.github.com: 60 requests an hour without CORDON_GITHUB_TOKEN
+```
+
+The token is sent to `api.github.com` alone.
 
 ### 1.6 What is deliberately not done
 
-- **No incremental re-parse of dependency graphs.** Correctness over speed.
-- **No result caching keyed by path.** Only by content — a path key is wrong the
-  moment a file moves.
-- **No background daemon in v1.** A long-lived process holding rule state is a
-  larger attack surface and a support burden; revisit only if the server
-  deployment demands it.
+- No incremental re-parse of dependency graphs: correctness over speed.
+- No result caching keyed by path: only by content and context.
+- No background daemon for the scanner: a long-lived process holding rule state is a larger
+  attack surface.
 
 ---
 
-## 2. Testing strategy
+## 2. Testing
 
-A detection tool cannot be tested the way ordinary software is. Its failure mode
-is silence: a rule that no longer matches produces no error, no warning and no
-red build, and the pipeline stays green precisely because the check is broken.
-
-Manual validation does not survive this, because it is not repeated. A payload
-checked by hand during development proves the rule worked once, on that day, and
-proves nothing after the next refactor. The strategy below is therefore built on
-one principle: **every claim the tool makes about its own detection is an
-executable test that runs on every commit.**
-
-### 2.1 The corpus
+A detection tool's failure mode is silence: a rule that stops matching produces no error and
+no red build. So every claim the tool makes about its own detection is an executable test.
 
 ```
-corpus/
-  benign/         Real-world-shaped code that must NOT produce findings
-    javascript/  python/  go/  java/  rust/  shell/  php/  ruby/ …
-    frameworks/  one directory per common framework's idiomatic layout
-    minified/    genuinely minified bundles — the classic false-positive source
-    generated/   protobuf, ORM, codegen output
-  malicious/      Samples that MUST produce a specific finding
-    incident/    the payloads that actually hit this organisation
-    synthetic/   one directory per technique, each with an expectation file
-  hostile/        Inputs that attack the scanner itself
-    zipbomb/ nested-archive/ symlink-escape/ path-traversal/
-    redos/ huge-line/ deep-nesting/ invalid-utf8/ null-bytes/
-  performance/    Fixed synthetic repositories for latency budgets
+  commit / pull request                                        nightly / release
+  +--------------------------------------------------+      +---------------------------+
+  | lint, attribution check                          |      | latency.yml: soaks        |
+  | rules:       cordon-scanner rules test           |      | live-checks.yml: real     |
+  | self-scan:   cordon-scanner scan . --fail-on     |      |   registry requests;      |
+  |              medium (+ ClamAV, history, records, |      |   release.yml calls it    |
+  |              images jobs)                        |      |   before publishing       |
+  | determinism: two scans, identical findings       |      +---------------------------+
+  | fuzz:        pytest -m fuzz tests/fuzz/          |
+  | tests:       Python 3.11-3.15, Linux, macOS,     |
+  |              Windows; coverage gate 88%          |
+  | latency:     pytest -m perf (ceilings)           |
+  +--------------------------------------------------+
 ```
 
-Every malicious sample ships an expectation file:
-
-```yaml
-# corpus/malicious/synthetic/npm-postinstall-exfil/expected.yaml
-must_find:
-  - rule: MALWARE.EXFIL.001
-    path: package.json
-    min_confidence: high
-must_not_find:
-  - rule: SECRET.GENERIC.001      # the sample contains a decoy that is not a secret
-```
-
-The initial malicious corpus covers the techniques that define the threat, one
-sample each, every one a permanent regression test:
-
-1. An install hook that fetches a remote script and pipes it to a shell.
-2. A base64 payload decoded and passed to dynamic evaluation.
-3. An exfiltration host hidden behind escape encoding, feeding a process spawn.
-4. An environment-variable beacon in a lifecycle script.
-5. A multi-thousand-character single line hiding a payload off-screen.
-6. A CI workflow serialising its secret context to an external host.
-7. A build configuration file with a loader appended after the exported config.
-8. A second stage retrieved from a source that cannot be taken down or
-   domain-blocked.
-
-### 2.2 Test layers
-
-| Layer | What it proves | Gate |
+| Layer | What it proves | Where |
 |---|---|---|
-| **Unit** | Parsers, limits, scoring arithmetic, fingerprint stability, config merge and clamping | 90% line coverage on `core/` |
-| **Rule self-tests** | Every rule fires on its positives and not on its negatives. `cordon-scanner rules test`. | 100% of rules; a rule without tests fails to load |
-| **Detection** | Every `corpus/malicious` sample produces its expected findings | 100%, no exceptions |
-| **False-positive** | `corpus/benign` produces **zero** findings above `low` | 100%; a regression here blocks release as hard as a missed detection |
-| **Baseline** | Every `confidence: high` rule has a recorded zero baseline over `corpus/benign` | Enforced at pack load |
-| **Integration** | Ecosystem parsers against real manifests and lockfiles collected per ecosystem | Per ecosystem |
-| **E2E** | CLI invocation, exit codes, each output format, SARIF schema validation | All five exit codes exercised |
-| **Determinism** | Same input twice → byte-identical output; parallel vs `--jobs 1` → identical; cached vs cold → identical | Every CI run |
-| **Hostile input** | Every `corpus/hostile` sample terminates within limits, produces an `OPERATIONAL` finding, and never writes outside the scratch dir | 100% |
-| **Fuzz** | `atheris`/`hypothesis` over every parser: manifests, lockfiles, archives, configs, rule packs | Nightly, corpus-minimised, crashes become unit tests |
-| **Performance** | The §1.1 targets, on a fixed synthetic repository | Nightly; a >20% regression fails |
-| **Action** | The GitHub Action end-to-end via `act` and a real workflow in a fixture repo | Per release |
-| **Self-scan** | Cordon scans itself with `--fail-on medium` | Every commit |
+| Unit | Parsers, limits, scoring, fingerprints, config merge and clamping | `tests/unit/` |
+| Rule self-tests | Every rule fires on its positive samples and not on its negatives; a rule with no tests fails to load | `cordon-scanner rules test`, `RuleLoader` |
+| Conformance | Declared cases against the engine | `tests/conformance/` |
+| Detection and false-positive corpora | Malicious samples produce their findings; benign ones stay quiet | `corpus/malicious`, `corpus/benign`, `tests/attack/` |
+| Integration, end to end | Ecosystem parsers on real manifests; CLI invocation, exit codes, output formats | `tests/integration/`, `tests/e2e/` |
+| Determinism | Same input twice, and cold versus cached: identical findings | `determinism` job |
+| Fuzz | Every parser either reports the input as unparseable or returns; it must not raise or hang | `tests/fuzz/`, `pytest -m fuzz` |
+| Performance | The budgets in section 1.1, plus memory soaks | `tests/perf/` |
+| Self-scan | Cordon scans itself, its history, its records and its images | `checks.yml` |
+| Documentation | Counts and names in the documents match the code | `tests/unit/repository/documentation/` |
 
-### 2.3 Non-negotiable rules
+Rules the tests enforce:
 
-1. **Every newly discovered detection becomes a permanent regression test** before
-   the rule merges. No exceptions.
-2. **Every false positive reported by a user becomes a `corpus/benign` sample**
-   before the fix merges. Otherwise the fix is untested and the FP returns.
-3. **A rule may not ship at `confidence: high`** unless its baseline over
-   `corpus/benign` is zero. Enforced at pack load, so the discipline cannot
-   lapse through review pressure.
-4. **A crash found by fuzzing becomes a unit test** with the minimised input.
-5. **Removing or weakening a rule with `provenance.kind: incident`** requires an
-   `INCIDENT-REVIEW` commit trailer; `cordon-scanner rules diff` enforces it in CI.
+1. Every new detection becomes a permanent regression test before the rule merges.
+2. A false positive becomes a benign sample before the fix merges.
+3. A rule may not declare `confidence: high` while it has a non-zero recorded baseline over the
+   benign corpus; the loader (`strict_baseline`) refuses it.
+4. A rule with `provenance: incident` is protected: `cordon-scanner rules diff BEFORE [AFTER]`
+   marks its removal or weakening `PROTECTED` and exits 1.
 
 ---
 
-## 3. Enterprise deployment architecture
-
-> **What exists, and what is still design.** The wheel, the GitHub Action, the
-> container image (`ghcr.io/threx-code/cordon`), the air-gapped bundle and the
-> `cordon-scanner bundle create|verify|install` commands exist today (tutorial 11).
-> The standalone binary is designed, not yet built. It is recorded here because
-> CI images without Python need it, and an operator evaluating the tool needs to
-> know both the intent and that it is not yet there.
->
-> Labelled explicitly for the reason given in `03-INTERFACES.md`: an earlier
-> version of these documents ran designed and delivered together, and readers
-> reasonably assumed everything written in the present tense worked.
-
+## 3. Deployment
 
 ### 3.1 Distribution
 
+```
+  release workflow (.github/workflows/release.yml)
+     build (SOURCE_DATE_EPOCH, pure wheel + sdist, native wheels)
+        |-> SBOM (CycloneDX, SPDX) -> sign (Sigstore) -> SLSA build provenance
+        |-> pin_action_requirements.py --from-dist  -> action/requirements.txt
+        |-> publish to PyPI (PEP 740 attestations)
+        |-> pin_action_requirements.py --from-pypi --check
+        '-> container images -> ghcr.io  (cosign signed, SLSA provenance)
+```
+
 | Channel | Artefact | Verification |
 |---|---|---|
-| PyPI | `cordon-scanner` wheel + sdist | PEP 740 attestations, Sigstore |
+| PyPI | `cordon-scanner` wheel and sdist; platform wheels for the native matcher (manylinux x86_64 and aarch64, macOS arm64 and x86_64, Windows amd64) | PEP 740 attestations, Sigstore |
 | pipx / uvx | `uvx cordon-scanner scan .` | as above |
-| Container | `ghcr.io/threx-code/cordon:<ver>` distroless, non-root, amd64 and arm64 | cosign, referenced by digest |
-| Runner container | `ghcr.io/threx-code/cordon-runner:<ver>`: the scanner plus git, uid 10001, amd64 and arm64. The distroless image has no git and cannot run `runner` | cosign, SLSA provenance |
-| Standalone binary | PyInstaller single file, linux/macos/windows × amd64/arm64 | cosign + SHA256SUMS |
-| GitHub Action | composite, pinned to a digest | cosign |
-| Air-gapped bundle | `cordon-<ver>-offline.tar.gz`: wheel + rule packs + advisory DB + SBOM + signatures | detached signature + manifest |
+| Container | `ghcr.io/threx-code/cordon:<ver>`: distroless Python, non-root, linux/amd64 and linux/arm64 | cosign, SLSA provenance, referenced by digest |
+| Runner container | `ghcr.io/threx-code/cordon-runner:<ver>`: the scanner plus git, same platforms. The distroless image has no git and cannot run `runner` | cosign, SLSA provenance |
+| GitHub Action | composite action, installs the hash-pinned wheel | pin by commit SHA; `verify-install` |
+| Advisory bundle | signed advisory database, installed with `advisories sync --bundle` | Ed25519 signature checked against the pinned release key before unpacking |
 
-The standalone binary exists specifically for CI images that have no Python, and
-the container for everything else. Neither is the primary path — the wheel is,
-because it is what makes the SDK usable.
+The wheel is the primary path because it is what makes the SDK usable. There is no standalone
+single-file binary.
 
 ### 3.2 Air-gapped operation
 
-Offline is the **default**, not a mode (C2), so an air-gapped install is the
-ordinary install:
-
 ```
-cordon-1.0.0-offline.tar.gz
-├── cordon-1.0.0-py3-none-any.whl
-├── rulepacks/  cordon-builtin-1.4.0.tar.gz (+ .sig)
-├── intel/      advisories-2026-09-08.db  (OSV-derived, CC-BY-4.0, NOTICE included)
-│               malicious-packages-2026-09-08.db
-│               package-metadata-2026-09-08.db   (popularity, age, archived flags)
-├── SBOM.cdx.json  SBOM.spdx.json
-├── MANIFEST.sha256
-└── SIGNATURES/
-```
-
-Update flow inside the perimeter:
-
-```
-[internet-connected host]           [air gap]           [internal mirror]
-cordon-scanner bundle create   ──── physical transfer ────►  cordon-scanner bundle verify
-   ↓ signs                                              ↓ checks signature + hashes
-bundle + signature                                   cordon-scanner bundle install
-                                                        ↓
-                                              CORDON_INTEL_DIR=/opt/cordon/intel
+  [internet-connected host]            [air gap]            [inside the perimeter]
+  assemble a directory:                                      
+    wheel, rule packs,      bundle create SRC -o B.tar.gz
+    advisory data, SBOMs  --------------------------->  physical transfer
+                                                                |
+  sign the bundle (MANIFEST.ed25519 in SIGNATURES/)             v
+                                                         bundle verify B.tar.gz
+                                                          |             |
+                                                       ok: exit 0   refused: exit 3
+                                                          v
+                                                  bundle install B.tar.gz --into DIR
+                                                          v
+                                          scan --offline  (CORDON_OFFLINE=1)
+                                          scan --advisories PATH   (your own database)
 ```
 
-`cordon-scanner bundle verify` **fails closed**: a bundle with a modified file,
-a missing file, an unlisted extra file, a traversal member, a symlink or no
-manifest at all is refused rather than warned about. An air-gapped operator told
-a bundle is merely questionable will install it, because they carried it across
-a room to do exactly that.
+`bundle create` packs any directory into a tar.gz with a `MANIFEST.sha256` of every file.
+`bundle verify` **fails closed**: a modified file, a missing file, an unlisted extra file, a
+traversal member, a symlink or no manifest is refused rather than warned about. `install`
+extracts from the very bytes `verify` checked, and never writes signature files.
 
-What the manifest proves is internal consistency -- that the bundle is the one
-its own manifest describes. It cannot prove who produced it, because anybody who
-rewrites a file can rewrite the manifest in the same pass; that comes from the
-detached signature made at release. `verify` says which of the two it checked
-rather than reporting a success that means less than it sounds like. The intelligence database records its own age, and a
+What the manifest proves is internal consistency: that the bundle is the one its own manifest
+describes. Anybody who rewrites a file can rewrite the manifest, so authenticity comes from
+a detached signature. `SIGNATURES/MANIFEST.ed25519` is checked against the release's pinned
+key, and the result says which of the two checks passed. A Sigstore signature is reported as
+present and not verified, because the client for it is not a dependency. `install` prints
+"Not authenticated" when no signature verified.
+
+Offline is a mode, not the default: by default a scan may fetch the signed intel feed and the
+OSV records changed since the database was built (section 1.2 of `03-INTERFACES.md`).
+`--offline` or `CORDON_OFFLINE=1` makes no network attempt. The intel records its own age, and a
 scan using intel older than `scan.max_intel_age` (unset: 24 hours when the scan can refresh,
-from the feed or OSV's changes; a week when it cannot, as with `--offline`) is incomplete and
-says so (`OPERATIONAL.INTEL.STALE`). Stale threat intelligence that presents itself as current
-is the worst case for an air-gapped deployment: the scan passes, the report looks
-identical to a good one, and nobody has a reason to investigate. The index of known malware code
-files follows the same week, with one difference: in a build with no feed, nothing newer can be
-fetched, so past its week it is still used and its age is a low note
-(`OPERATIONAL.INTEL.REUSE_AGED`) that leaves the scan complete; upgrading Cordon brings a current
-one. With the feed, a stale index is refused and the scan is incomplete
-(`OPERATIONAL.INTEL.REUSE_STALE`).
+a week when it cannot, as with `--offline`) is incomplete and says so
+(`OPERATIONAL.INTEL.STALE`). The index of known malware code files follows the same week with one
+difference: in a build with no feed, past its week it is still used and its age is a low note
+(`OPERATIONAL.INTEL.REUSE_AGED`) that leaves the scan complete; upgrading Cordon brings a
+current one. With a feed, a stale index is refused and the scan is incomplete
+(`OPERATIONAL.INTEL.REUSE_STALE`). Stale intel that presents itself as current is the worst
+case for an air-gapped site, so it is always reported.
 
 ### 3.3 Deployment topologies
 
 ```
-1. DEVELOPER          pipx install → cordon-scanner guard install → pre-commit --staged
-                      offline, <300 ms, fail-closed shims in .git/hooks
+  1. DEVELOPER   pipx install -> cordon-scanner guard install -> hooks run scan --staged
+                 fail-closed hooks in .git/hooks; --global covers every new clone
+                 optional: guard shims, so a plain npm/pip install is scanned first
 
-2. CI                 container by digest, read-only mount, no network
-                      SARIF → platform · JUnit → test tab · exit code → gate
+  2. CI          container by digest, read-only source mount, no network
+                 SARIF -> platform, JUnit -> test tab, exit code -> gate
 
-3. CENTRAL POLICY     org policy in a git repo, consumed by CI via CORDON_POLICY
-                      policy changes are PRs with CODEOWNERS review
+  3. CENTRAL     org policy in a git repo, consumed with --policy or CORDON_POLICY
+     POLICY      (URL#sha256=... fetched once with config fetch-policy);
+                 changes are reviewed pull requests
 
-4. MIRRORED           internal PyPI/registry mirror + internal intel mirror
-                      nothing reaches the public internet
+  4. MIRRORED    internal package mirror; advisories via advisories sync --bundle;
+                 nothing reaches the public internet
 
-5. SERVICE (post-v1)  cordon-server: queue → workers → results store
-                      horizontal scaling by worker count; the engine is already
-                      a pure function, so this needs no engine change
+  5. CLOUD       login / --upload to Cordon Cloud; runner runs Cloud jobs in your network
 ```
 
 ### 3.4 Role-based configuration
 
-Cordon has no user model and should not grow one. Roles are expressed through the
-artefacts each role can change, enforced by the version-control system:
+Cordon has no user model. Roles are the files each role can change, enforced by version control.
+
+```
+  org policy repo ----- ceiling -----> repository cordon.yaml ----- expiring ----> suppressions
+  (security team)                      (repository owner)                         (reviewed)
+```
 
 | Role | Owns | Enforced by |
 |---|---|---|
-| Security team | org policy, rule packs, suppression approvals, scoring weights | CODEOWNERS on the policy repo + branch protection |
-| Platform / DevEx | CI templates, container digests, cache location | CODEOWNERS on `ci/` |
-| Repository owner | `cordon.yaml` within the org ceiling, suppression *requests* | Repo CODEOWNERS |
-| Developer | nothing that weakens a control | The ceiling (C3) + expiring suppressions |
-
-This is deliberate. An RBAC system inside a CLI is a system that can be
-misconfigured; git already has a reviewed, audited, diffable permission model, and
-the existing CODEOWNERS setup already demonstrates it working.
+| Security team | Organisation policy, rule packs, suppression approvals | CODEOWNERS on the policy repository |
+| Platform | CI templates, container digests, cache location | CODEOWNERS on `ci/` |
+| Repository owner | `cordon.yaml` within the ceiling, suppression requests | Repository CODEOWNERS |
+| Developer | Nothing that weakens a control | The ceiling and expiring suppressions |
 
 ### 3.5 Audit logging
 
-Every scan optionally appends a structured JSON line:
+`--audit-log PATH` appends one JSON line per scan:
 
 ```json
 {
   "ts": "2026-09-08T14:22:31Z",
   "event": "scan.complete",
-  "cordon_version": "1.0.0",
-  "rulepack": "cordon-builtin@1.4.0",
-  "rulepack_sha256": "9f3a1c…",
-  "config_sha256": "1d0e77…",
+  "cordon_version": "0.7.0",
+  "rulepack": "cordon-builtin@0.2.0",
+  "rulepack_sha256": "9f3a1c...",
+  "config_sha256": "1d0e77...",
   "policy": "acme-baseline@2026-09-08",
-  "target_kind": "directory",
+  "target_kind": "source",
   "repo": "git@github.com:acme/frontend.git",
-  "revision": "3601460…",
+  "revision": "3601460...",
   "files_scanned": 412,
   "findings": {"critical": 1, "high": 0, "medium": 3, "suppressed": 2},
   "suppressions_applied": [
     {"rule": "SUSPECT.REGISTRY.SELF_PUBLISH.001", "path": "scripts/release.mjs",
-     "approved_by": "security-team", "expires": "2027-01-01"}
+     "justification": "...", "approved_by": "security-team", "expires": "2027-01-01"}
   ],
+  "suppressions_truncated": 0,
   "complete": true,
   "duration_ms": 2104,
   "exit_code": 1
 }
 ```
 
-**It records what was found and what was silenced, never file content.** The
-`suppressions_applied` array is the important part: an auditor's first question is
-what the tool was told to ignore, and answering it must not require reading every
-repository's configuration file by hand.
+It records what was found and what was silenced, never file content; a credential in a git
+remote is masked. `suppressions_applied` answers an auditor's first question (what was the
+tool told to ignore) without reading every repository's configuration.
 
 ### 3.6 Supply-chain security of Cordon itself
 
-**Cutting a release.** The order matters, because it is what makes the Action's
-hash pin true rather than aspirational:
-
 ```
-build  ->  pin from the built artefacts  ->  publish those same artefacts
-       ->  confirm the index serves what was uploaded
+  build -> pin from the built artefacts -> publish those same artefacts
+        -> confirm the index serves what was uploaded
 ```
 
-`scripts/release/pin_action_requirements.py --from-dist dist` takes the digests from the
-files that are about to be uploaded, so the pin is correct by construction and
-depends on no build being byte-reproducible. After publication,
-`--from-pypi --check` reads the digests back from the index and fails if they
-differ, which catches an upload that did not land as it was sent. Commit
-`action/requirements.txt` and move the release tag onto that commit, so that
-pinning the Action by SHA pins the download too. `.github/workflows/release.yml`
-does all of this.
+`scripts/release/pin_action_requirements.py --from-dist dist` takes the digests from the files
+about to be uploaded, so the pin is correct by construction. After publication, `--from-pypi
+--check` reads the digests back from the index and fails if they differ. The pin file
+`action/requirements.txt` is committed and the release tag moved onto that commit, so pinning the
+Action by SHA pins the download too.
 
-
-The product cannot be the next incident. Concretely:
-
-- **Zero third-party runtime dependencies in the core** (C1) — the smallest
-  possible attack surface, and an SBOM a human can read.
-- **All build and CI dependencies pinned by hash**; all GitHub Actions pinned to
-  commit SHAs. The action pinning is enforced by a test rather than by review,
-  because a routine "bump the action version" commit is exactly what silently
-  undoes it.
-- **The Action verifies what it installs.** Pinning the Action to a commit SHA
-  -- which its callers are told to do -- covers `action.yml` and nothing else.
-  It says nothing about what pip then downloads, so a compromised index or
-  release account would replace the scanner in every workflow using the Action
-  and no pin would detect it. `action/requirements.txt` carries the digests of
-  the published artefacts and the Action installs with `--require-hashes`, so
-  pip refuses anything else. A ref with no pin refuses to install rather than
-  installing unverified; `allow-unverified-install: true` overrides that, in
-  the workflow file where it is reviewable, and says loudly what it costs.
-- **The installation checked after install** with `verify-install: true` (the Action) or
-  `cordon-scanner verify --online`: the wheel's PEP 740 provenance must be signed by Cordon's
-  release workflow for that version, and every installed file must match the attested wheel's
-  RECORD. Offline, `cordon-scanner verify` checks the files against their own RECORD and says it is
-  only consistent, never verified, since whoever can edit Cordon can edit its RECORD too. For the
-  strong form, run it from a separate trusted copy with `--target <site-packages>`.
-- **Reproducible builds** with `SOURCE_DATE_EPOCH`; CI rebuilds each release
-  independently and compares digests.
-- **SBOM** (CycloneDX + SPDX) generated and signed per release.
-- **Sigstore keyless signing** of every artefact; **SLSA build provenance**
-  attested.
-- **Release branch protected**, CODEOWNERS-reviewed, tags signed.
-- **`cordon-scanner guard verify` runs on Cordon's own repository** in CI.
-- **Cordon scans Cordon** on every commit at `--fail-on medium`.
-- **Rule packs are separately signed and versioned**, so a rule update is not a
-  code update and can be reviewed by security rather than engineering.
-- **No post-install scripts, no build-time code execution** in the wheel. The
-  package that warns about `postinstall` does not have one.
-
----
-
-## 4. Implementation roadmap
-
-Ordered so that each phase is independently useful and nothing is a throwaway
-prototype. The existing Bash scanner stays in place until Phase 3 proves parity.
-
-### Phase 1 — Core engine (foundation)
-`core/` models, config with layering and clamping, policy, scoring, limits,
-registry, content, walker, engine; `sources/` directory, file, git; the rule
-loader and compiler; a `text` and `json` reporter; a minimal CLI (`scan`,
-`version`).
-**Exit criterion:** scans a directory with one built-in rule and emits
-deterministic JSON.
-
-### Phase 2 — Detection
-`capability`, `obfuscation`, `manifest` (npm and pypi), `lockfile`, and
-`repository` (self-integrity). The JavaScript and Python capability rule packs.
-**Exit criterion:** every sample in `corpus/malicious` is detected with its
-expected rule and confidence, and `corpus/benign` produces nothing above `low`.
-
-### Phase 3 — Reporting and CI
-`sarif`, `junit`, `markdown`, `github` reporters. Full CLI. Exit-code contract.
-The GitHub Action. CI templates for GitLab, Jenkins, Azure.
-**Exit criterion:** SARIF validates against the 2.1.0 schema and renders correctly
-in GitHub Code Scanning with working `security-severity` and alert tracking.
-
-### Phase 4 — Dependency analysis
-Ecosystem plugins for the twenty-seven ecosystems in `docs/07-ECOSYSTEMS.md`.
-Graph construction from lockfiles. Typosquat,
-confusion, non-registry source, missing integrity, stale pin, dormant control.
-The offline intel database and `cordon-scanner bundle`.
-**Exit criterion:** correct graphs for a reference project per ecosystem, and
-zero false typosquat positives across `corpus/benign`.
-
-### Phase 5 — Breadth and false-positive control
-`secrets`, `ci`, `container`, `iac`, `script` detectors. Language packs for the
-remaining ecosystems. Baselines, suppression lifecycle, dedup and correlation.
-Semantic call resolution for JavaScript and TypeScript (Cordon's own parser).
-**Exit criterion:** zero findings above `low` across the whole benign corpus;
-`cordon-scanner baseline` in use.
-
-### Phase 6 — Enterprise and hardening
-Air-gapped bundles, signed releases, SBOM, provenance, audit log, org-policy
-distribution, performance work against the §1.1 targets, fuzzing in CI.
-**Exit criterion:** the 50,000-file monorepo target met; every §1.1 number
-measured and tracked.
-
-### Phase 7 — Adoption
-Public release: signed artefacts, published Action, documentation site, rule
-authoring guide, and a migration guide for teams replacing ad-hoc scripted
-checks. Adoption runs Cordon alongside whatever a team already has until its
-findings are a superset.
-**Exit criterion:** a team can adopt Cordon by pinning a version and committing
-one configuration file, with no vendored scanner code of their own.
-
-### Explicitly deferred
-Dynamic analysis / sandboxed execution; the hosted server; a web UI; ML-based
-classification. Each is a real capability and each is a distraction until the
-static engine is trustworthy — because a sandbox escape in a security tool is
-worse than the malware it was inspecting.
-
-Reachability ships in its first tier: import reachability (`--reachability`)
-annotates a vulnerable-dependency finding by whether first-party code imports the
-package, lowering an unimported transitive one rather than dropping it. The
-call-graph tier — is the vulnerable symbol on a path a caller can reach — builds
-on the same AST resolution the `kind: ast` rules use and remains deferred.
+- **No third-party runtime dependencies** (`dependencies = []`), and no post-install script or
+  build-time code execution: the build backend (`scripts/backend/cordon_build.py`) uses the
+  standard library alone.
+- **Build and CI dependencies pinned by hash** (`requirements-build.txt`,
+  `ci/dev-requirements.txt`); GitHub Actions pinned to commit SHAs.
+- **The Action verifies what it installs.** A commit SHA covers `action.yml` and nothing else;
+  the Action installs with `--require-hashes`, and a ref with no pin refuses to install unless
+  `allow-unverified-install: true` is set in the workflow file, where it is reviewable.
+- **The installation can be checked after install**: `verify-install: true` (Action) or
+  `cordon-scanner verify --online` checks the wheel's PEP 740 provenance was signed by the
+  release workflow for that version and every installed file matches the attested wheel's
+  `RECORD`. Offline, `verify` reports only that files are consistent with their own `RECORD`
+  (whoever can edit Cordon can edit its `RECORD`); run it from a separate trusted copy with
+  `--target <site-packages>` for the strong form.
+- **Reproducible build.** `SOURCE_DATE_EPOCH` fixes timestamps so a third party can rebuild
+  from the tag and compare digests with the SBOM.
+- **SBOM** (CycloneDX and SPDX) generated, and signed with the artefacts (Sigstore); **SLSA
+  build provenance** attested for the wheel, sdist and images.
+- **Rule packs are signed and versioned separately** (`rules/pack_signatures.py`), so a rule
+  update is not a code update.
+- **`cordon-scanner guard verify --manifest-only`** runs on Cordon's own repository in CI, and
+  Cordon scans Cordon on every commit at `--fail-on medium`.
+- **Live checks gate the release**: `live-checks.yml` runs real registry requests and is called
+  by `release.yml` before anything publishes.

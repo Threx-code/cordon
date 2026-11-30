@@ -1,4 +1,4 @@
-# 42 · From your own code: the Python API and the JSON result
+# 39 · From your own code: the Python API and the JSON result
 
 > **For Cordon 0.7.0.** Using another version? Open the tutorials at its tag: `https://github.com/Threx-code/cordon/tree/v<version>/tutorials`. `cordon-scanner --help` prints the link for the version you have installed.
 
@@ -116,7 +116,7 @@ cordon-scanner scan ./candidate --fail-on high --fail-on-incomplete -f json:resu
 
 The JSON follows the schema in `schemas/`, versioned with the release, so a consumer can
 validate what it reads. For a dashboard, `-f sarif:` feeds any SARIF viewer and
-`--upload` sends results to Cordon Cloud (tutorials 35 and 39).
+`--upload` sends results to Cordon Cloud (tutorials 32 and 36).
 
-That is the last implementation tutorial. Tutorials 25 to 28 are the reference: every
+That is the last implementation tutorial. Tutorials 24 to 27 are the reference: every
 ecosystem, command, agent location and rule.

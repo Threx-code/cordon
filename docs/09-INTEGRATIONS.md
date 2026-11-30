@@ -241,7 +241,7 @@ repository's text to a model; only the organisation can agree to it.
 
 `cordon-scanner mcp` serves Cordon's checks to coding agents over the Model Context Protocol
 (stdio), so an agent asks before it installs a package, runs an install command, loads a skill,
-follows an instruction file or adds an MCP server (tutorial 30). It ships inside the package; there
+follows an instruction file or adds an MCP server (tutorial 29). It ships inside the package; there
 is nothing else to install.
 
 ```

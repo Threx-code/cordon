@@ -1,4 +1,4 @@
-# 30 · Cordon for AI agents: the MCP server
+# 29 · Cordon for AI agents: the MCP server
 
 > **For Cordon 0.7.0.** Using another version? Open the tutorials at its tag: `https://github.com/Threx-code/cordon/tree/v<version>/tutorials`. `cordon-scanner --help` prints the link for the version you have installed.
 
@@ -80,4 +80,4 @@ proceed), `warn`, `pass`, or `incomplete` (something could not be read: never a 
 A tool that needs a flag the server was not started with is not listed at all, so the agent never
 sees an option it cannot use.
 
-Next: **[31 · Rule files](31-rule-files.md)**.
+Next: **[30 · Rule files](30-rule-files.md)**.

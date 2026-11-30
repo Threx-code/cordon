@@ -1,4 +1,4 @@
-# 39 · Rolling out across an organisation
+# 36 · Rolling out across an organisation
 
 > **For Cordon 0.7.0.** Using another version? Open the tutorials at its tag: `https://github.com/Threx-code/cordon/tree/v<version>/tutorials`. `cordon-scanner --help` prints the link for the version you have installed.
 
@@ -79,7 +79,7 @@ cordon-scanner scan . --policy 'https://security.acme.example/policy.yaml#sha256
 `fetch-policy` verifies and caches it once, so every scan after reads it offline. A copy
 vendored into a repository is checked against the published one with
 `cordon-scanner config policy-drift <copy> <url>#sha256=…`, which exits 1 when they differ.
-The `ci/github/cordon-pin-bump.yml` workflow (tutorial 24) keeps every pin of Cordon in each
+The `ci/github/cordon-pin-bump.yml` workflow (tutorial 14) keeps every pin of Cordon in each
 repository current, with one pull request per new release.
 
 ## Step 2: each repository's configuration
@@ -184,11 +184,11 @@ verifying the webhook's signature and rotating its secret: `docs/14-NOTIFICATION
 
 ```
    week 1   publish policy.yaml; the action or template in a few repositories with
-            dependency review (tutorials 35 to 37); baselines created
+            dependency review (tutorials 32 to 34); baselines created
    week 2   every repository: the template at a release tag, --policy by digest
    week 3   fail_on_incomplete everywhere; the nightly sweep; notifications on
    after    baselines shrink; suppressions expire and are renewed or fixed;
             the pin-bump workflow keeps the action and the templates current
 ```
 
-Next: **[40 · Air-gapped](40-air-gapped.md)**.
+Next: **[37 · Air-gapped](37-air-gapped.md)**.

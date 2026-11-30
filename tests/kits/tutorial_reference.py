@@ -1,14 +1,14 @@
-"""Generates tutorials 25 and 26 from what ships: every ecosystem, and every command.
+"""Generates tutorials 24 and 25 from what ships: every ecosystem, and every command.
 
 The other tutorials are written by hand, one use case each. These two are the reference beside
 them, and a reference kept by hand drifts: an ecosystem is added and its section never written, a
 flag is renamed and the tutorial keeps the old one. So both are rendered from the registry and the
 argument parser, and `tests/unit/repository/documentation/test_tutorial_reference.py` fails when the files disagree.
 
-    python tests/kits/tutorial_reference.py ecosystems > tutorials/25-every-ecosystem.md
-    python tests/kits/tutorial_reference.py commands > tutorials/26-every-command.md
-    python tests/kits/tutorial_reference.py agents > tutorials/27-every-agent-location.md
-    python tests/kits/tutorial_reference.py rules > tutorials/28-every-rule.md
+    python tests/kits/tutorial_reference.py ecosystems > tutorials/24-every-ecosystem.md
+    python tests/kits/tutorial_reference.py commands > tutorials/25-every-command.md
+    python tests/kits/tutorial_reference.py agents > tutorials/26-every-agent-location.md
+    python tests/kits/tutorial_reference.py rules > tutorials/27-every-rule.md
 """
 
 from __future__ import annotations
@@ -166,7 +166,7 @@ class EcosystemTutorial:
             raise SystemExit(
                 f"name these ecosystems in tests/kits/tutorial_reference.py: {missing}"
             )
-        head = f"""# 25 · Every ecosystem
+        head = f"""# 24 · Every ecosystem
 
 {BANNER}
 
@@ -187,7 +187,7 @@ exactly what a scan reads. The same facts as one table:
 
 """
         body = "\n".join(EcosystemTutorial.section(i, database) for i in ids)
-        tail = "Next: **[26 · Every command](26-every-command.md)**.\n"
+        tail = "Next: **[25 · Every command](25-every-command.md)**.\n"
         return head + body + EcosystemTutorial.languages() + tail
 
     LANGUAGE_NAMES: ClassVar[dict[str, str]] = {
@@ -271,7 +271,7 @@ exactly what a scan reads. The same facts as one table:
                 "hidden characters, obfuscation, known-malware signatures), and Dockerfiles, YAML "
                 "pipelines, manifests and infrastructure are read by their own detectors "
                 "(tutorials 07 and 08), so a 0 there is not a file left unread. Every rule is in "
-                "tutorial 28.",
+                "tutorial 27.",
                 "",
                 "| Language | Files | Rule-pack rules |",
                 "|---|---|---|",
@@ -374,7 +374,7 @@ class CommandTutorial:
         parser = CommandParser.build()
         commands = CommandTutorial.subparsers(parser)
         helps = CommandTutorial.helps(parser)
-        head = f"""# 26 · Every command
+        head = f"""# 25 · Every command
 
 {BANNER}
 
@@ -403,7 +403,7 @@ one command at a terminal.
             )
             for n in listed:
                 sections.append(CommandTutorial.section(n, commands[n], helps.get(n, "")))
-        tail = "Next: **[27 · Every AI agent and MCP location](27-every-agent-location.md)**.\n"
+        tail = "Next: **[26 · Every AI agent and MCP location](26-every-agent-location.md)**.\n"
         return head + "\n".join(sections) + tail
 
 
@@ -494,7 +494,7 @@ class AgentTutorial:
         actions = [f"| `{name}` | {agent} |" for name, agent in sorted(AGENT_ACTIONS.items())]
         categories = ", ".join(sorted(ATR_CATEGORIES)) if isinstance(ATR_CATEGORIES, dict) else ""
         sections = [
-            f"""# 27 · Every AI agent and MCP location
+            f"""# 26 · Every AI agent and MCP location
 
 {BANNER}
 
@@ -561,7 +561,7 @@ the code appears here, and one that is not read never does. The walkthrough is t
             "## Every agent rule\n",
             "\n".join(
                 [
-                    f"{len(rules)} rules of Cordon's own, beside the Agent Threat Rules (tutorial 28 lists those too).",
+                    f"{len(rules)} rules of Cordon's own, beside the Agent Threat Rules (tutorial 27 lists those too).",
                     "",
                     "| Rule | Severity | What it catches |",
                     "|---|---|---|",
@@ -574,7 +574,7 @@ the code appears here, and one that is not read never does. The walkthrough is t
             sections.append(
                 f"Agent Threat Rules findings are reported in these categories: {categories}.\n"
             )
-        sections.append("Next: **[28 · Every rule](28-every-rule.md)**.\n")
+        sections.append("Next: **[27 · Every rule](27-every-rule.md)**.\n")
         return "\n".join(sections)
 
 
@@ -648,7 +648,7 @@ class RuleTutorial:
         for rule in rules:
             families.setdefault(RuleTutorial.family(rule[0]), []).append(rule)
         order = sorted(families, key=lambda f: (f == "Agent Threat Rules", f.lower()))
-        head = f"""# 28 · Every rule
+        head = f"""# 27 · Every rule
 
 {BANNER}
 
@@ -678,7 +678,7 @@ rule's own samples.
             )
             parts.append("")
         parts.extend(RuleTutorial.atr())
-        parts.append("Next: **[29 · Troubleshooting](29-troubleshooting.md)**.\n")
+        parts.append("Next: **[28 · Troubleshooting](28-troubleshooting.md)**.\n")
         return "\n".join(parts)
 
     @staticmethod

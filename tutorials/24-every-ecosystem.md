@@ -1,4 +1,4 @@
-# 25 · Every ecosystem
+# 24 · Every ecosystem
 
 > **For Cordon 0.7.0.** Using another version? Open the tutorials at its tag: `https://github.com/Threx-code/cordon/tree/v<version>/tutorials`. `cordon-scanner --help` prints the link for the version you have installed.
 
@@ -887,7 +887,7 @@ cordon-scanner deps .                      # every package found, with its findi
 ```
 ## Every language
 
-The source Cordon reads inside any of those projects: 39 languages, each identified by its file name or extension, by a script's interpreter line, or by its content. The last column counts the rule-pack rules written for that language. Every file also gets the checks that are not tied to one language (secrets, hidden characters, obfuscation, known-malware signatures), and Dockerfiles, YAML pipelines, manifests and infrastructure are read by their own detectors (tutorials 07 and 08), so a 0 there is not a file left unread. Every rule is in tutorial 28.
+The source Cordon reads inside any of those projects: 39 languages, each identified by its file name or extension, by a script's interpreter line, or by its content. The last column counts the rule-pack rules written for that language. Every file also gets the checks that are not tied to one language (secrets, hidden characters, obfuscation, known-malware signatures), and Dockerfiles, YAML pipelines, manifests and infrastructure are read by their own detectors (tutorials 07 and 08), so a 0 there is not a file left unread. Every rule is in tutorial 27.
 
 | Language | Files | Rule-pack rules |
 |---|---|---|
@@ -931,4 +931,4 @@ The source Cordon reads inside any of those projects: 39 languages, each identif
 | YAML | `*.yaml`, `*.yml` | 0 |
 | Zig | `*.zig`, `build.zig` | 7 |
 
-Next: **[26 · Every command](26-every-command.md)**.
+Next: **[25 · Every command](25-every-command.md)**.

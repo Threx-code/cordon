@@ -31,6 +31,8 @@ WORDS = {
     "one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8,
     "nine": 9, "ten": 10, "eleven": 11, "twelve": 12, "thirteen": 13, "fourteen": 14,
     "fifteen": 15, "sixteen": 16, "seventeen": 17, "eighteen": 18, "nineteen": 19, "twenty": 20,
+    "twenty-one": 21, "twenty-two": 22, "twenty-three": 23, "twenty-four": 24, "twenty-five": 25,
+    "twenty-six": 26, "twenty-seven": 27, "twenty-eight": 28, "twenty-nine": 29, "thirty": 30,
 }  # fmt: skip
 NUMBER = r"(?P<n>\d[\d,]*|" + "|".join(WORDS) + r")"
 
@@ -68,6 +70,29 @@ class DocumentTruth:
     def advisories() -> int:
         meta = ROOT / "src/cordon_scanner/intel/data/advisories-meta.json"
         return int(json.loads(meta.read_text(encoding="utf-8"))["record_count"])
+
+    @staticmethod
+    def ecosystems() -> int:
+        from cordon_scanner.foundation.dependencies import ECOSYSTEM_IDS
+
+        return len(ECOSYSTEM_IDS)
+
+    @staticmethod
+    def agents() -> int:
+        """The coding agents the README names: the entries of `AGENTS` in the script that draws its marks."""
+        import ast
+
+        tree = ast.parse((ROOT / "scripts/build/render_readme_marks.py").read_text(encoding="utf-8"))
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Assign) and any(
+                isinstance(t, ast.Name) and t.id == "AGENTS" for t in node.targets
+            ):
+                return len(node.value.elts)  # type: ignore[attr-defined]
+        raise AssertionError("AGENTS is not defined in scripts/build/render_readme_marks.py")
+
+    @staticmethod
+    def tutorials() -> int:
+        return len([p for p in (ROOT / "tutorials").glob("*.md") if re.match(r"\d\d-", p.name)])
 
     @staticmethod
     def atr(kind: str) -> int:
@@ -121,6 +146,51 @@ CLAIMS: tuple[tuple[str, re.Pattern[str], Callable[[], int]], ...] = (
         "bundled advisories",
         re.compile(rf"\b{NUMBER} bundled advisories\b", re.I),
         DocumentTruth.advisories,
+    ),
+    (
+        "ecosystem badge",
+        re.compile(r"badge/ecosystems-(?P<n>\d+)-"),
+        DocumentTruth.ecosystems,
+    ),
+    (
+        "ecosystems heading",
+        re.compile(rf"^#+ {NUMBER} ecosystems\s*$", re.I),
+        DocumentTruth.ecosystems,
+    ),
+    (
+        "ecosystems in the tutorial map",
+        re.compile(r"\ball (?P<n>\d+): the files read"),
+        DocumentTruth.ecosystems,
+    ),
+    (
+        "rules detected",
+        re.compile(r"DETECT: (?P<n>\d[\d,]*) rules"),
+        lambda: len(DocumentTruth.reported_rules()),
+    ),
+    (
+        "rules in the reference tutorial",
+        re.compile(r"\bAll (?P<n>\d[\d,]*) detection rules"),
+        lambda: len(DocumentTruth.reported_rules()),
+    ),
+    (
+        "rules in the tutorial map",
+        re.compile(r"\ball (?P<n>\d[\d,]*) rules and every Agent"),
+        lambda: len(DocumentTruth.reported_rules()),
+    ),
+    (
+        "coding agents",
+        re.compile(rf"\b{NUMBER} AI coding agents\b", re.I),
+        DocumentTruth.agents,
+    ),
+    (
+        "ATR rules the README names",
+        re.compile(r"\band (?P<n>\d+) of the$"),
+        lambda: DocumentTruth.atr("carried"),
+    ),
+    (
+        "tutorials",
+        re.compile(r"tutorials/\s+\((?P<n>\d+) numbered"),
+        DocumentTruth.tutorials,
     ),
     (
         "ATR carried",

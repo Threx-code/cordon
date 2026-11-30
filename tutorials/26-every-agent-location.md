@@ -1,4 +1,4 @@
-# 27 · Every AI agent and MCP location
+# 26 · Every AI agent and MCP location
 
 > **For Cordon 0.7.0.** Using another version? Open the tutorials at its tag: `https://github.com/Threx-code/cordon/tree/v<version>/tutorials`. `cordon-scanner --help` prints the link for the version you have installed.
 
@@ -167,7 +167,7 @@ Workflow steps that run a coding agent, checked for untrusted triggers, write pe
 
 ## Every agent rule
 
-327 rules of Cordon's own, beside the Agent Threat Rules (tutorial 28 lists those too).
+327 rules of Cordon's own, beside the Agent Threat Rules (tutorial 27 lists those too).
 
 | Rule | Severity | What it catches |
 |---|---|---|
@@ -501,4 +501,4 @@ Workflow steps that run a coding agent, checked for untrusted triggers, write pe
 
 Agent Threat Rules findings are reported in these categories: agent-manipulation, context-exfiltration, data-poisoning, excessive-autonomy, model-abuse, model-security, privilege-escalation, prompt-injection, skill-compromise, tool-poisoning.
 
-Next: **[28 · Every rule](28-every-rule.md)**.
+Next: **[27 · Every rule](27-every-rule.md)**.

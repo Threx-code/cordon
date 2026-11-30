@@ -12,8 +12,28 @@ pip install --no-deps -e .
 pytest -q
 ruff check src/ tests/ scripts/ bench/
 ruff format --check src/ tests/ scripts/
-cordon-scanner scan .            # the tool scans its own repository
+mypy                             # strict; the files are listed in [tool.mypy]
+cordon-scanner scan .            # the tool scans its own repository (`make scan` excludes corpus/)
 ```
+
+```
+  your change
+      |
+      v
+  make check ---- lint (ruff) -> types (mypy) -> test (pytest) -> scan (Cordon on Cordon)
+      |
+      v   git push   (`make hooks` installs .githooks: pre-push runs scripts/checks/prepush.sh
+      |               in Docker, commit-msg runs scripts/checks/attribution.py)
+      v
+  CI: checks.yml, tests-linux.yml, tests-macos.yml, tests-windows.yml
+      |                                   |
+      | all pass                          | any fails
+      v                                   v
+  reviewable                          fix, push again
+```
+
+`make matrix` rewrites the generated `docs/05-COVERAGE-MATRIX.md` and `docs/07-ECOSYSTEMS.md`;
+edit those two through the code, never by hand.
 
 After pulling a change to `[project.entry-points]` in `pyproject.toml`, run
 `pip install --no-deps -e .` again: the built-in detectors, reporters, notifiers and the ecosystem
@@ -34,8 +54,12 @@ should say what it prevents and what it costs.
 
 **No new runtime dependency.**
 
-**Every line and branch covered.** CI fails a source file with an untested line or branch. Code no
-input can reach becomes an assert that says why, never a guard on hostile input.
+**No new untested lines.** Coverage is measured by line. CI fails when the whole suite is under
+88% (`fail_under` in `pyproject.toml`), when a new source file has any untested line, and when an
+existing file has more untested lines than its record in
+`tests/unit/repository/release/coverage_floors.json` (`scripts/checks/coverage_floor.py`); a record
+only ever goes down. Code no input can reach becomes an assert that says why, never a guard on
+hostile input.
 
 **Tests that pass everywhere** (next section).
 
@@ -94,7 +118,7 @@ and assert the behaviour of every version where they differ:
     foundation/   shared types and utilities -- imports nothing above it
     analysis/     reading code, per language -- facts, never verdicts
     detect/       detectors, per area: code agents supply binary infra secrets source
-    decide/       package-level decisions: verdict, intent, scoring, policy, vex
+    decide/       package-level decisions: verdict, intent, points, policy, vex
     engine/       running a scan
     intel/        knowledge from outside the content: advisories malware registries
                   provenance store
@@ -104,6 +128,19 @@ and assert the behaviour of every version where they differ:
   tests/unit/repository/ bench/ sandbox/  tests of the repository, the bench, the sandbox
 ```
 
+```
+  inner ---------------------------------------------------------------------> outer
+  0: version foundation _native contracts
+     -> 1: analysis
+        -> 2: detect ecosystems intel images sources rules
+           -> 3: decide
+              -> 4: engine
+                 -> 5: judge model notify cli report mcp cloud
+                    -> 6: __main__
+
+  an import may go left (to its own layer or an inner one), never right
+```
+
 A layer imports only the layers inside it (`docs/01-ARCHITECTURE.md`). Every module and every
 unit test has one line in `tests/unit/package_layout.json`; add yours in the same commit, and
 `tests/unit/repository/test_package_layout.py` fails until you do. The same test, part of every
@@ -111,12 +148,12 @@ gate and of CI, holds the rest of the arrangement:
 
 ```
   rule                                        fails when
-  ──────────────────────────────────────────  ─────────────────────────────────────────────────
+  ------------------------------------------  -------------------------------------------------
   every file has its place                    a module or unit test is not where the table says
   every top-level package has a layer         a new package or module appears in src/ unplaced
   no loose files                              a file at the top of src/cordon_scanner, detect/,
-                                              intel/, tests/, scripts/ or bench/ beyond the few
-                                              that belong there
+                                              intel/, tests/, tests/unit, scripts/ or bench/
+                                              beyond the few that belong there
   at most 20 modules a directory              a directory in src/ or tests/unit/ grows past it
   at most 1,000 lines a module                a module passes it
   at most 1,000 lines a class                 a class passes it
@@ -135,12 +172,20 @@ gate and of CI, holds the rest of the arrangement:
                                               with its reason
 ```
 
-Every rule above holds with no exceptions. Until the 0.7.0 restructuring, what exceeded one was
-listed in `package_layout.json` and could only shrink; those lists were emptied and deleted.
+Every rule above holds with no exceptions: no list of allowed overruns exists.
 
 ## Adding a detection rule
 
-Rules live in `src/cordon_scanner/rules/builtin/` as YAML and are data, not code:
+```
+  rule file (YAML)  ---> loader --+--> pack loads: `rules list` shows it, `rules test` runs it
+  rules/builtin/                  |
+                                  +--> pack refused when: no positive or no negative sample;
+                                       confidence: high with a non-zero benign baseline;
+                                       a pattern that can backtrack catastrophically
+```
+
+Most rules live in `src/cordon_scanner/rules/builtin/` as YAML and are data, not code; the rest
+are reported by detectors in `src/cordon_scanner/detect/`, which `rules list` shows alongside:
 
 ```bash
 cordon-scanner rules list                  # what exists
