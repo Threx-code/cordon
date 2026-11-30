@@ -11,18 +11,18 @@ this was built to sit in.
 ```
 
 A typical app is a few thousand lines of first-party code on top of a few
-**hundred thousand** lines of third-party code — resolved transitively and run on
+**hundred thousand** lines of third-party code - resolved transitively and run on
 the developer's machine at **install time**, before any test, review or container.
 
 ```
    THE ATTACK, ON REPEAT
-   gain publish rights ──▶ publish a version identical to the last ──▶ + a
+   gain publish rights --> publish a version identical to the last --> + a
    (phished account,        plus one lifecycle script                  lifecycle
     expired domain,         (postinstall, prepare, build.rs,           hook runs
     typosquat, handed-off   setup.py, a Gradle task)                   as YOU
-    package)                                                             │
-        the script reads SSH keys / cloud creds / publish tokens ◀───────┘
-        and sends them out — then uses them to poison every package you maintain.
+    package)                                                             |
+        the script reads SSH keys / cloud creds / publish tokens <-------+
+        and sends them out - then uses them to poison every package you maintain.
 
    All of it between typing `install` and getting a prompt back. No review, no
    CI gate, no sandbox. This is event-stream, ua-parser-js, coa, rc, node-ipc,
@@ -32,15 +32,15 @@ the developer's machine at **install time**, before any test, review or containe
 Three properties follow, and shape everything:
 
 ```
-   ┌─────────────────────────────────────────────────────────────────────────┐
-   │ 1  THE TARGET IS UNTRUSTED INPUT, config file included. A repo cannot   │
-   │    use its own config to blind the scan without the output saying so.   │
-   │ 2  NOTHING FROM THE TARGET IS EXECUTED. Lockfiles are parsed, never     │
-   │    resolved. No package manager is invoked.                             │
-   │ 3  REDUCED COVERAGE IS ALWAYS REPORTED. A limit hit, a detector off, a  │
-   │    file excluded, a rule disabled — each is a finding. Examined-nothing │
-   │    must never look like found-nothing.                                  │
-   └─────────────────────────────────────────────────────────────────────────┘
+   +-------------------------------------------------------------------------+
+   | 1  THE TARGET IS UNTRUSTED INPUT, config file included. A repo cannot   |
+   |    use its own config to blind the scan without the output saying so.   |
+   | 2  NOTHING FROM THE TARGET IS EXECUTED. Lockfiles are parsed, never     |
+   |    resolved. No package manager is invoked.                             |
+   | 3  REDUCED COVERAGE IS ALWAYS REPORTED. A limit hit, a detector off, a  |
+   |    file excluded, a rule disabled - each is a finding. Examined-nothing |
+   |    must never look like found-nothing.                                  |
+   +-------------------------------------------------------------------------+
 ```
 
 ### The guarantee, stated precisely
@@ -52,17 +52,17 @@ at runtime. So the promise is deliberately narrow:
 > to the real behaviour, or produces a signal of its own.
 
 ```
-   RESOLVED (each has a test)          →  the real callee
-   ─────────────────────────
+   RESOLVED (each has a test)          ->  the real callee
+   -------------------------
    rename an import, bind to a local, split a token across a concat,
    compute a name at runtime, encode in layers, write shell inside another lang
-                                       │
-   what CANNOT be resolved ────────────┴──▶ becomes its OWN finding
+                                       |
+   what CANNOT be resolved ------------+--> becomes its OWN finding
                                             (a runtime-assembled target = dynamic dispatch)
 
    what remains = behaviour that exists only when the code RUNS (a payload
    decoded from a network response). No static tool sees that; this one does not
-   pretend to — that is the separate, opt-in sandbox.
+   pretend to - that is the separate, opt-in sandbox.
 ```
 
 Detection is strongest where a language pack defines the capability primitives; a
@@ -76,23 +76,19 @@ which). Registry-answered checks (withdrawal, published-hash) need `--online`.
 ```
    NEVER, in any mode      source code, file contents, evidence snippets, credentials
 
-   by default              nothing. A build that pins a feed root key PULLS the
-                           signed intel feed -- static files, identical for everyone,
-                           so the request says nothing about what is scanned; 0.5.2
-                           pins none. --offline / CORDON_OFFLINE=1 guarantees it.
+   by default              two requests that name nothing you scan: the signed feed (only
+                           where the build pins its root key) and OSV's list of what
+                           changed. --offline / CORDON_OFFLINE=1 stops both.
 
-   only with --online      package names and versions: to the registry (withdrawal,
-                           hashes, provenance), to OSV (an image's OS packages), and
-                           MCP server packages are FETCHED (never installed, never run)
+   only with --online      package names and versions, to the registry
 
-   only when asked         --upload (results), --notify (rule, path, fingerprint),
-                           cordon-scanner agent report  (inventory and findings)
+   only when asked         --upload, --notify, --judge, --model, agent report ...
 ```
 
 Each line is a choice about one kind of disclosure. A dependency's name is the one thing a scan
 of a private repository would leak by asking about it, so every check that asks is behind
-`--online`; the feed is on by default, once a release pins its root (0.7.0 does not), because
-pulling it leaks nothing.
+`--online`. [15-DATA-AND-NETWORK.md](15-DATA-AND-NETWORK.md) lists every call, what it sends and
+the switch that stops it.
 
 ### Why exploited is its own rule
 
@@ -115,8 +111,7 @@ imports, and an import made only for type checking.
 The default gate fails a build on code that executes without anyone deciding to run it: an install
 hook, a `.pth` file, a pipeline step, a Makefile or Dockerfile a build runs unattended, a library's
 top level that executes on import. The same fetch-and-run in an `install.sh`, or inside a function
-a CLI calls on request, is reported at MEDIUM: it is true, and it is what installers do, and a gate
-that fails on the installer scripts of a third of popular repositories gets switched off. A script
+a CLI calls on request, is reported at MEDIUM: it is true, and it is what installers do, and a gate that fails on installer scripts gets switched off. A script
 that decodes on the way to running is never lowered; in Python or JavaScript the decode is lowered
 only when it too sits in a function nothing on the load path calls -- decoding an API response in a
 method is not a payload. `--fail-on medium` puts the stricter line back for a team that wants it.
