@@ -490,7 +490,7 @@ class OsvImport:
                         continue
                     try:
                         raw = archive.read(info)
-                    except (zipfile.BadZipFile, OSError):
+                    except (zipfile.BadZipFile, OSError, ValueError):
                         continue
                     try:
                         record = json.loads(raw)

@@ -520,7 +520,7 @@ class PickleReader:
                         with archive.open(info) as handle:
                             found.append((info.filename, handle.read(64 << 20), False))
             return found
-        except zipfile.BadZipFile:
+        except (zipfile.BadZipFile, ValueError):
             pass
         # Read in part: the central directory at the end is missing, so walk the local headers.
         offset = 0

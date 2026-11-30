@@ -58,6 +58,6 @@ class GomodBuilder(RunnerBuilder):
                 if len(members) > MOST_FILES:
                     raise BuildRefused("the module archive holds too many files")
                 files = [(i.filename, bundle.read(i)) for i in members]
-        except zipfile.BadZipFile:
+        except (zipfile.BadZipFile, ValueError):
             raise BuildRefused("the module archive is not a zip file") from None
         return {"h1": self.dirhash(files), "go_mod_h1": self.dirhash([("go.mod", gomod)])}

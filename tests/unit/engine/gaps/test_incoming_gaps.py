@@ -190,11 +190,15 @@ class TestCloneEdges(World):
 class TestRemovingAClone(World):
     @staticmethod
     def rmtree_calling(monkeypatch: pytest.MonkeyPatch, failure: BaseException) -> None:
-        def rmtree(root: Any, onexc: Any = None, **keywords: Any) -> None:
+        def rmtree(root: Any, onexc: Any = None, onerror: Any = None, **keywords: Any) -> None:
             def removal(path: str) -> None:
                 raise failure
 
-            onexc(removal, str(root), failure)
+            # Python 3.12 calls `onexc` with the exception; 3.11 calls `onerror` with its exc_info.
+            if onexc is not None:
+                onexc(removal, str(root), failure)
+            else:
+                onerror(removal, str(root), (type(failure), failure, failure.__traceback__))
 
         monkeypatch.setattr(incoming_module.shutil, "rmtree", rmtree)
 

@@ -146,3 +146,24 @@ class TestTheFieldsAfterTheHeader:
     @pytest.mark.parametrize("flags", [0x01, 0x04])
     def test_other_flags_leave_the_size_to_be_checked(self, flags: int) -> None:
         assert ZipEntries.entry_at(Header.of(flags=flags, compressed=100), 0) is None
+
+
+class TestTheDirectoryProbe:
+    """The same answer on every Python: 3.14's `is_zipfile` raises for an end record whose directory
+    lies before the bytes held, where earlier versions answer True."""
+
+    def test_an_end_record_with_an_impossible_directory_is_still_a_zip(self) -> None:
+        import io
+        import struct
+
+        from cordon_scanner.sources.zip_entries import ZipEntries
+
+        broken = b"PK\x05\x06" + struct.pack("<HHHHIIH", 0, 0, 1, 1, 46, 0, 0)
+        assert ZipEntries.has_directory(io.BytesIO(broken)) is True
+
+    def test_bytes_with_no_end_record_are_not_a_zip(self) -> None:
+        import io
+
+        from cordon_scanner.sources.zip_entries import ZipEntries
+
+        assert ZipEntries.has_directory(io.BytesIO(b"plain text, no zip here")) is False

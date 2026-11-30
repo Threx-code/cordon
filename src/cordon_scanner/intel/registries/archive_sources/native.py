@@ -215,7 +215,7 @@ class GoModBeside:
             with zipfile.ZipFile(io.BytesIO(data)) as archive:
                 if member in archive.namelist():
                     return data
-        except zipfile.BadZipFile:
+        except (zipfile.BadZipFile, ValueError):
             return data
         mod = cls.checked(source, name, version)
         if mod is None:
@@ -375,7 +375,7 @@ class PomBeside:
             with zipfile.ZipFile(io.BytesIO(data)) as jar:
                 if any(cls.MEMBER.match(n) for n in jar.namelist()):
                     return data
-        except zipfile.BadZipFile:
+        except (zipfile.BadZipFile, ValueError):
             return data
         pom = cls.checked(source, source.base(name, version).removesuffix(".jar") + ".pom")
         if pom is None:

@@ -53,10 +53,18 @@ class Overlay:
     def add(cls, data: bytes, member: str, content: bytes, *, present: frozenset[str]) -> bytes:
         """`data` with `member` added, unless the archive already holds, at its root or one folder down, a member named in `present`; a form of archive
         this does not rewrite (not a zip, not a tar) is returned as it was."""
-        if zipfile.is_zipfile(io.BytesIO(data)):
+        try:
+            zipped = zipfile.is_zipfile(io.BytesIO(data))
+        except ValueError:
+            # Python 3.14 raises for an end record whose directory lies before the bytes held, where
+            # earlier versions answer True; the zip read below then returns the bytes unchanged.
+            zipped = True
+        if zipped:
             try:
                 return cls.zipped(data, member, content, present)
-            except (zipfile.BadZipFile, OSError):
+            except (zipfile.BadZipFile, OSError, ValueError):
+                # ValueError: Python 3.14's zipfile seeks before the file's start for a directory whose
+                # recorded offset is past the bytes held (`negative seek value`).
                 # S2: a zip this cannot read is returned unchanged; the reader reports the archive unreadable as before.
                 return data
         mode = cls.compression(data)

@@ -25,7 +25,6 @@ import lzma
 import pickletools
 import posixpath
 import struct
-import zipfile
 import zlib
 
 from cordon_scanner.sources.rar import RarReader
@@ -128,7 +127,7 @@ class ArchiveSignatures:
         tail = data[-65_557:]
         return (
             b"PK\x05\x06" in tail
-            and zipfile.is_zipfile(io.BytesIO(data))
+            and ZipEntries.has_directory(io.BytesIO(data))
             and ZipEntries.present(data)
         )
 

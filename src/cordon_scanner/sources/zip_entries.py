@@ -37,6 +37,17 @@ class ZipEntries:
     )
 
     @staticmethod
+    def has_directory(reader: Any) -> bool:
+        """`zipfile.is_zipfile` that never raises on what it reads. Python 3.14's check raises
+        `ValueError` ("negative seek value") for an end record whose directory offset lies before the
+        bytes held, where earlier versions answer True. Such bytes carry an end record, so they are
+        read as a zip, and the zip reader then refuses them as unreadable: a gap, never plain bytes."""
+        try:
+            return zipfile.is_zipfile(reader)
+        except ValueError:
+            return True
+
+    @staticmethod
     def entry_at(
         data: bytes, at: int, *, whole: bool = True
     ) -> tuple[int, int, int, int, int, int] | None:
@@ -322,7 +333,7 @@ class ZipNames:
         views naming two files is how one is shown to the scanner and another installed."""
         try:
             return archive.open(info)
-        except zipfile.BadZipFile:
+        except (zipfile.BadZipFile, ValueError):
             local = ZipNames._local_name(archive, info)
             directory = info.orig_filename.encode(
                 "utf-8" if info.flag_bits & 0x800 else "cp437", "replace"
