@@ -213,11 +213,11 @@ class NarStream:
 
     def receive(self, tar: tarfile.TarFile, member: tarfile.TarInfo, node: File) -> None:
         source = tar.extractfile(member)
-        assert source is not None  # noqa: S101 - only a regular member reaches here, and a regular member has a body
         remaining = member.size
-        while remaining > 0:
+        while remaining > 0 and source is not None:
             chunk = source.read(min(self.CHUNK, remaining))
-            assert chunk  # noqa: S101 - tarfile raises ReadError, which `read` refuses, for a body that ends early
+            if not chunk:
+                raise NarRefused("the tarball ends inside a file")
             remaining -= len(chunk)
             if node.begun:
                 self.digest.update(chunk)
@@ -226,6 +226,8 @@ class NarStream:
                 if self.deferred > self.defer:
                     raise NarRefused("the tarball holds more out of order than a hash holds back")
                 node.content += chunk
+        if remaining:
+            raise NarRefused("the tarball ends inside a file")
         node.complete = True
 
     def begin_file(self, node: File) -> None:
@@ -249,7 +251,8 @@ class NarStream:
         """Write what the order now allows of this directory (the tree's root is begun here, any other directory by the entry
         that holds it); true when it is whole."""
         s = self.string
-        assert not folder.finished  # noqa: S101 - a folder that finishes is dropped from its parent's open entry in the same step
+        if folder.finished:
+            return True
         if not folder.begun:
             self.digest.update(s(b"(") + s(b"type") + s(b"directory"))
             folder.begun = True
@@ -260,8 +263,7 @@ class NarStream:
                 if isinstance(child, Folder):
                     if not self.pump(child):
                         return False
-                else:
-                    assert isinstance(child, File)  # noqa: S101 - a link is written whole, so it is never the open entry
+                elif isinstance(child, File):
                     if not child.complete:
                         return False
                     self.end_file(child)
@@ -296,6 +298,6 @@ class NarStream:
             folder.open_child = name
 
     def finish(self) -> str:
-        whole = self.pump(self.root)
-        assert whole  # noqa: S101 - every folder is closed by now, so nothing can still come before an entry
+        if not self.pump(self.root):
+            raise NarRefused("the tarball could not be put in order")
         return "sha256-" + base64.b64encode(self.digest.digest()).decode()
