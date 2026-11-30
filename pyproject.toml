@@ -381,6 +381,10 @@ testpaths = ["tests"]
 pythonpath = ["tests"]
 # An expected failure that starts passing fails the run, so a fixed bug's marker cannot outlive it.
 xfail_strict = true
+# A passing test's `tmp_path` is removed when it ends; a failing one's is kept to read. Kept for every
+# test, the whole suite's folders outgrew a 6 GB temporary disk partway through and every later test
+# failed for want of space.
+tmp_path_retention_policy = "failed"
 addopts = [
     # Deselected by default. `perf` generates fifty thousand files, `fuzz`
     # explores for hundreds of examples, and `network` reaches an upstream --
