@@ -57,7 +57,15 @@ class FeedGaps:
         """The delivered packs this install enforces as a member of their canary, by candidate id with their rule ids."""
         if not FeedRules.index().get("packs"):
             return {}
-        return FeedPacks.canary(RuleLoader(), RuleLoader.bundled_rule_ids())
+        loader = RuleLoader()
+        delivered = {pack.id for pack in FeedPacks.packs(loader, set())}
+        bundled = {
+            compiled.rule.id
+            for pack in RuleLoader.load_builtin()
+            if pack.id not in delivered
+            for compiled in pack.rules
+        }
+        return FeedPacks.canary(loader, bundled)
 
     @staticmethod
     def feed() -> dict[str, Any]:
