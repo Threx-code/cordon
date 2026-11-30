@@ -129,6 +129,16 @@ CLAIMS: tuple[tuple[str, re.Pattern[str], Callable[[], int]], ...] = (
         lambda: DocumentTruth.domain("EXFILTRATION"),
     ),
     (
+        "pipeline rules",
+        re.compile(rf"\b{NUMBER} rules for the pipeline itself\b", re.I),
+        lambda: DocumentTruth.domain("CICD"),
+    ),
+    (
+        "pipeline rules in the previous tutorial's link",
+        re.compile(rf"\(07-cicd-attacks\.md\)\*\* -- the {NUMBER} rules\b", re.I),
+        lambda: DocumentTruth.domain("CICD"),
+    ),
+    (
         "container rules",
         re.compile(rf"\b{NUMBER} container rules\b", re.I),
         lambda: DocumentTruth.domain("CONTAINER"),

@@ -143,7 +143,7 @@ one).
 
 cordon-rule is Cordon's own code: no native library reads a scanned file, and nothing is
 installed. Its results are held to the reference behaviour of the format by a conformance suite of
-cases, by a differential over generated rules (100,000 random rules over random data, every match
+cases, by a differential over generated rules (random rules over random data, every match
 compared offset by offset) and by the built-in pack over the measured package corpus. Where a rule
 would make another engine crash or hang -- a repeat of nothing, a zero-width loop -- cordon-rule
 returns a defined result instead.
