@@ -1,11 +1,10 @@
 # Two real signed files, recorded by both references
 
 The certificate paths of `msi` and `macho` are held to real signed files: GitHub CLI v2.102.0's release
-assets (MIT, Copyright 2019 GitHub Inc., https://github.com/cli/cli/releases/tag/v2.102.0). They are too
-large to keep in the repository, so only their recorded dumps are here, each with the file's SHA-256; the
-files live in the Docker volume `cordon-signed-fixtures` with the release's checksums file and a
-PROVENANCE.tsv, and `test_signed_fixtures.py` reads them from the directory `CORDON_SIGNED_FIXTURES`
-names (skipped, and saying why, without it).
+assets (MIT, Copyright 2019 GitHub Inc., https://github.com/cli/cli/releases/tag/v2.102.0). Both files are MIT-licensed and are kept in `files/` beside their recorded dumps, each held to the
+SHA-256 below by `test_signed_fixtures.py`, which fails if one is missing. They were copied once from the
+Docker volume `cordon-signed-fixtures` (which also holds the release's checksums file) by
+`scripts/reference/copy_permissive_fixtures.py`, after each matched its recorded SHA-256.
 
 | file | what | bytes | sha256 |
 |---|---|---|---|

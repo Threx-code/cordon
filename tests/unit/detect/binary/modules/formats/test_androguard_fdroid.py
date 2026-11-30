@@ -1,9 +1,10 @@
 """The androguard module's values on 20 real open-source APKs from F-Droid (GPL, Apache or MIT, each
 checked against F-Droid's index sha256; PROVENANCE.tsv in tests/unit/data/rule_reference/android/fdroid),
 held to aapt2 dump badging and xmltree and apksigner verify --print-certs, recorded there once. The APKs
-themselves: the eight under the MIT or Apache-2.0 licence are kept in `apks/` beside the records; the twelve GPL ones
-are not redistributed in this repository, and are read from the directory CORDON_ANDROID_APKS names (the Docker
-volume cordon-android-apks, read only) where it is set, and skipped, saying so, where it is not.
+themselves: the eight under the MIT or Apache-2.0 licence are kept in `apks/` beside the records and always run (a
+missing one fails); the twelve GPL ones are not redistributed in this repository, and are read from the directory
+CORDON_ANDROID_APKS names (the Docker volume cordon-android-apks, read only) where it is set, and skipped, saying so,
+where it is not.
 
 Held per APK: the package, the three SDK levels (from uses-sdk; 0 where it gives none), the label, the
 requested permissions (aapt2's implied ones left out), the main activity (one of aapt2's launchable
@@ -39,18 +40,16 @@ class Recorded:
 
     @staticmethod
     def located(name: str) -> Path:
-        """The committed file, else the volume's; a permissive app that is in neither is a skip until its copy lands
-        (`scripts/reference/copy_permissive_fixtures.py`), and a GPL app is a skip that says why."""
+        """The committed file of a permissively licensed app (its absence is a failure); for a GPL app, the volume's
+        file where CORDON_ANDROID_APKS is set, else a skip that says why."""
         committed = FIXTURES / name
         if committed.is_file():
             return committed
+        if ROWS[name]["licence"] in PERMISSIVE:
+            pytest.fail(f"{name} is a committed fixture and is missing from {FIXTURES}")
         root = os.environ.get("CORDON_ANDROID_APKS")
         if root and (Path(root) / name).is_file():
             return Path(root) / name
-        if ROWS[name]["licence"] in PERMISSIVE:
-            pytest.skip(
-                f"{name} is not committed yet: scripts/reference/copy_permissive_fixtures.py copies it"
-            )
         pytest.skip("GPL app, not redistributed in this repository")
 
     def __init__(self, name: str) -> None:
