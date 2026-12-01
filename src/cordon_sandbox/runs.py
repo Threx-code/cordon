@@ -55,6 +55,8 @@ class Run:
     user: str = ""
     toolchain: frozenset[str] = frozenset()
     gaps: tuple[str, ...] = ()
+    #: Set over `env` when the run is inside the micro-VM, which has the privileges a container run has dropped.
+    microvm_env: tuple[tuple[str, str], ...] = ()
 
 
 class EcosystemRuns:
@@ -507,16 +509,15 @@ done"""
             image="nixos/nix@sha256:a09d508c2e46d3a4c7205ff3fa0d506d626a5a966c31e879df7efe737e22f003",
             tracer="nix",
             prep=("nix-env -iA nixpkgs.strace nixpkgs.perl",),
+            env=(("HOME", "/work"), ("CORDON_NIX_SANDBOX", "false")),
+            microvm_env=(("CORDON_NIX_SANDBOX", "true"),),
             install=(
                 *SH,
-                f'{UNPACK_SRC} && cd /work/src && nix-build --option sandbox false --option build-users-group "" default.nix',
+                f'{UNPACK_SRC} && cd /work/src && nix-build --option sandbox "$CORDON_NIX_SANDBOX" --option build-users-group "" default.nix',
                 "sh",
                 "{artifact}",
             ),
             toolchain=frozenset({"cache.nixos.org"}),
-            gaps=(
-                "the build runs with the Nix sandbox off: the container is the boundary, not Nix's own",
-            ),
         ),
         "bazel": Run(
             image="python@sha256:44cf1793efa7c7a476bb0f2cff81443f4a072c90c1cb127e2924933daa3e8c64",

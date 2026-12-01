@@ -17,9 +17,6 @@ GAPS: dict[str, tuple[str, ...]] = {
     "swift": (
         "a manifest that starts a child with Foundation's Process hangs the evaluation: only system() children run",
     ),
-    "nix": (
-        "the build runs with the Nix sandbox off: the container is the boundary, not Nix's own",
-    ),
     "cocoapods": ("Xcode-linked build steps cannot run on Linux",),
     "helm": ("a hook's command runs in this shell, not in the hook's own image",),
     "actions": ("an action that runs a container image runs its entrypoint script, not its image",),
