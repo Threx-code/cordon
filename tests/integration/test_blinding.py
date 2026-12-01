@@ -33,6 +33,7 @@ from cordon_scanner.foundation.config.resolver import ConfigResolver
 from cordon_scanner.foundation.config.settings import Config
 from cordon_scanner.foundation.errors import ConfigError, CordonError, ExitCode
 from cordon_scanner.foundation.models import Category, Confidence, Severity
+from support import Links
 
 # A suppression must expire within the tool's own ceiling, which applies whether
 # or not an organisation policy is configured.
@@ -322,7 +323,6 @@ class TestWithheldPowers:
         assert "POLICY.CONFIG.CLAMPED" not in ids
 
 
-@pytest.mark.skipif(sys.platform == "win32", reason="symlink creation needs privilege on Windows")
 class TestConfigOutsideTheScanRoot:
     """A8. `cordon.yaml` was a symlink, so the file reviewed alongside the code
     was not the file that configured the scan."""
@@ -333,7 +333,7 @@ class TestConfigOutsideTheScanRoot:
         root = tmp_path / "r"
         root.mkdir()
         (root / "a.py").write_text("VALUE = 1\n", encoding="utf-8")
-        (root / "cordon.yaml").symlink_to(outside)
+        Links.make(root / "cordon.yaml", outside)
         with pytest.raises(ConfigError) as exc:
             ConfigResolver.resolve(root=root)
         assert "outside the scan root" in str(exc.value)
@@ -345,7 +345,7 @@ class TestConfigOutsideTheScanRoot:
         outside.write_text("scan:\n  severity_threshold: low\n", encoding="utf-8")
         root = tmp_path / "r"
         root.mkdir()
-        (root / "cordon.yaml").symlink_to(outside)
+        Links.make(root / "cordon.yaml", outside)
         with pytest.raises(ConfigError) as exc:
             ConfigResolver.resolve(root=root)
         assert "--config" in (exc.value.hint or "")
@@ -358,7 +358,7 @@ class TestConfigOutsideTheScanRoot:
         (root / "shared" / "base.yaml").write_text(
             "scan:\n  severity_threshold: low\n", encoding="utf-8"
         )
-        (root / "cordon.yaml").symlink_to(root / "shared" / "base.yaml")
+        Links.make(root / "cordon.yaml", root / "shared" / "base.yaml")
         assert ConfigResolver.resolve(root=root).severity_threshold is Severity.LOW
 
 

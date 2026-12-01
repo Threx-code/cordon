@@ -30,6 +30,7 @@ from cordon_scanner.engine.guard import (
 from cordon_scanner.foundation.errors import SourceError
 from cordon_scanner.version import PROGRAM
 from support import ROOT as REPO
+from support import Links
 
 pytestmark = pytest.mark.skipif(shutil.which("git") is None, reason="git is not installed")
 
@@ -152,7 +153,6 @@ class TestInstallation(GuardFixtures):
             Guard.install_hooks(plain)
 
 
-@pytest.mark.skipif(os.name == "nt", reason="symlinks need a privilege on Windows")
 class TestAHookThatIsASymlink(GuardFixtures):
     """`guard install` is documented as the step to run on a repository you do
     not trust yet, so it is the one command an attacker knows the victim will
@@ -167,7 +167,7 @@ class TestAHookThatIsASymlink(GuardFixtures):
         could write, a shell profile among them."""
         outside = tmp_path / "outside" / "pwned.sh"
         outside.parent.mkdir()
-        (repository / ".git" / "hooks" / "pre-commit").symlink_to(outside)
+        Links.make(repository / ".git" / "hooks" / "pre-commit", outside)
 
         with pytest.raises(SourceError, match="symbolic link"):
             Guard.install_hooks(repository)
@@ -181,7 +181,7 @@ class TestAHookThatIsASymlink(GuardFixtures):
         secret = tmp_path / "id_rsa"
         secret.write_text("super-secret-value", encoding="utf-8")
         hooks = repository / ".git" / "hooks"
-        (hooks / "pre-commit").symlink_to(secret)
+        Links.make(hooks / "pre-commit", secret)
 
         with pytest.raises(SourceError, match="symbolic link"):
             Guard.install_hooks(repository)
@@ -195,7 +195,7 @@ class TestAHookThatIsASymlink(GuardFixtures):
         outside = tmp_path / "outside.txt"
         hooks = repository / ".git" / "hooks"
         (hooks / "pre-commit").write_text("#!/bin/sh\necho mine\n", encoding="utf-8")
-        (hooks / "pre-commit.cordon-backup").symlink_to(outside)
+        Links.make(hooks / "pre-commit.cordon-backup", outside)
 
         with pytest.raises(SourceError, match="symbolic link"):
             Guard.install_hooks(repository)
@@ -204,7 +204,7 @@ class TestAHookThatIsASymlink(GuardFixtures):
 
     def test_a_linked_manifest_is_refused(self, repository, tmp_path) -> None:
         outside = tmp_path / "manifest-target"
-        (repository / MANIFEST_NAME).symlink_to(outside)
+        Links.make(repository / MANIFEST_NAME, outside)
 
         with pytest.raises(SourceError, match="symbolic link"):
             Guard.write_manifest(repository)

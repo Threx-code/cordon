@@ -34,7 +34,7 @@ from cordon_scanner.foundation.limits import DEFAULT_LIMITS
 from cordon_scanner.foundation.models import Category, Severity
 from cordon_scanner.sources.archive import ArchiveReader
 from cordon_scanner.sources.base import Rejection
-from support import Support
+from support import Links, Support
 
 pytestmark = pytest.mark.hostile
 
@@ -383,7 +383,6 @@ class TestHostileFileContent:
         # visible in the result rather than resembling an empty directory.
         assert result is not None
 
-    @pytest.mark.skipif(sys.platform == "win32", reason="symlink semantics differ")
     def test_symlink_to_a_secret_is_never_read(self, tmp_path) -> None:
         """The end-to-end version of the traversal defence."""
         # Assembled rather than written literally. Cordon scans its own
@@ -396,7 +395,7 @@ class TestHostileFileContent:
 
         repo = tmp_path / "repo"
         repo.mkdir()
-        (repo / "config.js").symlink_to(secret)
+        Links.make(repo / "config.js", secret)
 
         result = Scanner(Config.default()).scan(repo)
 
