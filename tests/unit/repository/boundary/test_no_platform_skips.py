@@ -57,10 +57,10 @@ class PlatformSkips:
 
     @staticmethod
     def everywhere() -> dict[str, list[int]]:
-        here = Path(__file__).resolve()
+        own = ROOT / "tests" / "unit" / "repository" / "boundary" / "test_no_platform_skips.py"
         out: dict[str, list[int]] = {}
         for path in sorted((ROOT / "tests").rglob("*.py")):
-            if path.resolve() == here:
+            if path == own:
                 continue
             lines = PlatformSkips.in_file(path, path.read_text(encoding="utf-8"))
             if lines:
