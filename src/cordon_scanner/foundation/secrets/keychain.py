@@ -166,7 +166,30 @@ class WindowsCredentials:
     def _api() -> Any:  # pragma: no cover - only Windows runs this
         import ctypes
 
-        return ctypes.WinDLL("advapi32", use_last_error=True)  # type: ignore[attr-defined]
+        return WindowsCredentials.declared(ctypes.WinDLL("advapi32", use_last_error=True))  # type: ignore[attr-defined]
+
+    @staticmethod
+    def declared(api: Any) -> Any:
+        """`advapi32`'s credential calls with their prototypes: the target name a wide string, the
+        credential an address, every answer a `BOOL`. Left to ctypes' guesses, an argument's width
+        and a `str`'s encoding were whatever ctypes chose for a Python object."""
+        import ctypes
+        from ctypes import wintypes
+
+        api.CredReadW.restype = wintypes.BOOL
+        api.CredReadW.argtypes = [
+            wintypes.LPCWSTR,
+            wintypes.DWORD,
+            wintypes.DWORD,
+            ctypes.POINTER(ctypes.c_void_p),
+        ]
+        api.CredWriteW.restype = wintypes.BOOL
+        api.CredWriteW.argtypes = [ctypes.c_void_p, wintypes.DWORD]
+        api.CredDeleteW.restype = wintypes.BOOL
+        api.CredDeleteW.argtypes = [wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD]
+        api.CredFree.restype = None
+        api.CredFree.argtypes = [ctypes.c_void_p]
+        return api
 
     @staticmethod
     def _struct() -> Any:  # pragma: no cover - only Windows runs this

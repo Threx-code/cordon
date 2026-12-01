@@ -25,7 +25,7 @@ import shutil
 import tempfile
 import threading
 from pathlib import Path
-from typing import BinaryIO, ClassVar
+from typing import Any, BinaryIO, ClassVar
 
 
 class SpilledBytes(bytes):
@@ -113,18 +113,35 @@ class Spill:
         return True
 
     @staticmethod
+    def declared(kernel: Any) -> Any:
+        """`kernel32`'s three process calls with their prototypes. Undeclared, ctypes returns an `int`,
+        so a 64-bit `HANDLE` was cut to 32 bits and passed back the same way: the liveness answer could
+        be about no process at all."""
+        import ctypes
+        from ctypes import wintypes
+
+        kernel.OpenProcess.restype = wintypes.HANDLE
+        kernel.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+        kernel.GetExitCodeProcess.restype = wintypes.BOOL
+        kernel.GetExitCodeProcess.argtypes = [wintypes.HANDLE, ctypes.POINTER(wintypes.DWORD)]
+        kernel.CloseHandle.restype = wintypes.BOOL
+        kernel.CloseHandle.argtypes = [wintypes.HANDLE]
+        return kernel
+
+    @staticmethod
     def _running_on_windows(pid: int) -> bool:  # pragma: no cover - only Windows calls this
         """Whether `pid` runs, asked of the kernel. Never `os.kill(pid, 0)` here: on Windows signal 0
         is CTRL_C_EVENT, so it sent Ctrl+C to every process on the console (each Windows test job
         ended with a KeyboardInterrupt after its last test)."""
         import ctypes
+        from ctypes import wintypes
 
-        kernel = ctypes.WinDLL("kernel32", use_last_error=True)  # type: ignore[attr-defined]
+        kernel = Spill.declared(ctypes.WinDLL("kernel32", use_last_error=True))  # type: ignore[attr-defined]
         handle = kernel.OpenProcess(0x1000, False, pid)  # PROCESS_QUERY_LIMITED_INFORMATION
         if not handle:
             return bool(ctypes.get_last_error() == 5)  # type: ignore[attr-defined]  # denied: another user's
         try:
-            code = ctypes.c_ulong()
+            code = wintypes.DWORD()
             if not kernel.GetExitCodeProcess(handle, ctypes.byref(code)):
                 return True
             return code.value == 259  # STILL_ACTIVE

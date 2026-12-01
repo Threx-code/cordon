@@ -169,3 +169,47 @@ class TestToolsAndTheStoreFound:
             (lambda: SimpleNamespace(available=lambda: False), lambda: store),
         )
         assert SystemKeychain.found() is store
+
+
+class TestWindowsCredentialManager:
+    def test_its_calls_are_declared_with_their_prototypes(self) -> None:
+        """The target name is a wide string and every answer a `BOOL`, whatever ctypes would guess."""
+        import ctypes
+        from ctypes import wintypes
+        from types import SimpleNamespace
+
+        call = lambda: SimpleNamespace(restype=0, argtypes=None)  # noqa: E731
+        api = SimpleNamespace(
+            CredReadW=call(), CredWriteW=call(), CredDeleteW=call(), CredFree=call()
+        )
+        assert WindowsCredentials.declared(api) is api
+        assert api.CredReadW.argtypes[0] is wintypes.LPCWSTR
+        assert api.CredDeleteW.argtypes == [wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD]
+        assert api.CredReadW.argtypes[3] == ctypes.POINTER(ctypes.c_void_p)
+        assert api.CredWriteW.argtypes == [ctypes.c_void_p, wintypes.DWORD]
+        assert api.CredFree.argtypes == [ctypes.c_void_p] and api.CredFree.restype is None
+        assert {api.CredReadW.restype, api.CredWriteW.restype, api.CredDeleteW.restype} == {
+            wintypes.BOOL
+        }
+
+    def test_a_credential_is_written_read_back_and_deleted_where_the_store_exists(self) -> None:
+        """On Windows the real Credential Manager, under a name no one else uses, removed after; on every
+        other platform the store says it is not there, so `SystemKeychain` never picks it."""
+        import os
+        import sys
+        import uuid
+
+        store = WindowsCredentials()
+        if sys.platform != "win32":
+            assert store.available() is False
+            return
+        service, account = f"cordon-test-{uuid.uuid4().hex}", f"runner-{os.getpid()}"
+        try:
+            assert store.read(service, account) is None
+            assert store.write(service, account, "a secret é中") is True
+            assert store.read(service, account) == "a secret é中"
+            assert store.delete(service, account) is True
+            assert store.read(service, account) is None
+            assert store.delete(service, account) is False
+        finally:
+            store.delete(service, account)

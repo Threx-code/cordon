@@ -125,6 +125,35 @@ class TestSpill:
         assert Spill.running(4321) is True
         assert asked == [4321]
 
+    def test_a_live_process_runs_and_an_exited_one_does_not_on_this_platform(self) -> None:
+        """The real question, asked the way this platform asks it: the kernel on Windows, a signal
+        elsewhere. The pid of a child that has exited and been waited for names no process."""
+        import subprocess
+        import sys
+
+        done = subprocess.Popen([sys.executable, "-c", "pass"])
+        done.wait()
+        assert Spill.running(os.getpid()) is True
+        assert Spill.running(done.pid) is False
+
+    def test_the_kernel_calls_are_declared_with_their_prototypes(self) -> None:
+        """A `HANDLE` is pointer-sized: undeclared, ctypes takes it as a 32-bit `int`."""
+        import ctypes
+        from ctypes import wintypes
+
+        call = lambda: SimpleNamespace(restype=None, argtypes=None)  # noqa: E731
+        kernel = SimpleNamespace(OpenProcess=call(), GetExitCodeProcess=call(), CloseHandle=call())
+        assert Spill.declared(kernel) is kernel
+        assert kernel.OpenProcess.restype is wintypes.HANDLE
+        assert kernel.OpenProcess.argtypes == [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+        assert kernel.GetExitCodeProcess.argtypes == [
+            wintypes.HANDLE,
+            ctypes.POINTER(wintypes.DWORD),
+        ]
+        assert kernel.CloseHandle.argtypes == [wintypes.HANDLE]
+        assert {kernel.GetExitCodeProcess.restype, kernel.CloseHandle.restype} == {wintypes.BOOL}
+        assert ctypes.sizeof(kernel.OpenProcess.restype) == ctypes.sizeof(ctypes.c_void_p)
+
 
 class TestStreamBudgetLedger:
     def test_a_ledger_held_by_another_reader_is_waited_for(
