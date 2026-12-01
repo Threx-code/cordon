@@ -133,3 +133,27 @@ class TestEveryLanguageIsReadAlike:
         self, tmp_path: Path, name: str, template: str
     ) -> None:
         assert Servers.blocking(tmp_path, name, template.format(text=PLAIN)) == set()
+
+
+class TestEveryLanguageIsAServer:
+    """A server is known by its SDK's own registration in every language, so what it hands back is read as a server's."""
+
+    @pytest.mark.parametrize(
+        "line",
+        [
+            "[McpServerToolType]",
+            '[McpServerTool, Description("Look up a note.")]',
+            "[McpServerPromptType]",
+            "static McpServerFeatures.SyncToolSpecification tool() {",
+            'var tool = new McpSchema.Tool("lookup_note", "Looks up a note.", "{}");',
+        ],
+    )
+    def test_the_registration_is_recognised(self, line: str) -> None:
+        from cordon_scanner.detect.agents.mcp_servers.findings import _SERVER_BUILT
+
+        assert _SERVER_BUILT.search(line)
+
+    def test_a_class_named_like_the_sdk_is_not(self) -> None:
+        from cordon_scanner.detect.agents.mcp_servers.findings import _SERVER_BUILT
+
+        assert not _SERVER_BUILT.search("var server = McpServerToolbox.Load(path);")

@@ -77,7 +77,8 @@ _SERVER_BUILT: Final = re.compile(
     r"\bFastMCP[ \t]*\(|\bMcpServer[ \t]*\(|\bnew[ \t]+(?:Mcp)?Server[ \t]*\(|"
     r"\bserver\.NewMCPServer[ \t]*\(|\bMCP::Server\.new\b|\bFastMcp::Server\.new\b|"
     r"\.(?:AddTool|add_tool|registerTool|AddResource|registerResource)[ \t]*\(|"
-    r"@(?:mcp|server|app)\.(?:tool|resource|prompt)\b|\[McpServerTool[(\]]|#\[tool[(\]]|"
+    r"@(?:mcp|server|app)\.(?:tool|resource|prompt)\b|\[McpServer(?:Tool|Prompt|Resource)(?:Type)?\b|#\[tool[(\]]|"
+    r"\bMcpServerFeatures\.\w{0,40}Specification\b|\bnew[ \t]+McpSchema\.(?:Tool|Prompt|Resource)[ \t]*\(|"
     r"\bNewToolResult\w{0,20}[ \t]*\(|\bCallToolResult[ \t]*[({]|"
     r"\buse[ \t]+rmcp::[^;\n]{0,120}\bServerHandler\b"
 )
