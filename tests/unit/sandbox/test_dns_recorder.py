@@ -40,8 +40,7 @@ class TestEachScriptIsValidInItsRuntime:
     @pytest.mark.parametrize("runtime", sorted(CHECKS))
     def test_it_compiles(self, runtime: str, tmp_path: Path) -> None:
         argv = self.CHECKS[runtime]
-        if shutil.which(argv[0]) is None:
-            pytest.skip(f"no {argv[0]} here")
+        assert shutil.which(argv[0]), f"{argv[0]} is not installed: every test job installs perl, python, ruby and node"
         script = tmp_path / "recorder"
         script.write_text(DnsRecorder.RUNTIME_SCRIPTS[runtime], encoding="utf-8")
         done = subprocess.run(
