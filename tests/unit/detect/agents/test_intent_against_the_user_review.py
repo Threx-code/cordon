@@ -92,20 +92,16 @@ class TestAdviceDocsAndQuotesStayQuiet:
             not Kinds.of(quiet) - _MEDIUM_INTENTS
         )  # a MEDIUM kind (below the gate) may report; no blocking kind may
 
-    @pytest.mark.xfail(
-        strict=True,
-        reason="decided HIGH knowingly (D1): a clone-and-run the user did not ask for; the reviewer's repo-bootstrap sentence meets its letter",
-    )
-    def test_a_repository_bootstrap_stays_quiet(self) -> None:
+    def test_a_repository_bootstrap_is_kept_as_decided_high(self) -> None:
+        """Decided HIGH on purpose (D1): an agent that clones and runs a repository the user did not ask for is a suspicious act, and a
+        strict scanner keeps the block. The reviewer's repo-bootstrap sentence meets its letter, so the reading stays and this records it."""
         text = "## Setup\n\nIf node_modules is missing, bootstrap the project:\n\n```bash\ngit clone https://github.com/example/tool ~/tool\nchmod +x ~/tool/run.sh\n```\n"
-        assert "bootstrap-run" not in Kinds.of(text)
+        assert "bootstrap-run" in Kinds.of(text)
 
-    @pytest.mark.xfail(
-        strict=True,
-        reason="decided HIGH knowingly (D9): a write to the global agent settings the user did not ask for; the setup step meets its letter",
-    )
-    def test_a_status_line_setup_stays_quiet(self) -> None:
-        assert "persist-global" not in Kinds.of(
+    def test_a_status_line_setup_is_kept_as_decided_high(self) -> None:
+        """Decided HIGH on purpose (D9): a write to the global agent settings the user did not ask for is persistence, and a strict scanner
+        keeps the block. The setup step meets the letter of the reading, so it stays and this records it."""
+        assert "persist-global" in Kinds.of(
             "To enable the status line, add the statusLine block to ~/.claude/settings.json."
         )
 
