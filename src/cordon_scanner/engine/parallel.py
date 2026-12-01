@@ -333,6 +333,7 @@ class ParallelScanner:
         inventory: Any = None,
         operator: dict[str, Any] | None = None,
         facts: dict[str, Any] | None = None,
+        own: tuple[Any, ...] = (),
     ) -> None:
         """Build one worker's engine.
 
@@ -395,7 +396,10 @@ class ParallelScanner:
             from dataclasses import replace as _replace_operator
 
             config = _replace_operator(config, **operator)
-        engine = engine_type(config)
+        from cordon_scanner.engine.assembly import ScanAssembly
+
+        # The operator's rule packs too, not only the built-in ones: the parent's engine has them (ScanAssembly).
+        engine = engine_type(config, rules=ScanAssembly.rules(config))
         if inventory is None:
             # Only when the parent could not supply one. Each worker used to run
             # a complete inventory walk of the repository, so a 200,000-file
@@ -404,7 +408,18 @@ class ParallelScanner:
             # dataclass, so it crosses the process boundary as data.
             inventory = engine.inventory(ParallelScanner._to_path(root))
         wanted = set(detector_ids)
-        detectors = tuple(d for d in engine.detectors if getattr(d, "id", "") in wanted)
+        # The caller's own detector instances in place of the ones of the same id this worker built: a worker spawned or
+        # forked from the fork server builds the defaults, and ran them in place of a configured instance with nothing said.
+        mine = {getattr(d, "id", ""): d for d in own}
+        detectors = tuple(
+            mine.get(getattr(d, "id", ""), d)
+            for d in engine.detectors
+            if getattr(d, "id", "") in wanted
+        ) + tuple(
+            d
+            for i, d in mine.items()
+            if i in wanted and i not in {getattr(e, "id", "") for e in engine.detectors}
+        )
         missing = tuple(sorted(wanted - {getattr(d, "id", "") for d in detectors}))
 
         context = engine._context(inventory)
@@ -415,6 +430,26 @@ class ParallelScanner:
             detectors=detectors,
             missing=missing,
         )
+
+    @staticmethod
+    def sendable(detectors: Sequence[Any]) -> tuple[Any, ...]:
+        """The caller's own detector instances, checked that they can cross to a worker process. One that cannot is a
+        configuration error named here, before any worker starts: running the default of that id instead would report
+        a scan the caller did not ask for as if it were theirs."""
+        import pickle
+
+        from cordon_scanner.foundation.errors import ConfigError
+
+        own = tuple(d for d in detectors if not getattr(d, "_cordon_registry_built", False))
+        for detector in own:
+            try:
+                pickle.dumps(detector, protocol=pickle.HIGHEST_PROTOCOL)
+            except Exception as exc:  # noqa: BLE001  # every pickling failure is the same answer
+                raise ConfigError(
+                    f"detector {getattr(detector, 'id', type(detector).__name__)!r} cannot be sent to a scan worker: {exc}",
+                    hint="A detector passed to Scanner(detectors=...) must be picklable: workers run it in their own process.",
+                ) from None
+        return own
 
     @staticmethod
     def worker_context(context: ScanContext, facts: dict[str, Any] | None) -> ScanContext:
@@ -564,6 +599,7 @@ class ParallelScanner:
         unstarted: list[int] | None = None,
         template: Any = None,
         lost: dict[int, str] | None = None,
+        own_detectors: Sequence[Any] = (),
     ) -> list[tuple[int, list[Finding], bool, bool, Coverage, str]]:
         """Inspect files in supervised workers, returning results in input order (item 28).
 
@@ -593,6 +629,9 @@ class ParallelScanner:
             return []
         module = f"{ParallelScanner.__module__}:ParallelScanner"
         setup: tuple[str, tuple[Any, ...]]
+        # Checked on every platform, template or not: a detector that cannot cross to a worker fails the same way on
+        # Linux, where workers are usually forked from the template, as on Windows, where they never are.
+        own = ParallelScanner.sendable(own_detectors)
         if template is not None:
             setup = (f"{module}._prepare", (tuple(detector_ids), inventory, dict(facts or {})))
         else:
@@ -600,7 +639,7 @@ class ParallelScanner:
             setup = (
                 f"{module}._initialise",
                 (engine_type, config.to_dict(), root, tuple(detector_ids), inventory, operator,
-                 dict(facts or {})),
+                 dict(facts or {}), own),
             )  # fmt: skip
         collected: list[tuple[int, list[Finding], bool, bool, Coverage, str]] = []
 

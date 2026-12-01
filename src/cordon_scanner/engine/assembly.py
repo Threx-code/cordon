@@ -18,6 +18,7 @@ if TYPE_CHECKING:
     from cordon_scanner.engine.engine import Engine
     from cordon_scanner.engine.progress import Progress
     from cordon_scanner.foundation.config.settings import Config
+    from cordon_scanner.rules.loader import RuleSet
     from cordon_scanner.sources.base import FileSource
 
 
@@ -34,6 +35,33 @@ class ScanAssembly:
     ) -> Engine:
         from cordon_scanner.engine.engine import Engine
         from cordon_scanner.engine.registry import Registry
+
+        rules = ScanAssembly.rules(config)
+
+        shadowed: list[tuple[str, str, str]] = []
+        if detectors is None:
+            registry = Registry(allow_third_party=config.allow_plugins)
+            detectors = registry.detectors()
+            # Carried into the engine so a package that tried to take a
+            # built-in's name is reported. Skipping it silently would trade a
+            # denial of service for a quiet one.
+            shadowed = registry.shadowed
+
+        return Engine(
+            config,
+            rules=rules,
+            detectors=detectors,
+            source=source,
+            progress=progress,
+            shadowed=shadowed,
+        )
+
+    @staticmethod
+    def rules(config: Config) -> RuleSet:
+        """The built-in packs and the operator's own (`--rules`, `rules.extra`), each pack's samples run first. Every
+        engine a scan builds takes its rules from here: the parent's, and each worker's. A worker that built its engine
+        from the configuration alone had the built-in packs only, so an operator's pack matched nothing in a spawned or
+        fork-server worker (every scan on Windows) and nothing said so."""
         from cordon_scanner.rules.loader import RuleLoader, RuleSet
 
         packs = list(RuleLoader.load_builtin())
@@ -54,24 +82,7 @@ class ScanAssembly:
                         hint="Run `cordon-scanner rules test` on the pack to see every failing sample.",
                     )
                 packs.append(pack)
-
-        shadowed: list[tuple[str, str, str]] = []
-        if detectors is None:
-            registry = Registry(allow_third_party=config.allow_plugins)
-            detectors = registry.detectors()
-            # Carried into the engine so a package that tried to take a
-            # built-in's name is reported. Skipping it silently would trade a
-            # denial of service for a quiet one.
-            shadowed = registry.shadowed
-
-        return Engine(
-            config,
-            rules=RuleSet(packs),
-            detectors=detectors,
-            source=source,
-            progress=progress,
-            shadowed=shadowed,
-        )
+        return RuleSet(packs)
 
 
 __all__ = ["ScanAssembly"]

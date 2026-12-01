@@ -187,6 +187,8 @@ class Detection:
             # every detector it could find, and a scan's findings depended on
             # the machine's core count.
             detector_ids=[getattr(d, "id", "") for d in detectors],
+            # The caller's own instances (not the registry's), which a worker that builds its own engine would not have.
+            own_detectors=detectors,
             # The parent already walked the tree. Sending the result costs one
             # pickle; recomputing it costs a full traversal per worker.
             inventory=ctx.repository,

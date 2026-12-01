@@ -15,6 +15,7 @@ the repository being scanned.
 
 from __future__ import annotations
 
+import contextlib
 import importlib.util
 from importlib.metadata import entry_points
 from pathlib import Path
@@ -220,6 +221,11 @@ class Registry:
                     hint=f"Available detectors: {available}",
                 )
 
+        for detector in loaded:
+            # A worker that builds its own engine rebuilds these by id; any other instance is the caller's own and is sent
+            # to the worker as it is (`ParallelScanner.run`, `own_detectors`).
+            with contextlib.suppress(AttributeError, TypeError):
+                detector._cordon_registry_built = True
         return loaded
 
     def reporters(self, *, only: Sequence[str] | None = None) -> tuple[Any, ...]:
