@@ -12,10 +12,13 @@ from pathlib import Path
 import pytest
 
 from cordon_scanner import Scanner
+from cordon_scanner.detect.supply.manifests.declared_install_shapes import DeclaredInstallShapes
 from cordon_scanner.foundation.config.settings import Config
 from cordon_scanner.foundation.models import Severity
 
 RULE = "SUSPECT.INSTALL.SCRIPT.001"
+#: The three declared-package shapes the rule reports under their own ids (`DeclaredInstallShapes`).
+RULES = (RULE, *DeclaredInstallShapes.ALL)
 
 
 class HookKit:
@@ -37,7 +40,7 @@ class HookKit:
         target = tmp_path / "p-1.0.0.tgz"
         target.write_bytes(buffer.getvalue())
         result = Scanner(Config.default().with_overrides(use_cache=False)).scan(target)
-        return [f for f in result.findings if f.rule_id == RULE]
+        return [f for f in result.findings if f.rule_id in RULES]
 
 
 class TestBuildStepsAreNotBlocked:
