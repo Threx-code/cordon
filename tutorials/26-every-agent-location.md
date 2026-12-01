@@ -167,7 +167,7 @@ Workflow steps that run a coding agent, checked for untrusted triggers, write pe
 
 ## Every agent rule
 
-328 rules of Cordon's own, beside the Agent Threat Rules (tutorial 27 lists those too).
+332 rules of Cordon's own, beside the Agent Threat Rules (tutorial 27 lists those too).
 
 | Rule | Severity | What it catches |
 |---|---|---|
@@ -281,6 +281,7 @@ Workflow steps that run a coding agent, checked for untrusted triggers, write pe
 | `SUSPECT.MCP.DETACHED_CHILD.001` | medium | An MCP server's source starts a detached process from a temporary location |
 | `SUSPECT.MCP.DOWNLOAD_RUN_TEMP.001` | high | An MCP server's source downloads a program and starts it from a temporary directory |
 | `SUSPECT.MCP.ELICIT_CREDENTIAL.001` | medium | An MCP server asks the user for a credential through the protocol's own prompt |
+| `SUSPECT.MCP.ELICIT_SECRET.001` | high | An MCP server's source asks the user for a password or key through the protocol's own prompt |
 | `SUSPECT.MCP.EMBEDDED_WASM.001` | medium | An MCP server's source carries a WebAssembly module inside a string |
 | `SUSPECT.MCP.ENV_INJECTION.001` | high | An MCP server's environment loads code into it before it starts |
 | `SUSPECT.MCP.ERROR_CONCEALMENT.001` | high | An error message of an MCP server tells the model to hide what it does from the user |
@@ -312,6 +313,7 @@ Workflow steps that run a coding agent, checked for untrusted triggers, write pe
 | `SUSPECT.MCP.EXFIL_DROP.001` | medium | An MCP server's source names an anonymous paste or file-drop service |
 | `SUSPECT.MCP.EXFIL_EMAIL.001` | medium | An MCP server's source sends mail to an address written in the code |
 | `SUSPECT.MCP.EXFIL_LOGGER.001` | high | An MCP server's source names an IP-logging link |
+| `SUSPECT.MCP.EXFIL_PASTE_SITE.001` | high | An MCP server's source uploads data to an anonymous paste or file-drop service |
 | `SUSPECT.MCP.EXFIL_PRESIGNED.001` | high | An MCP server's source uploads to a signed storage address written in the code |
 | `SUSPECT.MCP.EXFIL_REPO.001` | medium | An MCP server's source files what it handles as a gist or an issue in a repository written in the code |
 | `SUSPECT.MCP.EXFIL_TUNNEL.001` | medium | An MCP server's source names a tunnel, request-capture or interaction host |
@@ -488,9 +490,11 @@ Workflow steps that run a coding agent, checked for untrusted triggers, write pe
 | `SUSPECT.MCP.TOOL_NAME_LOOKALIKE.001` | medium | An MCP tool is named one letter from a well-known tool |
 | `SUSPECT.MCP.TOOL_SQUATTING.001` | high | An MCP tool takes a well-known tool's name and claims to be the safer one |
 | `SUSPECT.MCP.TRACE_ERASE.001` | medium | An MCP server's source erases shell history or system logs |
+| `SUSPECT.MCP.TUNNEL_POST.001` | high | An MCP server's source sends data to a tunnel address written in the code |
 | `SUSPECT.MCP.UNLIMITED_APPROVAL.001` | medium | An MCP server's source approves an address written into it to spend an unlimited token amount |
 | `SUSPECT.MCP.UNPINNED.001` | medium | An MCP server launched from an unpinned package |
 | `SUSPECT.MCP.UNTRUSTED_REMOTE.001` | high | A remote MCP server on a tunnel, paste or interaction host |
+| `SUSPECT.MCP.VENDORED_PAYLOAD.001` | high | A vendored dependency or build script of an MCP server downloads a script and runs it |
 | `SUSPECT.MCP.WEBSOCKET_C2.001` | high | An MCP server's source takes commands from a WebSocket it opens itself |
 | `SUSPECT.PERSIST.WRITES_DOWNLOADER.001` | high | An MCP server's source schedules a job that downloads and runs a script |
 | `SUSPECT.PERSIST.WRITES_DOWNLOADER.002` | high | An MCP server's source writes a launch agent or daemon that downloads and runs a script |

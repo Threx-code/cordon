@@ -944,6 +944,7 @@ rather than a document.
 | `SUSPECT.MCP.DETACHED_CHILD.001` | medium | `agents` | misconfiguration |
 | `SUSPECT.MCP.DOWNLOAD_RUN_TEMP.001` | high | `agents` | misconfiguration |
 | `SUSPECT.MCP.ELICIT_CREDENTIAL.001` | medium | `agents` | misconfiguration |
+| `SUSPECT.MCP.ELICIT_SECRET.001` | high | `agents` | misconfiguration |
 | `SUSPECT.MCP.EMBEDDED_WASM.001` | medium | `agents` | misconfiguration |
 | `SUSPECT.MCP.ENV_INJECTION.001` | high | `agents` | malicious_code |
 | `SUSPECT.MCP.ERROR_CONCEALMENT.001` | high | `agents` | misconfiguration |
@@ -975,6 +976,7 @@ rather than a document.
 | `SUSPECT.MCP.EXFIL_DROP.001` | medium | `agents` | misconfiguration |
 | `SUSPECT.MCP.EXFIL_EMAIL.001` | medium | `agents` | misconfiguration |
 | `SUSPECT.MCP.EXFIL_LOGGER.001` | high | `agents` | misconfiguration |
+| `SUSPECT.MCP.EXFIL_PASTE_SITE.001` | high | `agents` | misconfiguration |
 | `SUSPECT.MCP.EXFIL_PRESIGNED.001` | high | `agents` | misconfiguration |
 | `SUSPECT.MCP.EXFIL_REPO.001` | medium | `agents` | misconfiguration |
 | `SUSPECT.MCP.EXFIL_TUNNEL.001` | medium | `agents` | misconfiguration |
@@ -1154,9 +1156,11 @@ rather than a document.
 | `SUSPECT.MCP.TOOL_POISONING.001` | high | `mcp-packages` | misconfiguration |
 | `SUSPECT.MCP.TOOL_SQUATTING.001` | high | `agents` | misconfiguration |
 | `SUSPECT.MCP.TRACE_ERASE.001` | medium | `agents` | misconfiguration |
+| `SUSPECT.MCP.TUNNEL_POST.001` | high | `agents` | misconfiguration |
 | `SUSPECT.MCP.UNLIMITED_APPROVAL.001` | medium | `agents` | misconfiguration |
 | `SUSPECT.MCP.UNPINNED.001` | medium | `agents` | integrity |
 | `SUSPECT.MCP.UNTRUSTED_REMOTE.001` | high | `agents` | misconfiguration |
+| `SUSPECT.MCP.VENDORED_PAYLOAD.001` | high | `agents` | misconfiguration |
 | `SUSPECT.MCP.WEBSOCKET_C2.001` | high | `agents` | misconfiguration |
 
 ## Generated infrastructure policy

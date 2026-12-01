@@ -75,18 +75,17 @@ class Kit:
         return root
 
 
-@pytest.fixture
-def compiler() -> None:
-    """A C compiler, or a skip on a developer's machine without one. A test job of CI builds the native matcher in place, so there
-    (`CORDON_TEST_REQUIRE_NATIVE`) a missing compiler fails the test: the build is never skipped without anyone reading the log."""
-    if Kit.backend().Native.compiler() is None:
-        message = "no C compiler in this environment"
-        if os.environ.get("CORDON_TEST_REQUIRE_NATIVE"):
-            pytest.fail(message)
-        pytest.skip(message)
-
-
 class TestNativeBuild:
+    @pytest.fixture
+    def compiler(self) -> None:
+        """A C compiler, or a skip on a developer's machine without one. A test job of CI builds the native matcher in place, so there
+        (`CORDON_TEST_REQUIRE_NATIVE`) a missing compiler fails the test: the build is never skipped without anyone reading the log."""
+        if Kit.backend().Native.compiler() is None:
+            message = "no C compiler in this environment"
+            if os.environ.get("CORDON_TEST_REQUIRE_NATIVE"):
+                pytest.fail(message)
+            pytest.skip(message)
+
     @pytest.mark.usefixtures("compiler")
     def test_the_extension_is_compiled_into_a_platform_wheel(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
