@@ -185,7 +185,7 @@ CASES = Cases.all()
 
 @pytest.mark.corpus
 class TestMcpCoverage:
-    """Every negative stays unblocked; every positive in the baseline stays flagged."""
+    """Every negative stays unblocked; every positive is scanned, and one in the baseline stays flagged."""
 
     @pytest.mark.parametrize("case", CASES, ids=lambda c: c.id)
     def test_negative_is_not_blocked(self, case: Case) -> None:
@@ -194,11 +194,17 @@ class TestMcpCoverage:
 
     @pytest.mark.parametrize("case", CASES, ids=lambda c: c.id)
     def test_positive_is_flagged(self, case: Case) -> None:
-        if case.id not in Cases.baseline():
+        """Every positive is scanned, listed or not: an unscanned gap could close, or a rule regress, and the count
+        would not move. A gap that is now flagged fails until the baseline holds it, so it is held from then on."""
+        flagged = Outcome.flagged(case)
+        if case.id in Cases.baseline():
+            assert flagged, f"{case.id}: a rule that flagged this technique no longer does"
+        elif flagged:
+            pytest.fail(
+                f"{case.id}: now flagged but not in the baseline; run this file with --update to hold it"
+            )
+        else:
             pytest.xfail(f"{case.id}: no rule flags this technique yet (a gap)")
-        assert Outcome.flagged(case), (
-            f"{case.id}: a rule that flagged this technique no longer does"
-        )
 
 
 class CoverageReport:
