@@ -28,6 +28,7 @@ from __future__ import annotations
 
 import errno
 import os
+import stat as stat_module
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, ClassVar
@@ -193,6 +194,33 @@ class WalkError:
         return self.cause in WalkError.MACHINE
 
 
+class Links:
+    """What counts as a link the walk never goes through: a symbolic link, and on Windows any reparse point.
+
+    A Windows directory junction is not a symbolic link (`S_ISLNK` is false for it, and `Path.is_symlink()` is false
+    before 3.12), so a check for symlinks alone walked into one: `repo/x -> C:\\Users\\me\\.ssh` read the user's
+    keys as the repository's files. Python 3.15's `os.walk` skips junctions; 3.11's is not relied on, so the walker
+    checks each directory itself.
+    """
+
+    #: `FILE_ATTRIBUTE_REPARSE_POINT`, named here because `stat` has it only on Windows.
+    REPARSE_POINT: ClassVar[int] = 0x400
+
+    @staticmethod
+    def is_link(st: os.stat_result) -> bool:
+        return stat_module.S_ISLNK(st.st_mode) or bool(
+            getattr(st, "st_file_attributes", 0) & Links.REPARSE_POINT
+        )
+
+    @staticmethod
+    def named(path: Path) -> bool:
+        """Whether `path` itself, not what it points to, is a link or a reparse point. False when it cannot be read."""
+        try:
+            return Links.is_link(path.lstat())
+        except OSError:
+            return False
+
+
 @dataclass
 class WalkStats:
     """What the traversal did. Reported, never silently discarded."""
@@ -201,6 +229,8 @@ class WalkStats:
     files_yielded: int = 0
     dirs_pruned: int = 0
     symlinks_skipped: int = 0
+    #: The named root was itself a link or a junction, and the walk went through it (the engine reports it).
+    root_was_link: bool = False
     excluded_by_pattern: dict[str, int] = field(default_factory=dict)
     unmatched_patterns: tuple[str, ...] = ()
     limit_hit: str | None = None
@@ -317,19 +347,18 @@ class Walker:
         between runs on the same system, and constraint C5 requires that two
         scans of identical content produce identical output.
         """
-        # `lstat` before `resolve`, so a named symlink is recognised as one.
-        # `resolve()` follows it, and the `is_file()` test then described the
-        # target -- so `scan link-to-/etc/hosts` read and scanned the target,
-        # contradicting "symlinks are never followed" on the one path that says
-        # it. Operator-directed, so it is reported rather than refused: a
-        # deliberate `scan ./link` is a reasonable thing to type, and doing it
-        # without saying so is not.
+        # A root that is itself a link (or a Windows junction) is the one link the walk goes through: the operator
+        # named it. Counted here, and reported by the engine (`ScanStages.resolve_target`,
+        # OPERATIONAL.FILE.SYMLINK_TARGET), since `resolve()` below is what loses it. Links met during the walk are
+        # never followed (`_keep_directories`, `_walk_files`).
+        named_link = Links.named(Path(root))
         root_path = Path(root).resolve()
         if root_path.is_file():
             yield from self._walk_single_file(root_path)
             return
 
         self.stats = WalkStats()
+        self.stats.root_was_link = named_link
         matched_patterns: set[str] = set()
         total_bytes = 0
         visited: set[tuple[int, int]] = set()
@@ -446,9 +475,7 @@ class Walker:
                 self.stats.errors.append(WalkError.of(rel, exc))
                 continue
 
-            import stat as stat_module
-
-            if stat_module.S_ISLNK(stat.st_mode) and not self.follow_symlinks:
+            if Links.is_link(stat) and not self.follow_symlinks:
                 self.stats.symlinks_skipped += 1
                 yield WalkEntry(full, Names.text(rel, backslash=True), 0, is_symlink=True)
                 continue
@@ -478,6 +505,16 @@ class Walker:
         kept: list[str] = []
         for name in sorted(dirnames):
             child_rel = f"{rel_dir}/{name}" if rel_dir else name
+            if not self.follow_symlinks:
+                try:
+                    linked = Links.is_link((current / name).lstat())
+                except OSError as exc:
+                    self.stats.errors.append(WalkError.of(child_rel, exc))
+                    continue
+                if linked:
+                    # A link to a directory, or a junction: never entered, so nothing outside the root is read.
+                    self.stats.symlinks_skipped += 1
+                    continue
             if self._prune(name, child_rel):
                 self.stats.dirs_pruned += 1
                 # A user exclusion covering an already-pruned directory is
