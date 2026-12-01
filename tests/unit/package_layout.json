@@ -2054,6 +2054,7 @@
   "test_policy_pull.py": "cli",
   "test_polyglot_noise.py": "detect/binary",
   "test_portability.py": "repository",
+  "test_no_platform_skips.py": "repository",
   "test_pr_comment.py": "cloud/agent",
   "test_pr_comment_command.py": "cli",
   "test_pre_merge_gate.py": "intel/registries",

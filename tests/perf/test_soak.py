@@ -92,11 +92,14 @@ class TestSoak:
         grown = readings[SCANS] - readings[WARM]
         assert grown <= GROWTH_MB, f"{grown:.0f} MB kept from scan {WARM} to {SCANS}: {readings}"
 
-    @pytest.mark.skipif(
-        os.name != "posix", reason="the warm helper forks, so it runs on POSIX only"
-    )
     def test_the_mcp_warm_helper_holds_no_more_after_a_warm_up(self, tmp_path: Path) -> None:
         from cordon_scanner.mcp.runner import CancelToken, Runner
+        from cordon_scanner.mcp.warm import WarmScanner
+
+        if os.name != "posix":
+            # The warm helper forks, so it is never wanted off POSIX: there is no helper whose memory could grow.
+            assert WarmScanner.wanted({**os.environ, "CORDON_MCP_WARM": "on"}) is False
+            return
 
         runner = Runner(offline=True, environment=dict(os.environ))
         runner.start_warm()

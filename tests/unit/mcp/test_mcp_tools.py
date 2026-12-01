@@ -7,6 +7,7 @@ asking, and how it turns the scanner's reply into a verdict an agent acts on.
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 from typing import Any, ClassVar
 
@@ -16,7 +17,6 @@ from cordon_scanner.mcp.runner import CancelToken, Run, Runner, TimedOut
 from cordon_scanner.mcp.tools.base import Outcome, Settings, ToolError
 from cordon_scanner.mcp.tools.catalogue import TOOLS
 from cordon_scanner.mcp.workspace import Workspace
-from support import requires_posix_calls
 
 BY_NAME = {t.name: t for t in TOOLS}
 
@@ -1037,12 +1037,16 @@ class TestInstallCommandSources:
 
 
 class TestWarmCallEnding:
-    @requires_posix_calls
     def test_a_child_that_ignores_term_is_killed(self, monkeypatch) -> None:
         import signal
         import threading
 
         from cordon_scanner.mcp import warm
+
+        if os.name == "nt":
+            # Windows has no process groups to signal: the warm scanner is never wanted there, so no call is ever ended this way.
+            assert warm.WarmScanner.wanted({**os.environ, "CORDON_MCP_WARM": "on"}) is False
+            return
 
         class Never:
             def __init__(self) -> None:

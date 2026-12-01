@@ -159,11 +159,18 @@ class TestWhatIsRefusedNeverGivesADigestOfPartOfTheFolder:
         found = SkillResolver.resolve(folder)
         assert (found.resolved, found.reason, found.digest) == (False, "unreadable", None)
 
-    @pytest.mark.skipif(
-        sys.platform == "win32", reason="Windows cannot hold a file name with a backslash"
-    )
     def test_a_file_name_the_tree_rule_does_not_take(self, tmp_path: Path) -> None:
+        # The tree rule refuses a backslash in a name on every platform (asserted on the rule itself, which is how Windows meets it).
+        with pytest.raises(ValueError):
+            ArtifactDigests.of_tree([("a\\b", "644", b"x")])
         folder = Folder.deploy(tmp_path)
+        if os.name == "nt":
+            # Windows cannot hold a name with a backslash: the backslash is a separator, so this is the file `b` in a folder `a`,
+            # an ordinary path the rule takes.
+            (folder / "a").mkdir()
+            (folder / "a\\b").write_bytes(b"x")
+            assert SkillResolver.resolve(folder).resolved
+            return
         (folder / "a\\b").write_bytes(b"x")
         assert SkillResolver.resolve(folder).reason == "unsupported_path"
 

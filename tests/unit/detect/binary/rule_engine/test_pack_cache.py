@@ -12,6 +12,8 @@ import pytest
 from cordon_scanner.detect.binary.rule_engine.lang import RuleError, Rules
 from cordon_scanner.detect.binary.rule_engine.pack_cache import PackCache
 from cordon_scanner.detect.binary.rule_engine.tokens import Includes
+from cordon_scanner.foundation.files.ownership import Ownership
+from support import Private
 
 RULES = 'rule a { strings: $x = "EVIL" condition: $x } rule b { condition: filesize > 3 }'
 
@@ -43,13 +45,19 @@ class TestThePackCache:
         Rules.compile(RULES, externals={"x": 1}, cache=cache)
         assert cache.loaded == 0
 
-    @pytest.mark.skipif(
-        os.name == "nt", reason="POSIX mode bits; Windows guards the cache by its profile ACL"
-    )
-    def test_an_entry_others_could_write_is_refused(self, tmp_path: Path) -> None:
+    def test_an_entry_others_could_write_is_refused(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
         cache = PackCache(tmp_path)
         Rules.compile(RULES, cache=cache)
-        Kept.entry(tmp_path).chmod(0o666)
+        if os.name == "nt":
+            # Windows guards the cache by its profile's access list, which `chmod` does not change: the answer the product asks for
+            # (`Ownership.others_cannot_write`) is "no" for the entry, and the refusal is the same.
+            monkeypatch.setattr(
+                Ownership, "others_cannot_write", staticmethod(lambda st, path=None: False)
+            )
+        else:
+            Kept.entry(tmp_path).chmod(0o666)
         Rules.compile(RULES, cache=cache)
         assert (cache.loaded, cache.refused) == (0, 1)
 
@@ -157,18 +165,30 @@ class TestTheSignature:
         Rules.compile(RULES, cache=fresh)
         assert fresh.refused == 1
 
-    @pytest.mark.skipif(
-        os.name == "nt", reason="POSIX mode bits; Windows guards the cache by its profile ACL"
-    )
-    def test_a_key_others_can_read_is_replaced(self, tmp_path: Path) -> None:
+    def test_a_key_others_can_read_is_replaced(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
         cache = PackCache(tmp_path)
         Rules.compile(RULES, cache=cache)
         key = cache.key_dir / PackCache.KEY_NAME
-        key.chmod(0o644)
+        if os.name == "nt":
+            # The access list, not a mode bit, says who can read a key there: the product's own question answers "not private" once.
+            real = Ownership.private
+            loose = {"once": True}
+
+            def answer(st: os.stat_result, path: Path | None = None) -> bool:
+                if loose["once"] and path is not None and Path(path) == key:
+                    loose["once"] = False
+                    return False
+                return real(st, path)
+
+            monkeypatch.setattr(Ownership, "private", staticmethod(answer))
+        else:
+            key.chmod(0o644)
         fresh = PackCache(tmp_path)
         Rules.compile(RULES, cache=fresh)
         assert fresh.refused == 1
-        assert not key.stat().st_mode & 0o077
+        assert Private.holds(key)
 
 
 class TestAKeptSearch:

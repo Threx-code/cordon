@@ -237,11 +237,10 @@ class TestWorkersAndTheirTemplate:
 
 
 class TestWhatAForkedChildKeeps:
-    @pytest.mark.skipif(
-        not sys.platform.startswith("linux"),
-        reason="the kernel's signal for a dead parent is Linux's",
-    )
     def test_a_child_whose_parent_is_not_the_one_named_ends_itself(self) -> None:
+        """Linux arms the kernel's signal for a dead parent and a child named for another parent ends itself (exit 1). Off Linux no
+        such signal exists (`Lifeline.die_with_parent` returns at once: the template ends by its control socket closing), so the
+        child carries on and exits 0."""
         if NoFork.here():
             return
         pid = Template.fork_from_host()
@@ -249,7 +248,7 @@ class TestWhatAForkedChildKeeps:
             Lifeline.die_with_parent(os.getppid() + 1)
             os._exit(0)
         _, status = os.waitpid(pid, 0)
-        assert os.WEXITSTATUS(status) == 1
+        assert os.WEXITSTATUS(status) == (1 if sys.platform.startswith("linux") else 0)
 
     def test_where_the_kernel_offers_no_such_signal_nothing_is_armed(self, monkeypatch) -> None:
         if NoFork.here():
