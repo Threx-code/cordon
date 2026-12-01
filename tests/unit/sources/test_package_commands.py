@@ -12,7 +12,7 @@ import io
 import json
 import os
 import tarfile
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 
 import pytest
@@ -450,7 +450,9 @@ class TestSuppressionFile:
         assert not [p for p in tmp_path.iterdir() if p.name.startswith(".cordon-")]
 
     def test_the_cli_lists_as_json(self, tmp_path, capsys) -> None:
-        self.write(tmp_path)
+        # The command line reads the real date, so the live entry expires from it, not from the fixture's day.
+        live = (date.today() + timedelta(days=59)).isoformat()
+        self.write(tmp_path, self.TEXT.replace('expires: "2026-12-01"', f'expires: "{live}"'))
         assert (
             CommandLine.run(["suppress", "list", "--root", str(tmp_path), "--format", "json"]) == 0
         )
