@@ -562,7 +562,9 @@ class TestTheMemoryAPoolMayUse:
 
 
 class TestTheOutOfMemoryScoreIsWrittenWhereThePlatformKeepsIt:
-    def test_a_knob_that_can_be_written_is_set_to_the_worst_score(self, tmp_path, monkeypatch) -> None:
+    def test_a_knob_that_can_be_written_is_set_to_the_worst_score(
+        self, tmp_path, monkeypatch
+    ) -> None:
         from cordon_scanner.engine.isolation.supervisor import Limits
 
         knob = tmp_path / "oom_score_adj"
