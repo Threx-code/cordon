@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import itertools
 import json
+import os
 import random
 import re
 import subprocess
@@ -343,12 +344,16 @@ class TestLockfilesGiveTheRealVerdict:
             name, version, identifier = record
         project = tmp_path / "project"
         Projects.write(project, ecosystem, name, version)
+        # A cache root of the test's own: the record is the bundled database's, so the scan must read that one and
+        # not an intelligence folder another run synced into this machine's cache.
+        env = {**os.environ, "CORDON_CACHE_DIR": str(tmp_path / "cache")}
         run = subprocess.run(
             [sys.executable, "-m", "cordon_scanner", "scan", str(project), *arguments],
             capture_output=True,
             text=True,
             check=False,
             timeout=600,
+            env=env,
         )
         output = run.stdout
         findings = json.loads(output)["findings"]

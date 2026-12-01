@@ -10,6 +10,7 @@ import hashlib
 import importlib.util
 import io
 import json
+import os
 import sys
 import tarfile
 import urllib.request
@@ -94,7 +95,9 @@ class TestAFileThatMatchesItsPin:
         assert [line.split("=")[0] for line in lines] == ["CORDON_OPA", "CORDON_CEDAR"]
         opa_path, cedar_path = (Path(line.split("=", 1)[1]) for line in lines)
         assert opa_path.read_bytes() == opa and cedar_path.read_bytes() == b"cedar program"
-        assert opa_path.stat().st_mode & 0o100 and cedar_path.stat().st_mode & 0o100
+        # The owner's execute bit is POSIX; Windows has none to set (the job runs on Linux).
+        if os.name == "posix":
+            assert opa_path.stat().st_mode & 0o100 and cedar_path.stat().st_mode & 0o100
 
 
 class TestAFileThatDoesNotMatch:
