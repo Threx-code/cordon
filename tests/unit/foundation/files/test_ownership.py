@@ -66,3 +66,15 @@ class TestPrivateAsTheTestsAskIt:
         assert Private.holds(tmp_path / "mine") and not Private.holds(tmp_path / "theirs")
         assert Private.closed_to_writers(tmp_path / "mine") and not Private.closed_to_writers(tmp_path / "theirs")
         assert asked == [tmp_path / "mine", tmp_path / "theirs"] * 2
+
+
+class TestAsWindowsSeesIt:
+    def test_no_uid_is_asked_for_and_the_profile_acl_is_trusted(
+        self, tmp_path: Path, monkeypatch
+    ) -> None:
+        file = tmp_path / "entry"
+        file.write_bytes(b"x")
+        st = file.stat()
+        monkeypatch.setattr(os, "name", "nt")
+        monkeypatch.delattr(os, "getuid", raising=False)
+        assert Ownership.mine(st) and Ownership.private(st) and Ownership.others_cannot_write(st)
