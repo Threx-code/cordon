@@ -681,18 +681,26 @@ class McpServerFindings:
                 AgentFinding.byte_at(unit, text, last),
             )
 
-    @staticmethod
-    def vendored(unit: FileUnit, ctx: ScanContext) -> Iterator[Finding]:
-        """A vendored dependency or build script: only the techniques of a dependency (T11) are read there."""
+    _DEPENDENCY = re.compile(r"(?:^|/)(?:node_modules|vendor|_vendor|vendored)/((?:@[\w.-]+/)?[\w.-]+)")
+
+    @classmethod
+    def vendored(cls, unit: FileUnit, ctx: ScanContext) -> Iterator[Finding]:
+        """A vendored dependency or build script: only the techniques of a dependency (T11) are read there, and the
+        finding names the dependency."""
         text = unit.content.text
+        named = cls._DEPENDENCY.search(unit.content.path.rpartition("!")[2])
         for technique, first, last in McpTechniques.scan(text):
             if technique.family == "T11":
+                message = RULES[technique.rule_id].message
+                if named is not None:
+                    message += f" The dependency is `{named.group(1)}`."
                 yield AgentFinding.finding(
                     technique.rule_id,
                     unit,
                     ctx,
                     AgentFinding.byte_at(unit, text, first),
                     AgentFinding.byte_at(unit, text, last),
+                    message=message,
                 )
 
     @classmethod
