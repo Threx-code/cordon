@@ -2362,6 +2362,7 @@
   "test_vendored_extension.py": "intel/provenance",
   "test_verdict_bounds.py": "decide",
   "test_verdict_dependencies.py": "model",
+  "test_verdict_evidence.py": "decide",
   "test_verdict_facts.py": "decide",
   "test_verdict_features.py": "decide",
   "test_verdict_monotone.py": "decide/decision",

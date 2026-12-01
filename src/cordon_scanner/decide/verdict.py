@@ -485,6 +485,18 @@ class Verdict:
         areas = model["areas"]
         block = Verdict.line(areas, area)
         summary.update(score=round(score, 4), block=block, model=model.get("version", ""))
+        # An area the model names in `evidence_areas` blocks on its score only beside a suspicious or
+        # malicious finding at HIGH or above (a known-vulnerable dependency is not one): a score
+        # carried by the kind of package alone, with no rule that saw anything, is not a reason to
+        # fail a build there. Other areas (agent skills, whose malware often has no strong single
+        # finding) keep the score-only block.
+        if area in model.get("evidence_areas", ()):
+            summary["evidence"] = any(
+                f.severity >= Severity.HIGH
+                and f.category in (Category.SUSPICIOUS, Category.MALICIOUS)
+                and f.rule_id != VerdictFeatures.OWN_RULE
+                for f in findings
+            )
         if score >= block:
             summary["drivers"] = Verdict.explain(
                 model.get("by_area", {}).get(area, model), scored, findings

@@ -271,7 +271,7 @@ class Ceilings:
         """A package whose score reaches the block line: said, with what reached it."""
         from cordon_scanner.decide.verdict import Verdict
 
-        if score is not None and block is not None and score >= block:
+        if score is not None and block is not None and score >= block and verdict.get("evidence", True):
             # The package over its line blocks as a package, whether or not one finding would
             # alone: the combination is the evidence. MalSkillBench's malicious skills were
             # flagged 98.3% of the time and blocked 80.1%, because no one of their findings was
