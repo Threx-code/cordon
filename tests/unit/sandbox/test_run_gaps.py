@@ -27,7 +27,6 @@ GAPS: dict[str, tuple[str, ...]] = {
         "only a WORKSPACE-mode repository rule runs: bzlmod needs the registry's built-in modules",
     ),
     "cocoapods": ("Xcode-linked build steps cannot run on Linux",),
-    "terraform": ("the provider is looked up under a local namespace, not its own",),
     "helm": ("a hook's command runs in this shell, not in the hook's own image",),
     "ansible": (
         "every module runs with no arguments",

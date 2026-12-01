@@ -31,6 +31,8 @@ class TestTheRunsReachWhatThePackageHolds:
             ("gradle", "first_use", ["org.gradle.api.Plugin.isAssignableFrom", "project.apply(plugin: c)", "/work/jar"]),
             # a package with no Setup.hs is built, which runs what its compiler runs
             ("hackage", "install", ["Setup.hs", "Setup.lhs", "cabal build --offline"]),
+            # the provider is looked up under the namespace the registry names, which the fetched file carries in its name
+            ("terraform", "install", ["ns=${file%%__*}", "registry.terraform.io/$ns/$name/$ver", "source  = \"%s/%s\""]),
         ],
     )
     def test_the_commands_do_what_the_gap_said_they_did_not(self, ecosystem, phase, needles):

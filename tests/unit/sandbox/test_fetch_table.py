@@ -90,7 +90,7 @@ CASES = {
             "https://registry.terraform.io/v1/providers/hashicorp/random/3.6.0/download/linux/amd64": "terraform.json"
         },
         "https://releases.hashicorp.com/terraform-provider-random/3.6.0/terraform-provider-random_3.6.0_linux_amd64.zip",
-        "terraform-provider-random_3.6.0_linux_amd64.zip",
+        "hashicorp__terraform-provider-random_3.6.0_linux_amd64.zip",
         "aa57384b85622a9f7bfb5d4512ca88e61f22a9cea9f30febaa4c98c68ff0dc21",
     ),
     "ansible": (

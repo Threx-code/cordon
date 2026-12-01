@@ -185,10 +185,10 @@ dotnet restore >/dev/null && dotnet run --no-restore -- /work/nuget"""
     TERRAFORM_INSTALL: ClassVar[
         str
     ] = r"""arch=$(terraform version -json | sed -n 's/.*"platform": *"linux_\([a-z0-9]*\)".*/\1/p')
-rest=$(basename "$1" .zip); rest=${rest#terraform-provider-}; name=${rest%%_*}; ver=${rest#*_}; ver=${ver%%_*}
-d=/work/mirror/registry.terraform.io/local/$name/$ver/linux_$arch; mkdir -p $d && unzip -q -o "$1" -d $d
+file=$(basename "$1" .zip); ns=${file%%__*}; rest=${file#*__}; rest=${rest#terraform-provider-}; name=${rest%%_*}; ver=${rest#*_}; ver=${ver%%_*}
+d=/work/mirror/registry.terraform.io/$ns/$name/$ver/linux_$arch; mkdir -p $d && unzip -q -o "$1" -d $d
 mkdir -p /work/cfg && cd /work/cfg
-printf 'terraform {\n  required_providers {\n    %s = {\n      source  = "local/%s"\n      version = "%s"\n    }\n  }\n}\nprovider "%s" {}\n' "$name" "$name" "$ver" "$name" > main.tf
+printf 'terraform {\n  required_providers {\n    %s = {\n      source  = "%s/%s"\n      version = "%s"\n    }\n  }\n}\nprovider "%s" {}\n' "$name" "$ns" "$name" "$ver" "$name" > main.tf
 terraform init -input=false -plugin-dir=/work/mirror"""
     HELM_HOOKS: ClassVar[str] = (
         r"""yq -o=json -N '.' /work/rendered.yaml | jq -r 'select(.metadata.annotations["helm.sh/hook"] != null) | ((.spec.template.spec.containers // .spec.containers // [])[]) | ((.command // []) + (.args // [])) | map(@sh) | join(" ")' | while IFS= read -r c; do sh -c "$c"; done"""
@@ -539,7 +539,6 @@ done"""
             ),
             first_use=(*SH, "cd /work/cfg && terraform plan -input=false"),
             toolchain=frozenset({"registry.terraform.io", "releases.hashicorp.com"}),
-            gaps=("the provider is looked up under a local namespace, not its own",),
         ),
         "helm": Run(
             image="alpine/helm@sha256:ed9dfc49d43d034df3f9880eb777caf0183e5156508672478b80412c63f3db4f",
