@@ -242,9 +242,9 @@ class SecretDetector(BaseDetector):
             # test is, because nothing else in a `.env` is excused by it.
             return
         if SecretValues.looks_sequential(matched):
-            # The alphabet in order, inside a provider prefix. `TryGhost/Ghost`
-            # documents Stripe with `sk_live_abcdefghij...XYZ` and
-            # `headroomlabs` writes `Bearer sk-ant-api03-abcdefghij...`. This
+            # The alphabet in order, inside a provider prefix. Documentation shows
+            # a Stripe key and an Anthropic bearer token this way: the provider's
+            # own prefix, then the letters from the start of the alphabet. This
             # test has always been applied to the generic rule and not to these.
             return
         if SecretValues.is_illustrated_by_its_key(raw, match.start()):
