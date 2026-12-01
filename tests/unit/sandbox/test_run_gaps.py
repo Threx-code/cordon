@@ -20,9 +20,6 @@ GAPS: dict[str, tuple[str, ...]] = {
     "nix": (
         "the build runs with the Nix sandbox off: the container is the boundary, not Nix's own",
     ),
-    "bazel": (
-        "only a WORKSPACE-mode repository rule runs: bzlmod needs the registry's built-in modules",
-    ),
     "cocoapods": ("Xcode-linked build steps cannot run on Linux",),
     "helm": ("a hook's command runs in this shell, not in the hook's own image",),
     "actions": ("an action that runs a container image runs its entrypoint script, not its image",),

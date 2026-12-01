@@ -34,6 +34,9 @@ class TestTheRunsReachWhatThePackageHolds:
             # Pkg.build runs in a project that develops the package, with the registry in the image; a package whose dependencies are not there is built directly
             ("julia", "install", ["Pkg.develop(path=", "Pkg.build()", "deps/build.jl"]),
             ("julia", "prep", ["Registry.add"]),
+            # a bzlmod module resolves from a local registry mirror built in prep, and its own repository rules run
+            ("bazel", "install", ["MODULE.bazel", "dump_repo_mapping", "--registry=file:///opt/reg"]),
+            ("bazel", "prep", ["/opt/reg", "bazel_registry.json"]),
             # each module is called with the arguments its own documentation marks required
             ("ansible", "first_use", ["ansible-doc -t module -j", "spec.get(\"required\")" if False else "if spec.get(\"choices\")", "json.dumps(args)"]),
             # the provider is looked up under the namespace the registry names, which the fetched file carries in its name

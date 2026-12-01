@@ -189,6 +189,28 @@ dotnet restore >/dev/null && dotnet run --no-restore -- /work/nuget"""
         " || julia --startup-file=no --project=. deps/build.jl"
     )
 
+    # A local registry holding the module files bazel asks for when it resolves an empty root module, and the repository cache that fetch
+    # filled: built while the network is on, so that a bzlmod module resolves and fetches its own repositories with none.
+    BAZEL_MIRROR: ClassVar[str] = (
+        "mkdir -p /opt/reg/modules /opt/seed/ws /opt/rc && cd /opt/seed/ws && echo '{}' > /opt/reg/bazel_registry.json"
+        " && printf 'module(name = \"seed\", version = \"0.1\")\\n' > MODULE.bazel && touch BUILD"
+        " && for i in $(seq 1 200); do"
+        " out=$(bazel --output_user_root=/opt/seed/bz fetch --repository_cache=/opt/rc --registry=file:///opt/reg --lockfile_mode=off //... 2>&1) && break;"
+        r""" mod=$(printf '%s' "$out" | sed -n 's|.*module not found in registries: \([A-Za-z0-9_.-]*\)@\([A-Za-z0-9_.-]*\).*|\1/\2|p' | head -1);"""
+        ' test -n "$mod" || { printf "%s\\n" "$out" | tail -6; exit 1; }; name=${mod%/*};'
+        " for f in modules/$mod/MODULE.bazel modules/$mod/source.json modules/$name/metadata.json; do"
+        " mkdir -p /opt/reg/$(dirname $f); curl -fsSL -o /opt/reg/$f https://bcr.bazel.build/$f || test $f != modules/$mod/MODULE.bazel; done;"
+        " done && bazel --output_user_root=/opt/seed/bz shutdown && chmod -R a+rX /opt/reg /opt/rc"
+    )
+
+    # Fetch what the root module's own repository rules and extensions define (the registry's modules are not fetched: nothing runs there).
+    BAZEL_BZLMOD: ClassVar[str] = (
+        'cp -r /opt/rc /work/rc && B="bazel --output_user_root=/work/bz"'
+        ' && O="--repository_cache=/work/rc --registry=file:///opt/reg --registry=https://bcr.bazel.build --enable_bzlmod --lockfile_mode=off";'
+        r""" for r in $($B mod dump_repo_mapping "" $O 2>/dev/null | tr ',{}' '\n\n\n' | sed -n 's/^"[^"]*":"\(_main[^"]*\)"$/\1/p' | sort -u); do"""
+        " $B fetch --repo=@@$r $O; done"
+    )
+
     TERRAFORM_INSTALL: ClassVar[
         str
     ] = r"""arch=$(terraform version -json | sed -n 's/.*"platform": *"linux_\([a-z0-9]*\)".*/\1/p')
@@ -505,13 +527,14 @@ done"""
                 ' && echo "$(case $(uname -m) in aarch64) echo d7aedc8565ed47b6231badb80b09f034e389c5f2b1c2ac2c55406f7c661d8b88;;'
                 ' *) echo c97f02133adce63f0c28678ac1f21d65fa8255c80429b588aeeba8a1fac6202b;; esac)  /usr/local/bin/bazel"'
                 " | sha256sum -c - && chmod +x /usr/local/bin/bazel",
+                BAZEL_MIRROR,
             ),
             user="1000",
             env=(("HOME", "/work"), ("USER", "work")),
             install=(
                 *SH,
-                f"{UNPACK_SRC} && cd /work/src && bazel --output_user_root=/work/bz sync"
-                " --repository_cache=/work/rc --noenable_bzlmod --enable_workspace;"
+                f"{UNPACK_SRC} && cd /work/src && if test -f MODULE.bazel; then {BAZEL_BZLMOD}; else"
+                " bazel --output_user_root=/work/bz sync --repository_cache=/work/rc --noenable_bzlmod --enable_workspace; fi;"
                 " bazel --output_user_root=/work/bz shutdown",
                 "sh",
                 "{artifact}",
@@ -525,9 +548,6 @@ done"""
                     "maven.google.com",
                     "mirror.bazel.build",
                 }
-            ),
-            gaps=(
-                "only a WORKSPACE-mode repository rule runs: bzlmod needs the registry's built-in modules",
             ),
         ),
         "cocoapods": Run(
