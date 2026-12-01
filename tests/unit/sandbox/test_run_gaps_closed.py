@@ -31,6 +31,9 @@ class TestTheRunsReachWhatThePackageHolds:
             ("gradle", "first_use", ["org.gradle.api.Plugin.isAssignableFrom", "project.apply(plugin: c)", "/work/jar"]),
             # a package with no Setup.hs is built, which runs what its compiler runs
             ("hackage", "install", ["Setup.hs", "Setup.lhs", "cabal build --offline"]),
+            # Pkg.build runs in a project that develops the package, with the registry in the image; a package whose dependencies are not there is built directly
+            ("julia", "install", ["Pkg.develop(path=", "Pkg.build()", "deps/build.jl"]),
+            ("julia", "prep", ["Registry.add"]),
             # each module is called with the arguments its own documentation marks required
             ("ansible", "first_use", ["ansible-doc -t module -j", "spec.get(\"required\")" if False else "if spec.get(\"choices\")", "json.dumps(args)"]),
             # the provider is looked up under the namespace the registry names, which the fetched file carries in its name

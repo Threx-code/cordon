@@ -14,9 +14,6 @@ from cordon_sandbox.runs import EcosystemRuns
 
 #: Every open gap, by ecosystem: what the step cannot give, word for word as the table says it.
 GAPS: dict[str, tuple[str, ...]] = {
-    "julia": (
-        "Pkg.build is not run: it needs the General registry, which a package-less container cannot read",
-    ),
     "swift": (
         "a manifest that starts a child with Foundation's Process hangs the evaluation: only system() children run",
     ),

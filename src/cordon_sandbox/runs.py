@@ -182,6 +182,13 @@ foreach (var dll in Directory.GetFiles(args[0], "*.dll", SearchOption.AllDirecto
 CS
 dotnet restore >/dev/null && dotnet run --no-restore -- /work/nuget"""
 
+    # Pkg.build of the package, in a project of its own that develops it from the folder (the registry is in the image, so Pkg reads its
+    # metadata offline). A package whose own dependencies cannot be had offline cannot be resolved, and its build script is run directly.
+    JULIA_BUILD: ClassVar[str] = (
+        "julia --startup-file=no -e 'import Pkg; Pkg.activate(temp=true); Pkg.develop(path=\".\"); Pkg.build()'"
+        " || julia --startup-file=no --project=. deps/build.jl"
+    )
+
     TERRAFORM_INSTALL: ClassVar[
         str
     ] = r"""arch=$(terraform version -json | sed -n 's/.*"platform": *"linux_\([a-z0-9]*\)".*/\1/p')
@@ -352,22 +359,23 @@ done"""
         ),
         "julia": Run(
             image="julia@sha256:d5ee107d21db337c1d5b32c1c1abb4d5711fc13d8339bee35d48d1512efe0917",
+            # The General registry, fetched here with the network that only this phase has, so that Pkg can read package metadata offline.
+            prep=(
+                "JULIA_DEPOT_PATH=/opt/julia-depot julia --startup-file=no -e 'import Pkg; Pkg.Registry.add(\"General\")'"
+                " && chmod -R a+rX /opt/julia-depot",
+            ),
             env=(
                 ("HOME", "/work"),
-                ("JULIA_DEPOT_PATH", "/work/depot"),
+                ("JULIA_DEPOT_PATH", "/work/depot:/opt/julia-depot"),
                 ("JULIA_PKG_OFFLINE", "true"),
-                ("JULIA_PKG_SERVER", ""),
             ),
             install=(
                 *SH,
-                f"{UNPACK_SRC} && cd /work/src && test ! -f deps/build.jl || julia --startup-file=no --project=. deps/build.jl",
+                f"{UNPACK_SRC} && cd /work/src && test ! -f deps/build.jl || {{ {JULIA_BUILD}; }}",
                 "sh",
                 "{artifact}",
             ),
             toolchain=frozenset({"pkg.julialang.org", "github.com"}),
-            gaps=(
-                "Pkg.build is not run: it needs the General registry, which a package-less container cannot read",
-            ),
         ),
         "hex": Run(
             image="elixir@sha256:3ba74272df27642b7922b319a46b16d97addd55d0de0bbf96ec91324ebc2d787",
