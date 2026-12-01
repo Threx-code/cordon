@@ -1,35 +1,16 @@
-"""Each thing a detonation step cannot give is named, and each name holds a strict expected failure.
+"""No detonation step names a gap.
 
-A gap in `EcosystemRuns.TABLE[...].gaps` is a sentence that says what the step does not do. The test for it
-asserts that the sentence is gone, so it fails (expected) while the gap is open and fails loudly the day the
-sentence is removed: that is the prompt to delete this entry too. A gap in the table that is not listed here
-fails `TestEveryGapIsNamedHere`: none is written down and forgotten.
+A gap in `EcosystemRuns.TABLE[...].gaps` is a sentence that says what the step does not do. Every one has been closed (a step that
+cannot run on a host is refused there by `Run.requires_arch`, which is a refusal and not a gap), so the table holds none. A new gap is
+written into the table with its sentence, and this test then fails until the gap is closed.
 """
 
 from __future__ import annotations
 
-import pytest
-
 from cordon_sandbox.runs import EcosystemRuns
 
-#: Every open gap, by ecosystem: what the step cannot give, word for word as the table says it.
-GAPS: dict[str, tuple[str, ...]] = {
-}
 
-CASES = [(eco, gap) for eco, gaps in sorted(GAPS.items()) for gap in gaps]
-
-
-class TestEveryGapIsNamedHere:
-    def test_the_table_holds_no_gap_this_list_does_not_name(self) -> None:
-        in_table = {(eco, gap) for eco, run in EcosystemRuns.TABLE.items() for gap in run.gaps}
-        assert in_table <= set(CASES), sorted(in_table - set(CASES))
-
-
-class TestEachGapStaysOpenUntilItIsClosed:
-    @pytest.mark.parametrize(("ecosystem", "gap"), CASES, ids=[f"{e}: {g[:40]}" for e, g in CASES])
-    @pytest.mark.xfail(
-        strict=True,
-        reason="a named gap in the detonation step: it comes off the table and this list the day it is closed",
-    )
-    def test_the_gap_is_closed(self, ecosystem: str, gap: str) -> None:
-        assert gap not in EcosystemRuns.TABLE[ecosystem].gaps
+class TestNoStepNamesAGap:
+    def test_the_table_holds_no_gap(self) -> None:
+        gaps = {(eco, gap) for eco, run in EcosystemRuns.TABLE.items() for gap in run.gaps}
+        assert gaps == set(), sorted(gaps)
