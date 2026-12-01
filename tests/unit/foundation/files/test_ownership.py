@@ -53,7 +53,16 @@ class TestPrivateAsTheTestsAskIt:
 
     def test_on_windows_what_holds_is_the_files_acl_not_its_place(self, tmp_path: Path, monkeypatch) -> None:
         asked: list[Path] = []
-        monkeypatch.setattr(Ownership, "windows_private", lambda path: asked.append(path) or path.name == "mine", raising=False)
+
+        def private(st: object, path: Path | None = None) -> bool:
+            asked.append(path)  # type: ignore[arg-type]
+            return path is not None and path.name == "mine"
+
+        monkeypatch.setattr(Ownership, "private", staticmethod(private))
+        monkeypatch.setattr(Ownership, "others_cannot_write", staticmethod(private))
         monkeypatch.setattr(os, "name", "nt")
+        for name in ("mine", "theirs"):
+            (tmp_path / name).write_bytes(b"x")
         assert Private.holds(tmp_path / "mine") and not Private.holds(tmp_path / "theirs")
-        assert asked == [tmp_path / "mine", tmp_path / "theirs"]
+        assert Private.closed_to_writers(tmp_path / "mine") and not Private.closed_to_writers(tmp_path / "theirs")
+        assert asked == [tmp_path / "mine", tmp_path / "theirs"] * 2
