@@ -31,6 +31,7 @@ class McpTechniques:
     """`scan(text)`: every technique in a source file; `rules(factory, references)`: their catalogue entries."""
 
     FAMILIES: ClassVar[tuple[str, ...]] = (
+        "T2",
         "T3",
         "T5",
         "T6",

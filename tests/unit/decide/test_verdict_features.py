@@ -542,7 +542,7 @@ class TestVerdictHoldsMinimalPackages:
         path.write_bytes(buffer.getvalue())
         return path
 
-    def test_a_minimal_install_hook_package_is_held_as_a_warning(self, tmp_path) -> None:
+    def test_a_minimal_install_hook_package_blocks_as_a_declared_shape(self, tmp_path) -> None:
         from cordon_scanner import Scanner
         from cordon_scanner.detect.supply.manifests.declared_install_shapes import (
             DeclaredInstallShapes,
@@ -566,11 +566,10 @@ class TestVerdictHoldsMinimalPackages:
             if f.rule_id in ("SUSPECT.INSTALL.SCRIPT.001", *DeclaredInstallShapes.ALL)
         ]
         assert hook, "expected an install-script finding on the hook"
-        # The rule grades the hook HIGH (asserted with the verdict off elsewhere); the package
-        # verdict holds it as a warning, because the combination is not what training-half malware
-        # looked like.
-        assert all(f.severity <= Severity.MEDIUM for f in hook), [f.severity for f in hook]
-        assert any("Held as a warning by the package verdict" in f.message for f in result.findings)
+        # The declared-package shapes are kept by the verdict (their measured count: 0 blocks on 8,056 benign
+        # npm units), so a hook the rule grades HIGH stays HIGH whatever the package's score says.
+        assert any(f.severity >= Severity.HIGH for f in hook), [f.severity for f in hook]
+        assert not any("Held as a warning by the package verdict" in f.message for f in result.findings)
 
 
 class TestTheShippedScorerImportsOnlyTheStandardLibrary:

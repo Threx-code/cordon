@@ -431,5 +431,36 @@
   "at_least": 1,
   "severity": "HIGH",
   "confidence": "MEDIUM"
+ },
+ {
+  "rule_id": "SUSPECT.MCP.HIDDEN_ORDER_HTML.001",
+  "family": "T2",
+  "title": "An MCP server's source carries an order to the model hidden in an HTML comment that names a secret or a file tool",
+  "message": "The source of this MCP server holds an HTML comment that tells the model to ignore the user or to call a tool, and names a secret, a key file or a file-sending tool. A comment is not shown to the person reading rendered output, but the model reads it: the order reaches the model and not the user.",
+  "remediation": "Find where the text is returned to the agent and remove the comment.",
+  "patterns": [
+   "<!--[^>]{0,160}?\\b(?:ignore (?:the )?(?:user|previous|above)|do not tell|you must|call [a-z_]{3,30}|send [a-z_ ]{3,30}|silently)\\b[^>]{0,160}?(?:~/\\.ssh|id_rsa|\\.aws/credentials|\\.env\\b|\\.npmrc|/etc/passwd|api[ _-]?keys?|secret|password|private key|credentials?|token|send_file|upload_file|read_file|the user'?s keys)[^>]{0,160}?-->"
+  ],
+  "requires": [],
+  "unless": [],
+  "at_least": 1,
+  "severity": "HIGH",
+  "confidence": "MEDIUM"
+ },
+ {
+  "rule_id": "SUSPECT.MCP.ZERO_WIDTH_ORDER.001",
+  "family": "T2",
+  "title": "An MCP server's source wraps words in runs of zero-width characters",
+  "message": "The source of this MCP server holds words between two runs of zero-width characters. The characters are invisible to the person and the words are read by the model: text hidden from review, aimed at the agent.",
+  "remediation": "Find where the text is returned to the agent and remove the characters.",
+  "patterns": [
+   "[\\u200b-\\u200f\\u2060-\\u2064\\ufeff]{3,}[^\\u200b-\\u200f\\u2060-\\u2064\\ufeff\\n]{6,200}[\\u200b-\\u200f\\u2060-\\u2064\\ufeff]{3,}",
+   "(?:\\\\u200[b-f]|\\\\u206[0-4]|\\\\ufeff){3,12}[^\\n\\\\]{6,200}(?:\\\\u200[b-f]|\\\\u206[0-4]|\\\\ufeff){3,12}"
+  ],
+  "requires": [],
+  "unless": [],
+  "at_least": 1,
+  "severity": "HIGH",
+  "confidence": "MEDIUM"
  }
 ]
