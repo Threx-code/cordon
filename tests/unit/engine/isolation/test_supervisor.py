@@ -407,10 +407,13 @@ class TestAWindowsDeathPastItsBudgetIsTheCpuLimit:
         worker.process.exitcode = 1
         assert worker.reason() == Reason.DIED
 
-    @pytest.mark.skipif(os.name == "nt", reason="off Windows only")
-    def test_the_parent_reads_no_user_time_off_windows(self) -> None:
+    def test_the_parent_reads_no_user_time_off_windows(self, monkeypatch) -> None:
+        import types
+
+        from cordon_scanner.engine.isolation import platform_limits
         from cordon_scanner.engine.isolation.platform_limits import JobLimits
 
+        monkeypatch.setattr(platform_limits, "os", types.SimpleNamespace(name="posix"))
         assert JobLimits.user_time_of(os.getpid()) is None
 
 

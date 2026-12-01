@@ -70,11 +70,13 @@ class UnparsedKit:
 
     @staticmethod
     def newer_than_this_python() -> str:
-        """The first fixture this interpreter refuses; a skip when every one is older than it."""
+        """The first fixture this interpreter refuses: the last one is syntax no Python has, so there is always one."""
         for version, text in UnparsedKit.NEWER:
             if sys.version_info[:2] < version:
                 return text
-        pytest.skip(f"no syntax newer than Python {sys.version_info[0]}.{sys.version_info[1]}")
+        raise AssertionError(
+            f"no fixture is newer than Python {sys.version_info[0]}.{sys.version_info[1]}"
+        )
 
     @staticmethod
     def gapped(result) -> bool:

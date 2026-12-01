@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import ast
 import io
+import os
 import re
 import sys
 from pathlib import Path
@@ -277,13 +278,15 @@ class TestEnvironment(NeutralColour):
             "Hooks", "pre-push runs cordon · pre-commit installed", "ok"
         )
 
-    @pytest.mark.skipif(sys.platform == "win32", reason="Windows has no executable bit")
     def test_a_hook_git_cannot_execute_is_not_installed(self, tmp_path: Path) -> None:
+        """Where the file system has an executable bit a hook without it is a warning; Windows has none, git runs every hook
+        there, and the file reads as executable whatever `chmod` was asked."""
         repo = HelpKit.repository(tmp_path)
         hook = repo / ".git" / "hooks" / "pre-push"
         HelpKit.hook(hook, "cordon-scanner scan .")
         hook.chmod(0o644)
-        assert HelpKit.fact(repo, "Hooks").state == "warn"
+        assert os.access(hook, os.X_OK) is (sys.platform == "win32")
+        assert HelpKit.fact(repo, "Hooks").state == ("ok" if os.access(hook, os.X_OK) else "warn")
 
     def test_a_sample_hook_is_not_installed(self, tmp_path: Path) -> None:
         repo = HelpKit.repository(tmp_path)

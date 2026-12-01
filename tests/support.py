@@ -26,6 +26,7 @@ asserts its discovery found something whenever the directory exists.
 
 from __future__ import annotations
 
+import os
 import sys
 import tempfile
 from pathlib import Path
@@ -250,6 +251,50 @@ class Probes:
             return (Path(folder) / "link").is_symlink()
 
 
+class Private:
+    """Whether what the product made is closed to other users on this platform.
+
+    POSIX: the owner-only mode bits (`mode` when the exact bits are the claim, else nothing for group and others). Windows: a file's
+    `st_mode` means nothing there (0o666 whatever its ACL says), so the file's own security descriptor is read through the public
+    `Ownership.private(st, path)`: its owner is this user or Administrators and only this user, SYSTEM and Administrators are allowed. Where the file is says nothing about who can read it."""
+
+    @staticmethod
+    def holds(path: Path, mode: int | None = None) -> bool:
+        if os.name == "nt":
+            from cordon_scanner.foundation.files.ownership import Ownership
+
+            return Ownership.private(path.stat(), path)  # type: ignore[call-arg]
+        found = path.stat().st_mode
+        return found & 0o777 == mode if mode is not None else found & 0o077 == 0
+
+    @staticmethod
+    def closed_to_writers(path: Path) -> bool:
+        """Nobody but the owner can write `path`: no group or world write bit on POSIX; on Windows the file's ACL, as in `holds`."""
+        if os.name == "nt":
+            from cordon_scanner.foundation.files.ownership import Ownership
+
+            return Ownership.others_cannot_write(path.stat(), path)  # type: ignore[call-arg]
+        return path.stat().st_mode & 0o022 == 0
+
+
+class Links:
+    """Symbolic links for a test that needs one. A runner that cannot make one fails the job (the platform's own link handling
+    must run there: a Windows runner's account has the privilege); a developer account that cannot skips, saying why."""
+
+    @staticmethod
+    def make(link: Path, target: Path, *, directory: bool = False) -> None:
+        try:
+            link.symlink_to(target, target_is_directory=directory)
+        except (OSError, NotImplementedError) as error:
+            if os.environ.get("CI"):
+                pytest.fail(
+                    f"this runner cannot create symbolic links, which the test needs: {error}"
+                )
+            pytest.skip(
+                f"this account cannot create symbolic links here ({error}); a Windows account needs a privilege or developer mode"
+            )
+
+
 requires_symlinks = pytest.mark.skipif(
     not Probes.symlinks_work(),
     reason=(
@@ -286,7 +331,9 @@ __all__ = [
     "ROOT",
     "WORKFLOWS",
     "ColdMcp",
+    "Links",
     "NoFork",
+    "Private",
     "Probes",
     "Support",
     "requires_case_sensitive_files",

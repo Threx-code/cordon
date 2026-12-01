@@ -3,8 +3,9 @@ checked against F-Droid's index sha256; PROVENANCE.tsv in tests/unit/data/rule_r
 held to aapt2 dump badging and xmltree and apksigner verify --print-certs, recorded there once. The APKs
 themselves: the eight under the MIT or Apache-2.0 licence are kept in `apks/` beside the records and always run (a
 missing one fails); the twelve GPL ones are not redistributed in this repository, and are read from the directory
-CORDON_ANDROID_APKS names (the Docker volume cordon-android-apks, read only) where it is set, and skipped, saying so,
-where it is not.
+CORDON_ANDROID_APKS names. A test job fetches them there from f-droid.org by their recorded SHA-256 before the tests run
+(`scripts/checks/fetch_fdroid_apks.py`), so in CI (`CI` set) a missing one fails; on a machine without them the test is
+skipped, saying so.
 
 Held per APK: the package, the three SDK levels (from uses-sdk; 0 where it gives none), the label, the
 requested permissions (aapt2's implied ones left out), the main activity (one of aapt2's launchable
@@ -41,7 +42,7 @@ class Recorded:
     @staticmethod
     def located(name: str) -> Path:
         """The committed file of a permissively licensed app (its absence is a failure); for a GPL app, the volume's
-        file where CORDON_ANDROID_APKS is set, else a skip that says why."""
+        file where CORDON_ANDROID_APKS is set; else a failure in CI, where the job fetched it, and a skip that says why elsewhere."""
         committed = FIXTURES / name
         if committed.is_file():
             return committed
@@ -50,7 +51,13 @@ class Recorded:
         root = os.environ.get("CORDON_ANDROID_APKS")
         if root and (Path(root) / name).is_file():
             return Path(root) / name
-        pytest.skip("GPL app, not redistributed in this repository")
+        if os.environ.get("CI"):
+            pytest.fail(
+                f"{name} is a GPL app the job fetches (scripts/checks/fetch_fdroid_apks.py) and it is not in {root!r}"
+            )
+        pytest.skip(
+            "GPL app, not redistributed in this repository; run scripts/checks/fetch_fdroid_apks.py to read it"
+        )
 
     def __init__(self, name: str) -> None:
         data = Recorded.located(name).read_bytes()

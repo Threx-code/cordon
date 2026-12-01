@@ -14,6 +14,7 @@ import os
 import sys
 import tarfile
 import urllib.request
+import zipfile
 from pathlib import Path
 
 import pytest
@@ -31,6 +32,7 @@ Fetch = policy_engines.Fetch
 Main = policy_engines.Main
 Pins = policy_engines.Pins
 PinMismatch = policy_engines.PinMismatch
+Platform = policy_engines.Platform
 
 PINS = ROOT / "ci" / "policy-engines.json"
 
@@ -189,3 +191,78 @@ class TestThePinsFile:
         assert "scripts/checks/policy_engines.py ci/policy-engines.json" in text
         assert "contents: read" in text and "secrets." not in text
         assert "tests/unit/decide/export" in text
+
+
+class TestEveryPlatformHasItsOwnPin:
+    def test_the_committed_pins_cover_linux_macos_and_windows(self) -> None:
+        for platform in ("linux-x86_64", "macos-arm64", "windows-x86_64"):
+            pins = Pins.load(PINS, platform)
+            for engine, pin in pins.items():
+                assert pin["version"] in pin["url"], (platform, engine)
+        assert Pins.load(PINS, "macos-arm64")["opa"]["sha256"] != Pins.load(PINS)["opa"]["sha256"]
+
+    def test_a_platform_without_a_pin_stops_the_job(self) -> None:
+        with pytest.raises(ValueError, match="no pin for opa on freebsd-x86_64"):
+            Pins.load(PINS, "freebsd-x86_64")
+
+    def test_the_platform_is_named_as_the_pins_name_it(self, monkeypatch) -> None:
+        import platform as host
+
+        for system, machine, named in (
+            ("Linux", "x86_64", "linux-x86_64"),
+            ("Darwin", "arm64", "macos-arm64"),
+            ("Windows", "AMD64", "windows-x86_64"),
+        ):
+            monkeypatch.setattr(host, "system", lambda system=system: system)
+            monkeypatch.setattr(host, "machine", lambda machine=machine: machine)
+            assert Platform.current() == named
+
+    def test_a_windows_zip_is_opened_for_the_one_program_it_holds(
+        self, tmp_path, monkeypatch
+    ) -> None:
+        opa = b"opa exe"
+        buffer = io.BytesIO()
+        with zipfile.ZipFile(buffer, "w") as bundle:
+            bundle.writestr("cedar-policy-cli/cedar.exe", b"cedar exe")
+        cedar = buffer.getvalue()
+        pins = Release.pins(opa, b"unused")
+        pins["opa"]["platforms"] = {
+            "windows-x86_64": {**pins["opa"], "url": pins["opa"]["url"] + ".exe"}
+        }
+        pins["cedar"]["platforms"] = {
+            "windows-x86_64": {
+                **pins["cedar"],
+                "url": "https://github.com/cedar-policy/cedar/releases/download/v4.15.0/cedar.zip",
+                "sha256": hashlib.sha256(cedar).hexdigest(),
+                "size": len(cedar),
+                "program": "cedar.exe",
+            }
+        }
+        served = {
+            pins["opa"]["platforms"]["windows-x86_64"]["url"]: opa,
+            pins["cedar"]["platforms"]["windows-x86_64"]["url"]: cedar,
+        }
+        monkeypatch.setattr(urllib.request, "urlopen", Served(served))
+        lines = Main.run(Release.write(tmp_path, pins), tmp_path / "bin", "windows-x86_64")
+        opa_path, cedar_path = (Path(line.split("=", 1)[1]) for line in lines)
+        assert opa_path.read_bytes() == opa and cedar_path.read_bytes() == b"cedar exe"
+        assert cedar_path.suffix == ".exe"
+
+    def test_a_zip_that_does_not_match_its_pin_is_not_opened(self, tmp_path, monkeypatch) -> None:
+        pins = Release.pins(b"opa", b"unused")
+        pins["cedar"]["platforms"] = {
+            "windows-x86_64": {
+                **pins["cedar"],
+                "url": "https://github.com/cedar-policy/cedar/releases/download/v4.15.0/cedar.zip",
+                "program": "cedar.exe",
+            }
+        }
+        pins["opa"]["platforms"] = {"windows-x86_64": dict(pins["opa"])}
+        served = {
+            pins["opa"]["url"]: b"opa",
+            pins["cedar"]["platforms"]["windows-x86_64"]["url"]: b"not the pinned zip",
+        }
+        monkeypatch.setattr(urllib.request, "urlopen", Served(served))
+        with pytest.raises(PinMismatch, match="expected"):
+            Main.run(Release.write(tmp_path, pins), tmp_path / "bin", "windows-x86_64")
+        assert not (tmp_path / "bin" / "cedar-program.exe").exists()

@@ -27,7 +27,7 @@ from cordon_scanner.engine.isolation.expander import (
 from cordon_scanner.foundation.errors import ArchiveError
 from cordon_scanner.foundation.files.locks import FileLocks
 from cordon_scanner.foundation.limits import DEFAULT_LIMITS
-from support import requires_posix_modes, requires_symlinks
+from support import Private, requires_symlinks
 
 
 class Spills:
@@ -53,11 +53,10 @@ class Spills:
 
 
 class TestTheSpillDirectoryOfAScan(Spills):
-    @requires_posix_modes
     def test_a_live_scans_directory_is_private_and_held(self) -> None:
         spill = SpillDirectory()
         try:
-            assert spill.path.stat().st_mode & 0o777 == 0o700
+            assert Private.holds(spill.path, 0o700)
             assert spill.path.parent == self.area
             assert SpillDirectory._abandoned(spill.path, 0.0) is False
         finally:
@@ -125,13 +124,12 @@ class TestTheSpillDirectoryOfAScan(Spills):
 
 
 class TestMembersLeavingTheExpander(Spills):
-    @requires_posix_modes
     def test_bytes_are_written_under_a_generated_name_with_their_digest(self) -> None:
         name, size, digest, prefix = ExpandWork.spill(b"hello", self.area)
         assert len(name) == 32 and (self.area / name).read_bytes() == b"hello"
         assert (size, prefix) == (5, -1)
         assert digest == hashlib.sha256(b"hello").hexdigest()
-        assert (self.area / name).stat().st_mode & 0o777 == 0o600
+        assert Private.holds(self.area / name, 0o600)
 
     def test_a_member_kept_on_disk_is_moved_and_its_prefix_recorded(self) -> None:
         from cordon_scanner.foundation.files.spill import SpilledBytes

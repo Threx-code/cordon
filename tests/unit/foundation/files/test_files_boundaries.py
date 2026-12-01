@@ -9,6 +9,7 @@ import shutil
 from collections.abc import Callable, Iterator
 from pathlib import Path
 from types import SimpleNamespace
+from typing import Any
 
 import pytest
 
@@ -27,7 +28,6 @@ from cordon_scanner.foundation.files.windows import (
     WindowSource,
     WindowSourceChanged,
 )
-from support import requires_posix_calls
 
 
 class TestGlobCharacterClass:
@@ -89,14 +89,13 @@ class TestSpill:
         Spill._clear(str(kept), os.getpid())
         assert not kept.exists()
 
-    @requires_posix_calls
     def test_a_process_another_user_owns_counts_as_running(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         def denied(pid: int, sig: int) -> None:
             raise PermissionError("not yours")
 
-        monkeypatch.setattr(spill_module.os, "kill", denied)
+        monkeypatch.setattr(spill_module, "os", SimpleNamespace(name="posix", kill=denied))
         assert Spill.running(12345) is True
 
     def test_a_process_that_does_not_exist_is_not_running(
@@ -105,8 +104,67 @@ class TestSpill:
         def absent(pid: int, sig: int) -> None:
             raise ProcessLookupError(pid)
 
-        monkeypatch.setattr(spill_module.os, "kill", absent)
+        monkeypatch.setattr(spill_module, "os", SimpleNamespace(name="posix", kill=absent))
         assert Spill.running(12345) is False
+
+    @staticmethod
+    def kernel(
+        monkeypatch: pytest.MonkeyPatch,
+        *,
+        opened: int,
+        error: int = 0,
+        still_active: bool = True,
+        asked: bool = True,
+    ) -> list[str]:
+        """kernel32 as `_running_on_windows` asks it, in place of the real library (there is none off Windows)."""
+        import ctypes
+
+        calls: list[str] = []
+
+        class Kernel:
+            def OpenProcess(self, access: int, inherit: bool, pid: int) -> int:  # noqa: N802
+                calls.append("open")
+                return opened
+
+            def GetExitCodeProcess(self, handle: int, ref: Any) -> int:  # noqa: N802
+                ref._obj.value = 259 if still_active else 0
+                return 1 if asked else 0
+
+            def CloseHandle(self, handle: int) -> int:  # noqa: N802
+                calls.append("close")
+                return 1
+
+        monkeypatch.setattr(
+            ctypes, "WinDLL", lambda name, use_last_error=False: Kernel(), raising=False
+        )
+        monkeypatch.setattr(ctypes, "get_last_error", lambda: error, raising=False)
+        return calls
+
+    def test_on_windows_a_process_the_kernel_denies_us_is_another_users_and_runs(
+        self, monkeypatch
+    ) -> None:
+        self.kernel(monkeypatch, opened=0, error=5)
+        assert Spill._running_on_windows(4321) is True
+
+    def test_on_windows_a_process_the_kernel_does_not_know_is_not_running(
+        self, monkeypatch
+    ) -> None:
+        self.kernel(monkeypatch, opened=0, error=87)
+        assert Spill._running_on_windows(4321) is False
+
+    def test_on_windows_a_process_still_active_runs_and_an_exited_one_does_not(
+        self, monkeypatch
+    ) -> None:
+        calls = self.kernel(monkeypatch, opened=7, still_active=True)
+        assert Spill._running_on_windows(4321) is True and calls == ["open", "close"]
+        calls = self.kernel(monkeypatch, opened=7, still_active=False)
+        assert Spill._running_on_windows(4321) is False and calls == ["open", "close"]
+
+    def test_on_windows_an_exit_code_the_kernel_will_not_give_counts_as_running(
+        self, monkeypatch
+    ) -> None:
+        self.kernel(monkeypatch, opened=7, asked=False)
+        assert Spill._running_on_windows(4321) is True
 
     def test_on_windows_the_question_goes_to_the_kernel_and_never_to_a_signal(
         self, monkeypatch: pytest.MonkeyPatch

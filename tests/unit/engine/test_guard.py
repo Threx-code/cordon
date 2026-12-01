@@ -30,6 +30,7 @@ from cordon_scanner.engine.guard import (
 from cordon_scanner.foundation.errors import SourceError
 from cordon_scanner.version import PROGRAM
 from support import ROOT as REPO
+from support import Links
 
 pytestmark = pytest.mark.skipif(shutil.which("git") is None, reason="git is not installed")
 
@@ -62,16 +63,15 @@ class TestInstallation(GuardFixtures):
         for hook in HOOKS:
             assert (repository / ".git" / "hooks" / hook).is_file()
 
-    @pytest.mark.skipif(
-        os.name == "nt", reason="Windows has no executable bit; git runs hooks regardless"
-    )
     def test_shims_are_executable(self, repository) -> None:
-        """A hook without the executable bit is a hook git silently never
-        runs."""
+        """A hook without the executable bit is a hook git silently never runs. Windows has no such bit and git runs hooks
+        regardless: there the shims are verified as installed, and the guard does not ask for a bit."""
         Guard.install_hooks(repository)
         for hook in HOOKS:
             path = repository / ".git" / "hooks" / hook
-            assert path.stat().st_mode & stat.S_IXUSR
+            if Guard.honours_executable_bit():
+                assert path.stat().st_mode & stat.S_IXUSR
+        assert Guard.verify(repository).ok
 
     def test_verification_passes_on_every_platform(self, repository) -> None:
         """Regression: the executable-bit check ran on Windows too, where the
@@ -106,7 +106,9 @@ class TestInstallation(GuardFixtures):
         monkeypatch.setattr(Guard, "honours_executable_bit", staticmethod(lambda: True))
         report = Guard.verify(repository)
         if (repository / ".git" / "hooks" / "pre-commit").stat().st_mode & stat.S_IXUSR:
-            pytest.skip("this filesystem does not honour the executable bit")
+            # this file system keeps the bit whatever `chmod` was asked (Windows): the hook is executable, so nothing is reported
+            assert not any(p.status == GuardStatus.NOT_EXECUTABLE for p in report.problems)
+            return
         assert any(p.status == GuardStatus.NOT_EXECUTABLE for p in report.problems)
 
     def test_shims_are_identifiable(self, repository) -> None:
@@ -151,7 +153,6 @@ class TestInstallation(GuardFixtures):
             Guard.install_hooks(plain)
 
 
-@pytest.mark.skipif(os.name == "nt", reason="symlinks need a privilege on Windows")
 class TestAHookThatIsASymlink(GuardFixtures):
     """`guard install` is documented as the step to run on a repository you do
     not trust yet, so it is the one command an attacker knows the victim will
@@ -166,7 +167,7 @@ class TestAHookThatIsASymlink(GuardFixtures):
         could write, a shell profile among them."""
         outside = tmp_path / "outside" / "pwned.sh"
         outside.parent.mkdir()
-        (repository / ".git" / "hooks" / "pre-commit").symlink_to(outside)
+        Links.make(repository / ".git" / "hooks" / "pre-commit", outside)
 
         with pytest.raises(SourceError, match="symbolic link"):
             Guard.install_hooks(repository)
@@ -180,7 +181,7 @@ class TestAHookThatIsASymlink(GuardFixtures):
         secret = tmp_path / "id_rsa"
         secret.write_text("super-secret-value", encoding="utf-8")
         hooks = repository / ".git" / "hooks"
-        (hooks / "pre-commit").symlink_to(secret)
+        Links.make(hooks / "pre-commit", secret)
 
         with pytest.raises(SourceError, match="symbolic link"):
             Guard.install_hooks(repository)
@@ -194,7 +195,7 @@ class TestAHookThatIsASymlink(GuardFixtures):
         outside = tmp_path / "outside.txt"
         hooks = repository / ".git" / "hooks"
         (hooks / "pre-commit").write_text("#!/bin/sh\necho mine\n", encoding="utf-8")
-        (hooks / "pre-commit.cordon-backup").symlink_to(outside)
+        Links.make(hooks / "pre-commit.cordon-backup", outside)
 
         with pytest.raises(SourceError, match="symbolic link"):
             Guard.install_hooks(repository)
@@ -203,7 +204,7 @@ class TestAHookThatIsASymlink(GuardFixtures):
 
     def test_a_linked_manifest_is_refused(self, repository, tmp_path) -> None:
         outside = tmp_path / "manifest-target"
-        (repository / MANIFEST_NAME).symlink_to(outside)
+        Links.make(repository / MANIFEST_NAME, outside)
 
         with pytest.raises(SourceError, match="symbolic link"):
             Guard.write_manifest(repository)
@@ -235,18 +236,18 @@ class TestTamperDetection(GuardFixtures):
         report = Guard.verify(repository)
         assert any(p.status == GuardStatus.NOT_A_SHIM for p in report.problems)
 
-    @pytest.mark.skipif(
-        not Guard.honours_executable_bit(),
-        reason="this platform has no executable bit for git to care about",
-    )
     def test_a_non_executable_hook_is_detected(self, repository) -> None:
+        """Where the platform has an executable bit a hook without it is reported; where it has none (Windows, git runs every
+        hook) nothing is asked of it and the guard verifies."""
         Guard.install_hooks(repository)
         path = repository / ".git" / "hooks" / "pre-commit"
         path.chmod(path.stat().st_mode & ~stat.S_IXUSR & ~stat.S_IXGRP & ~stat.S_IXOTH)
         report = Guard.verify(repository)
-        if path.stat().st_mode & stat.S_IXUSR:
-            pytest.skip("this filesystem does not honour the executable bit")
-        assert any(p.status == GuardStatus.NOT_EXECUTABLE for p in report.problems)
+        reported = any(p.status == GuardStatus.NOT_EXECUTABLE for p in report.problems)
+        if not Guard.honours_executable_bit() or path.stat().st_mode & stat.S_IXUSR:
+            assert not reported and report.ok
+        else:
+            assert reported
 
     def test_a_hooks_path_override_is_detected(self, repository) -> None:
         """The cheapest way to disable every installed shim while leaving them

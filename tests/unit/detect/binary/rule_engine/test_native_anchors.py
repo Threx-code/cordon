@@ -15,7 +15,7 @@ from hypothesis import HealthCheck, given, settings
 from hypothesis import strategies as st
 
 from cordon_scanner.detect.binary.rule_engine.anchoring.automaton import Automaton, TextCheck
-from support import PeakMemory
+from support import ROOT, PeakMemory
 
 EXAMPLES = int(os.environ.get("CORDON_NATIVE_EXAMPLES", "2000"))
 NATIVE = pytest.mark.skipif(not Automaton.NATIVE, reason=str(Automaton.WHY))
@@ -384,13 +384,9 @@ class TestTheNativeClockIsTheThreadsCpu:
 
     @staticmethod
     def source() -> str:
-        from pathlib import Path
-
-        import cordon_scanner._native as native
-
-        path = Path(native.__file__).with_name("anchors.c")
-        if not path.exists():
-            pytest.skip("the C source is not shipped in this install")
+        # The checkout's copy: an installed wheel does not ship the C source, and the suite always runs from a checkout.
+        path = ROOT / "src" / "cordon_scanner" / "_native" / "anchors.c"
+        assert path.is_file(), f"the C source is not in the checkout at {path}"
         return path.read_text(encoding="utf-8")
 
     def test_the_cpu_clock_is_the_threads_where_the_platform_has_one(self) -> None:
