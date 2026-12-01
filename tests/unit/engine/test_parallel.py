@@ -547,7 +547,9 @@ class TestTheMemoryAPoolMayUse:
         from cordon_scanner.engine.isolation.supervisor import Limits
 
         if not Path("/proc/self/oom_score_adj").exists():
-            pytest.skip("Linux's out-of-memory score")
+            # macOS and Windows have no such knob: the worker says so, and does not claim to be the first the system ends
+            assert Limits.killed_first() == "not_enforced"
+            return
         code = (
             "from cordon_scanner.engine.isolation.supervisor import Limits\n"
             "print(Limits.killed_first(), open('/proc/self/oom_score_adj').read().strip())\n"
@@ -557,6 +559,23 @@ class TestTheMemoryAPoolMayUse:
         )
         assert out.stdout.split() == ["enforced", "1000"]
         assert Limits.OOM_SCORE == "/proc/self/oom_score_adj"
+
+
+class TestTheOutOfMemoryScoreIsWrittenWhereThePlatformKeepsIt:
+    def test_a_knob_that_can_be_written_is_set_to_the_worst_score(self, tmp_path, monkeypatch) -> None:
+        from cordon_scanner.engine.isolation.supervisor import Limits
+
+        knob = tmp_path / "oom_score_adj"
+        knob.write_text("0", encoding="ascii")
+        monkeypatch.setattr(Limits, "OOM_SCORE", str(knob))
+        assert Limits.killed_first() == "enforced"
+        assert knob.read_text(encoding="ascii") == "1000"
+
+    def test_a_platform_with_no_knob_says_it_is_not_enforced(self, tmp_path, monkeypatch) -> None:
+        from cordon_scanner.engine.isolation.supervisor import Limits
+
+        monkeypatch.setattr(Limits, "OOM_SCORE", str(tmp_path / "absent" / "oom_score_adj"))
+        assert Limits.killed_first() == "not_enforced"
 
 
 class TestThePoolStopsAtTheDeadline(ParallelFixtures):
