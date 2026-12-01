@@ -276,8 +276,18 @@ class TestWhatIsRefused:
             NarStream.of([data[: len(data) // 2]])
 
     def test_the_time_it_takes_is_not_quadratic_in_the_number_of_entries(self) -> None:
-        tree = {f"f{i:05d}".encode(): b"x" for i in range(5000)}
-        data = Trees.tarball(tree)
-        started = time.perf_counter()
-        NarStream.of(Kit.chunks(data, 1 << 16))
-        assert time.perf_counter() - started < 5
+        """Four times the entries take about four times as long, never sixteen. Measured against itself, not a wall-clock
+        limit: a fixed 5 s failed on a loaded machine with nothing quadratic, and a fast one would pass quadratic code.
+        The best of three runs per size keeps another process's moment out of either side."""
+
+        def best(count: int) -> float:
+            data = Trees.tarball({f"f{i:05d}".encode(): b"x" for i in range(count)})
+            times = []
+            for _ in range(3):
+                started = time.perf_counter()
+                NarStream.of(Kit.chunks(data, 1 << 16))
+                times.append(time.perf_counter() - started)
+            return min(times)
+
+        small, large = best(1250), best(5000)
+        assert large < 8 * max(small, 1e-3), (small, large)
