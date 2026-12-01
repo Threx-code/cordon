@@ -230,15 +230,15 @@ class Private:
     """Whether what the product made is closed to other users on this platform.
 
     POSIX: the owner-only mode bits (`mode` when the exact bits are the claim, else nothing for group and others). Windows: a file's
-    `st_mode` means nothing there (0o666 whatever its ACL says), and the product keeps what it makes inside the user's own profile
-    directory, which its ACL closes to other users (`foundation/files/ownership.py` defers to that), so what is held is the place."""
+    `st_mode` means nothing there (0o666 whatever its ACL says), so the file's own ACL is read: its owner is the current user and no
+    other principal can read or write it (`Ownership.windows_private`). Where the file is says nothing about who can read it."""
 
     @staticmethod
     def holds(path: Path, mode: int | None = None) -> bool:
         if os.name == "nt":
-            profile = os.path.realpath(os.environ.get("USERPROFILE") or os.path.expanduser("~"))
-            real = os.path.realpath(path)
-            return real == profile or real.startswith(profile.rstrip(os.sep) + os.sep)
+            from cordon_scanner.foundation.files.ownership import Ownership
+
+            return bool(Ownership.windows_private(path))  # type: ignore[attr-defined]
         found = path.stat().st_mode
         return found & 0o777 == mode if mode is not None else found & 0o077 == 0
 

@@ -45,29 +45,15 @@ class TestPrivateAsTheTestsAskIt:
         tight.chmod(0o600)
         loose.chmod(0o644)
         if os.name == "nt":
-            assert Private.holds(tight) and Private.holds(loose)  # inside the profile: its ACL closes both
-        else:
-            assert Private.holds(tight) and Private.holds(tight, 0o600)
-            assert not Private.holds(loose) and not Private.holds(tight, 0o700)
+            # `chmod` only toggles the read-only flag there: two files made the same way have the same ACL, whatever mode was asked.
+            assert Private.holds(tight) == Private.holds(loose)
+            return
+        assert Private.holds(tight) and Private.holds(tight, 0o600)
+        assert not Private.holds(loose) and not Private.holds(tight, 0o700)
 
-    def test_on_windows_what_holds_is_the_place_inside_the_profile(self, tmp_path: Path, monkeypatch) -> None:
-        profile = tmp_path / "profile"
-        (profile / "AppData").mkdir(parents=True)
-        elsewhere = tmp_path / "shared"
-        elsewhere.mkdir()
+    def test_on_windows_what_holds_is_the_files_acl_not_its_place(self, tmp_path: Path, monkeypatch) -> None:
+        asked: list[Path] = []
+        monkeypatch.setattr(Ownership, "windows_private", lambda path: asked.append(path) or path.name == "mine", raising=False)
         monkeypatch.setattr(os, "name", "nt")
-        monkeypatch.setenv("USERPROFILE", str(profile))
-        assert Private.holds(profile / "AppData") and Private.holds(profile)
-        assert not Private.holds(elsewhere)
-
-
-class TestAsWindowsSeesIt:
-    def test_no_uid_is_asked_for_and_the_profile_acl_is_trusted(
-        self, tmp_path: Path, monkeypatch
-    ) -> None:
-        file = tmp_path / "entry"
-        file.write_bytes(b"x")
-        st = file.stat()
-        monkeypatch.setattr(os, "name", "nt")
-        monkeypatch.delattr(os, "getuid", raising=False)
-        assert Ownership.mine(st) and Ownership.private(st) and Ownership.others_cannot_write(st)
+        assert Private.holds(tmp_path / "mine") and not Private.holds(tmp_path / "theirs")
+        assert asked == [tmp_path / "mine", tmp_path / "theirs"]
