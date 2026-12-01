@@ -1,0 +1,57 @@
+"""Both anchor matchers run on every platform the suite runs on.
+
+The native matcher is compiled in place before the tests of every platform's test job, so the tests that need it run and
+do not skip; the pure matcher, switched on by `CORDON_NO_NATIVE`, has a job of its own on each platform. These tests
+hold the workflows to that: a step removed or a platform dropped fails here, not as a skip in a log nobody reads.
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+import pytest
+import yaml
+
+from support import ROOT
+
+WORKFLOWS = ROOT / ".github" / "workflows"
+PLATFORMS = ("tests-linux.yml", "tests-macos.yml", "tests-windows.yml")
+BUILD = "python scripts/build/native_in_place.py"
+
+
+def jobs(name: str) -> dict[str, Any]:
+    return yaml.safe_load((WORKFLOWS / name).read_text(encoding="utf-8"))["jobs"]
+
+
+def runs(job: dict[str, Any]) -> list[str]:
+    return [step["run"] for step in job["steps"] if "run" in step]
+
+
+class TestEveryTestJobBuildsTheNativeMatcher:
+    @pytest.mark.parametrize("name", PLATFORMS)
+    def test_the_matrix_job_builds_it_before_it_runs_a_test(self, name: str) -> None:
+        steps = runs(jobs(name)["test"])
+        built = [i for i, run in enumerate(steps) if run.strip() == BUILD]
+        tested = [i for i, run in enumerate(steps) if "pytest" in run]
+        assert built, f"{name}: the test job does not build the native matcher"
+        assert tested and built[0] < tested[0], f"{name}: the native matcher is built after the tests run"
+
+    @pytest.mark.parametrize("name", PLATFORMS)
+    def test_the_build_is_the_required_one(self, name: str) -> None:
+        text = (ROOT / "scripts" / "build" / "native_in_place.py").read_text(encoding="utf-8")
+        assert 'CORDON_BUILD_NATIVE"] = "require"' in text, "a missing compiler must fail the build, not skip the tests"
+
+
+class TestThePureMatcherHasAJobOnEveryPlatform:
+    @pytest.mark.parametrize(("name", "job"), [("tests-linux.yml", "pure-part"), ("tests-macos.yml", "pure"), ("tests-windows.yml", "pure")])
+    def test_the_job_turns_the_native_one_off_and_builds_nothing(self, name: str, job: str) -> None:
+        found = jobs(name)[job]
+        env = [step.get("env", {}) for step in found["steps"] if "pytest" in step.get("run", "")]
+        assert env and all(e.get("CORDON_NO_NATIVE") == "1" for e in env), f"{name}: {job} does not set CORDON_NO_NATIVE"
+        assert BUILD not in [run.strip() for run in runs(found)], f"{name}: {job} builds the native matcher"
+        assert any("tests/unit/detect/binary" in run for run in runs(found))
+
+    def test_the_coverage_job_waits_for_the_pure_part_and_counts_all_five_files(self) -> None:
+        coverage = jobs("tests-linux.yml")["coverage"]
+        assert set(coverage["needs"]) == {"test", "pure-part"}
+        assert any('-eq 5' in run for run in runs(coverage))

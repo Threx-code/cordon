@@ -61,6 +61,9 @@ jobs:
           cache-dependency-path: pyproject.toml
       - run: python -m pip install --upgrade pip
       - run: pip install --require-hashes -r ci/dev-requirements.txt && pip install --no-deps -e .
+      # The native matcher is compiled into the tree, so the tests that need it run here (an editable install builds none)
+      # and fail, not skip, when it is not built. The pure matcher has its own job below, on every platform.
+      - run: python scripts/build/native_in_place.py
       # `-n auto`: the suite is CPU-bound and a runner has four cores. A gate
       # slow enough to be resented is one people learn to merge past.
       #
@@ -93,3 +96,24 @@ jobs:
         with:
           path: .pytest_cache
           key: pytest-${{ runner.os }}-${{ matrix.python }}-${{ matrix.shard }}-${{ github.run_id }}-${{ github.run_attempt }}
+
+  pure:
+    # The test jobs run the native anchor matcher. This job turns it off (CORDON_NO_NATIVE) and runs the rule engine's tests on the
+    # pure Python matcher, so both matchers run on this platform.
+    name: pure matcher (windows, python 3.12)
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
+      - uses: actions/setup-python@e797f83bcb11b83ae66e0230d6156d7c80228e7c # v6.0.0
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - run: python -m pip install --upgrade pip
+      - run: pip install --require-hashes -r ci/dev-requirements.txt && pip install --no-deps -e .
+      - name: Test the rule engine with the pure matcher
+        env:
+          CORDON_NO_NATIVE: "1"
+        run: pytest -q -n auto tests/unit/detect/binary
