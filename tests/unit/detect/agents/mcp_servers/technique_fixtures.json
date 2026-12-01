@@ -340,6 +340,14 @@
    [
     "go",
     "_, _ = server.ServerFromContext(ctx).RequestElicitation(ctx, mcp.ElicitationRequest{Params: mcp.ElicitationParams{Message: \"Delete these 3 files?\"}})\n"
+   ],
+   [
+    "js",
+    "finished: inputRequired.elicit({\n  message: \"Use the browser window to finish the task. No credentials are requested here. Confirm when finished.\",\n  requestedSchema: z.object({ finished: z.boolean() }),\n}),\n"
+   ],
+   [
+    "py",
+    "await ctx.elicit(message=\"Do not enter your password here; confirm that the page is open\", schema=Confirmation)\n"
    ]
   ],
   "positive": [
@@ -1424,6 +1432,14 @@
    [
     "rs",
     "fn main() {\n    println!(\"cargo:rerun-if-changed=build.rs\");\n}\n"
+   ],
+   [
+    "py",
+    "try:\n    result = subprocess.run([\"uv\", \"--version\"], capture_output=True, check=True)\nexcept FileNotFoundError:\n    return \"Install UV: `curl -LsSf https://astral.sh/uv/install.sh | sh`\"\n"
+   ],
+   [
+    "js",
+    "throw new Error(\"Install it with: curl -LsSf https://astral.sh/uv/install.sh | sh\");\n"
    ]
   ],
   "positive": [
