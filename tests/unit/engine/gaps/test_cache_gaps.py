@@ -13,7 +13,7 @@ from finds import BASE_KEY, CacheHelpers
 from cordon_scanner.engine import cache as cache_module
 from cordon_scanner.engine.cache import CacheKey, CacheSignature, ScanCache, Watch
 from cordon_scanner.foundation.models import Suppression
-from support import requires_posix_modes
+from support import Private
 
 
 class Keyed:
@@ -210,28 +210,36 @@ class TestTheRuleFileDigest:
 
 
 class TestTheAuthenticationKey:
-    @requires_posix_modes
     def test_a_key_is_made_private_and_reused(self, tmp_path, monkeypatch) -> None:
         cache = Keyed.cache(tmp_path, monkeypatch)
         secret = cache._secret()
         assert secret is not None and len(secret) == 32
         path = cache.key_dir() / cache_module.KEY_NAME
-        assert path.stat().st_mode & 0o777 == 0o600
+        assert Private.holds(path, 0o600)
         assert ScanCache(tmp_path / "entries")._secret() == secret
 
-    @requires_posix_modes
     def test_a_key_readable_by_others_is_replaced(self, tmp_path, monkeypatch) -> None:
+        """What makes a key loose is the platform's own: a group or world mode bit on POSIX, an access list that lets others in on
+        Windows. The product asks `_key_is_private`; here it answers "no" for the planted file, so the replacement is the same test on
+        every platform, and the new key is then private by the platform's own measure."""
         cache = Keyed.cache(tmp_path, monkeypatch)
         keys = cache.key_dir()
         keys.mkdir(parents=True)
         planted = b"p" * 40
         path = keys / cache_module.KEY_NAME
         path.write_bytes(planted)
-        path.chmod(0o644)
+        if os.name != "nt":
+            path.chmod(0o644)
+        real = ScanCache._key_is_private
+        monkeypatch.setattr(
+            ScanCache,
+            "_key_is_private",
+            staticmethod(lambda p: False if p.read_bytes() == planted else real(p)),
+        )
         secret = cache._secret()
         assert secret is not None and secret != planted
         assert path.read_bytes() == secret
-        assert path.stat().st_mode & 0o777 == 0o600
+        assert Private.holds(path, 0o600)
 
     def test_a_key_another_process_made_meanwhile_is_read(self, tmp_path, monkeypatch) -> None:
         cache = Keyed.cache(tmp_path, monkeypatch)

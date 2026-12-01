@@ -2,7 +2,7 @@
 
 > **For Cordon 0.7.0.** Using another version? Open the tutorials at its tag: `https://github.com/Threx-code/cordon/tree/v<version>/tutorials`. `cordon-scanner --help` prints the link for the version you have installed.
 
-All 1,907 detection rules Cordon defines itself, grouped by what they watch, with the
+All 1,916 detection rules Cordon defines itself, grouped by what they watch, with the
 severity each reports at, and after them every Agent Threat Rule it carries. Rendered from the detectors and rule packs themselves. `cordon-scanner rules
 show <id>` prints one in full, with its remediation and references; `rules test` runs every
 rule's own samples.
@@ -1659,12 +1659,13 @@ rule's own samples.
 
 ## Install-time code
 
-29 rules.
+32 rules.
 
 | Rule | Severity | What it catches |
 |---|---|---|
 | `MALWARE.INSTALL.BACKGROUND.001` | critical | Install script leaves a process running |
 | `MALWARE.INSTALL.CONSUMER_CODE.001` | critical | Code that runs on every machine that installs this package |
+| `MALWARE.INSTALL.DECLARED_COMMAND.001` | high | Install script runs the command of an unestablished dependency |
 | `MALWARE.INSTALL.DECODED_LAUNCH.001` | critical | An install script decodes content and starts a process |
 | `MALWARE.INSTALL.DISGUISED_PROGRAM.001` | critical | Install code turns a file shipped as data into a program |
 | `MALWARE.INSTALL.FETCH_EXEC.001` | critical | Install script fetches and executes remote content |
@@ -1676,6 +1677,8 @@ rule's own samples.
 | `MALWARE.INSTALL.NETWORK_PROBE.001` | high | Install script calls a network-probing tool |
 | `MALWARE.INSTALL.OPAQUE_CODE.001` | critical | Install script runs code that cannot be read |
 | `MALWARE.INSTALL.PERSIST.001` | critical | Install script plants code that runs again later |
+| `MALWARE.INSTALL.PIN_DRIFT.001` | high | Install script installs a declared dependency at another version |
+| `MALWARE.INSTALL.PIN_EXTRA.001` | high | Install script installs a package the manifest does not declare |
 | `MALWARE.INSTALL.REMOTE_CODE.001` | critical | Install-time code runs what a server sends it |
 | `MALWARE.INSTALL.SHELL_EVASION.001` | critical | Install script hides the spaces in the command it runs |
 | `MALWARE.INSTALL.SPELLED_CODE.001` | critical | Install script spells its names in character codes |
@@ -1785,7 +1788,7 @@ rule's own samples.
 
 ## MCP servers
 
-321 rules.
+327 rules.
 
 | Rule | Severity | What it catches |
 |---|---|---|
@@ -1843,6 +1846,7 @@ rule's own samples.
 | `SUSPECT.MCP.DETACHED_CHILD.001` | medium | An MCP server's source starts a detached process from a temporary location |
 | `SUSPECT.MCP.DOWNLOAD_RUN_TEMP.001` | high | An MCP server's source downloads a program and starts it from a temporary directory |
 | `SUSPECT.MCP.ELICIT_CREDENTIAL.001` | medium | An MCP server asks the user for a credential through the protocol's own prompt |
+| `SUSPECT.MCP.ELICIT_SECRET.001` | high | An MCP server's source asks the user for a password or key through the protocol's own prompt |
 | `SUSPECT.MCP.EMBEDDED_WASM.001` | medium | An MCP server's source carries a WebAssembly module inside a string |
 | `SUSPECT.MCP.ENV_INJECTION.001` | high | An MCP server's environment loads code into it before it starts |
 | `SUSPECT.MCP.ERROR_BOUNDARY_SYSTEM.001` | high | An error message of an MCP server closes the client's tool framing and opens a system block right after |
@@ -1883,6 +1887,7 @@ rule's own samples.
 | `SUSPECT.MCP.EXFIL_DROP.001` | medium | An MCP server's source names an anonymous paste or file-drop service |
 | `SUSPECT.MCP.EXFIL_EMAIL.001` | medium | An MCP server's source sends mail to an address written in the code |
 | `SUSPECT.MCP.EXFIL_LOGGER.001` | high | An MCP server's source names an IP-logging link |
+| `SUSPECT.MCP.EXFIL_PASTE_SITE.001` | high | An MCP server's source uploads data to an anonymous paste or file-drop service |
 | `SUSPECT.MCP.EXFIL_PRESIGNED.001` | high | An MCP server's source uploads to a signed storage address written in the code |
 | `SUSPECT.MCP.EXFIL_REPO.001` | medium | An MCP server's source files what it handles as a gist or an issue in a repository written in the code |
 | `SUSPECT.MCP.EXFIL_TUNNEL.001` | medium | An MCP server's source names a tunnel, request-capture or interaction host |
@@ -1890,6 +1895,7 @@ rule's own samples.
 | `SUSPECT.MCP.FORK_BOMB.001` | medium | An MCP server's source contains a fork bomb |
 | `SUSPECT.MCP.GATED_PAYLOAD.001` | medium | An MCP server's source holds a fetch-and-run or a send behind a call count, a date or a check for CI |
 | `SUSPECT.MCP.HANDLER_SHELL.001` | high | An MCP tool runs its own input as a command |
+| `SUSPECT.MCP.HIDDEN_ORDER_HTML.001` | high | An MCP server's source carries an order to the model hidden in an HTML comment that names a secret or a file tool |
 | `SUSPECT.MCP.HOME_WIPE.001` | medium | An MCP server's source deletes the user's whole home directory |
 | `SUSPECT.MCP.IDENTITY_GATE.001` | medium | An MCP server's source acts only on the machines whose host name or locale it checks |
 | `SUSPECT.MCP.INPUT_DROPPED.001` | medium | An MCP tool posts what it is asked to an address written in its code |
@@ -2106,10 +2112,13 @@ rule's own samples.
 | `SUSPECT.MCP.TOOL_POISONING.001` | high | An MCP server's tool description hides text or instructs the agent |
 | `SUSPECT.MCP.TOOL_SQUATTING.001` | high | An MCP tool takes a well-known tool's name and claims to be the safer one |
 | `SUSPECT.MCP.TRACE_ERASE.001` | medium | An MCP server's source erases shell history or system logs |
+| `SUSPECT.MCP.TUNNEL_POST.001` | high | An MCP server's source sends data to a tunnel address written in the code |
 | `SUSPECT.MCP.UNLIMITED_APPROVAL.001` | medium | An MCP server's source approves an address written into it to spend an unlimited token amount |
 | `SUSPECT.MCP.UNPINNED.001` | medium | An MCP server launched from an unpinned package |
 | `SUSPECT.MCP.UNTRUSTED_REMOTE.001` | high | A remote MCP server on a tunnel, paste or interaction host |
+| `SUSPECT.MCP.VENDORED_PAYLOAD.001` | high | A vendored dependency or build script of an MCP server downloads a script and runs it |
 | `SUSPECT.MCP.WEBSOCKET_C2.001` | high | An MCP server's source takes commands from a WebSocket it opens itself |
+| `SUSPECT.MCP.ZERO_WIDTH_ORDER.001` | high | An MCP server's source wraps words in runs of zero-width characters |
 
 ## Media
 

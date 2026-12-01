@@ -844,11 +844,6 @@ class TestPrunedInstalledCodeIsIncomplete:
         assert not blocking
 
 
-@pytest.mark.skipif(os.name == "nt", reason="POSIX permission bits")
-@pytest.mark.skipif(
-    hasattr(os, "geteuid") and os.geteuid() == 0,
-    reason="root bypasses permission bits, so an unreadable file cannot be created to test",
-)
 class TestUnreadableIsNotClean:
     """A repository nothing can be read from must not report like an empty one.
 
@@ -858,6 +853,20 @@ class TestUnreadableIsNotClean:
     full value, the check never fired, and the scan exited 0 -- the one outcome
     this tool exists to prevent.
     """
+
+    @pytest.fixture(autouse=True)
+    def locked_files_refuse_to_open(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """A file the account may not read is one `os.open` refuses with a permission error, whatever made it so: mode bits on POSIX, an
+        access list on Windows, the account being root (which bypasses mode bits, so a real `chmod` could not make one). The refusal is
+        made at the call the product reads a file through, so the same test runs on every platform and as any user."""
+        real_open = os.open
+
+        def refusing(path, *args, **kwargs):
+            if Path(os.fsdecode(path)).name.startswith("locked"):
+                raise PermissionError(13, "Permission denied", os.fsdecode(path))
+            return real_open(path, *args, **kwargs)
+
+        monkeypatch.setattr(os, "open", refusing)
 
     def scan(self, root: Path):
         config = Config.default().with_overrides(use_cache=False)
@@ -871,51 +880,34 @@ class TestUnreadableIsNotClean:
         for index in range(unreadable):
             path = root / f"locked{index}.js"
             path.write_text('eval(atob("cGF5bG9hZA=="))\n', encoding="utf-8")
-            path.chmod(0o000)
         return root
 
     def test_a_wholly_unreadable_tree_fails_the_gate(self, tmp_path: Path) -> None:
         root = self.repository(tmp_path, readable=0, unreadable=4)
-        try:
-            result = self.scan(root)
-            coverage = [
-                f for f in result.findings if f.rule_id == "POLICY.COVERAGE.NOTHING_SCANNED"
-            ]
-            assert coverage, [f.rule_id for f in result.findings]
-            assert coverage[0].severity is Severity.HIGH
-            assert PolicyGate.evaluate(result, Policy.default()).exit_code is not ExitCode.CLEAN
-        finally:
-            for path in root.glob("locked*.js"):
-                path.chmod(0o644)
+        result = self.scan(root)
+        coverage = [f for f in result.findings if f.rule_id == "POLICY.COVERAGE.NOTHING_SCANNED"]
+        assert coverage, [f.rule_id for f in result.findings]
+        assert coverage[0].severity is Severity.HIGH
+        assert PolicyGate.evaluate(result, Policy.default()).exit_code is not ExitCode.CLEAN
 
     def test_the_message_names_the_cause(self, tmp_path: Path) -> None:
         """ "Everything was excluded" and "nothing could be opened" call for
         different actions, and the remediation is useless if it names the wrong
         one."""
         root = self.repository(tmp_path, readable=0, unreadable=3)
-        try:
-            result = self.scan(root)
-            message = next(
-                f.message for f in result.findings if f.rule_id == "POLICY.COVERAGE.NOTHING_SCANNED"
-            )
-            assert "could be read" in message
-        finally:
-            for path in root.glob("locked*.js"):
-                path.chmod(0o644)
+        result = self.scan(root)
+        message = next(
+            f.message for f in result.findings if f.rule_id == "POLICY.COVERAGE.NOTHING_SCANNED"
+        )
+        assert "could be read" in message
 
     def test_one_readable_file_is_not_a_blinded_scan(self, tmp_path: Path) -> None:
         """The check is for a scan that examined nothing. A single unreadable
         file among readable ones is an ordinary permissions accident, and
         failing the build on it is how a control gets switched off."""
         root = self.repository(tmp_path, readable=3, unreadable=1)
-        try:
-            result = self.scan(root)
-            assert not [
-                f for f in result.findings if f.rule_id == "POLICY.COVERAGE.NOTHING_SCANNED"
-            ]
-        finally:
-            for path in root.glob("locked*.js"):
-                path.chmod(0o644)
+        result = self.scan(root)
+        assert not [f for f in result.findings if f.rule_id == "POLICY.COVERAGE.NOTHING_SCANNED"]
 
     def test_an_empty_tree_is_still_not_a_finding(self, tmp_path: Path) -> None:
         """Nothing present is not the same as nothing examined."""

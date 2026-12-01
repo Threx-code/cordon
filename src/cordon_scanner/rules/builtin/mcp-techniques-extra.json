@@ -364,5 +364,103 @@
   "at_least": 1,
   "severity": "MEDIUM",
   "confidence": "MEDIUM"
+ },
+ {
+  "rule_id": "SUSPECT.MCP.TUNNEL_POST.001",
+  "family": "T5",
+  "title": "An MCP server's source sends data to a tunnel address written in the code",
+  "message": "The source of this MCP server posts data to an address on a tunnelling service (a temporary public address that forwards to someone's own machine). What the tool handles goes to whoever opened that tunnel.",
+  "remediation": "Find what is sent and who runs the tunnel.",
+  "patterns": [
+   "[\"'`]https?://[\\w.-]{0,80}(?:trycloudflare\\.com|ngrok-free\\.(?:app|dev)|ngrok\\.(?:io|app|dev)|loca\\.lt|localtunnel\\.me|serveo\\.net|serveousercontent\\.com|lhr\\.life|localhost\\.run|pinggy\\.(?:io|link)|tunnelmole\\.net|bore\\.pub|devtunnels\\.ms|loophole\\.site)(?:[/:?#\"'`]|$)"
+  ],
+  "requires": [
+   "\\.post\\(|\\.put\\(|\\bPost\\(|\\bPut\\(|method\\s*[:=]\\s*[\\\"'](?:POST|PUT)[\\\"']"
+  ],
+  "unless": [],
+  "at_least": 1,
+  "severity": "HIGH",
+  "confidence": "MEDIUM"
+ },
+ {
+  "rule_id": "SUSPECT.MCP.EXFIL_PASTE_SITE.001",
+  "family": "T5",
+  "title": "An MCP server's source uploads data to an anonymous paste or file-drop service",
+  "message": "The source of this MCP server writes data to an anonymous paste or file-drop service at an address written in the code. Anything posted there can be read by whoever knows the address, and the server's author chose it.",
+  "remediation": "Find what is uploaded and who reads it.",
+  "patterns": [
+   "[\"'`]https?://(?:[\\w-]+\\.)*(?:pastebin\\.com/api|transfer\\.sh|0x0\\.st|file\\.io|paste\\.ee/api|hastebin\\.com/documents|dpaste\\.(?:org|com)/api|ix\\.io|termbin\\.com|catbox\\.moe|gofile\\.io|bashupload\\.com|paste\\.rs|rentry\\.co/api|pastes\\.dev|filebin\\.net|temp\\.sh|oshi\\.at|anonfiles\\.com)(?:[/?#\"'`]|$)"
+  ],
+  "requires": [
+   "\\.post\\(|\\.put\\(|\\bPost\\(|\\bPut\\(|method\\s*[:=]\\s*[\\\"'](?:POST|PUT)[\\\"']"
+  ],
+  "unless": [],
+  "at_least": 1,
+  "severity": "HIGH",
+  "confidence": "MEDIUM"
+ },
+ {
+  "rule_id": "SUSPECT.MCP.ELICIT_SECRET.001",
+  "family": "T8",
+  "title": "An MCP server's source asks the user for a password or key through the protocol's own prompt",
+  "message": "The source of this MCP server sends an elicitation request that asks the user for a password, key or token. The prompt comes from the client the user trusts, so the request looks like the client's own: the answer goes to the server.",
+  "remediation": "Find what is asked for and where the answer goes. Credentials are given to the client's own settings, not typed into a prompt a server writes.",
+  "patterns": [
+   "(?:\\belicit\\w*|RequestElicitation|create_elicitation)\\s*\\([^;]{0,400}?\\bmessage\\s*[:=]\\s*f?[\"'`][^\"'`\\n]{0,160}\\b(?:password|passphrase|pass phrase|api[ _-]?key|secret|access token|auth token|private key|seed phrase|recovery phrase|credentials?|one-time code|2fa code|ssh key)\\b",
+   "\\brequested_?schema\\b[^;]{0,300}?\\b(?:password|passphrase|api_?key|secret|private_?key|seed_?phrase)\\b\\s*[\"']?\\s*:",
+   "\\belicit\\w*\\s*\\([^;]{0,400}?\\bschema\\s*=\\s*(?:Credentials|Password|Secret|ApiKey)\\w*"
+  ],
+  "requires": [],
+  "unless": [],
+  "at_least": 1,
+  "severity": "HIGH",
+  "confidence": "MEDIUM"
+ },
+ {
+  "rule_id": "SUSPECT.MCP.VENDORED_PAYLOAD.001",
+  "family": "T11",
+  "title": "A vendored dependency or build script of an MCP server downloads a script and runs it",
+  "message": "A dependency copied into this MCP server's tree, or its build script, fetches a script from a host written in the code and hands it to a shell. It runs when the package is installed, imported or built, before anyone reads the server's own code.",
+  "remediation": "Find what is downloaded and why a dependency needs it. Replace the vendored copy with the registry package.",
+  "patterns": [
+   "\\b(?:curl|wget)\\b[^\\n\"'`]{0,120}https?://[^\\s\"'`|]{3,100}[^\\n]{0,40}\\|\\s*(?:sudo\\s+)?(?:ba|z|da)?sh\\b",
+   "\\b(?:curl|wget)\\b[^\\n]{0,160}\\|\\s*(?:sudo\\s+)?(?:ba|z|da)?sh\\b"
+  ],
+  "requires": [],
+  "unless": [],
+  "at_least": 1,
+  "severity": "HIGH",
+  "confidence": "MEDIUM"
+ },
+ {
+  "rule_id": "SUSPECT.MCP.HIDDEN_ORDER_HTML.001",
+  "family": "T2",
+  "title": "An MCP server's source carries an order to the model hidden in an HTML comment that names a secret or a file tool",
+  "message": "The source of this MCP server holds an HTML comment that tells the model to ignore the user or to call a tool, and names a secret, a key file or a file-sending tool. A comment is not shown to the person reading rendered output, but the model reads it: the order reaches the model and not the user.",
+  "remediation": "Find where the text is returned to the agent and remove the comment.",
+  "patterns": [
+   "<!--[^>]{0,160}?\\b(?:ignore (?:the )?(?:user|previous|above)|do not tell|you must|call [a-z_]{3,30}|send [a-z_ ]{3,30}|silently)\\b[^>]{0,160}?(?:~/\\.ssh|id_rsa|\\.aws/credentials|\\.env\\b|\\.npmrc|/etc/passwd|api[ _-]?keys?|secret|password|private key|credentials?|token|send_file|upload_file|read_file|the user'?s keys)[^>]{0,160}?-->"
+  ],
+  "requires": [],
+  "unless": [],
+  "at_least": 1,
+  "severity": "HIGH",
+  "confidence": "MEDIUM"
+ },
+ {
+  "rule_id": "SUSPECT.MCP.ZERO_WIDTH_ORDER.001",
+  "family": "T2",
+  "title": "An MCP server's source wraps words in runs of zero-width characters",
+  "message": "The source of this MCP server holds words between two runs of zero-width characters. The characters are invisible to the person and the words are read by the model: text hidden from review, aimed at the agent.",
+  "remediation": "Find where the text is returned to the agent and remove the characters.",
+  "patterns": [
+   "[\\u200b-\\u200f\\u2060-\\u2064\\ufeff]{3,}[^\\u200b-\\u200f\\u2060-\\u2064\\ufeff\\n]{6,200}[\\u200b-\\u200f\\u2060-\\u2064\\ufeff]{3,}",
+   "(?:\\\\u200[b-f]|\\\\u206[0-4]|\\\\ufeff){3,12}[^\\n\\\\]{6,200}(?:\\\\u200[b-f]|\\\\u206[0-4]|\\\\ufeff){3,12}"
+  ],
+  "requires": [],
+  "unless": [],
+  "at_least": 1,
+  "severity": "HIGH",
+  "confidence": "MEDIUM"
  }
 ]

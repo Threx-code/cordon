@@ -11,6 +11,7 @@ import pytest
 
 from cordon_scanner.detect.binary.rule_engine.lang import Match, Rules
 from cordon_scanner.detect.binary.rule_engine.match_cache import MatchCache
+from cordon_scanner.foundation.files.ownership import Ownership
 
 RULES = 'rule r { meta: n = 1 s = "x" b = true strings: $a = "needle" condition: $a }'
 
@@ -80,14 +81,20 @@ class TestMatchCache:
         assert cache.get(ident, b"data") is None
         assert cache.refused == 1
 
-    @pytest.mark.skipif(
-        os.name == "nt", reason="POSIX mode bits; Windows guards the cache by its profile ACL"
-    )
-    def test_an_entry_others_could_write_is_refused(self, tmp_path: Path) -> None:
+    def test_an_entry_others_could_write_is_refused(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
         cache = MatchCache(tmp_path / "m")
         ident = Kit.identity(Kit.write(tmp_path))
         cache.put(ident, b"data", [])
-        cache._path(ident, b"data").chmod(0o666)  # world-writable: the refusal is what is tested
+        if os.name == "nt":
+            # Windows guards the cache by its profile's access list, which `chmod` does not change: the product's own question
+            # (`Ownership.others_cannot_write`) answers "no" for the entry, and the refusal is what is tested.
+            monkeypatch.setattr(
+                Ownership, "others_cannot_write", staticmethod(lambda st, path=None: False)
+            )
+        else:
+            cache._path(ident, b"data").chmod(0o666)  # world-writable
         assert cache.get(ident, b"data") is None
 
     def test_meta_values_keep_their_type(self, tmp_path: Path) -> None:

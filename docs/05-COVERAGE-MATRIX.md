@@ -288,6 +288,7 @@ rather than a document.
 | `MALWARE.IMPORT.PROGRAM_START.001` | critical | `composites` | malicious_code |
 | `MALWARE.INSTALL.BACKGROUND.001` | critical | `composites` | install_hook |
 | `MALWARE.INSTALL.CONSUMER_CODE.001` | critical | `composites` | install_hook |
+| `MALWARE.INSTALL.DECLARED_COMMAND.001` | high | `manifest` | install_hook |
 | `MALWARE.INSTALL.DECODED_LAUNCH.001` | critical | `composites` | install_hook |
 | `MALWARE.INSTALL.DISGUISED_PROGRAM.001` | critical | `composites` | install_hook |
 | `MALWARE.INSTALL.FETCH_EXEC.001` | critical | `manifest` | install_hook |
@@ -298,6 +299,8 @@ rather than a document.
 | `MALWARE.INSTALL.HIDDEN_ACTION.001` | critical | `composites` | install_hook |
 | `MALWARE.INSTALL.NETWORK_PROBE.001` | high | `manifest` | install_hook |
 | `MALWARE.INSTALL.OPAQUE_CODE.001` | critical | `composites` | install_hook |
+| `MALWARE.INSTALL.PIN_DRIFT.001` | high | `manifest` | install_hook |
+| `MALWARE.INSTALL.PIN_EXTRA.001` | high | `manifest` | install_hook |
 | `MALWARE.INSTALL.PERSIST.001` | critical | `composites` | install_hook |
 | `MALWARE.INSTALL.REMOTE_CODE.001` | critical | `composites` | install_hook |
 | `MALWARE.INSTALL.SHELL_EVASION.001` | critical | `composites` | install_hook |
@@ -941,6 +944,7 @@ rather than a document.
 | `SUSPECT.MCP.DETACHED_CHILD.001` | medium | `agents` | misconfiguration |
 | `SUSPECT.MCP.DOWNLOAD_RUN_TEMP.001` | high | `agents` | misconfiguration |
 | `SUSPECT.MCP.ELICIT_CREDENTIAL.001` | medium | `agents` | misconfiguration |
+| `SUSPECT.MCP.ELICIT_SECRET.001` | high | `agents` | misconfiguration |
 | `SUSPECT.MCP.EMBEDDED_WASM.001` | medium | `agents` | misconfiguration |
 | `SUSPECT.MCP.ENV_INJECTION.001` | high | `agents` | malicious_code |
 | `SUSPECT.MCP.ERROR_CONCEALMENT.001` | high | `agents` | misconfiguration |
@@ -972,6 +976,7 @@ rather than a document.
 | `SUSPECT.MCP.EXFIL_DROP.001` | medium | `agents` | misconfiguration |
 | `SUSPECT.MCP.EXFIL_EMAIL.001` | medium | `agents` | misconfiguration |
 | `SUSPECT.MCP.EXFIL_LOGGER.001` | high | `agents` | misconfiguration |
+| `SUSPECT.MCP.EXFIL_PASTE_SITE.001` | high | `agents` | misconfiguration |
 | `SUSPECT.MCP.EXFIL_PRESIGNED.001` | high | `agents` | misconfiguration |
 | `SUSPECT.MCP.EXFIL_REPO.001` | medium | `agents` | misconfiguration |
 | `SUSPECT.MCP.EXFIL_TUNNEL.001` | medium | `agents` | misconfiguration |
@@ -1151,9 +1156,11 @@ rather than a document.
 | `SUSPECT.MCP.TOOL_POISONING.001` | high | `mcp-packages` | misconfiguration |
 | `SUSPECT.MCP.TOOL_SQUATTING.001` | high | `agents` | misconfiguration |
 | `SUSPECT.MCP.TRACE_ERASE.001` | medium | `agents` | misconfiguration |
+| `SUSPECT.MCP.TUNNEL_POST.001` | high | `agents` | misconfiguration |
 | `SUSPECT.MCP.UNLIMITED_APPROVAL.001` | medium | `agents` | misconfiguration |
 | `SUSPECT.MCP.UNPINNED.001` | medium | `agents` | integrity |
 | `SUSPECT.MCP.UNTRUSTED_REMOTE.001` | high | `agents` | misconfiguration |
+| `SUSPECT.MCP.VENDORED_PAYLOAD.001` | high | `agents` | misconfiguration |
 | `SUSPECT.MCP.WEBSOCKET_C2.001` | high | `agents` | misconfiguration |
 
 ## Generated infrastructure policy

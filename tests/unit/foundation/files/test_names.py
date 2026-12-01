@@ -74,12 +74,18 @@ class TestALinkIsMeasuredOnTheNormalisedName:
         assert ArchiveReader.link_stays_inside(Names.text(normal), target)  # why the order matters
 
 
-@pytest.mark.skipif(
-    sys.platform != "linux", reason="a filename that is not UTF-8: Linux file systems only"
-)
 class TestAWalkedNameThatIsNotText:
+    def test_the_name_is_made_text_the_same_on_every_platform(self) -> None:
+        assert Names.text("run\udca7.py") == "run\\xa7.py"
+
     def test_the_file_is_scanned_and_graded(self, tmp_path) -> None:
         raw = bytes(tmp_path) + b"/run\xa7.py"
+        if sys.platform != "linux":
+            # Only a Linux file system keeps a name that is not UTF-8: macOS (APFS, HFS+) refuses the name with EILSEQ, and Windows
+            # decodes a bytes path as UTF-8 and refuses what does not decode. There is no such file to walk, which is the contract.
+            with pytest.raises((OSError, ValueError)), open(raw, "wb"):  # noqa: PTH123
+                pass
+            return
         with open(raw, "wb") as handle:  # noqa: PTH123 -- a bytes path, which no Path holds
             handle.write(PLANT)
         result = Scanner(Config.default().with_overrides(use_cache=False)).scan(tmp_path)

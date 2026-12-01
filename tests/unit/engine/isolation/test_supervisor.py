@@ -287,7 +287,7 @@ class TestTheBudgetIsOnTopOfWhatTheWorkerInherits:
     SCRIPT = (
         "import mmap, sys\n"
         "from pathlib import Path\n"
-        "held = mmap.mmap(-1, 4 << 30)\n"
+        "held = mmap.mmap(-1, int(sys.argv[2]))\n"
         "from cordon_scanner import Scanner\n"
         "from cordon_scanner.foundation.config.settings import Config\n"
         "root = Path(sys.argv[1])\n"
@@ -296,12 +296,13 @@ class TestTheBudgetIsOnTopOfWhatTheWorkerInherits:
         "print('complete' if result.content_complete else 'incomplete')\n"
     )
 
-    @pytest.mark.skipif(
-        not sys.platform.startswith("linux"), reason="RLIMIT_AS is enforced on Linux"
-    )
     def test_a_large_host_still_scans_complete(self, tmp_path) -> None:
+        # Linux enforces RLIMIT_AS, so the host holds the 4 GB reservation that used to leave a worker nothing. Elsewhere no address
+        # space limit is applied (`Limits.address_space()` is 0, asserted below), and a 4 GB commit may not be available: a small
+        # mapping is held and the scan must still complete.
+        held = 4 << 30 if sys.platform.startswith("linux") else 64 << 20
         done = subprocess.run(
-            [sys.executable, "-c", self.SCRIPT, str(tmp_path)],
+            [sys.executable, "-c", self.SCRIPT, str(tmp_path), str(held)],
             capture_output=True,
             text=True,
             timeout=600,

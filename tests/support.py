@@ -62,7 +62,6 @@ class CoverageTree:
         import atexit
         import shutil
         import tarfile
-        import tempfile
 
         dest = Path(tempfile.mkdtemp(prefix="cordon-coverage-")) / "coverage"
         dest.mkdir()
@@ -209,24 +208,7 @@ class ColdMcp:
         return True
 
 
-requires_posix_modes = pytest.mark.skipif(
-    sys.platform == "win32",
-    reason=(
-        "asserts POSIX permission bits; Windows keeps access in ACLs and `chmod` only toggles read-only, so the files the "
-        "product makes private there are private by their ACLs, which these bits cannot show. Linux and macOS test it"
-    ),
-)
-
-
 class Probes:
-    @staticmethod
-    def case_sensitive_files() -> bool:
-        """Whether the temporary directory tells `a` from `A`: it does on most Linux file systems, and does not on
-        Windows or on a default macOS volume."""
-        with tempfile.TemporaryDirectory() as folder:
-            (Path(folder) / "a").write_text("x", encoding="utf-8")
-            return not (Path(folder) / "A").exists()
-
     @staticmethod
     def checkout_file(path: Path) -> pytest.MarkDecorator:
         """Skip a test that reads `path` only where the repository is not checked out (an sdist ships no docs or
@@ -236,19 +218,6 @@ class Probes:
             not in_checkout and not path.exists(),
             reason=f"{path.relative_to(ROOT)} is not part of this distribution",
         )
-
-    @staticmethod
-    def symlinks_work() -> bool:
-        """Whether this account can make a symbolic link here: tried in a temporary directory, not assumed from the
-        platform. Windows allows it only with a privilege or developer mode; a restricted container may not either."""
-        with tempfile.TemporaryDirectory() as folder:
-            target = Path(folder) / "target"
-            target.write_text("x", encoding="utf-8")
-            try:
-                (Path(folder) / "link").symlink_to(target)
-            except (OSError, NotImplementedError):
-                return False
-            return (Path(folder) / "link").is_symlink()
 
 
 class Private:
@@ -277,6 +246,42 @@ class Private:
         return path.stat().st_mode & 0o022 == 0
 
 
+class Unreadable:
+    """A file the account may not read, whatever makes it so: mode bits on POSIX, an access list on Windows, or an account (root) the mode
+    bits do not bind. The refusal is made at the calls a read goes through (`os.open`, `Path.read_text`, `Path.read_bytes`), so the same
+    test runs on every platform and as any user."""
+
+    @staticmethod
+    def refuse(monkeypatch: pytest.MonkeyPatch, named: Path) -> None:
+        target = os.path.normcase(os.path.realpath(named))
+
+        def refused(path: object) -> bool:
+            return os.path.normcase(os.path.realpath(os.fsdecode(path))) == target  # type: ignore[arg-type]
+
+        real_open = os.open
+        real_text = Path.read_text
+        real_bytes = Path.read_bytes
+
+        def opening(path, *args, **kwargs):  # type: ignore[no-untyped-def]
+            if refused(path):
+                raise PermissionError(13, "Permission denied", os.fsdecode(path))
+            return real_open(path, *args, **kwargs)
+
+        def text(self, *args, **kwargs):  # type: ignore[no-untyped-def]
+            if refused(self):
+                raise PermissionError(13, "Permission denied", str(self))
+            return real_text(self, *args, **kwargs)
+
+        def raw(self):  # type: ignore[no-untyped-def]
+            if refused(self):
+                raise PermissionError(13, "Permission denied", str(self))
+            return real_bytes(self)
+
+        monkeypatch.setattr(os, "open", opening)
+        monkeypatch.setattr(Path, "read_text", text)
+        monkeypatch.setattr(Path, "read_bytes", raw)
+
+
 class Links:
     """Symbolic links for a test that needs one. A runner that cannot make one fails the job (the platform's own link handling
     must run there: a Windows runner's account has the privilege); a developer account that cannot skips, saying why."""
@@ -295,35 +300,6 @@ class Links:
             )
 
 
-requires_symlinks = pytest.mark.skipif(
-    not Probes.symlinks_work(),
-    reason=(
-        "makes or follows symbolic links, which this account cannot create here (a Windows account needs a privilege "
-        "or developer mode); the product's link handling is tested where it can"
-    ),
-)
-
-requires_case_sensitive_files = pytest.mark.skipif(
-    not Probes.case_sensitive_files(),
-    reason=(
-        "makes two files whose names differ only in case, which are one file on this file system; the product keeps "
-        "both names apart where the file system does"
-    ),
-)
-
-requires_posix_filenames = pytest.mark.skipif(
-    sys.platform == "win32",
-    reason="makes files named with a quote or a newline, which Windows does not allow; the product's reading of such names is tested on Linux and macOS",
-)
-requires_posix_calls = pytest.mark.skipif(
-    sys.platform == "win32",
-    reason=(
-        "uses a call Windows does not have (`resource`, `killpg`, `sysconf`, Unix sockets, user ids); the product takes "
-        "its Windows branch there, which its own tests cover"
-    ),
-)
-
-
 __all__ = [
     "BENIGN",
     "CORPUS",
@@ -336,13 +312,9 @@ __all__ = [
     "Private",
     "Probes",
     "Support",
-    "requires_case_sensitive_files",
+    "Unreadable",
     "requires_corpus",
     "requires_malicious_corpus",
-    "requires_posix_calls",
-    "requires_posix_filenames",
-    "requires_posix_modes",
-    "requires_symlinks",
     "requires_workflows",
 ]
 
@@ -405,7 +377,6 @@ class PeakMemory:
         except ImportError:  # not on Windows
             return 0
         peak = int(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss)
-        import sys
 
         return peak // 1024 if sys.platform == "darwin" else peak
 

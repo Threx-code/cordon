@@ -21,8 +21,6 @@ import sys
 import types
 from pathlib import Path
 
-import pytest
-
 from support import ROOT as REPO
 
 sys.path.insert(0, str(REPO / "bench" / "tools"))
@@ -103,10 +101,11 @@ class TestThePeakMemoryOfAScan:
         out.write_text(json.dumps({"findings": []}), encoding="utf-8")
         assert "peak_rss_mb" not in LongtailScan.record("npm/a.tgz", 0, out, 1.0)
 
-    @pytest.mark.skipif(
-        sys.platform != "linux", reason="a forked child's peak is read in kilobytes on Linux"
-    )
     def test_a_child_that_holds_memory_is_read_by_wait4(self) -> None:
+        if not hasattr(os, "wait4"):
+            # Windows has no `wait4`: there is no child usage record to read, which is the whole of its contract here.
+            assert sys.platform == "win32"
+            return
         # A child process started by subprocess, not os.fork: forking a test process that other
         # tests left threads in raises a DeprecationWarning on newer Pythons.
         child = subprocess.Popen(

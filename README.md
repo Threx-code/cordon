@@ -11,7 +11,7 @@
 [![Python](https://img.shields.io/pypi/pyversions/cordon-scanner)](https://pypi.org/project/cordon-scanner/)
 [![Runtime dependencies](https://img.shields.io/badge/runtime%20dependencies-0-brightgreen)](https://github.com/Threx-code/cordon/blob/v0.7.0/pyproject.toml)
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue)](https://github.com/Threx-code/cordon/blob/v0.7.0/LICENSE)
-[![Coverage matrix](https://img.shields.io/badge/rules-1%2C907-informational)](https://github.com/Threx-code/cordon/blob/v0.7.0/docs/05-COVERAGE-MATRIX.md)
+[![Coverage matrix](https://img.shields.io/badge/rules-1%2C916-informational)](https://github.com/Threx-code/cordon/blob/v0.7.0/docs/05-COVERAGE-MATRIX.md)
 [![Ecosystems](https://img.shields.io/badge/ecosystems-29-informational)](https://github.com/Threx-code/cordon/blob/v0.7.0/docs/07-ECOSYSTEMS.md)
 
 Attackers stopped breaking in and started being installed: a typosquatted package, a release
@@ -113,7 +113,7 @@ for. Each measurement, the method behind it and what it is not:
   |  git history        bytes,              |                                         |
   |                     never run)          | units to read                           |
   |                                         v                                         |
-  |  DETECT: 1,907 rules + code readers + bundled intel (advisories, malware lists)   |
+  |  DETECT: 1,916 rules + code readers + bundled intel (advisories, malware lists)   |
   |                                         |                                         |
   |                                         | findings                                |
   |                                         v                                         |

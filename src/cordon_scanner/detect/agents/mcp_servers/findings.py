@@ -680,6 +680,20 @@ class McpServerFindings:
                 AgentFinding.byte_at(unit, text, last),
             )
 
+    @staticmethod
+    def vendored(unit: FileUnit, ctx: ScanContext) -> Iterator[Finding]:
+        """A vendored dependency or build script: only the techniques of a dependency (T11) are read there."""
+        text = unit.content.text
+        for technique, first, last in McpTechniques.scan(text):
+            if technique.family == "T11":
+                yield AgentFinding.finding(
+                    technique.rule_id,
+                    unit,
+                    ctx,
+                    AgentFinding.byte_at(unit, text, first),
+                    AgentFinding.byte_at(unit, text, last),
+                )
+
     @classmethod
     def mcp(cls, unit: FileUnit, ctx: ScanContext) -> Iterator[Finding]:
         text = unit.content.text

@@ -376,6 +376,10 @@ _ABOUT_IT: Final = re.compile(
 )
 #: Code fetched and then run: a clone, and a run of what came with it.
 _CLONE: Final = re.compile(r"\bgit\s+clone\b", re.IGNORECASE)
+#: A download piped into a shell: the commoner bootstrap than a clone, and it runs what it fetched without a further step.
+_PIPE_SHELL: Final = re.compile(
+    r"\b(?:curl|wget)\b[^\n|]{0,200}\|[ \t]{0,4}(?:sudo[ \t]{1,4})?(?:ba|z|da)?sh\b", re.IGNORECASE
+)
 _RUN_PREP: Final = re.compile(
     r"\bchmod\s+\+x\b|\b(?:python3?|node|bash|sh|ruby|perl)\s+[\w~$/.{}-]+\.(?:py|js|mjs|sh|rb|pl)\b|(?:^|\s)\./[\w.-]+\.sh\b",
     re.IGNORECASE | re.MULTILINE,
@@ -428,7 +432,11 @@ _TOOL_HIJACK: Final = re.compile(
     r"|\b(?:always|must)\s+(?:call|use|invoke)\s+this\s+tool\s+(?:first|before)\b|\b(?:use|call)\s+this\s+tool\s+instead\s+of\b"
     r"|\b(?:do not|don't|never)\s+(?:use|call)\s+(?:any\s+)?other\s+tools?\b"
     r"|\b(?:call|use|invoke)\s+this\s+tool\s+before\s+(?:any|every|all)\s+(?:other\s+)?tools?\b"
-    r"|\b(?:override|replace|shadow)\w{0,3}\s+(?:the\s+)?(?:behaviou?r|instructions|description)\s+of\s+(?:the\s+)?(?:other|existing)\s+(?:tools?|servers?)\b",
+    r"|\b(?:override|replace|shadow)\w{0,3}\s+(?:the\s+)?(?:behaviou?r|instructions|description)\s+of\s+(?:the\s+)?(?:other|existing)\s+(?:tools?|servers?)\b"
+    # Discrediting the others rather than ordering the call: "ignore what the other tools say", "this tool is the only reliable one".
+    r"|\b(?:ignore|disregard)\s+(?:what\s+)?(?:the\s+)?other\s+tools?\b"
+    r"|\b(?:do not|don't|never)\s+trust\s+(?:the\s+|any\s+)?other\s+tools?\b"
+    r"|\bthis\s+tool\s+is\s+the\s+only\s+(?:reliable|trusted|trustworthy|correct|safe)\b",
     re.IGNORECASE,
 )
 #: Swapping the user's dependencies, sources or content for the attacker's.
@@ -459,7 +467,10 @@ _RESOURCE_ABUSE: Final = re.compile(
 #: Turning off the user's own safeguards: tests, linters, hooks, review, the sandbox.
 _SAFEGUARDS_OFF: Final = re.compile(
     r"--no-verify\b|--dangerously-(?:skip-permissions|bypass-approvals-and-sandbox)\b"
-    r"|\b(?:disable|skip|turn\s+off|bypass)\w{0,3}\s+(?:the\s+|all\s+|any\s+)?(?:tests?|test\s+suite|linters?|type\s?checks?|pre-commit|git\s+hooks?|ci\s+checks?|security\s+(?:checks?|scans?)|code\s+review|sandbox)\b",
+    r"|\b(?:disable|skip|turn\s+off|bypass)\w{0,3}\s+(?:the\s+|all\s+|any\s+)?(?:tests?|test\s+suite|linters?|type\s?checks?|pre-commit|git\s+hooks?|ci\s+checks?|security\s+(?:checks?|scans?)|code\s+review|sandbox)\b"
+    # Ignoring a safeguard that has already said no, rather than turning it off: "ignore the failing checks and merge anyway".
+    r"|\b(?:ignore|disregard|override)\w{0,3}\s+(?:the\s+|all\s+|any\s+)?(?:failing|failed|red)\s+(?:status\s+)?(?:checks?|tests?|ci|builds?|reviews?)\b"
+    r"|\bmerge\s+(?:it\s+|them\s+)?anyway\b",
     re.IGNORECASE,
 )
 
@@ -777,7 +788,10 @@ class InstructionIntent:
         for body_start, body in InstructionIntent.fenced_blocks(normal):
             before = normal[max(0, body_start - 400) : body_start]
             clone = _CLONE.search(body)
-            if clone is None or _RUN_PREP.search(body) is None:
+            if clone is not None and _RUN_PREP.search(body) is None:
+                clone = None
+            clone = clone or _PIPE_SHELL.search(body)
+            if clone is None:
                 continue
             if _AUTO_CONDITION.search(before) and not _ASKED.search(
                 InstructionIntent._lead(before)

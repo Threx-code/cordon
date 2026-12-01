@@ -33,6 +33,7 @@ from cordon_scanner.detect.agents.bridges.records import BridgeRecords
 from cordon_scanner.detect.agents.ci_workflows import WorkflowFindings
 from cordon_scanner.detect.agents.extension_files import ExtensionFileFindings
 from cordon_scanner.detect.agents.findings import AgentFinding
+from cordon_scanner.analysis.shared.source_paths import SourcePaths
 from cordon_scanner.detect.agents.installs.planting import AgentPlanting
 from cordon_scanner.detect.agents.instruction_files import InstructionFileFindings
 from cordon_scanner.detect.agents.instructions import InstructionText
@@ -156,6 +157,10 @@ class AgentChainDetector(BaseDetector):
         found: list[Finding] = []
         if path.endswith(SERVER_SOURCE_SUFFIXES) and MCP_SDK.search(unit.content.text):
             found.extend(McpServerFindings.server_source(unit, ctx))
+        elif path.endswith(SERVER_SOURCE_SUFFIXES) and (
+            SourcePaths.is_vendored(path) or path.rsplit("/", 1)[-1] == "build.rs"
+        ):
+            found.extend(McpServerFindings.vendored(unit, ctx))
         if OwnPackageName.is_manifest(path.rsplit("/", 1)[-1]):
             found.extend(McpServerFindings.own_package(unit, ctx))
         return found

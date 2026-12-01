@@ -80,17 +80,13 @@ warnings into errors, as CI does, so an unclosed file or response fails here and
 - Keep test ids short and printable: parametrize with `ids=`. A raw-bytes id can overflow the
   environment variable Windows passes it in.
 
-**Things Windows does not have.** Mark the test with the marker from `tests/support.py`, and give the
-reason in one line, when it needs:
-- `os.fork` or a forked worker: `requires_forked_workers`;
-- Unix permission bits (`0o600`, `stat.S_IMODE`): `requires_posix_modes`;
-- symlinks: `requires_symlinks`;
-- Unix-only calls (`os.getuid`, `chown`, `AF_UNIX`, `fcntl`, `resource`, most signals): `requires_posix_calls`;
-- file names Windows refuses (`:`, `?`, a trailing dot or space): `requires_posix_filenames`;
-- case-sensitive file names: `requires_case_sensitive_files`.
-
-When the product itself does something different on Windows, test that behaviour there instead of
-skipping it.
+**Things Windows does not have.** A test is never skipped for the platform it runs on (`tests/unit/repository/boundary/test_no_platform_skips.py`
+fails on a `skipif` or `skip` that reads `os.name` or `sys.platform`). Where the product does something different on Windows or macOS,
+the test asserts that: branch on the platform and assert each side, or simulate the platform through the product's own seam (a
+patched `os.name`, a refused `os.open`, an `Ownership` answer) so the same test runs everywhere. Helpers for it are in
+`tests/support.py`: `Private` (is a file private on this platform), `Unreadable` (a file the account may not read), `Links`
+(a symbolic link, failing the job on CI where the runner cannot make one), `NoFork` and `ColdMcp` (what a platform without fork
+does instead). List what only a Windows or macOS run can prove in `reviews/release-080/45-CI-ONLY-ASSERTS.md`.
 
 **Things that differ by platform even where they exist**
 - `resource.getrusage().ru_maxrss` is kilobytes on Linux and bytes on macOS.

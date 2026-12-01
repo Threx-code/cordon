@@ -23,16 +23,22 @@ class TestOnThisPlatform:
     def test_the_modes_contract_is_this_platforms(
         self, tmp_path: Path, mode: int, private: bool, closed_to_writers: bool
     ) -> None:
-        """POSIX: the mode bits decide. Windows: `chmod` only toggles the read-only flag and the profile ACL is trusted, so
-        every mode reads as private and closed to writers."""
+        """POSIX: the mode bits decide. Windows: `chmod` only toggles the read-only flag, so a mode changes no answer; with no path
+        nothing is private (the module's own rule), and with the path all three questions ask the same security descriptor."""
         file = tmp_path / "entry"
         file.write_bytes(b"x")
         file.chmod(mode)
         st = file.stat()
-        assert Ownership.mine(st)
         if os.name == "nt":
-            assert Ownership.private(st) and Ownership.others_cannot_write(st)
+            assert not Ownership.private(st) and not Ownership.mine(st)
+            answers = {
+                Ownership.mine(st, file),
+                Ownership.private(st, file),
+                Ownership.others_cannot_write(st, file),
+            }
+            assert len(answers) == 1, "one descriptor, one answer: the mode asked changes nothing"
         else:
+            assert Ownership.mine(st)
             assert Ownership.private(st) is private
             assert Ownership.others_cannot_write(st) is closed_to_writers
 

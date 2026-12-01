@@ -15,8 +15,6 @@ from cordon_scanner.mcp.runner import Cancelled, CancelToken, Runner
 from cordon_scanner.mcp.tools.agents import AgentTools
 from cordon_scanner.mcp.warm import WarmScanner
 
-posix = pytest.mark.skipif(os.name != "posix", reason="process groups and signals are POSIX")
-
 
 class Stub:
     """Stands in for the warm scanner's handle: it answers the calls `_run_warm` makes."""
@@ -84,7 +82,6 @@ class TestAWarmScannerThatFails:
         assert stub.asked == 1
 
 
-@posix
 class TestEndingAScan:
     def test_a_cancelled_cold_scan_is_ended(self, monkeypatch: pytest.MonkeyPatch) -> None:
         def sleeper(self: Runner, args: list[str]) -> list[str]:
@@ -97,6 +94,8 @@ class TestEndingAScan:
             Runner(offline=True, environment={}).run([], timeout=30, token=token)
 
     def test_a_child_that_ignores_the_first_signal_is_killed(self) -> None:
+        """POSIX: TERM to the process group is ignored, so the grace period passes and KILL ends it (exit status -SIGKILL). Windows has no
+        signals to ignore: `taskkill /T /F` and `kill()` end the tree, and the child is gone with the status the call gave it."""
         code = (
             "import signal, time\n"
             "signal.signal(signal.SIGTERM, signal.SIG_IGN)\n"
@@ -104,13 +103,21 @@ class TestEndingAScan:
             "time.sleep(60)\n"
         )
         process: subprocess.Popen[Any] = subprocess.Popen(
-            [sys.executable, "-c", code], stdout=subprocess.PIPE, start_new_session=True
+            [sys.executable, "-c", code],
+            stdout=subprocess.PIPE,
+            **(
+                {"start_new_session": True}
+                if os.name == "posix"
+                else {"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP}  # type: ignore[attr-defined]
+            ),
         )
         try:
             assert process.stdout is not None
             assert process.stdout.readline().strip() == b"up"
             Runner._end(process)
-            assert process.returncode == -signal.SIGKILL
+            assert process.returncode is not None
+            if os.name == "posix":
+                assert process.returncode == -signal.SIGKILL
         finally:
             if process.stdout is not None:
                 process.stdout.close()
