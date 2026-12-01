@@ -33,7 +33,10 @@ class TestOnPosix:
 
 
 class TestAsWindowsSeesIt:
-    def test_no_uid_is_asked_for_and_the_profile_acl_is_trusted(
+    """No uid is asked for, and the place is never trusted: the file's own access list answers (`WindowsAcl`), and
+    with no path to read one, nothing is private."""
+
+    def test_no_uid_is_asked_for_and_the_access_list_answers(
         self, tmp_path: Path, monkeypatch
     ) -> None:
         file = tmp_path / "entry"
@@ -41,4 +44,21 @@ class TestAsWindowsSeesIt:
         st = file.stat()
         monkeypatch.setattr(os, "name", "nt")
         monkeypatch.delattr(os, "getuid", raising=False)
-        assert Ownership.mine(st) and Ownership.private(st) and Ownership.others_cannot_write(st)
+        asked: list[Path] = []
+
+        def acl(path: Path) -> bool:
+            asked.append(path)
+            return True
+
+        monkeypatch.setattr(Ownership, "_windows_private", staticmethod(acl))
+        assert Ownership.mine(st, file) and Ownership.private(st, file)
+        assert Ownership.others_cannot_write(st, file)
+        assert asked == [file, file, file]
+        monkeypatch.setattr(Ownership, "_windows_private", staticmethod(lambda path: False))
+        assert not Ownership.private(st, file) and not Ownership.others_cannot_write(st, file)
+
+    def test_without_a_path_nothing_is_private(self, tmp_path: Path, monkeypatch) -> None:
+        file = tmp_path / "entry"
+        file.write_bytes(b"x")
+        monkeypatch.setattr(os, "name", "nt")
+        assert not Ownership.private(file.stat()) and not Ownership.mine(file.stat())

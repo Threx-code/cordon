@@ -748,13 +748,11 @@ class ScanCache:
         try:
             key_directory = self.key_dir()
             key_directory.mkdir(parents=True, exist_ok=True)
-            # 0700 on the directory, so another user cannot read the key or
-            # plant entries even if they can reach the path.
-            with contextlib.suppress(OSError):
-                key_directory.chmod(0o700)
+            # Closed to everyone else (0700 on POSIX, a protected access list on Windows), so another user cannot
+            # read the key or plant entries even if they can reach the path.
+            Ownership.make_private(key_directory)
             self.directory.mkdir(parents=True, exist_ok=True)
-            with contextlib.suppress(OSError):
-                self.directory.chmod(0o700)
+            Ownership.make_private(self.directory)
             material = secrets.token_bytes(32)
             handle = os.open(
                 str(path), os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_BINARY", 0), 0o600
@@ -791,7 +789,7 @@ class ScanCache:
             info = path.stat()
         except OSError:
             return False
-        return Ownership.private(info)
+        return Ownership.private(info, path)
 
     def _mac(self, body: bytes, key: CacheKey) -> str | None:
         """MAC over the payload, the key it is filed under, and who owns it.

@@ -163,7 +163,7 @@ class TestTheSignature:
     def test_a_key_others_can_read_is_replaced(self, tmp_path: Path) -> None:
         cache = PackCache(tmp_path)
         Rules.compile(RULES, cache=cache)
-        key = tmp_path / PackCache.KEY_NAME
+        key = cache.key_dir / PackCache.KEY_NAME
         key.chmod(0o644)
         fresh = PackCache(tmp_path)
         Rules.compile(RULES, cache=fresh)
@@ -197,7 +197,7 @@ class TestThePackCacheWhenThingsGoWrong:
     def test_with_no_place_for_its_key_nothing_is_signed_or_kept(self, tmp_path) -> None:
         blocker = tmp_path / "a-file"
         blocker.write_bytes(b"x")
-        cache = PackCache(blocker / "cache")
+        cache = PackCache(blocker / "cache", key_dir=blocker / "keys")
         assert cache.secret() is None and cache.sign(b"data") is None
         cache.put("k", b"body", [])
         assert cache.get("k") is None
@@ -265,3 +265,34 @@ class TestAnEntryAnotherEngineMade:
         monkeypatch.setattr(PackCache, "_mac", lambda self, data: None)
         cache.put("k", b"body", [])
         assert not (tmp_path / "k").exists()
+
+
+class TestAKeyPlantedBesideTheEntries:
+    """The cache folder follows `CORDON_CACHE_DIR`; the key does not. A key and an entry signed with it, planted in a
+    folder the variable points at, are refused: the entry is a pickle, and loading it would run what it says."""
+
+    def test_the_key_is_never_kept_in_the_cache_folder(self, tmp_path: Path) -> None:
+        cache = PackCache(tmp_path / "cache")
+        Rules.compile(RULES, cache=cache)
+        assert not (tmp_path / "cache" / PackCache.KEY_NAME).exists()
+        assert (cache.key_dir / PackCache.KEY_NAME).is_file()
+
+    def test_an_entry_signed_with_a_planted_key_is_refused(self, tmp_path: Path) -> None:
+        import hashlib
+        import hmac
+        import json
+
+        planted = tmp_path / "planted"
+        planted.mkdir()
+        attacker_key = b"k" * 32
+        (planted / PackCache.KEY_NAME).write_bytes(attacker_key)
+        cache = PackCache(planted)
+        header = json.dumps(
+            {"format": PackCache.FORMAT, "key": "entry", "made_by": cache.made_by, "files": []}
+        ).encode()
+        signed = header + b"\n" + b"not a pickle anyone should load"
+        mac = hmac.new(attacker_key, signed, hashlib.sha256).hexdigest().encode()
+        entry = planted / "entry"
+        entry.write_bytes(mac + b"\n" + signed)
+        entry.chmod(0o600)
+        assert cache.get("entry") is None and cache.refused == 1 and cache.loaded == 0

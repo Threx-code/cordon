@@ -31,7 +31,7 @@ import functools
 import os
 import sys
 from pathlib import Path
-from typing import ClassVar
+from typing import Any, ClassVar
 
 CONTAINER = "!"
 """Separates a container from the path inside it, as `walk_archive` writes it."""
@@ -171,16 +171,86 @@ class StatePaths:
         silent: `_mac` binds the resolved key path, so a key obtained from a
         different location does not validate entries.
         """
+        if os.name == "nt":
+            profile = WindowsProfile.directory()
+            if profile is not None:
+                return profile
         try:
             import pwd
 
             return Path(pwd.getpwuid(os.getuid()).pw_dir)
         except (ImportError, KeyError, AttributeError, OSError):
-            # pragma: no cover - Windows, or a uid with no passwd entry
+            # pragma: no cover - a uid with no passwd entry, or Windows when the token cannot be read
             return Path.home()
 
 
-__all__ = ["CONTAINER", "ContainerPaths", "StatePaths"]
+class WindowsProfile:
+    """The running user's profile folder on Windows, asked of the process's own access token.
+
+    `Path.home()` reads `USERPROFILE`, a variable like `HOME`: a build that sets it put the cache keys, and so the
+    trust in every cached result and pickled rule pack, in a folder it had filled. The token is not in the
+    environment; `GetUserProfileDirectoryW` answers from the account's registered profile, as `getpwuid` does
+    on POSIX."""
+
+    TOKEN_QUERY = 0x0008
+
+    @staticmethod
+    def declared(kernel: Any, advapi: Any, userenv: Any) -> tuple[Any, Any, Any]:
+        """The five calls with their prototypes: a `HANDLE` is pointer-sized, a path a wide string."""
+        import ctypes
+        from ctypes import wintypes
+
+        kernel.GetCurrentProcess.restype = wintypes.HANDLE
+        kernel.GetCurrentProcess.argtypes = []
+        kernel.CloseHandle.restype = wintypes.BOOL
+        kernel.CloseHandle.argtypes = [wintypes.HANDLE]
+        advapi.OpenProcessToken.restype = wintypes.BOOL
+        advapi.OpenProcessToken.argtypes = [
+            wintypes.HANDLE,
+            wintypes.DWORD,
+            ctypes.POINTER(wintypes.HANDLE),
+        ]
+        userenv.GetUserProfileDirectoryW.restype = wintypes.BOOL
+        userenv.GetUserProfileDirectoryW.argtypes = [
+            wintypes.HANDLE,
+            wintypes.LPWSTR,
+            ctypes.POINTER(wintypes.DWORD),
+        ]
+        return kernel, advapi, userenv
+
+    @staticmethod
+    def directory() -> Path | None:  # pragma: no cover - only Windows runs this
+        """The profile folder, or None when the token cannot be read (then `Path.home()`, as before)."""
+        import ctypes
+        from ctypes import wintypes
+
+        try:
+            kernel, advapi, userenv = WindowsProfile.declared(
+                ctypes.WinDLL("kernel32", use_last_error=True),  # type: ignore[attr-defined]
+                ctypes.WinDLL("advapi32", use_last_error=True),  # type: ignore[attr-defined]
+                ctypes.WinDLL("userenv", use_last_error=True),  # type: ignore[attr-defined]
+            )
+        except (AttributeError, OSError):
+            return None
+        token = wintypes.HANDLE()
+        if not advapi.OpenProcessToken(
+            kernel.GetCurrentProcess(), WindowsProfile.TOKEN_QUERY, ctypes.byref(token)
+        ):
+            return None
+        try:
+            size = wintypes.DWORD(0)
+            userenv.GetUserProfileDirectoryW(token, None, ctypes.byref(size))
+            if not 0 < size.value <= 32768:
+                return None
+            buffer = ctypes.create_unicode_buffer(size.value)
+            if not userenv.GetUserProfileDirectoryW(token, buffer, ctypes.byref(size)):
+                return None
+            return Path(buffer.value) if buffer.value else None
+        finally:
+            kernel.CloseHandle(token)
+
+
+__all__ = ["CONTAINER", "ContainerPaths", "StatePaths", "WindowsProfile"]
 
 
 FIXTURE_DIRECTORIES = frozenset(

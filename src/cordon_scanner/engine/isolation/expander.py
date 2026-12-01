@@ -133,7 +133,7 @@ class SpillDirectory:
             if (
                 entry.is_dir()
                 and not entry.is_symlink()
-                and Ownership.mine(st)
+                and Ownership.mine(st, entry)
                 and SpillDirectory._abandoned(entry, now - st.st_mtime)
             ):
                 shutil.rmtree(entry, ignore_errors=True)
