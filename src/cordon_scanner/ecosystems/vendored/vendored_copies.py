@@ -13,6 +13,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import stat as stat_module
 import urllib.parse
 from collections.abc import Mapping
 from dataclasses import dataclass
@@ -45,6 +46,9 @@ class VendoredCopies:
     STATES: ClassVar[tuple[str, ...]] = ("identical", "modified", "unknown", "partial")
     MAX_FILES: ClassVar[int] = 5000
     MAX_BYTES: ClassVar[int] = 2 << 20
+    #: Bytes read in all, and package directories considered: past either, what is left is said (`partial`), not read.
+    MAX_TOTAL_BYTES: ClassVar[int] = 256 << 20
+    MAX_CANDIDATES: ClassVar[int] = 1000
     MAX_NAME: ClassVar[int] = 214
     MAX_VERSION: ClassVar[int] = 64
 
@@ -69,42 +73,113 @@ class VendoredCopies:
     def of_directory(
         cls, root: Path, known: Mapping[str, str] | None = None
     ) -> tuple[VendoredCopy, ...]:
-        """The copies in a directory tree: each file under a vendored package read once and kept as its digest, bounded in count and size."""
-        candidates: list[str] = []
+        """The copies in a directory tree: each file under a vendored package read once and kept as its digest, in one walk bounded
+        in candidates, files, bytes per file and bytes in all.
+
+        What cannot be read whole is said, never guessed: a file that cannot be read (denied, gone, locked by another process),
+        one past a bound, a link or a Windows junction makes its package `partial`, and so does a file whose execute bit this
+        platform cannot tell. Windows keeps no execute bit (`st_mode` says 755 only for .exe, .bat, .cmd and .com), so there the
+        mode is git's record of the checkout (`SkillResolver.recorded_modes`), and a file git does not record has no known mode."""
+        from cordon_scanner.decide.resolve.skill import SkillResolver
+        from cordon_scanner.foundation.files.walk import Links
+
+        recorded = SkillResolver.recorded_modes(root) if os.name == "nt" else {}
+        files: list[tuple[str, Path]] = []
+        candidates: set[str] = set()
+        unread: set[str] = set()
         for here, dirs, names in os.walk(root):
-            dirs[:] = sorted(d for d in dirs if d not in ("node_modules", ".git"))
-            if "package.json" in names and Path(here) != root:
-                candidates.append(Path(here).relative_to(root).as_posix())
+            current = Path(here)
+            kept = []
+            for d in sorted(dirs):
+                if d in ("node_modules", ".git"):
+                    continue
+                try:
+                    linked = Links.is_link((current / d).lstat())
+                except OSError:
+                    linked = True
+                if linked:
+                    unread.add((current / d).relative_to(root).as_posix() + "/")
+                    continue
+                kept.append(d)
+            dirs[:] = kept
+            if current != root and "package.json" in names:
+                if len(candidates) >= cls.MAX_CANDIDATES:
+                    unread.add(current.relative_to(root).as_posix() + "/")
+                    dirs[:] = []
+                    continue
+                candidates.add(current.relative_to(root).as_posix())
+            rel = current.relative_to(root).as_posix()
+            if current != root and cls._bases(rel + "/-", candidates):
+                files.extend((f"{rel}/{n}", current / n) for n in sorted(names))
         shas: dict[str, str] = {}
         modes: dict[str, str] = {}
         manifests: dict[str, bytes] = {}
-        unread: set[str] = set()
-        for base in candidates:
-            manifest = root / base / "package.json"
-            if not manifest.is_symlink() and manifest.stat().st_size <= cls.MAX_BYTES:
-                data = manifest.read_bytes()
+        total = 0
+        # Each candidate's manifest first, so a bound reached later leaves the copy `partial`, never gone.
+        files.sort(
+            key=lambda item: (
+                item[0].rpartition("/")[2] != "package.json"
+                or item[0].rpartition("/")[0] not in candidates
+            )
+        )
+        for key, path in files:
+            read = cls._read(path)
+            data = read[0] if read is not None else None
+            if (
+                read is None
+                or data is None
+                or len(shas) >= cls.MAX_FILES
+                or total + len(data) > cls.MAX_TOTAL_BYTES
+            ):
+                unread.add(key)
+                continue
+            mode = cls._mode_of(read[1]) if os.name != "nt" else recorded.get(key)
+            if mode is None:
+                unread.add(key)
+                continue
+            total += len(data)
+            shas[key] = hashlib.sha256(data).hexdigest()
+            modes[key] = mode
+            base, _, name = key.rpartition("/")
+            if name == "package.json" and base in candidates:
                 manifests[base] = data
-                shas[f"{base}/package.json"] = hashlib.sha256(data).hexdigest()
-                modes[f"{base}/package.json"] = cls._mode(manifest)
-        for base in candidates:
-            for here, dirs, names in os.walk(root / base):
-                dirs[:] = sorted(d for d in dirs if d != "node_modules")
-                for name in sorted(names):
-                    path = Path(here, name)
-                    key = path.relative_to(root).as_posix()
-                    if key in shas:
-                        continue
-                    if (
-                        len(shas) >= cls.MAX_FILES
-                        or path.is_symlink()
-                        or path.stat().st_size > cls.MAX_BYTES
-                    ):
-                        unread.add(key)
-                        continue
-                    shas[key] = hashlib.sha256(path.read_bytes()).hexdigest()
-                    modes[key] = cls._mode(path)
-        partial = cls._owners(unread, set(manifests))
-        return cls._copies(shas, modes or {}, manifests, known or {}, partial)
+        partial = cls._owners(
+            {k.rstrip("/") + ("/x" if k.endswith("/") else "") for k in unread}, set(manifests)
+        )
+        return cls._copies(shas, modes, manifests, known or {}, partial)
+
+    @staticmethod
+    def _bases(key: str, candidates: set[str]) -> list[str]:
+        """The candidate package directories `key` sits under."""
+        return [d for d in VendoredCopies._directories(key) if d in candidates]
+
+    @classmethod
+    def _read(cls, path: Path) -> tuple[bytes, os.stat_result] | None:
+        """The bytes of a plain file no larger than `MAX_BYTES`, read once and checked to be the file that was examined; None
+        for a link, a reparse point, anything larger, or anything that cannot be read."""
+        from cordon_scanner.foundation.files.walk import Links
+
+        try:
+            before = path.lstat()
+            if (
+                Links.is_link(before)
+                or not stat_module.S_ISREG(before.st_mode)
+                or before.st_size > cls.MAX_BYTES
+            ):
+                return None
+            with path.open("rb") as handle:
+                after = os.fstat(handle.fileno())
+                if not os.path.samestat(before, after):
+                    return None
+                data = handle.read(cls.MAX_BYTES + 1)
+        except OSError:
+            return None
+        return (data, after) if len(data) <= cls.MAX_BYTES else None
+
+    @staticmethod
+    def _mode_of(st: os.stat_result) -> str:
+        """`755` for a file with the owner execute bit, else `644`, from the stat of the file that was read."""
+        return "755" if st.st_mode & 0o100 else "644"
 
     @classmethod
     def _copies(
@@ -182,11 +257,6 @@ class VendoredCopies:
                 if path.startswith(root + "/")
             ]
         )
-
-    @staticmethod
-    def _mode(path: Path) -> str:
-        """`755` for a file with the owner execute bit, else `644`: the two modes the reference digest knows."""
-        return "755" if path.stat().st_mode & 0o100 else "644"
 
     @staticmethod
     def _listing(entries: list[tuple[str, str, str]]) -> str:

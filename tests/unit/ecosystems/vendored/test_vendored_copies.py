@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import hashlib
 import json
-import sys
 from pathlib import Path
 from typing import ClassVar
 
@@ -157,18 +156,107 @@ class TestTheTreeDigestOfARelease:
             self.FILES
         )
 
-    @pytest.mark.skipif(
-        sys.platform == "win32", reason="a Windows file has no execute bit to record"
-    )
     def test_an_executable_file_on_disk_is_recorded_with_the_execute_mode(
         self, tmp_path: Path
     ) -> None:
+        """On every platform: POSIX reads the execute bit, Windows reads git's record of it (it keeps no bit of its own),
+        so one checkout gives one digest wherever it is scanned."""
+        import subprocess
+
         base = tmp_path / "vendor" / "left-pad"
         base.mkdir(parents=True)
         (base / "package.json").write_text(self.FILES["package.json"].decode(), encoding="utf-8")
         run = base / "run.sh"
         run.write_text("#!/bin/sh\n", encoding="utf-8")
         run.chmod(0o755)
+        git = ["git", "-C", str(tmp_path), "-c", "core.fileMode=true", "-c", "safe.directory=*"]
+        subprocess.run([*git, "init", "-q"], check=True)
+        subprocess.run([*git, "add", "--chmod=+x", "vendor/left-pad/run.sh"], check=True)
+        subprocess.run([*git, "add", "vendor/left-pad/package.json"], check=True)
         (found,) = VendoredCopies.of_directory(tmp_path)
         files = {"package.json": self.FILES["package.json"], "run.sh": b"#!/bin/sh\n"}
         assert found.digest == VendoredCopies.tree_digest(files, {"run.sh": "755"})
+
+
+class TestWhatCannotBeReadIsSaid:
+    """A file the copy cannot read whole makes the copy `partial`, never `identical` or `modified`, and never an error that
+    loses the scan's upload."""
+
+    MANIFEST = b'{"name": "left-pad", "version": "1.3.0"}'
+
+    @staticmethod
+    def tree(tmp_path: Path, files: dict[str, bytes]) -> Path:
+        base = tmp_path / "vendor" / "left-pad"
+        base.mkdir(parents=True)
+        (base / "package.json").write_bytes(TestWhatCannotBeReadIsSaid.MANIFEST)
+        for name, data in files.items():
+            (base / name).write_bytes(data)
+        return base
+
+    def test_a_file_that_cannot_be_opened_makes_its_copy_partial(
+        self, tmp_path: Path, monkeypatch
+    ) -> None:
+        self.tree(tmp_path, {"index.js": b"x", "locked.js": b"y"})
+        real = Path.open
+
+        def denied(self: Path, *args, **kwargs):  # type: ignore[no-untyped-def]
+            if self.name == "locked.js":
+                raise PermissionError(13, "locked by another process", str(self))
+            return real(self, *args, **kwargs)
+
+        monkeypatch.setattr(Path, "open", denied)
+        (found,) = VendoredCopies.of_directory(tmp_path, {})
+        assert found.state == "partial"
+
+    def test_a_file_replaced_between_its_stat_and_its_read_is_not_read(
+        self, tmp_path: Path, monkeypatch
+    ) -> None:
+        import os as os_module
+
+        base = self.tree(tmp_path, {"index.js": b"x"})
+        other = (base / "package.json").stat()
+        real = os_module.fstat
+
+        def swapped(fd: int):  # type: ignore[no-untyped-def]
+            return other if real(fd).st_size == 1 else real(fd)
+
+        monkeypatch.setattr("cordon_scanner.ecosystems.vendored.vendored_copies.os.fstat", swapped)
+        (found,) = VendoredCopies.of_directory(tmp_path, {})
+        assert found.state == "partial"
+
+    def test_past_the_bytes_in_all_the_rest_is_said(self, tmp_path: Path, monkeypatch) -> None:
+        self.tree(tmp_path, {"a.js": b"a" * 64, "b.js": b"b" * 64})
+        monkeypatch.setattr(VendoredCopies, "MAX_TOTAL_BYTES", len(self.MANIFEST) + 64)
+        (found,) = VendoredCopies.of_directory(tmp_path, {})
+        assert found.state == "partial"
+
+    def test_past_the_candidate_bound_the_rest_is_not_walked(
+        self, tmp_path: Path, monkeypatch
+    ) -> None:
+        for i in range(3):
+            base = tmp_path / "vendor" / f"p{i}"
+            base.mkdir(parents=True)
+            (base / "package.json").write_bytes(b'{"name": "p%d", "version": "1.0.0"}' % i)
+        monkeypatch.setattr(VendoredCopies, "MAX_CANDIDATES", 2)
+        assert [c.path for c in VendoredCopies.of_directory(tmp_path, {})] == [
+            "vendor/p0",
+            "vendor/p1",
+        ]
+
+    def test_a_linked_directory_inside_a_copy_is_not_followed_and_is_said(
+        self, tmp_path: Path
+    ) -> None:
+        from unit.foundation.files.test_walk_links import DirLink
+
+        outside = tmp_path / "outside"
+        outside.mkdir()
+        (outside / "secret.txt").write_bytes(b"not the package's")
+        base = self.tree(tmp_path / "repo", {"index.js": b"x"})
+        DirLink.make(base / "lib", outside)
+        (found,) = VendoredCopies.of_directory(tmp_path / "repo", {})
+        assert found.state == "partial"
+
+    def test_a_copy_read_whole_is_compared(self, tmp_path: Path) -> None:
+        self.tree(tmp_path, {"index.js": b"x"})
+        (found,) = VendoredCopies.of_directory(tmp_path, {})
+        assert found.state == "unknown"  # read whole, no reference given
