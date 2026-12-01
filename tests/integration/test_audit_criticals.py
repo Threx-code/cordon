@@ -126,7 +126,6 @@ class TestC1GateCannotBeEmptiedByTheTarget:
         assert result.returncode == 1, result.stdout + result.stderr
 
 
-@pytest.mark.skipif(os.name == "nt", reason="POSIX account store")
 class TestC2CacheKeyIsNotEnvironmentDirected:
     """The key lived beside the entries, so one variable decided both. Moving it
     to `Path.home()` did not fix that: `Path.home()` reads `$HOME`, which the
@@ -137,11 +136,21 @@ class TestC2CacheKeyIsNotEnvironmentDirected:
 
     def test_home_does_not_move_the_key(self, tmp_path, monkeypatch) -> None:
         monkeypatch.setenv("HOME", str(tmp_path / "fake"))
+        monkeypatch.setenv(
+            "USERPROFILE", str(tmp_path / "fake")
+        )  # what `Path.home()` reads on Windows
         # `key_dir` is patched globally by conftest for isolation, so the
         # property is asserted on the underlying lookup.
         assert not str(ScanCache._home()).startswith(str(tmp_path))
 
     def test_the_account_store_is_the_anchor(self) -> None:
+        if os.name == "nt":
+            # Windows has no passwd file: the anchor is the profile directory the account token names, and `Path.home()` only where the
+            # token cannot be read (`StatePaths._home`).
+            from cordon_scanner.foundation.paths import WindowsProfile
+
+            assert ScanCache._home() == (WindowsProfile.directory() or Path.home())
+            return
         import pwd
 
         assert ScanCache._home() == Path(pwd.getpwuid(os.getuid()).pw_dir)
@@ -173,7 +182,8 @@ class TestC2CacheKeyIsNotEnvironmentDirected:
 
     def test_the_mac_binds_identity_and_location(self) -> None:
         cache = ScanCache(enabled=True)
-        assert cache._identity() == os.getuid()
+        # No user ids on Windows: the identity is the documented -1, and the key path in the MAC carries the binding there.
+        assert cache._identity() == (-1 if os.name == "nt" else os.getuid())
 
 
 class TestC3PluginTrustIsAnchoredOnLocation:
