@@ -2058,6 +2058,7 @@
   "test_self_publish_reach.py": "detect/code",
   "test_self_scan_scope.py": "repository",
   "test_test_jobs_run_both_matchers.py": "repository/release",
+  "test_fetch_fdroid_apks.py": "repository/release",
   "test_shipped_literals.py": "repository/release",
   "test_learning_controls.py": "repository/release",
   "test_setup_py_escalation.py": "engine/pipeline",

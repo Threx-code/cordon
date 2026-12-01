@@ -71,6 +71,11 @@ jobs:
       - name: Fetch the policy engines
         shell: bash
         run: python scripts/checks/policy_engines.py ci/policy-engines.json "$RUNNER_TEMP/engines" >> "$GITHUB_ENV"
+      # The twelve GPL apps the APK reader is held to are not in the repository: fetched from f-droid.org into the runner's temporary
+      # folder, each by its recorded SHA-256 (a changed file fails the job), read by the tests and discarded with the runner.
+      - name: Fetch the GPL F-Droid apps
+        shell: bash
+        run: python scripts/checks/fetch_fdroid_apks.py tests/unit/data/rule_reference/android/fdroid/PROVENANCE.tsv "$RUNNER_TEMP/apks" >> "$GITHUB_ENV"
       # `-n auto`: the suite is CPU-bound and a runner has four cores. A gate
       # slow enough to be resented is one people learn to merge past.
       #

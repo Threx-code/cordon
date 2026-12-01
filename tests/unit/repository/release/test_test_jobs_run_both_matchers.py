@@ -94,3 +94,20 @@ class TestTheBenchLaneRunsWithItsLibraries:
     def test_the_lane_lock_names_both_libraries_the_tests_import(self) -> None:
         text = (ROOT / "bench" / "model" / "requirements.txt").read_text(encoding="utf-8")
         assert "numpy==" in text and "lightgbm==" in text
+
+
+class TestEveryTestJobFetchesTheGplApps:
+    @pytest.mark.parametrize("name", PLATFORMS)
+    def test_the_apps_are_fetched_into_the_runner_before_pytest_and_exported(self, name: str) -> None:
+        steps = Workflow.runs(Workflow.jobs(name)["test"])
+        fetch = "python scripts/checks/fetch_fdroid_apks.py tests/unit/data/rule_reference/android/fdroid/PROVENANCE.tsv"
+        fetched = [i for i, run in enumerate(steps) if run.strip().startswith(fetch)]
+        tested = [i for i, run in enumerate(steps) if "pytest" in run]
+        assert fetched and fetched[0] < tested[0], f"{name}: the GPL apps are not fetched before the tests"
+        assert '"$RUNNER_TEMP/apks" >> "$GITHUB_ENV"' in steps[fetched[0]], f"{name}: the apps go outside the runner's temporary folder"
+
+    def test_no_gpl_app_is_committed(self) -> None:
+        apks = ROOT / "tests" / "unit" / "data" / "rule_reference" / "android" / "fdroid" / "apks"
+        table = (apks.parent / "PROVENANCE.tsv").read_text(encoding="utf-8").splitlines()[1:]
+        gpl = {row.split("\t")[0] for row in table if row.split("\t")[3].startswith("GPL")}
+        assert gpl and not gpl & {p.name for p in apks.iterdir()}
