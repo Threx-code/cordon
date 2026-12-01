@@ -8,7 +8,6 @@ toward the happy path.
 from __future__ import annotations
 
 import os
-import sys
 
 import pytest
 
@@ -16,6 +15,7 @@ from cordon_scanner.foundation.content import FileContent, Skipped, SkipReason
 from cordon_scanner.foundation.files.globs import PathGlob
 from cordon_scanner.foundation.files.walk import Walker
 from cordon_scanner.foundation.limits import DEFAULT_LIMITS
+from support import Links
 
 EXT_MAP = (
     (".py", "python"),
@@ -152,14 +152,13 @@ class TestFileContentLoading(ContentWalkerFixtures):
         assert isinstance(result, Skipped)
         assert result.reason == SkipReason.UNREADABLE
 
-    @pytest.mark.skipif(sys.platform == "win32", reason="symlink semantics differ")
     def test_symlinks_are_never_followed(self, tmp_path) -> None:
         """Following a symlink is how a scanner is induced to read a private key
         outside the scan root and print it as evidence."""
         secret = tmp_path / "secret"
         secret.write_bytes(b"PRIVATE KEY MATERIAL")
         link = tmp_path / "innocent.py"
-        link.symlink_to(secret)
+        Links.make(link, secret)
 
         result = FileContent.load(link, "innocent.py")
         assert isinstance(result, Skipped)
@@ -177,13 +176,18 @@ class TestFileContentLoading(ContentWalkerFixtures):
         assert len(content.raw) == 1000
         assert content.size == 5000
 
-    @pytest.mark.skipif(sys.platform == "win32", reason="FIFOs are POSIX")
     def test_non_regular_files_are_skipped(self, tmp_path) -> None:
-        fifo = tmp_path / "pipe"
-        os.mkfifo(fifo)
-        result = FileContent.load(fifo, "pipe")
-        assert isinstance(result, Skipped)
-        assert result.reason == SkipReason.NOT_REGULAR
+        """A directory is not a regular file anywhere; where there are FIFOs (POSIX) one is not either. Windows has no
+        `mkfifo`: its named pipes live in their own namespace, not at a path a scan is given."""
+        kinds = [tmp_path / "folder"]
+        kinds[0].mkdir()
+        if hasattr(os, "mkfifo"):
+            kinds.append(tmp_path / "pipe")
+            os.mkfifo(kinds[1])
+        for path in kinds:
+            result = FileContent.load(path, path.name)
+            assert isinstance(result, Skipped), path.name
+            assert result.reason == SkipReason.NOT_REGULAR, path.name
 
 
 class TestLanguageSniffing(ContentWalkerFixtures):
@@ -334,14 +338,13 @@ class TestWalker(ContentWalkerFixtures):
         assert walker.stats.limit_hit is not None
         assert "max_total_bytes" in walker.stats.limit_hit
 
-    @pytest.mark.skipif(sys.platform == "win32", reason="symlink semantics differ")
     def test_symlinks_are_reported_not_followed(self, tmp_path) -> None:
         outside = tmp_path / "outside"
         outside.mkdir()
         (outside / "secret").write_text("KEY", encoding="utf-8")
         root = tmp_path / "repo"
         root.mkdir()
-        (root / "link").symlink_to(outside / "secret")
+        Links.make(root / "link", outside / "secret")
 
         walker = Walker()
         entries = list(walker.walk(root))
@@ -349,11 +352,10 @@ class TestWalker(ContentWalkerFixtures):
         assert entries[0].is_symlink
         assert walker.stats.symlinks_skipped == 1
 
-    @pytest.mark.skipif(sys.platform == "win32", reason="symlink semantics differ")
     def test_symlink_loop_terminates(self, tmp_path) -> None:
         root = tmp_path / "repo"
         (root / "a").mkdir(parents=True)
-        (root / "a" / "loop").symlink_to(root, target_is_directory=True)
+        Links.make(root / "a" / "loop", root, directory=True)
         entries = list(Walker().walk(root))
         assert isinstance(entries, list)
 

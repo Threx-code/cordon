@@ -252,6 +252,20 @@ class Private:
         return path.stat().st_mode & 0o022 == 0
 
 
+class Links:
+    """Symbolic links for a test that needs one. A runner that cannot make one fails the job (the platform's own link handling
+    must run there: a Windows runner's account has the privilege); a developer account that cannot skips, saying why."""
+
+    @staticmethod
+    def make(link: Path, target: Path, *, directory: bool = False) -> None:
+        try:
+            link.symlink_to(target, target_is_directory=directory)
+        except (OSError, NotImplementedError) as error:
+            if os.environ.get("CI"):
+                pytest.fail(f"this runner cannot create symbolic links, which the test needs: {error}")
+            pytest.skip(f"this account cannot create symbolic links here ({error}); a Windows account needs a privilege or developer mode")
+
+
 requires_symlinks = pytest.mark.skipif(
     not Probes.symlinks_work(),
     reason=(
@@ -287,6 +301,7 @@ __all__ = [
     "MALICIOUS",
     "ROOT",
     "WORKFLOWS",
+    "Links",
     "Private",
     "Probes",
     "Support",
