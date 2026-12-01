@@ -26,9 +26,6 @@ from cordon_scanner.engine.isolation.supervisor import (
     Worker,
 )
 
-POSIX = pytest.mark.skipif(os.name == "nt", reason="the POSIX resource module")
-
-
 class FakeResource:
     """What the `resource` module answers: limits it holds, a setrlimit that may refuse, the CPU used."""
 
@@ -69,7 +66,23 @@ class Installed:
         monkeypatch.setitem(sys.modules, "resource", fake)
 
 
-@POSIX
+class TestAPlatformWithNoResourceModule:
+    """Windows has no `resource`: a Job Object holds the limits, and what it holds is what is recorded."""
+
+    @pytest.mark.parametrize(("applied", "held"), [(True, True), (True, False), (False, False)])
+    def test_the_job_object_decides_what_is_recorded(
+        self, monkeypatch: pytest.MonkeyPatch, applied: bool, held: bool
+    ) -> None:
+        from cordon_scanner.engine.isolation.platform_limits import JobLimits
+
+        monkeypatch.setitem(sys.modules, "resource", None)  # `import resource` raises ImportError, as on Windows
+        monkeypatch.setattr(JobLimits, "apply", classmethod(lambda cls, memory: applied))
+        monkeypatch.setattr(JobLimits, "held", classmethod(lambda cls: held))
+        recorded = Limits.apply(Bounds(memory_bytes=1000))
+        assert recorded["memory_limit"] == ("enforced" if applied else "not_enforced")
+        assert recorded["cpu_limit"] == ("enforced" if held else "not_enforced")
+
+
 class TestTheLimitsAWorkerAppliesToItself:
     @staticmethod
     def quiet(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -233,7 +246,6 @@ class FakePath:
         return str(self.outcome)
 
 
-@POSIX
 class TestWhatTheWorkerKnowsOfItself:
     @pytest.mark.parametrize("answer", ["", "x y z", OSError("no /proc")])
     def test_an_address_space_that_cannot_be_read_is_zero(
@@ -471,7 +483,6 @@ class TestARunWhoseScratchFolderCannotBeMade:
         assert supervisor.run([Unit(0, "a", 1)]).results == {0: "result"}
 
 
-@POSIX
 class TestAPlatformWithNoCpuLimit:
     def test_the_worker_records_the_cpu_limit_as_not_enforced(
         self, monkeypatch: pytest.MonkeyPatch
