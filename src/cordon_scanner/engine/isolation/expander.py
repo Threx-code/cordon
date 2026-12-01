@@ -527,10 +527,14 @@ class ArchiveExpander:
         from cordon_scanner.foundation.files.spill import SpilledBytes
 
         flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_BINARY", 0)
+        examined = ArchiveExpander._unlinked(path)
         try:
             fd = os.open(path, flags)
         except OSError as exc:
             raise ArchiveError(f"an expanded member could not be read back ({exc})") from None
+        if examined is not None and not os.path.samestat(os.fstat(fd), examined):
+            os.close(fd)
+            raise ArchiveError("an expanded member could not be read back (replaced by a link)")
         with os.fdopen(fd, "rb") as fh:
             if prefix >= 0:
                 head = fh.read(prefix)
@@ -545,6 +549,28 @@ class ArchiveExpander:
         if len(head) != size or hashlib.sha256(head).hexdigest() != digest:
             raise ArchiveError("an expanded member changed between the expander and this read")
         return head
+
+    @staticmethod
+    def _unlinked(path: Path) -> os.stat_result | None:
+        """Where the open cannot refuse a link (Windows has no O_NOFOLLOW): the spill file as examined
+        before the open, refused when it is a symlink or any reparse point, junctions included;
+        `_read_back` then requires the opened file to be this one. None where the open refuses links."""
+        import stat as stat_module
+
+        if getattr(os, "O_NOFOLLOW", 0):
+            return None
+        try:
+            examined = os.lstat(path)
+        except OSError as exc:
+            raise ArchiveError(f"an expanded member could not be read back ({exc})") from None
+        reparse = getattr(examined, "st_file_attributes", 0) & getattr(
+            stat_module, "FILE_ATTRIBUTE_REPARSE_POINT", 0x400
+        )
+        if stat_module.S_ISLNK(examined.st_mode) or reparse:
+            raise ArchiveError(
+                "an expanded member could not be read back (a link is never followed)"
+            )
+        return examined
 
     def _replay(
         self,

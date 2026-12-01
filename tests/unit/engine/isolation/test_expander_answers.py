@@ -180,6 +180,47 @@ class TestReadingAMemberBack(Spills):
         with pytest.raises(ArchiveError, match="could not be read back"):
             ArchiveExpander._read_back(link, 7, digest, -1)
 
+    def test_without_a_no_follow_open_a_link_is_refused_before_it_is_opened(
+        self, monkeypatch
+    ) -> None:
+        monkeypatch.delattr(expander_module.os, "O_NOFOLLOW", raising=False)
+        path, size, digest = self.spilled(self.area, b"payload")
+        linked = SimpleNamespace(st_mode=0o120777, st_file_attributes=0)
+        monkeypatch.setattr(expander_module.os, "lstat", lambda p: linked)
+        with pytest.raises(ArchiveError, match="a link is never followed"):
+            ArchiveExpander._read_back(path, size, digest, -1)
+
+    def test_without_a_no_follow_open_a_reparse_point_is_refused(self, monkeypatch) -> None:
+        monkeypatch.delattr(expander_module.os, "O_NOFOLLOW", raising=False)
+        path, size, digest = self.spilled(self.area, b"payload")
+        junction = SimpleNamespace(st_mode=0o100644, st_file_attributes=0x400)
+        monkeypatch.setattr(expander_module.os, "lstat", lambda p: junction)
+        with pytest.raises(ArchiveError, match="a link is never followed"):
+            ArchiveExpander._read_back(path, size, digest, -1)
+
+    def test_without_a_no_follow_open_a_file_that_cannot_be_examined_is_refused(
+        self, monkeypatch
+    ) -> None:
+        monkeypatch.delattr(expander_module.os, "O_NOFOLLOW", raising=False)
+        with pytest.raises(ArchiveError, match="could not be read back"):
+            ArchiveExpander._read_back(self.area / "absent", 1, "0" * 64, -1)
+
+    def test_without_a_no_follow_open_a_file_swapped_after_it_was_examined_is_refused(
+        self, monkeypatch
+    ) -> None:
+        monkeypatch.delattr(expander_module.os, "O_NOFOLLOW", raising=False)
+        path, size, digest = self.spilled(self.area, b"payload")
+        other, _, _ = self.spilled(self.area, b"other")
+        before = other.stat()
+        monkeypatch.setattr(expander_module.os, "lstat", lambda p: before)
+        with pytest.raises(ArchiveError, match="replaced by a link"):
+            ArchiveExpander._read_back(path, size, digest, -1)
+
+    def test_without_a_no_follow_open_an_ordinary_file_is_read(self, monkeypatch) -> None:
+        monkeypatch.delattr(expander_module.os, "O_NOFOLLOW", raising=False)
+        path, size, digest = self.spilled(self.area, b"payload")
+        assert ArchiveExpander._read_back(path, size, digest, -1) == b"payload"
+
     def test_a_file_changed_since_the_expander_wrote_it_is_refused(self) -> None:
         path, size, digest = self.spilled(self.area, b"payload")
         path.write_bytes(b"PAYLOAD")
