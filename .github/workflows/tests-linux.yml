@@ -89,7 +89,7 @@ jobs:
           # A part's coverage data, joined with the other parts' by `coverage`, which applies the gate.
           COVERAGE_FILE: ${{ github.workspace }}/.coverage-part-${{ matrix.shard }}
         run: >-
-          pytest -q -n auto
+          pytest -q -n auto -o faulthandler_timeout=600 -o faulthandler_exit_on_timeout=true
           ${{ matrix.python == '3.12'
           && '--cov=cordon_scanner --cov-report= --cov-fail-under=0' || '' }}
           ${{ matrix.python != '3.12' && github.run_attempt > 1 && '--lf' || '' }}

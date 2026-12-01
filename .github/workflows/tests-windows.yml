@@ -85,7 +85,7 @@ jobs:
           COVERAGE_CORE: sysmon
           CORDON_TEST_SHARD: ${{ format('{0}/4', matrix.shard) }}
         run: >-
-          pytest -q -n auto
+          pytest -q -n auto -o faulthandler_timeout=600 -o faulthandler_exit_on_timeout=true
           ${{ github.run_attempt > 1 && '--lf' || '' }}
       # Kept even when the tests fail: that is the list a rerun needs.
       - uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
