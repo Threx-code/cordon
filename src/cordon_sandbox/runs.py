@@ -474,7 +474,7 @@ done"""
             ),
             toolchain=frozenset({"github.com"}),
             gaps=(
-                "a manifest that starts a child with Foundation's Process hangs the evaluation: only system() children run",
+                "a manifest that waits for a child it starts with Foundation's Process hangs the evaluation: only system() children run",
             ),
         ),
         "conan": Run(
