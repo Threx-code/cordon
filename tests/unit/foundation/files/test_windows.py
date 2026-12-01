@@ -24,7 +24,6 @@ from cordon_scanner.foundation.files.windows import (
     Windows,
     WindowSourceChanged,
 )
-from support import requires_forked_workers
 
 # Assembled at run time, so this file does not itself carry the shape it tests for.
 # A step held in a name: the scanner folds a literal reversal, which would rebuild the token.
@@ -186,12 +185,9 @@ class TestStatementWindows:
             assert window.lines_before == data[: window.begin].count(b"\n")
             ast.parse(window.data.decode())
 
-    @requires_forked_workers
     def test_the_tree_tier_reads_every_statement_window_of_an_oversized_module(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+        self, tmp_path: Path, worker_patch, worker_start
     ) -> None:
-        import ast
-        import hashlib
 
         from cordon_scanner.analysis.python import pysyntax
 
@@ -199,17 +195,13 @@ class TestStatementWindows:
         # process can read it afterwards: a file outside the scanned tree, one line per parse, its
         # source's digest and length (a digest, not hash(): equal in every process).
         record = tmp_path / "parsed.txt"
-        original = pysyntax.PythonSyntax.parse
-
-        def counting(source: str | bytes, *args: object, **kwargs: object) -> object:
-            tree = original(source, *args, **kwargs)  # type: ignore[arg-type]
-            if isinstance(tree, ast.Module) and len(source) > 30_000:
-                raw = source.encode() if isinstance(source, str) else source
-                with record.open("a", encoding="utf-8") as out:
-                    out.write(f"{hashlib.sha256(raw).hexdigest()} {len(source)}\n")
-            return tree
-
-        monkeypatch.setattr(pysyntax.PythonSyntax, "parse", staticmethod(counting))
+        worker_patch("worker_fakes:ParseFakes.RECORD", data=str(record))
+        worker_patch("worker_fakes:ParseFakes.MODE", data="large-modules")
+        worker_patch(
+            f"{pysyntax.__name__}:PythonSyntax.parse",
+            call="worker_fakes:ParseFakes.counting",
+            static=True,
+        )
         body = self.module(3_000)
         scanned = tmp_path / "scanned"
         scanned.mkdir()

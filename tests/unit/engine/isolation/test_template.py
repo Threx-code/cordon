@@ -20,8 +20,7 @@ import pytest
 
 from cordon_scanner.engine.isolation.supervisor import Bounds, Reason, Supervisor, Unit, WorkerMain
 from cordon_scanner.engine.isolation.template import Template
-
-pytestmark = pytest.mark.skipif(not Template.available(), reason="no fork on this platform")
+from support import NoFork
 
 
 class Planted:
@@ -99,24 +98,32 @@ class TemplateFixtures:
 
 class TestWorkersFromTheTemplate(TemplateFixtures):
     def test_every_result_comes_back_by_its_index(self, template) -> None:
+        if NoFork.here():
+            return
         units = [Unit(i, ("echo", i * 3), 1) for i in range(10)]
         assert Harness.supervisor(template, workers=3).run(units).results == {
             i: i * 3 for i in range(10)
         }
 
     def test_a_worker_that_dies_costs_only_its_unit(self, template) -> None:
+        if NoFork.here():
+            return
         units = [Unit(0, ("echo", "a"), 1), Unit(1, ("die", None), 1), Unit(2, ("echo", "b"), 1)]
         outcome = Harness.supervisor(template).run(units)
         assert outcome.results == {0: "a", 2: "b"}
         assert outcome.failed == {1: Reason.DIED}
 
     def test_a_hang_meets_the_backstop_and_is_killed_through_the_template(self, template) -> None:
+        if NoFork.here():
+            return
         units = [Unit(0, ("sleep", 60), 1), Unit(1, ("echo", "after"), 1)]
         outcome = Harness.supervisor(template, Bounds(cpu_floor=0.5, wall_factor=2.0)).run(units)
         assert outcome.failed == {0: Reason.WALL}
         assert outcome.results == {1: "after"}
 
     def test_each_worker_holds_one_socket_its_own(self, template) -> None:
+        if NoFork.here():
+            return
         units = [Unit(i, ("sockets", 0.5), 1) for i in range(4)]
         outcome = Harness.supervisor(template, workers=4).run(units)
         pids = {pid for pid, _ in outcome.results.values()}
@@ -127,6 +134,8 @@ class TestWorkersFromTheTemplate(TemplateFixtures):
     def test_a_socket_the_host_held_at_the_start_reaches_no_worker(self) -> None:
         """A fork copies every descriptor: a socket the host had open when the template started (a
         connection, another scan's channel) was held by every worker (macOS CI, 5 Nov)."""
+        if NoFork.here():
+            return
         held = socket.socketpair()
         started = Template.start(WorkerMain.from_template)
         assert started is not None
@@ -142,6 +151,8 @@ class TestWorkersFromTheTemplate(TemplateFixtures):
                 end.close()
 
     def test_workers_are_the_template_s_children_not_the_parent_s(self, template) -> None:
+        if NoFork.here():
+            return
         outcome = Harness.supervisor(template, workers=1).run([Unit(0, ("pid", None), 1)])
         with pytest.raises(ChildProcessError):
             os.waitpid(outcome.results[0], os.WNOHANG)  # not ours to reap
@@ -171,6 +182,8 @@ class TestTheTemplateLeavesNothingBehind(TemplateFixtures):
 
     @pytest.mark.skipif(not sys.platform.startswith("linux"), reason="PR_SET_PDEATHSIG is Linux's")
     def test_killing_the_parent_ends_the_template_and_its_workers(self) -> None:
+        if NoFork.here():
+            return
         script = self.SCRIPT
         parent = subprocess.Popen([sys.executable, "-c", script], stdout=subprocess.PIPE, text=True)
         try:
@@ -194,6 +207,8 @@ class TestTheTemplateLeavesNothingBehind(TemplateFixtures):
         reason="only Linux shows another process's ignored signals (/proc); macOS's ps has no such field",
     )
     def test_an_interrupt_is_the_parent_s(self, template) -> None:
+        if NoFork.here():
+            return
         sock, pid = template.fork_worker()
         try:
             # until the kernel shows SIGINT ignored in both: a fixed sleep raced a loaded host
@@ -233,6 +248,8 @@ class TestAChildWhoseParentHasGone:
 
     @pytest.mark.skipif(not sys.platform.startswith("linux"), reason="PR_SET_PDEATHSIG is Linux's")
     def test_a_child_whose_parent_is_not_the_one_that_forked_it_ends(self) -> None:
+        if NoFork.here():
+            return
         script = (
             "from cordon_scanner.engine.isolation.template import Lifeline\n"
             "import os\n"
@@ -248,6 +265,8 @@ class TestAChildWhoseParentHasGone:
 
     @pytest.mark.skipif(not sys.platform.startswith("linux"), reason="PR_SET_PDEATHSIG is Linux's")
     def test_a_child_whose_parent_is_still_there_runs_on(self) -> None:
+        if NoFork.here():
+            return
         script = (
             "from cordon_scanner.engine.isolation.template import Lifeline\n"
             "import os\n"
@@ -266,6 +285,8 @@ class TestAThreadedHostStillForksItsTemplate:
     because it must carry the host's state, and the warning is said in `Template.fork_from_host`."""
 
     def test_a_threaded_host_s_scan_is_complete_and_uses_its_own_detectors(self, tmp_path) -> None:
+        if NoFork.here():
+            return
         from cordon_scanner import Scanner
         from cordon_scanner.foundation.config.settings import Config
 

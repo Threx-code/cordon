@@ -25,7 +25,6 @@ from cordon_scanner.analysis.python.pysyntax import PythonSyntax
 from cordon_scanner.analysis.python.statements import PythonStatements
 from cordon_scanner.engine.window_pass import WindowPass
 from cordon_scanner.foundation.config.settings import Config
-from support import requires_forked_workers
 
 DECODE = "b64" + "decode"
 PLANT = (
@@ -58,22 +57,19 @@ class WindowedKit:
         return sorted((f.rule_id, f.location.line) for f in result.findings)
 
     @staticmethod
-    def parsed_sizes(tmp_path, monkeypatch: pytest.MonkeyPatch, text: str) -> list[int]:
+    def parsed_sizes(tmp_path, worker_patch, text: str) -> list[int]:
         """The length of every text a scan actually parses (not withheld), the file named so no
         ecosystem reads it as a manifest. Parsing happens in the detection worker (item 28), so
         each parse is recorded where this process can read it afterwards: a file outside the
         scanned tree, one line per parse."""
         record = tmp_path / "parsed.txt"
-        parse = PythonSyntax.parse
-
-        def counted(source, *a, **k):
-            # (no store at all on a tree without withholding: every parse counts)
-            if getattr(PythonSyntax, "_WITHHELD", {}).get(id(source)) is not source:
-                with record.open("a", encoding="utf-8") as out:
-                    out.write(f"{len(source)}\n")
-            return parse(source, *a, **k)
-
-        monkeypatch.setattr(PythonSyntax, "parse", staticmethod(counted))
+        worker_patch("worker_fakes:ParseFakes.RECORD", data=str(record))
+        worker_patch("worker_fakes:ParseFakes.MODE", data="withheld-aware")
+        worker_patch(
+            f"{PythonSyntax.__module__}:PythonSyntax.parse",
+            call="worker_fakes:ParseFakes.counting",
+            static=True,
+        )
         scanned = tmp_path / "scanned"
         scanned.mkdir()
         WindowedKit.scan(scanned, text, name="module.py")
@@ -90,25 +86,23 @@ class TestTheWithholding:
         assert PythonSyntax.parse(text) is not None
         assert not PythonSyntax._WITHHELD
 
-    @requires_forked_workers
     def test_a_piece_cut_inside_a_statement_is_not_parsed(
-        self, tmp_path, monkeypatch: pytest.MonkeyPatch
+        self, tmp_path, worker_patch, worker_start
     ) -> None:
         text = WindowedKit.source(1200)
         assert len(text) > 4 * LIMIT
-        sizes = WindowedKit.parsed_sizes(tmp_path, monkeypatch, text)
+        sizes = WindowedKit.parsed_sizes(tmp_path, worker_patch, text)
         assert sizes  # the aligned windows were parsed: the file is read as Python
         assert LIMIT not in sizes  # the prefix and plain windows, cut at the limit, were not
 
-    @requires_forked_workers
     def test_a_prefix_that_ends_on_a_whole_line_is_parsed(
-        self, tmp_path, monkeypatch: pytest.MonkeyPatch
+        self, tmp_path, worker_patch, worker_start
     ) -> None:
         """Cut where a line ends, a prefix may parse: it is parsed, as today, never withheld."""
         lines = [f"x_{n:09d} = 1".ljust(31) + "\n" for n in range(4 * LIMIT // 32 + 1)]
         text = "".join(lines)  # 32-byte lines, so the limit falls where a line ends
         assert text[LIMIT - 1] == "\n" and PythonStatements.may_parse(text[:LIMIT])
-        assert LIMIT in WindowedKit.parsed_sizes(tmp_path, monkeypatch, text)
+        assert LIMIT in WindowedKit.parsed_sizes(tmp_path, worker_patch, text)
 
     def test_only_the_structural_detectors_are_withheld(self) -> None:
         content = SimpleNamespace(truncated=True, window_source=object(), text="def f(:\n")

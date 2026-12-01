@@ -16,10 +16,7 @@ import pytest
 
 from cordon_scanner.engine.isolation import template as template_module
 from cordon_scanner.engine.isolation.template import Lifeline, Lines, Template, TemplateMain
-
-pytestmark = pytest.mark.skipif(
-    os.name != "posix" or not Template.available(), reason="no fork on this platform"
-)
+from support import NoFork
 
 
 class Kit:
@@ -55,6 +52,8 @@ class Kit:
 
 class TestTheControlStream:
     def test_lines_are_read_one_at_a_time_across_chunks(self) -> None:
+        if NoFork.here():
+            return
         near, far = socket.socketpair()
         lines = Lines(near)
         far.sendall(b"one\ntw")
@@ -66,6 +65,8 @@ class TestTheControlStream:
         near.close()
 
     def test_a_line_is_written_with_its_newline(self) -> None:
+        if NoFork.here():
+            return
         near, far = socket.socketpair()
         Lines(near).write("F")
         assert far.recv(10) == b"F\n"
@@ -85,9 +86,13 @@ class TestAWorkersFate:
         return pid
 
     def test_a_pid_the_template_did_not_fork_has_exited_zero(self) -> None:
+        if NoFork.here():
+            return
         assert TemplateMain.status(999_999, set(), block=False) == "exit 0"
 
     def test_a_worker_that_is_running_is_alive_until_it_is_ended(self) -> None:
+        if NoFork.here():
+            return
         pid = self.child()
         children = {pid}
         try:
@@ -99,12 +104,16 @@ class TestAWorkersFate:
         assert pid not in children
 
     def test_a_worker_that_exited_reports_its_code(self) -> None:
+        if NoFork.here():
+            return
         pid = self.child(code=3)
         children = {pid}
         assert TemplateMain.status(pid, children, block=True) == "exit 3"
         assert children == set()
 
     def test_a_worker_reaped_elsewhere_is_forgotten_as_exited_zero(self) -> None:
+        if NoFork.here():
+            return
         pid = self.child(code=0)
         os.waitpid(pid, 0)
         children = {pid}
@@ -114,6 +123,8 @@ class TestAWorkersFate:
 
 class TestAnswers:
     def test_an_answer_is_alive_an_exit_code_or_nothing_known(self) -> None:
+        if NoFork.here():
+            return
         assert Template.answer("alive") == (True, None)
         assert Template.answer("exit 3") == (False, 3)
         assert Template.answer("exit -9") == (False, -9)
@@ -121,6 +132,8 @@ class TestAnswers:
         assert Template.answer("garbled") == (False, None)
 
     def test_a_platform_that_cannot_fork_has_no_template(self, monkeypatch) -> None:
+        if NoFork.here():
+            return
         monkeypatch.setattr(Template, "available", staticmethod(lambda: False))
         assert Template.start(Kit.idle) is None
 
@@ -132,6 +145,8 @@ class TestAnAnswerThatIsWrong:
         return Template(near, 999_999), far
 
     def test_an_answer_that_is_not_a_worker_is_refused_and_descriptors_closed(self) -> None:
+        if NoFork.here():
+            return
         template, far = self.pair()
         spare_near, spare_far = socket.socketpair()
 
@@ -148,6 +163,8 @@ class TestAnAnswerThatIsWrong:
         far.close()
 
     def test_an_answer_with_no_socket_is_refused(self) -> None:
+        if NoFork.here():
+            return
         template, far = self.pair()
 
         def answer() -> None:
@@ -161,6 +178,8 @@ class TestAnAnswerThatIsWrong:
         far.close()
 
     def test_a_stream_with_bytes_left_over_is_out_of_step(self) -> None:
+        if NoFork.here():
+            return
         template, far = self.pair()
         template.lines.buffer = b"stale"
         with pytest.raises(OSError, match="out of step"):
@@ -169,6 +188,8 @@ class TestAnAnswerThatIsWrong:
         far.close()
 
     def test_closing_a_template_that_is_already_gone_is_not_an_error(self) -> None:
+        if NoFork.here():
+            return
         template, far = self.pair()
         far.close()
         template.control.close()
@@ -177,6 +198,8 @@ class TestAnAnswerThatIsWrong:
 
 class TestWorkersAndTheirTemplate:
     def test_a_worker_is_alive_then_ended_and_its_code_is_read(self) -> None:
+        if NoFork.here():
+            return
         template = Template.start(Kit.idle)
         assert template is not None
         try:
@@ -191,6 +214,8 @@ class TestWorkersAndTheirTemplate:
             template.close()
 
     def test_ending_the_template_ends_the_workers_it_forked(self) -> None:
+        if NoFork.here():
+            return
         template = Template.start(Kit.idle)
         assert template is not None
         sock, pid = template.fork_worker()
@@ -201,6 +226,8 @@ class TestWorkersAndTheirTemplate:
         other.close()
 
     def test_a_template_whose_control_stream_closes_ends_its_workers(self) -> None:
+        if NoFork.here():
+            return
         template = Template.start(Kit.idle)
         assert template is not None
         sock, pid = template.fork_worker()
@@ -216,6 +243,8 @@ class TestWhatAForkedChildKeeps:
         reason="the kernel's signal for a dead parent is Linux's",
     )
     def test_a_child_whose_parent_is_not_the_one_named_ends_itself(self) -> None:
+        if NoFork.here():
+            return
         pid = Template.fork_from_host()
         if pid == 0:
             Lifeline.die_with_parent(os.getppid() + 1)
@@ -224,12 +253,16 @@ class TestWhatAForkedChildKeeps:
         assert os.WEXITSTATUS(status) == 1
 
     def test_where_the_kernel_offers_no_such_signal_nothing_is_armed(self, monkeypatch) -> None:
+        if NoFork.here():
+            return
         monkeypatch.setattr(template_module, "sys", SimpleNamespace(platform="darwin"))
         Lifeline.die_with_parent(os.getppid() + 1)
 
     def test_a_listing_of_descriptors_that_cannot_be_read_leaves_them_alone(
         self, monkeypatch
     ) -> None:
+        if NoFork.here():
+            return
         near, far = socket.socketpair()
 
         def refuse(self):
@@ -244,6 +277,8 @@ class TestWhatAForkedChildKeeps:
         far.close()
 
     def test_a_socket_the_host_held_is_replaced_by_the_null_device(self) -> None:
+        if NoFork.here():
+            return
         held_near, held_far = socket.socketpair()
         control_near, control_far = socket.socketpair()
         reader, writer = os.pipe()

@@ -23,7 +23,6 @@ from cordon_scanner.detect.infra.generated_policies import (
     GENERATED_NAME,
 )
 from cordon_scanner.foundation.config.settings import Config
-from support import requires_forked_workers
 
 TERRAFORM = 'resource "aws_db_instance" "main" {\n  identifier = "prod"\n}\n'
 
@@ -81,9 +80,8 @@ class TestAnEditedSetIsRefused(IacIntegrityFixtures):
         assert generated_policies.GeneratedPolicies.generated_rows() == {}
         assert GENERATED_NAME in generated_policies.GeneratedPolicies.refused_files()
 
-    @requires_forked_workers
     def test_the_scan_reports_the_refusal_and_calls_itself_partial(
-        self, tmp_path, monkeypatch, clean_caches
+        self, tmp_path, monkeypatch, clean_caches, worker_patch, worker_start
     ) -> None:
         tampered = tmp_path / "data"
         tampered.mkdir()
@@ -92,7 +90,7 @@ class TestAnEditedSetIsRefused(IacIntegrityFixtures):
         (tampered / GENERATED_DIGESTS).write_text(
             json.dumps({GENERATED_NAME: "0" * 64}), encoding="utf-8"
         )
-        monkeypatch.setattr(generated_policies, "DATA_DIR", tampered)
+        worker_patch(f"{generated_policies.__name__}:DATA_DIR", path=tampered)
 
         project = tmp_path / "repo"
         project.mkdir()
@@ -112,8 +110,9 @@ class TestAnEditedSetIsRefused(IacIntegrityFixtures):
 
 
 class TestAStaleSetSaysSo(IacIntegrityFixtures):
-    @requires_forked_workers
-    def test_an_old_build_is_reported(self, tmp_path, monkeypatch, clean_caches) -> None:
+    def test_an_old_build_is_reported(
+        self, tmp_path, monkeypatch, clean_caches, worker_patch, worker_start
+    ) -> None:
         aged = tmp_path / "data"
         aged.mkdir()
         for name in (GENERATED_NAME, GENERATED_DIGESTS):
@@ -121,7 +120,7 @@ class TestAStaleSetSaysSo(IacIntegrityFixtures):
         meta = json.loads((DATA_DIR / GENERATED_META).read_text(encoding="utf-8"))
         meta["built_at"] = "2020-01-01T00:00:00Z"
         (aged / GENERATED_META).write_text(json.dumps(meta), encoding="utf-8")
-        monkeypatch.setattr(generated_policies, "DATA_DIR", aged)
+        worker_patch(f"{generated_policies.__name__}:DATA_DIR", path=aged)
 
         project = tmp_path / "repo"
         project.mkdir()

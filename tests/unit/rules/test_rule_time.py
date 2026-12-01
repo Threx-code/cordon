@@ -16,7 +16,6 @@ from cordon_scanner import Scanner
 from cordon_scanner.foundation.config.settings import Config
 from cordon_scanner.rules import pack as rule_pack
 from cordon_scanner.rules.patterns import PatternCompiler
-from support import requires_forked_workers
 
 
 class RuleTimeKit:
@@ -101,22 +100,20 @@ class TestARuleOverItsBudget:
 
 
 class TestTheScanSaysSo:
-    @requires_forked_workers
     def test_a_slow_rule_leaves_the_scan_incomplete(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+        self, tmp_path: Path, worker_patch, worker_start
     ) -> None:
         # Before S7 this scan finished complete with no finding: a pass.
-        monkeypatch.setattr(rule_pack.CompiledMatch, "BUDGET_FLOOR", 0.05, raising=False)
-        monkeypatch.setattr(rule_pack.CompiledMatch, "BUDGET_PER_MB", 0.0, raising=False)
+        worker_patch(f"{rule_pack.__name__}:CompiledMatch.BUDGET_FLOOR", data=0.05)
+        worker_patch(f"{rule_pack.__name__}:CompiledMatch.BUDGET_PER_MB", data=0.0)
         result = RuleTimeKit.scan(tmp_path, RuleTimeKit.HOSTILE)
         timeouts = [f for f in result.findings if f.rule_id == "OPERATIONAL.FILE.TIMEOUT"]
         assert timeouts, [f.rule_id for f in result.findings]
         assert any("TEST.SLOW.001" in f.message for f in timeouts)
         assert not result.content_complete
 
-    @requires_forked_workers
     def test_the_same_file_without_the_slow_shape_is_complete(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, worker_start
     ) -> None:
         monkeypatch.setattr(rule_pack.CompiledMatch, "BUDGET_FLOOR", 0.05, raising=False)
         monkeypatch.setattr(rule_pack.CompiledMatch, "BUDGET_PER_MB", 0.0, raising=False)

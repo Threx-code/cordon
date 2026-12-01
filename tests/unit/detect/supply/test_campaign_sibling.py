@@ -13,7 +13,6 @@ import pytest
 from cordon_scanner import Scanner
 from cordon_scanner.foundation.config.settings import Config
 from cordon_scanner.intel.malware.campaign import CampaignFingerprint, CampaignIndex
-from support import requires_forked_workers
 
 RULE = "SUSPECT.CAMPAIGN.SIBLING.001"
 
@@ -52,7 +51,7 @@ tarball, rules = SiblingHelpers.tarball, SiblingHelpers.rules
 
 class TestCampaignSibling:
     @pytest.fixture(autouse=True)
-    def condemned(self, monkeypatch: pytest.MonkeyPatch) -> None:
+    def condemned(self, worker_patch) -> None:
         """The shipped index replaced by one holding the condemned release above."""
         tree = ["package/package.json", *(f"package/{f}" for f in FILES)]
         record = {
@@ -62,11 +61,16 @@ class TestCampaignSibling:
             "published": "2026-10-01",
         }
         facets = CampaignFingerprint.of(CONDEMNED, tree)
-        index = CampaignIndex.of_document(CampaignIndex.build([(facets, record)], [], "2026-10-21"))
-        monkeypatch.setattr(CampaignIndex, "shipped", staticmethod(lambda: index))
+        document = CampaignIndex.build([(facets, record)], [], "2026-10-21")
+        # In every process the scan starts: the index travels as its document and is built again there.
+        worker_patch("worker_fakes:CampaignFakes.DOCUMENT", data=document)
+        worker_patch(
+            f"{CampaignIndex.__module__}:CampaignIndex.shipped",
+            call="worker_fakes:CampaignFakes.shipped",
+            static=True,
+        )
 
-    @requires_forked_workers
-    def test_a_renamed_renumbered_variant_is_held(self, tmp_path: Path) -> None:
+    def test_a_renamed_renumbered_variant_is_held(self, tmp_path: Path, worker_start) -> None:
         variant = {**CONDEMNED, "name": "ledger-tools-97", "version": "2.0.0"}
         variant["scripts"] = {"preinstall": "node setup-97.js"}
         assert RULE in rules(tarball(tmp_path, variant, ("setup-97.js", "lib/index.js")))

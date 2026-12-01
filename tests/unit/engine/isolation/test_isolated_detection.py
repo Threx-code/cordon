@@ -12,8 +12,6 @@ import subprocess
 import sys
 import textwrap
 
-import pytest
-
 from cordon_scanner import Config, Scanner
 from cordon_scanner.detect.base import DetectorRequirements, ScanContext
 from cordon_scanner.engine.isolation.template import Template
@@ -29,9 +27,7 @@ from cordon_scanner.foundation.models import (
     RiskScore,
     Severity,
 )
-from support import ROOT
-
-pytestmark = pytest.mark.skipif(not Template.available(), reason="no fork on this platform")
+from support import ROOT, NoFork
 
 
 class Planted:
@@ -92,7 +88,7 @@ class TestADetectorThatKillsItsWorker:
         """
     )
 
-    def test_it_costs_that_file_and_the_scan_reports(self, tmp_path) -> None:
+    def test_it_costs_that_file_and_the_scan_reports(self, tmp_path, worker_start) -> None:
         root = Tree.make(tmp_path / "pkg", ["a.txt", "kills.txt", "b.txt"])
         tests_dir = str(ROOT / "tests" / "unit" / "engine" / "isolation")
         support_dir = str(ROOT / "tests")
@@ -111,6 +107,8 @@ class TestADetectorThatKillsItsWorker:
 
 class TestTheTemplateHoldsNoScannedByte:
     def test_no_file_content_exists_when_the_template_forks(self, tmp_path, monkeypatch) -> None:
+        if NoFork.here():
+            return
         from cordon_scanner.engine import engine as engine_module
         from cordon_scanner.foundation.content import FileContent
 
@@ -159,14 +157,16 @@ class Seen:
 
 
 class TestTheCheckReadsThePidExactly:
-    def test_a_worker_pid_that_begins_with_this_one_is_not_this_one(self) -> None:
+    def test_a_worker_pid_that_begins_with_this_one_is_not_this_one(self, worker_start) -> None:
         worker = int(f"{os.getpid()}34")
         assert Seen.pid(f"seen in process {worker}") == worker != os.getpid()
         assert Seen.pid(f"seen in process {os.getpid()}") == os.getpid()
 
 
 class TestADetectorGivenToTheScannerRunsInTheWorkers:
-    def test_its_findings_come_from_a_worker_and_its_failure_is_a_gap(self, tmp_path) -> None:
+    def test_its_findings_come_from_a_worker_and_its_failure_is_a_gap(
+        self, tmp_path, worker_start
+    ) -> None:
         from cordon_scanner.engine.registry import Registry
 
         root = Tree.make(tmp_path / "pkg", ["a.txt", "raises.txt"])
@@ -179,7 +179,7 @@ class TestADetectorGivenToTheScannerRunsInTheWorkers:
         assert [f.location.path for f in failed] == ["raises.txt"]
         assert result.complete is False
 
-    def test_an_archive_s_members_are_read_in_the_workers_too(self, tmp_path) -> None:
+    def test_an_archive_s_members_are_read_in_the_workers_too(self, tmp_path, worker_start) -> None:
         """No member of an archive is inspected in this process: the loop left for that was deleted
         (item 55), and this keeps one from coming back unnoticed."""
         import io
@@ -213,7 +213,7 @@ class TestAWorkerStartsNoProcessOfItsOwn:
     forked worker has no `parent_process()`, so that check alone let every worker start one."""
 
     def test_a_large_file_under_a_large_collection_starts_no_rule_pool(
-        self, tmp_path, monkeypatch
+        self, tmp_path, monkeypatch, worker_start
     ) -> None:
         from cordon_scanner.detect.binary import rule_pool
 
@@ -246,6 +246,8 @@ class TestAWorkerStartsNoProcessOfItsOwn:
 
 class TestNothingOutlivesTheScan:
     def test_the_engine_the_workers_came_from_is_released(self, tmp_path) -> None:
+        if NoFork.here():
+            return
         from cordon_scanner.engine.parallel import ParallelScanner
 
         Scanner(Config.default().with_overrides(use_cache=False)).scan(
@@ -256,7 +258,9 @@ class TestNothingOutlivesTheScan:
 
 
 class TestALossOfAnyKindBlocks:
-    def test_a_reason_the_table_does_not_list_still_names_the_file_and_blocks(self) -> None:
+    def test_a_reason_the_table_does_not_list_still_names_the_file_and_blocks(
+        self, worker_start
+    ) -> None:
         from cordon_scanner.decide.policy import PolicyGate
         from cordon_scanner.detect.base import FileUnit
         from cordon_scanner.engine.pipeline.accumulator import Accumulator
@@ -278,38 +282,47 @@ class TestALossOfAnyKindBlocks:
 
 class TestNoWorkerCanStart:
     @staticmethod
-    def scan(tmp_path, monkeypatch, names):
+    def scan(tmp_path, monkeypatch, names, worker_patch):
+        """Every worker ends before it is ready, however it starts: forked from a template that dies, or spawned or
+        forked from the fork server into a set-up that dies."""
         from cordon_scanner.engine import engine as engine_module
+        from cordon_scanner.engine.parallel import ParallelScanner
 
         def broken(self):
-            return Template.start(lambda sock: os._exit(3))  # every worker ends before it is ready
+            return Template.start(lambda sock: os._exit(3))
 
         monkeypatch.setattr(engine_module.Engine, "_start_template", broken)
+        worker_patch("worker_fakes:Broken.how", data="dies")
+        worker_patch(
+            f"{ParallelScanner.__module__}:ParallelScanner._initialise",
+            call="worker_fakes:Broken.step",
+            static=True,
+        )
         return Scanner(Config.default().with_overrides(use_cache=False)).scan(
             Tree.make(tmp_path / "pkg", names)
         )
 
     def test_the_scan_ends_incomplete_naming_the_files_and_blocks(
-        self, tmp_path, monkeypatch
+        self, tmp_path, monkeypatch, worker_patch, worker_start
     ) -> None:
         from cordon_scanner.decide.policy import PolicyGate
         from cordon_scanner.foundation.errors import ExitCode
 
         names = ["a.txt", "b.txt", "c.txt"]
-        result = self.scan(tmp_path, monkeypatch, names)
+        result = self.scan(tmp_path, monkeypatch, names, worker_patch)
         isolation = [f for f in result.findings if f.rule_id == "OPERATIONAL.FILE.WORKER_ISOLATION"]
         assert isolation, {f.rule_id for f in result.findings}
         assert {f.location.path for f in isolation} >= set(names)
         assert PolicyGate.evaluate(result, Config.default().policy).exit_code is not ExitCode.CLEAN
 
     def test_a_large_scan_has_one_finding_with_the_cause_and_the_count_and_names_the_first_files(
-        self, tmp_path, monkeypatch
+        self, tmp_path, monkeypatch, worker_patch, worker_start
     ) -> None:
         from cordon_scanner.engine.pipeline.detection import Detection
 
-        monkeypatch.setattr(Detection, "NAMED_UNAVAILABLE", 2)
+        worker_patch(f"{Detection.__module__}:{Detection.__qualname__}.NAMED_UNAVAILABLE", data=2)
         names = [f"f{k}.txt" for k in range(6)]
-        result = self.scan(tmp_path, monkeypatch, names)
+        result = self.scan(tmp_path, monkeypatch, names, worker_patch)
         isolation = [f for f in result.findings if f.rule_id == "OPERATIONAL.FILE.WORKER_ISOLATION"]
         per_file = [f for f in isolation if f.location.path in names]
         scope = [f for f in isolation if f.location.path not in names]
@@ -336,7 +349,9 @@ class TestATimeLimitIsNotACrash:
     """A detector's own time limit on a file is a time budget, reported as one: a host stall had made
     the rule engine's match timeout read as OPERATIONAL.DETECTOR.FAILED on two benign units."""
 
-    def test_a_timeout_is_a_file_timeout_gap_and_a_crash_stays_a_failure(self, tmp_path) -> None:
+    def test_a_timeout_is_a_file_timeout_gap_and_a_crash_stays_a_failure(
+        self, tmp_path, worker_start
+    ) -> None:
         from cordon_scanner.engine.registry import Registry
 
         root = Tree.make(tmp_path / "pkg", ["slow.txt", "broken.txt", "fine.txt"])

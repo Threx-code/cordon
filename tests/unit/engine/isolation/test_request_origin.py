@@ -27,7 +27,6 @@ from cordon_scanner.analysis.javascript.js_flow import MAX_BYTES, JsFlow
 from cordon_scanner.detect.code.reached_flows import CrossFileJoin
 from cordon_scanner.foundation.config.settings import Config
 from cordon_scanner.foundation.models import Finding, Severity
-from support import requires_forked_workers
 
 SUSPECT = "SUSPECT.DROPPER.REMOTE_CODE.001"
 INSTALL = "MALWARE.INSTALL.REMOTE_CODE.001"
@@ -203,25 +202,31 @@ class TestWhatIsNotKnownKeepsTheBlock:
         files = {"index.js": OriginScanKit.client("'http://127.0.0.1:8123/cmd'"), "lib/big.js": big}
         assert OriginScanKit.graded(tmp_path, files)[SUSPECT] >= Severity.HIGH
 
-    @requires_forked_workers
     def test_a_file_whose_origins_pass_the_step_budget_keeps_the_block(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, worker_patch, worker_start
     ) -> None:
         """The loopback client is reported below the gate (above); with its origins past the step budget nothing
         is known of where it requests, so it keeps its grade. The budget is patched here and read in the scan's
         workers, so this runs where workers are forked; `TestTheBudgetWithoutWorkers` holds the same decision
         on every platform."""
-        monkeypatch.setattr(RequestOrigins, "STEP_FLOOR", 0)
-        monkeypatch.setattr(RequestOrigins, "STEPS_PER_TOKEN", 0)
+        worker_patch(
+            f"{RequestOrigins.__module__}:{RequestOrigins.__qualname__}.STEP_FLOOR", data=0
+        )
+        worker_patch(
+            f"{RequestOrigins.__module__}:{RequestOrigins.__qualname__}.STEPS_PER_TOKEN", data=0
+        )
         files = {"index.js": OriginScanKit.client("'http://127.0.0.1:8123/cmd'")}
         assert OriginScanKit.graded(tmp_path, files)[SUSPECT] >= Severity.HIGH
 
-    @requires_forked_workers
     def test_the_reason_is_not_given_when_the_budget_is_passed(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, worker_patch, worker_start
     ) -> None:
-        monkeypatch.setattr(RequestOrigins, "STEP_FLOOR", 0)
-        monkeypatch.setattr(RequestOrigins, "STEPS_PER_TOKEN", 0)
+        worker_patch(
+            f"{RequestOrigins.__module__}:{RequestOrigins.__qualname__}.STEP_FLOOR", data=0
+        )
+        worker_patch(
+            f"{RequestOrigins.__module__}:{RequestOrigins.__qualname__}.STEPS_PER_TOKEN", data=0
+        )
         files = {"index.js": OriginScanKit.client("'http://127.0.0.1:8123/cmd'")}
         assert not OriginScanKit.reason_given(tmp_path, files)
 

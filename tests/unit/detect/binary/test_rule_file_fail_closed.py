@@ -7,7 +7,6 @@ the bound lowered, so CI can afford it, with the peak memory asserted."""
 from __future__ import annotations
 
 import json
-import os
 import runpy
 import sys
 from pathlib import Path
@@ -95,48 +94,56 @@ UNMATCHED = "SUSPECT.RULEFILE.UNMATCHED.001"
 MALWARE = 'rule z { meta: category = "malicious" strings: $z = { 00 00 00 00 } condition: #z > 5 }'
 
 
-@pytest.mark.skipif(
-    not hasattr(os, "fork"),
-    reason="each case patches the matcher in this process; Windows starts scan workers fresh, so the "
-    "patch never reaches them. The same fail-closed code runs, and is tested, on Linux and macOS",
-)
 class TestEveryCauseFailsClosed:
-    """Each way the matched file can stop a match fails the scan (a non-zero exit), named."""
+    """Each way the matched file can stop a match fails the scan (a non-zero exit), named. The bound each case lowers is
+    lowered in every process the scan starts (`worker_patch`), and each case runs however the workers start."""
 
-    def test_the_places_bound(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.setattr(Places, "MOST", 100_000)
-        monkeypatch.setattr(Streams, "ABOVE", 1 << 40)
+    PLACES = "cordon_scanner.detect.binary.rule_engine.anchoring.places:Places.MOST"
+    ABOVE = "cordon_scanner.detect.binary.rule_engine.anchoring.stream:Streams.ABOVE"
+
+    def test_the_places_bound(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, worker_patch, worker_start
+    ) -> None:
+        worker_patch(self.PLACES, data=100_000)
+        worker_patch(self.ABOVE, data=1 << 40)
         code, found, why = Scan.run(tmp_path, monkeypatch, {"pad.bin": ZEROS}, MALWARE)
         assert code != 0 and found.get(UNMATCHED) == "high" and "places to try" in why
 
-    def test_the_time_allowed(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.setattr(rule_files, "MATCH_TIMEOUT_SECONDS", 0)
+    def test_the_time_allowed(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, worker_patch, worker_start
+    ) -> None:
+        worker_patch(f"{rule_files.__name__}:MATCH_TIMEOUT_SECONDS", data=0)
         code, found, why = Scan.run(tmp_path, monkeypatch, {"pad.bin": bytes(1 << 20)}, MALWARE)
         assert (
             code != 0 and found.get(UNMATCHED) == "high" and "longer than the time allowed" in why
         )
 
-    def test_the_thread_limit(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.setattr(threads, "MAX_THREADS", 2)
+    def test_the_thread_limit(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, worker_patch, worker_start
+    ) -> None:
+        worker_patch(f"{threads.__name__}:MAX_THREADS", data=2)
         rule = 'rule r { meta: category = "malicious" strings: $r = /a[ab]{0,40}b/ condition: $r }'
         code, found, why = Scan.run(tmp_path, monkeypatch, {"x.bin": b"\x00" + b"ab" * 200}, rule)
         assert code != 0 and found.get(UNMATCHED) == "high" and "too many threads" in why
 
     def test_a_module_that_cannot_read_the_file(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, worker_patch, worker_start
     ) -> None:
+        import worker_fakes
+
         Rules.loaded(None)
-
-        def broken(file: bytes) -> dict[str, object]:
-            raise ValueError("a header the reader could not read")
-
-        monkeypatch.setitem(Rules.BUILT_IN, "pe", Module(Rules.BUILT_IN["pe"].schema, broken))
+        monkeypatch.setitem(
+            Rules.BUILT_IN,
+            "pe",
+            Module(Rules.BUILT_IN["pe"].schema, worker_fakes.RuleModuleFakes.broken),
+        )
+        worker_patch("run:worker_fakes:RuleModuleFakes.break_pe")
         rule = 'import "pe" rule r { meta: category = "malicious" condition: pe.number_of_sections > 0 }'
         code, found, why = Scan.run(tmp_path, monkeypatch, {"x.exe": b"MZ" + bytes(500)}, rule)
         assert code != 0 and found.get(UNMATCHED) == "high" and "could not read" in why
 
     def test_a_rule_file_that_does_not_compile_is_configuration(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, worker_start
     ) -> None:
         """The operator's own mistake, not the file's doing: reported, not a finding against a file."""
         _code, found, _ = Scan.run(

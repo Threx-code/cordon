@@ -172,16 +172,41 @@ requires_workflows = pytest.mark.skipif(
     reason=".github/ is not shipped in the sdist",
 )
 
-requires_forked_workers = pytest.mark.skipif(
-    not hasattr(__import__("os"), "fork"),
-    reason=(
-        "patches code or data in the test process, then scans; on Windows a scan's workers are "
-        "spawned fresh and never see the patch. The same code is tested on Linux and macOS, "
-        "where workers are forked"
-    ),
-)
-""" For a test that patches the scanner in the test process and then scans (4 Nov: 27 Windows
-failures, every one reproduced on Linux by spawning workers instead of forking them). """
+
+class NoFork:
+    """Where the host cannot fork (Windows) the scan's template does not exist: its fork path needs `os.fork` and
+    `socket.send_fds`. A test of the template checks there what such a platform does instead, unpatched: no template is
+    offered and starting one gives none, so every scan's workers are spawned. `NoFork.here()` is True after checking."""
+
+    @staticmethod
+    def here() -> bool:
+        import os
+
+        from cordon_scanner.engine.isolation.template import Template
+
+        if hasattr(os, "fork"):
+            return False
+        assert Template.available() is False
+        assert Template.start(lambda sock: None) is None
+        return True
+
+
+class ColdMcp:
+    """The MCP server's warm scanner forks a child per tool call, so it exists only on POSIX. Where it cannot (Windows)
+    a warm-scanner test checks what the server does instead, unpatched: the warm scanner is not wanted even when asked
+    for, so every call runs cold. `ColdMcp.here()` is True after checking."""
+
+    @staticmethod
+    def here() -> bool:
+        import os
+
+        from cordon_scanner.mcp.warm import WarmScanner
+
+        if os.name == "posix":
+            return False
+        assert WarmScanner.wanted({**os.environ, "CORDON_MCP_WARM": "on"}) is False
+        return True
+
 
 requires_posix_modes = pytest.mark.skipif(
     sys.platform == "win32",
@@ -260,11 +285,12 @@ __all__ = [
     "MALICIOUS",
     "ROOT",
     "WORKFLOWS",
+    "ColdMcp",
+    "NoFork",
     "Probes",
     "Support",
     "requires_case_sensitive_files",
     "requires_corpus",
-    "requires_forked_workers",
     "requires_malicious_corpus",
     "requires_posix_calls",
     "requires_posix_filenames",

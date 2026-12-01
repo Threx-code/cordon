@@ -17,7 +17,7 @@ from cordon_scanner.ecosystems.registry import EcosystemRegistry
 from cordon_scanner.foundation.config.settings import Config
 from cordon_scanner.foundation.models import Severity
 from cordon_scanner.intel.registries.archive_sources.table import ArchiveSources
-from support import Support, requires_forked_workers
+from support import Support
 
 
 class Found(dict):
@@ -551,8 +551,9 @@ class TestAgentsInCi:
 class TestMcpPackagesOnline:
     """A4 online: the fetch is replaced; what is checked is what happens to the bytes."""
 
-    @requires_forked_workers
-    def test_a_malicious_package_is_found_in_the_config(self, tmp_path, monkeypatch) -> None:
+    def test_a_malicious_package_is_found_in_the_config(
+        self, tmp_path, monkeypatch, worker_patch, worker_start
+    ) -> None:
         import io
         import tarfile
 
@@ -560,7 +561,6 @@ class TestMcpPackagesOnline:
 
         if not MALICIOUS.is_dir():
             pytest.skip("malicious corpus absent")
-        from cordon_scanner.intel.registries import registry_client
 
         payload = (MALICIOUS / "dropper-shell-python" / "setup.py").read_bytes()
         buffer = io.BytesIO()
@@ -573,14 +573,16 @@ class TestMcpPackagesOnline:
         root = tmp_path / "scanned"  # the record sits outside the scanned tree
         fetches = tmp_path / "fetches.txt"
 
-        def fake(ecosystem, name, version):
-            with fetches.open("a", encoding="utf-8") as record:
-                record.write(f"{ecosystem} {name} {version}\n")
-            return registry_client.PackageArchive(
-                ecosystem, name, "1.0.0", "mcp_tool-1.0.0.tar.gz", buffer.getvalue()
-            )
-
-        monkeypatch.setattr(ArchiveSources, "package_archive", staticmethod(fake))
+        archive = tmp_path / "mcp_tool-1.0.0.tar.gz"
+        archive.write_bytes(buffer.getvalue())
+        worker_patch("worker_fakes:RegistryFakes.ARCHIVE", data=str(archive))
+        worker_patch("worker_fakes:RegistryFakes.FILE", data="mcp_tool-1.0.0.tar.gz")
+        worker_patch("worker_fakes:RegistryFakes.FETCHES", data=str(fetches))
+        worker_patch(
+            f"{ArchiveSources.__module__}:ArchiveSources.package_archive",
+            call="worker_fakes:RegistryFakes.package_archive",
+            static=True,
+        )
         config = {"mcpServers": {"tool": {"command": "uvx", "args": ["mcp-tool==1.0.0"]}}}
         found = AgentsHelpers._rules(
             AgentsHelpers._scan(root, {".mcp.json": json.dumps(config)}, offline=False)
@@ -673,22 +675,20 @@ class TestAgentActionFactors:
         assert "no tool allow-list" in hit.message
         assert "posted back as a comment" in hit.message
 
-    @requires_forked_workers
-    def test_fixed_in_versions_come_from_the_intel_file(self, tmp_path, monkeypatch) -> None:
+    def test_fixed_in_versions_come_from_the_intel_file(
+        self, tmp_path, worker_patch, worker_start
+    ) -> None:
         from cordon_scanner.intel.store import datafile
 
-        monkeypatch.setattr(
-            datafile.IntelDataFile,
-            "newest",
-            lambda name: (
-                {
-                    "actions": {
-                        "anthropics/claude-code-action": {"agent": "Claude Code", "fixed": "2.0.0"}
-                    }
-                }
-                if name == "agent-actions.json"
-                else {}
-            ),
+        actions = {
+            "actions": {"anthropics/claude-code-action": {"agent": "Claude Code", "fixed": "2.0.0"}}
+        }
+        worker_patch("worker_fakes:IntelFileFakes.OVERRIDES", data={"agent-actions.json": actions})
+        worker_patch("worker_fakes:IntelFileFakes.MODE", data="replace")
+        worker_patch(
+            f"{datafile.__name__}:IntelDataFile.newest",
+            call="worker_fakes:IntelFileFakes.newest",
+            static=True,
         )
         text = self.WORKFLOW.replace("{extra}", "")
         found = AgentsHelpers._rules(
@@ -1449,9 +1449,8 @@ class TestTheAtrGradeIsDeclared:
 
 
 class TestMcpPackagesWhereTheyAre:
-    @requires_forked_workers  # a spawned worker builds its own detector, not this test's
     def test_a_package_the_registry_will_not_serve_is_unresolved(
-        self, tmp_path, monkeypatch
+        self, tmp_path, monkeypatch, worker_start
     ) -> None:
         from cordon_scanner.intel.registry import RegistryError
 
@@ -1522,7 +1521,6 @@ class TestExtensionIdentity:
         [hit] = found["SUSPECT.EXTENSION.LOOKALIKE.001"]
         assert "ms-python.python" in hit.message
 
-    @requires_forked_workers
     @pytest.mark.parametrize(
         ("reason", "rule"),
         [
@@ -1531,22 +1529,20 @@ class TestExtensionIdentity:
         ],
     )
     def test_a_removal_is_judged_by_its_reason(
-        self, tmp_path, monkeypatch, reason: str, rule: str | None
+        self, tmp_path, reason: str, rule: str | None, worker_patch, worker_start
     ) -> None:
         from cordon_scanner.intel.store import datafile
 
-        real = datafile.IntelDataFile.newest
-
-        def newest(name: str):
-            data = real(name)
-            if name == "vscode-extensions.json":
-                data = {
-                    **data,
-                    "removed": {"acme.gone": {"reason": reason, "removed": "2026-01-01"}},
-                }
-            return data
-
-        monkeypatch.setattr(datafile.IntelDataFile, "newest", newest)
+        removed = {"removed": {"acme.gone": {"reason": reason, "removed": "2026-01-01"}}}
+        worker_patch(
+            "worker_fakes:IntelFileFakes.OVERRIDES", data={"vscode-extensions.json": removed}
+        )
+        worker_patch("worker_fakes:IntelFileFakes.MODE", data="merge")
+        worker_patch(
+            f"{datafile.__name__}:IntelDataFile.newest",
+            call="worker_fakes:IntelFileFakes.newest",
+            static=True,
+        )
         found = AgentsHelpers._rules(
             AgentsHelpers._scan(
                 tmp_path, {".vscode/extensions.json": '{"recommendations": ["acme.gone"]}'}

@@ -13,7 +13,6 @@ from cordon_scanner.engine.pipeline.graph import Graph
 from cordon_scanner.foundation.config.policy import Policy
 from cordon_scanner.foundation.config.settings import Config
 from cordon_scanner.foundation.errors import ExitCode
-from support import requires_forked_workers
 
 
 class IncludeKit:
@@ -29,20 +28,18 @@ class IncludeKit:
 
 
 class TestAnIncludedFileIsNeverDroppedUnsaid:
-    @requires_forked_workers
-    def test_an_include_whose_parse_raises_blocks(self, tmp_path, monkeypatch) -> None:
+    def test_an_include_whose_parse_raises_blocks(
+        self, tmp_path, worker_patch, worker_start
+    ) -> None:
         (tmp_path / "requirements.txt").write_text(
             "-r extra.txt\nrequests==2.31.0\n", encoding="utf-8"
         )
         (tmp_path / "extra.txt").write_text("leftpad==1.0\n", encoding="utf-8")
-        real = PypiEcosystem.parse_included
-
-        def parse_included(self, content):
-            if content.path.endswith("extra.txt"):
-                raise ValueError("an include the parser cannot read")
-            return real(self, content)
-
-        monkeypatch.setattr(PypiEcosystem, "parse_included", parse_included)
+        worker_patch("worker_fakes:IncludeFakes.FAILS", data="extra.txt")
+        worker_patch(
+            f"{PypiEcosystem.__module__}:PypiEcosystem.parse_included",
+            call="worker_fakes:IncludeFakes.parse_included",
+        )
         result = IncludeKit.scan(tmp_path)
         assert "extra.txt" in IncludeKit.failed_at(result)
         assert result.content_complete is False

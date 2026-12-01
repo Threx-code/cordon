@@ -24,7 +24,7 @@ from cordon_scanner.detect.binary.imports import (
 )
 from cordon_scanner.foundation.config.settings import Config
 from cordon_scanner.foundation.models import Severity
-from support import ROOT, requires_forked_workers
+from support import ROOT
 
 
 class Build:
@@ -568,18 +568,13 @@ class TestRuleFile(RuleFileFixtures):
             for f in result.findings
         )
 
-    @requires_forked_workers
-    def test_an_engine_error_on_one_file_does_not_end_the_scan(self, scan, monkeypatch) -> None:
+    def test_an_engine_error_on_one_file_does_not_end_the_scan(
+        self, scan, worker_patch, worker_start
+    ) -> None:
         from cordon_scanner.detect.binary.rule_engine import lang
 
-        original = lang.Rules.match
-
-        def match(self, data, timeout=None):
-            if b"EVIL" in data:
-                raise lang.RuleError("matching took longer than the time allowed")
-            return original(self, data, timeout)
-
-        monkeypatch.setattr(lang.Rules, "match", match)
+        worker_patch("worker_fakes:RulesFakes.MARK", data="EVIL")
+        worker_patch(f"{lang.__name__}:Rules.match", call="worker_fakes:RulesFakes.match")
         result = scan(self.rule("x"), {"a.bin": b"EVIL", "b.txt": b"hello"})
         assert any(f.rule_id == "OPERATIONAL.RULEFILE.UNAVAILABLE" for f in result.findings)
 

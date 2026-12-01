@@ -123,6 +123,107 @@ class CoverageInWorkers:
         WorkerMain.run = staticmethod(run)  # type: ignore[method-assign]
 
 
+class WorkerPatches:
+    """A test's patches, applied in every Python process it starts: the scan's spawned workers (Windows), the fork
+    server that forks them (Linux, macOS), and the CLI run as a subprocess.
+
+    `monkeypatch` changes the test's own process. A worker forked from the scan's template inherits that; a worker
+    spawned fresh, or forked from a fork server started before the patch, never sees it, so 95 tests skipped on
+    Windows and one failed on Linux whenever another test had left a thread running (the template is then not
+    forked). The `worker_patch` fixture (tests/conftest.py) writes each patch to the file named by
+    CORDON_TEST_WORKER_PATCHES and restarts the fork server; every process applies the file when Python starts.
+
+    Each entry: `{"target": "package.module:Class.attribute", "call": "package.module:function"}` sets the attribute to
+    that function (a module-level one: a closure cannot cross a process), `"static": true` as a staticmethod;
+    `{"target": ..., "data": <JSON value>}` sets it to the value; `{"target": ..., "path": "..."}` to a `Path`;
+    `{"run": "package.module:function"}` calls that function, for a change `setattr` cannot make. Nothing in the package reads this variable."""
+
+    VARIABLE = "CORDON_TEST_WORKER_PATCHES"
+
+    @staticmethod
+    def resolve(dotted: str) -> tuple[object, str]:
+        """The object holding the last attribute of `module:attr.attr...`, and that attribute's name."""
+        import importlib
+
+        module_name, _, path = dotted.partition(":")
+        holder: object = importlib.import_module(module_name)
+        *parents, name = path.split(".")
+        for part in parents:
+            holder = getattr(holder, part)
+        return holder, name
+
+    @staticmethod
+    def value(entry: dict) -> object:
+        if "path" in entry:
+            from pathlib import Path
+
+            return Path(entry["path"])
+        if "call" in entry:
+            holder, name = WorkerPatches.resolve(entry["call"])
+            function = getattr(holder, name)
+            return staticmethod(function) if entry.get("static") else function
+        return entry["data"]
+
+    @staticmethod
+    def apply(path: str) -> int:
+        """Apply every patch in the file; the number applied."""
+        import json
+        from pathlib import Path
+
+        entries = json.loads(Path(path).read_text(encoding="utf-8"))
+        for entry in entries:
+            if (
+                "run" in entry
+            ):  # a change setattr cannot express (an entry in a dict): the named function makes it
+                holder, name = WorkerPatches.resolve(entry["run"])
+                getattr(holder, name)()
+                continue
+            holder, name = WorkerPatches.resolve(entry["target"])
+            setattr(holder, name, WorkerPatches.value(entry))
+        return len(entries)
+
+
+class TestKeyDir:
+    """Each test's own cache-key folder, in every process it starts. The scanner decides that folder from the account
+    store, never from a variable (`StatePaths.key_dir`), so tests/conftest.py patches it; a patch reaches only the test's
+    own process, and a spawned worker checked every seal (the feed overlay, the scan cache) with the real key and read
+    them as empty. CORDON_TEST_KEY_DIR is read only here, by the suite; nothing in the package reads it."""
+
+    VARIABLE = "CORDON_TEST_KEY_DIR"
+
+    @staticmethod
+    def install(directory: str) -> None:
+        from pathlib import Path
+
+        from cordon_scanner.foundation.paths import StatePaths
+
+        StatePaths.key_dir = staticmethod(lambda: Path(directory))  # type: ignore[method-assign]
+
+
+class UnsignedTestPacks:
+    """The suite's default that a hand-made delivered pack needs no signatures (tests/conftest.py,
+    `_delivered_packs_need_no_signature_unless_a_test_says_so`), in every process a test starts: set only in the test's
+    own process, a spawned worker refused every such pack ("it does not carry both signatures") and found nothing. A
+    test of the signatures switches it back on with `worker_patch`, which is applied after this."""
+
+    VARIABLE = "CORDON_TEST_UNSIGNED_PACKS"
+
+    @staticmethod
+    def install() -> None:
+        from cordon_scanner.rules.feed_floor import FeedFloor
+
+        FeedFloor.REQUIRE_PACK_SIGNATURES = False
+
+
+if os.environ.get(UnsignedTestPacks.VARIABLE) == "1":
+    with contextlib.suppress(ImportError):
+        UnsignedTestPacks.install()
+
+if os.environ.get(TestKeyDir.VARIABLE):
+    with contextlib.suppress(ImportError):
+        TestKeyDir.install(os.environ[TestKeyDir.VARIABLE])
+
+
 # Only where coverage measures: a child the suite starts under coverage carries
 # COVERAGE_PROCESS_CONFIG (pyproject's patch = subprocess), and the pytest process has imported
 # coverage by the time tests/conftest.py runs this file. Installed everywhere, it imported the
@@ -136,3 +237,8 @@ if os.environ.get("CORDON_TEST_INTEL_AT_BUILD") == "1":
     # A Python without the scanner on its path has nothing to judge.
     with contextlib.suppress(ImportError):
         IntelAtBuild.install()
+
+if os.environ.get(WorkerPatches.VARIABLE):
+    # Last, after the hooks above (IntelAtBuild resets the reuse index it wraps): a test's own patch is what holds. A
+    # patch that cannot be applied stops the process, so a test never passes against unpatched workers.
+    WorkerPatches.apply(os.environ[WorkerPatches.VARIABLE])

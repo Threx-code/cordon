@@ -17,7 +17,6 @@ import pytest
 
 from cordon_scanner.detect.binary.rule_files import BUILTIN, RuleFileEngine
 from cordon_scanner.detect.binary.rule_layers import RuleLayers
-from support import requires_forked_workers
 
 MARK = b"CORDON-LAYER-PROBE-PAYLOAD-0001"
 _STRING = f'strings: $m = "{MARK.decode()}" condition: $m }}'
@@ -127,15 +126,14 @@ class TestThroughTheScan:
 
 
 class TestALayerFailsClosed:
-    @requires_forked_workers
     def test_a_layer_past_the_bound_fails_the_scan(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, worker_patch, worker_start
     ) -> None:
         """The raw file is base64 text with no zero byte in it; its decoded layer is 256 KB of
         zeros, past a lowered bound. The layer's refusal fails the scan as the raw file's would."""
         from cordon_scanner.detect.binary.rule_engine.anchoring.places import Places
 
-        monkeypatch.setattr(Places, "MOST", 100_000)
+        worker_patch(f"{Places.__module__}:{Places.__qualname__}.MOST", data=100_000)
         rules = tmp_path / "z.yar"
         rules.write_text(
             'rule z { meta: layers = "decoded" category = "malicious" '

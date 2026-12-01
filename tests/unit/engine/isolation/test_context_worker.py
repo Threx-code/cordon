@@ -39,7 +39,7 @@ from cordon_scanner.engine.pipeline.units import Units
 from cordon_scanner.foundation.config.settings import Config
 from cordon_scanner.foundation.formats.served_json import ServedJson
 from cordon_scanner.foundation.results import Dependency
-from support import ROOT, requires_forked_workers
+from support import ROOT
 
 MALICIOUS = sorted(p for p in (ROOT / "corpus" / "malicious").iterdir() if p.is_dir())
 BENIGN = sorted(p for p in (ROOT / "corpus" / "benign").iterdir() if p.is_dir())
@@ -300,19 +300,17 @@ class TestAFailedWorkerIsAGapNeverAStepHere:
     """The worker's function replaced before the scan starts: the template the workers are forked
     from is forked from this process, so they run the replacement."""
 
-    @requires_forked_workers
     @pytest.mark.parametrize("how", ["raises", "dies", "refused"])
     def test_the_scan_blocks_and_nothing_is_parsed_here(
-        self, how: str, tmp_path: Path, monkeypatch
+        self, how: str, tmp_path: Path, monkeypatch, worker_patch, worker_start
     ) -> None:
-        def broken(item: Any) -> str:
-            if how == "raises":
-                raise ValueError("a context step blew up")
-            if how == "dies":
-                os._exit(9)
-            return '{"undeclared": []}'
-
-        monkeypatch.setattr(ContextWork, "run", staticmethod(broken))
+        worker_patch("worker_fakes:Broken.how", data="replies" if how == "refused" else how)
+        worker_patch("worker_fakes:Broken.reply", data='{"undeclared": []}')
+        worker_patch(
+            "cordon_scanner.engine.isolation.context:ContextWork.run",
+            call="worker_fakes:Broken.step",
+            static=True,
+        )
         target = Fixture.tarball(
             tmp_path,
             {
@@ -329,14 +327,15 @@ class TestAFailedWorkerIsAGapNeverAStepHere:
         assert any(rule == ContextStage.RULE for rule, _ in result.content_gaps)
         assert Counted.calls == []
 
-    @requires_forked_workers
     def test_one_failing_step_is_its_own_gap_and_the_rest_still_run(
-        self, tmp_path: Path, monkeypatch
+        self, tmp_path: Path, worker_patch, worker_start
     ) -> None:
-        def broken(units: Any, hook_paths: Any) -> set[str]:
-            raise RuntimeError("closure")
-
-        monkeypatch.setattr(Hooks, "hook_import_closure", staticmethod(broken))
+        worker_patch("worker_fakes:Broken.how", data="raises")
+        worker_patch(
+            f"{Hooks.__module__}:Hooks.hook_import_closure",
+            call="worker_fakes:Broken.step",
+            static=True,
+        )
         root = tmp_path / "pkg"
         root.mkdir()
         (root / "package.json").write_text(
@@ -898,41 +897,38 @@ class TestTheParentOpensNoArchive:
         assert {f.location.path.split("!", 1)[-1] for f in result.findings} >= set()
         assert result.repository.file_count == 3
 
-    @requires_forked_workers
     @pytest.mark.parametrize("how", ["raises", "dies", "refused"])
     def test_a_failed_expander_is_a_rejected_archive(
-        self, how: str, tmp_path: Path, monkeypatch
+        self, how: str, tmp_path: Path, worker_patch, worker_start
     ) -> None:
-        from cordon_scanner.engine.isolation.expander import ExpandWork
-
-        def broken(item: Any) -> str:
-            if how == "raises":
-                raise ValueError("a reader blew up")
-            if how == "dies":
-                os._exit(9)
-            return '{"members": "not a list"}'
-
-        monkeypatch.setattr(ExpandWork, "run", staticmethod(broken))
+        worker_patch("worker_fakes:Broken.how", data="replies" if how == "refused" else how)
+        worker_patch("worker_fakes:Broken.reply", data='{"members": "not a list"}')
+        worker_patch(
+            "cordon_scanner.engine.isolation.expander:ExpandWork.run",
+            call="worker_fakes:Broken.step",
+            static=True,
+        )
         result = Fixture.scan(
             Fixture.tarball(tmp_path, {"package.json": MANIFESTS["npm/package.json"]})
         )
         assert any(f.rule_id == "OPERATIONAL.ARCHIVE.REJECTED" for f in result.findings)
         assert not result.content_complete
 
-    @requires_forked_workers
     def test_an_expander_out_of_temp_space_has_its_own_reason_and_still_blocks(
-        self, tmp_path: Path, monkeypatch
+        self, tmp_path: Path, worker_patch, worker_start
     ) -> None:
         """Errno 28 in the expander is the scan's temp area filling, not a refusal the package earns: its own
         rule and reason code (`temp_space`), and still an incomplete scan that blocks without any flag."""
         import errno
 
-        from cordon_scanner.engine.isolation.expander import ExpandWork
-
-        def full(item: Any) -> str:
-            raise OSError(errno.ENOSPC, "No space left on device")
-
-        monkeypatch.setattr(ExpandWork, "run", staticmethod(full))
+        worker_patch("worker_fakes:Broken.how", data="oserror")
+        worker_patch("worker_fakes:Broken.errno", data=errno.ENOSPC)
+        worker_patch("worker_fakes:Broken.message", data="No space left on device")
+        worker_patch(
+            "cordon_scanner.engine.isolation.expander:ExpandWork.run",
+            call="worker_fakes:Broken.step",
+            static=True,
+        )
         result = Fixture.scan(
             Fixture.tarball(tmp_path, {"package.json": MANIFESTS["npm/package.json"]})
         )
@@ -943,32 +939,25 @@ class TestTheParentOpensNoArchive:
         assert not result.content_complete
         assert ("OPERATIONAL.ARCHIVE.TEMP_SPACE", found[0].location.path) in result.content_gaps
 
-    @requires_forked_workers
     def test_less_free_space_than_the_archive_itself_refuses_before_any_work(
-        self, tmp_path: Path, monkeypatch
+        self, tmp_path: Path, worker_patch, worker_start
     ) -> None:
         """An expansion is never smaller than the compressed archive: with less free than that, the scan says so
         at once, and the expander is not started."""
-        import collections
-
-        from cordon_scanner.engine.isolation import expander as expander_module
-
-        usage = collections.namedtuple("usage", "total used free")
-
-        def tiny(path: Any) -> Any:
-            return usage(total=1 << 20, used=(1 << 20) - 16, free=16)
-
-        def never(item: Any) -> str:
-            raise AssertionError("the expander ran with no room to write")
-
-        monkeypatch.setattr(expander_module.shutil, "disk_usage", tiny)
-        monkeypatch.setattr(expander_module.ExpandWork, "run", staticmethod(never))
+        worker_patch("shutil:disk_usage", call="worker_fakes:DiskFakes.tiny")
+        worker_patch("worker_fakes:Broken.message", data="the expander ran with no room to write")
+        worker_patch(
+            "cordon_scanner.engine.isolation.expander:ExpandWork.run",
+            call="worker_fakes:Broken.step",
+            static=True,
+        )
         result = Fixture.scan(
             Fixture.tarball(tmp_path, {"package.json": MANIFESTS["npm/package.json"]})
         )
         found = [f for f in result.findings if f.rule_id == "OPERATIONAL.ARCHIVE.TEMP_SPACE"]
         assert len(found) == 1 and "16 bytes free" in found[0].message
         assert not result.content_complete
+        assert not any(f.rule_id == "OPERATIONAL.ARCHIVE.REJECTED" for f in result.findings)
 
     def test_member_names_never_name_a_spill_file(self, tmp_path: Path, monkeypatch) -> None:
         """Traversal and absolute member names: each gets a generated spill name, and nothing is
@@ -993,7 +982,6 @@ class TestTheParentOpensNoArchive:
         assert not (tmp_path / "escape.js").exists()
         assert SpillDirectory.sweep(now=float("inf")) == 0  # the scan removed its own directory
 
-    @requires_forked_workers
     def test_a_killed_scans_directory_is_swept_at_once_whatever_its_age(
         self, tmp_path: Path, monkeypatch
     ) -> None:
@@ -1005,7 +993,7 @@ class TestTheParentOpensNoArchive:
         from cordon_scanner.engine.isolation.expander import SpillDirectory
 
         monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
-        child = multiprocessing.get_context("fork").Process(
+        child = multiprocessing.get_context("spawn").Process(
             target=SpillKit.die_holding, args=(tmp_path,)
         )
         with warnings.catch_warnings():

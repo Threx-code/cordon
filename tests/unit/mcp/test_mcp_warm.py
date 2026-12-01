@@ -10,10 +10,7 @@ from pathlib import Path
 import pytest
 
 from cordon_scanner.mcp.runner import Cancelled, CancelToken, Runner, TimedOut
-
-pytestmark = pytest.mark.skipif(
-    os.name != "posix", reason="the warm scanner forks; Windows runs cold"
-)
+from support import ColdMcp
 
 
 class WarmKit:
@@ -81,6 +78,8 @@ class TestWarmScanner:
         return [a.format(root=root) for a in self.ARGS]
 
     def test_a_warm_call_reports_exactly_what_a_cold_one_does(self, tmp_path):
+        if ColdMcp.here():
+            return
         root = WarmKit.project(tmp_path)
         cold = WarmKit.runner(CORDON_MCP_WARM="off")
         warm = WarmKit.runner()
@@ -100,6 +99,8 @@ class TestWarmScanner:
         not by a new interpreter. Asserted directly. It used to compare wall-clock times, best of
         several, and on a machine running the suite six ways at once the two came out equal
         (0.87s each, 4 Nov): the comparison measured the machine, not the helper."""
+        if ColdMcp.here():
+            return
         root = WarmKit.project(tmp_path)
         runner = WarmKit.runner()
         try:
@@ -116,6 +117,8 @@ class TestWarmScanner:
             runner.close()
 
     def test_the_deadline_ends_the_child(self, tmp_path):
+        if ColdMcp.here():
+            return
         root = WarmKit.project(tmp_path)
         runner = WarmKit.runner()
         try:
@@ -128,6 +131,8 @@ class TestWarmScanner:
             runner.close()
 
     def test_a_cancelled_call_ends_its_child(self, tmp_path):
+        if ColdMcp.here():
+            return
         root = WarmKit.project(tmp_path)
         runner = WarmKit.runner()
         try:
@@ -141,6 +146,8 @@ class TestWarmScanner:
             runner.close()
 
     def test_a_dead_helper_means_cold_calls_not_failures(self, tmp_path):
+        if ColdMcp.here():
+            return
         root = WarmKit.project(tmp_path)
         runner = WarmKit.runner()
         try:
@@ -160,6 +167,8 @@ class TestWarmScanner:
         assert "findings" in json.loads(result.stdout)
 
     def test_closing_the_server_ends_the_helper(self):
+        if ColdMcp.here():
+            return
         runner = WarmKit.runner()
         WarmKit.ready(runner)
         assert runner.warm is not None and runner.warm._process is not None

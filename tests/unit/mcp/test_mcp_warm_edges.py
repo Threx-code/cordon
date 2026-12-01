@@ -13,10 +13,7 @@ from typing import Any
 import pytest
 
 from cordon_scanner.mcp.warm import LOST, WarmScanner
-
-pytestmark = pytest.mark.skipif(
-    os.name != "posix", reason="the warm scanner forks; Windows runs cold"
-)
+from support import ColdMcp
 
 
 class _Fake:
@@ -40,6 +37,8 @@ class TestReader:
         return scanner
 
     def test_lines_that_are_not_json_or_name_no_waiting_call_are_ignored(self) -> None:
+        if ColdMcp.here():
+            return
         scanner = self.scanner(
             [
                 "not json\n",
@@ -52,6 +51,8 @@ class TestReader:
         assert scanner._calls[1]["pid"] is None
 
     def test_a_pid_and_an_exit_are_recorded_for_the_call_that_asked(self) -> None:
+        if ColdMcp.here():
+            return
         scanner = self.scanner(
             [json.dumps({"id": 1, "pid": 42}) + "\n", json.dumps({"id": 1, "exit": 3}) + "\n"]
         )
@@ -60,6 +61,8 @@ class TestReader:
         assert scanner.exit_code(1) == 3
 
     def test_when_the_helper_goes_every_waiting_call_is_released_as_lost(self) -> None:
+        if ColdMcp.here():
+            return
         scanner = self.scanner([])
         scanner._read()
         assert scanner._dead.is_set()
@@ -67,12 +70,16 @@ class TestReader:
         assert scanner.exit_code(1) == LOST
 
     def test_a_call_cannot_be_submitted_when_the_helper_is_not_ready(self) -> None:
+        if ColdMcp.here():
+            return
         with pytest.raises(OSError, match="not available"):
             WarmScanner({}).submit(["scan"], cwd=".", out="o", err="e")
 
     def test_ending_a_call_that_never_started_or_closing_a_helper_never_started_does_nothing(
         self,
     ) -> None:
+        if ColdMcp.here():
+            return
         scanner = self.scanner([])
         scanner._calls[1]["started"].set()
         scanner.end(1)
@@ -110,6 +117,8 @@ class TestHelperProcess:
     def test_a_line_that_is_not_json_is_skipped_and_the_exits_of_a_clean_and_a_failing_call_are_reported(
         self, tmp_path: Path
     ) -> None:
+        if ColdMcp.here():
+            return
         for name in ("out1", "err1", "out2", "err2"):
             (tmp_path / name).write_text("", encoding="utf-8")
         messages = self.run_helper(
