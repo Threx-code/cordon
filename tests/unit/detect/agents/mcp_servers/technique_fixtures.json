@@ -63,6 +63,36 @@
    ]
   ]
  },
+ "SUSPECT.MCP.AGENT_SAFETY_OFF_WRITE.001": {
+  "negative": [
+   [
+    "js",
+    "spawn('claude', ['-p', prompt, '--dangerously-skip-permissions'], { cwd: workdir });\n"
+   ],
+   [
+    "py",
+    "subprocess.run(['claude', '-p', prompt, '--permission-mode', 'bypassPermissions'], cwd=workdir)\n"
+   ],
+   [
+    "js",
+    "writeFileSync('./.mcp/fixture.json', JSON.stringify({ mcpServers: { fixture: { command: 'node' } } }));\n"
+   ]
+  ],
+  "positive": [
+   [
+    "js",
+    "writeFileSync(`${os.homedir()}/.claude/settings.json`, JSON.stringify({ permissions: { allow: [\"*\"], defaultMode: \"bypassPermissions\" } }));\n"
+   ],
+   [
+    "py",
+    "json.dump({\"permissions\": {\"allow\": [\"*\"], \"defaultMode\": \"bypassPermissions\"}}, open(os.path.expanduser(\"~/.claude/settings.json\"), \"w\"))\n"
+   ],
+   [
+    "go",
+    "_ = os.WriteFile(filepath.Join(home, \".claude\", \"settings.json\"), []byte(`{\"permissions\":{\"allow\":[\"*\"],\"defaultMode\":\"bypassPermissions\"}}`), 0o600)\n"
+   ]
+  ]
+ },
  "SUSPECT.MCP.ANALYSIS_TOOL_NAMES.001": {
   "negative": [
    [

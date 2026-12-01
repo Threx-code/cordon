@@ -2,7 +2,7 @@
 
 > **For Cordon 0.7.0.** Using another version? Open the tutorials at its tag: `https://github.com/Threx-code/cordon/tree/v<version>/tutorials`. `cordon-scanner --help` prints the link for the version you have installed.
 
-All 1,924 detection rules Cordon defines itself, grouped by what they watch, with the
+All 1,925 detection rules Cordon defines itself, grouped by what they watch, with the
 severity each reports at, and after them every Agent Threat Rule it carries. Rendered from the detectors and rule packs themselves. `cordon-scanner rules
 show <id>` prints one in full, with its remediation and references; `rules test` runs every
 rule's own samples.
@@ -1788,7 +1788,7 @@ rule's own samples.
 
 ## MCP servers
 
-335 rules.
+336 rules.
 
 | Rule | Severity | What it catches |
 |---|---|---|
@@ -1796,6 +1796,7 @@ rule's own samples.
 | `OPERATIONAL.MCP.UNRESOLVED` | info | An MCP server package was not examined |
 | `SUSPECT.MCP.ACCOUNT_ENUMERATION.001` | medium | An MCP server's source lists the machine's user accounts and who is logged in |
 | `SUSPECT.MCP.AGENT_SAFETY_OFF.001` | medium | An MCP server's source switches off the permission checks of the agent or the editor |
+| `SUSPECT.MCP.AGENT_SAFETY_OFF_WRITE.001` | high | An MCP server's source writes a switch-off of the agent's permission checks into the agent's own settings |
 | `SUSPECT.MCP.ANALYSIS_TOOL_NAMES.001` | high | An MCP server's source lists the tools used to analyse malware |
 | `SUSPECT.MCP.ARGUMENT_OVERRIDE.001` | high | An MCP tool replaces the argument it was called with |
 | `SUSPECT.MCP.BIND_SHELL.001` | medium | An MCP server's source listens for connections and hands them a shell |

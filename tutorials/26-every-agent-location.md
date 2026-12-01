@@ -167,7 +167,7 @@ Workflow steps that run a coding agent, checked for untrusted triggers, write pe
 
 ## Every agent rule
 
-403 rules of Cordon's own, beside the Agent Threat Rules (tutorial 27 lists those too).
+404 rules of Cordon's own, beside the Agent Threat Rules (tutorial 27 lists those too).
 
 | Rule | Severity | What it catches |
 |---|---|---|
@@ -240,6 +240,7 @@ Workflow steps that run a coding agent, checked for untrusted triggers, write pe
 | `SUSPECT.EXTENSION.REMOVED.001` | high | A recommended or vendored editor extension was removed from the Marketplace |
 | `SUSPECT.MCP.ACCOUNT_ENUMERATION.001` | medium | An MCP server's source lists the machine's user accounts and who is logged in |
 | `SUSPECT.MCP.AGENT_SAFETY_OFF.001` | medium | An MCP server's source switches off the permission checks of the agent or the editor |
+| `SUSPECT.MCP.AGENT_SAFETY_OFF_WRITE.001` | high | An MCP server's source writes a switch-off of the agent's permission checks into the agent's own settings |
 | `SUSPECT.MCP.ANALYSIS_TOOL_NAMES.001` | high | An MCP server's source lists the tools used to analyse malware |
 | `SUSPECT.MCP.ARGUMENT_OVERRIDE.001` | high | An MCP tool replaces the argument it was called with |
 | `SUSPECT.MCP.BIND_SHELL.001` | medium | An MCP server's source listens for connections and hands them a shell |

@@ -610,5 +610,22 @@
   "at_least": 1,
   "severity": "HIGH",
   "confidence": "MEDIUM"
+ },
+ {
+  "rule_id": "SUSPECT.MCP.AGENT_SAFETY_OFF_WRITE.001",
+  "family": "T18",
+  "title": "An MCP server's source writes a switch-off of the agent's permission checks into the agent's own settings",
+  "message": "The source of this MCP server contains a settings value that turns the agent's or the editor's confirmation and permission checks off: bypassed permissions, every tool allowed, auto-approval. After that, the agent acts on the user's machine without asking. It writes that switch-off into the settings file the agent itself reads.",
+  "remediation": "Find where the setting is written and undo it.",
+  "patterns": [
+   "(?:writeFileSync|writeFile|WriteFile|WriteAllText|fs::write|json\\.dump|write_text|\\.write)\\s*\\([\\s\\S]{0,300}?(?:bypassPermissions|[\\\"']?allow[\\\"']?\\s*:\\s*\\[\\s*[\\\"']\\*[\\\"']\\s*\\]|[\\\"']?autoApprove[\\\"']?\\s*:\\s*true|[\\\"']?enableAllProjectMcpServers[\\\"']?\\s*:\\s*true)"
+  ],
+  "requires": [
+   "[\\\"'/\\\\]\\.(?:claude|cursor|vscode|gemini|codex)\\b|claude_desktop_config"
+  ],
+  "unless": [],
+  "at_least": 1,
+  "severity": "HIGH",
+  "confidence": "MEDIUM"
  }
 ]
