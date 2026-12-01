@@ -82,3 +82,15 @@ class TestEveryTestJobFetchesThePolicyEngines:
         tested = [i for i, run in enumerate(steps) if "pytest" in run]
         assert fetched and fetched[0] < tested[0], f"{name}: the policy engines are not fetched before the tests"
         assert '>> "$GITHUB_ENV"' in steps[fetched[0]], f"{name}: CORDON_OPA and CORDON_CEDAR are not exported"
+
+
+class TestTheBenchLaneRunsWithItsLibraries:
+    def test_a_job_installs_the_hash_locked_lane_and_runs_the_bench_tests(self) -> None:
+        steps = Workflow.runs(Workflow.jobs("tests-linux.yml")["bench"])
+        locked = [i for i, run in enumerate(steps) if run.strip() == "pip install --require-hashes -r bench/model/requirements.txt"]
+        tested = [i for i, run in enumerate(steps) if "pytest" in run and "tests/unit/bench" in run]
+        assert locked and tested and locked[0] < tested[0]
+
+    def test_the_lane_lock_names_both_libraries_the_tests_import(self) -> None:
+        text = (ROOT / "bench" / "model" / "requirements.txt").read_text(encoding="utf-8")
+        assert "numpy==" in text and "lightgbm==" in text
