@@ -19,12 +19,12 @@ import pytest
 
 from cordon_scanner.intel.advisories import osv_import
 from cordon_scanner.intel.advisories.advisories import (
-from support import Private
     DIGESTS_NAME,
     Advisory,
     AdvisoryFiles,
     DatabaseMeta,
 )
+from support import Private
 
 
 class OsvImportHelpers:
