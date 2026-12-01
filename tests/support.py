@@ -242,6 +242,15 @@ class Private:
         found = path.stat().st_mode
         return found & 0o777 == mode if mode is not None else found & 0o077 == 0
 
+    @staticmethod
+    def closed_to_writers(path: Path) -> bool:
+        """Nobody but the owner can write `path`: no group or world write bit on POSIX; on Windows the file's ACL, as in `holds`."""
+        if os.name == "nt":
+            from cordon_scanner.foundation.files.ownership import Ownership
+
+            return bool(Ownership.windows_private(path))  # type: ignore[attr-defined]
+        return path.stat().st_mode & 0o022 == 0
+
 
 requires_symlinks = pytest.mark.skipif(
     not Probes.symlinks_work(),

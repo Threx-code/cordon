@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import sys
 from pathlib import Path
 
@@ -145,17 +146,25 @@ class TestPaths:
         monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path))
         assert StatePaths.default_cache_dir() == tmp_path / "chosen"
 
-    @pytest.mark.skipif(sys.platform == "win32", reason="no passwd database")
     @pytest.mark.parametrize("failure", [KeyError("uid"), OSError("no database")])
     def test_a_uid_with_no_account_entry_falls_back_to_the_home_directory(
         self, monkeypatch: pytest.MonkeyPatch, failure: Exception
     ) -> None:
-        pwd = pytest.importorskip("pwd")
+        """The account store as a stand-in module, so the same fallback is read where there is no passwd database (Windows)."""
+        import sys
+        from types import SimpleNamespace
 
         def missing(uid: int) -> object:
             raise failure
 
-        monkeypatch.setattr(pwd, "getpwuid", missing)
+        monkeypatch.setitem(sys.modules, "pwd", SimpleNamespace(getpwuid=missing))
+        monkeypatch.setattr(os, "getuid", lambda: 1000, raising=False)
+        assert StatePaths._home() == Path.home()
+
+    def test_where_there_is_no_account_store_at_all_the_home_directory_is_used(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        import sys
+
+        monkeypatch.setitem(sys.modules, "pwd", None)  # `import pwd` raises ImportError, as on Windows
         assert StatePaths._home() == Path.home()
 
 

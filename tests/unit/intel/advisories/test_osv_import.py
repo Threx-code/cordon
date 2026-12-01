@@ -12,7 +12,6 @@ from __future__ import annotations
 
 import gzip
 import json
-import os
 from pathlib import Path
 from typing import Any, ClassVar
 
@@ -20,6 +19,7 @@ import pytest
 
 from cordon_scanner.intel.advisories import osv_import
 from cordon_scanner.intel.advisories.advisories import (
+from support import Private
     DIGESTS_NAME,
     Advisory,
     AdvisoryFiles,
@@ -497,14 +497,11 @@ class TestWriteOutput:
         assert meta["record_count"] == 1
         assert meta["sources"]
 
-    @pytest.mark.skipif(os.name == "nt", reason="POSIX permission bits")
     def test_written_files_are_not_group_or_world_writable(self, tmp_path: Path) -> None:
         """Not a secrecy requirement -- this is public OSV data -- but a
         different local user on a shared machine must not be able to plant
         or tamper with a file this project later reads back and trusts. Same
         reasoning `ScanCache`'s own key file uses, applied here."""
-        import stat
-
         advisory = Advisory(
             ecosystem="npm",
             name="left-pad",
@@ -518,9 +515,7 @@ class TestWriteOutput:
         osv_import.OsvImport.write_output(result, tmp_path)
 
         for path in (tmp_path / "advisories-npm.json.gz", tmp_path / "advisories-meta.json"):
-            mode = stat.S_IMODE(path.stat().st_mode)
-            assert not (mode & stat.S_IWGRP), f"{path} is group-writable: {oct(mode)}"
-            assert not (mode & stat.S_IWOTH), f"{path} is world-writable: {oct(mode)}"
+            assert Private.closed_to_writers(path), f"{path} can be written by someone else"
 
     def test_a_resync_overwrites_rather_than_failing_on_an_existing_file(
         self, tmp_path: Path
