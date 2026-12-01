@@ -33,7 +33,7 @@ class TestEveryTestJobBuildsTheNativeMatcher:
     @pytest.mark.parametrize("name", PLATFORMS)
     def test_the_matrix_job_builds_it_before_it_runs_a_test(self, name: str) -> None:
         steps = Workflow.runs(Workflow.jobs(name)["test"])
-        built = [i for i, run in enumerate(steps) if run.strip() == BUILD]
+        built = [i for i, run in enumerate(steps) if run.strip().splitlines()[-1].strip() == BUILD]
         tested = [i for i, run in enumerate(steps) if "pytest" in run]
         assert built, f"{name}: the test job does not build the native matcher"
         assert tested and built[0] < tested[0], (
@@ -46,6 +46,15 @@ class TestEveryTestJobBuildsTheNativeMatcher:
         assert 'CORDON_BUILD_NATIVE"] = "require"' in text, (
             "a missing compiler must fail the build, not skip the tests"
         )
+
+
+class TestTheWindowsBuildHasMsvcs:
+    def test_the_windows_job_loads_visual_studios_environment_in_the_step_that_builds(self) -> None:
+        steps = [s for s in Workflow.jobs("tests-windows.yml")["test"]["steps"] if "run" in s]
+        build = next(s for s in steps if s["run"].strip().splitlines()[-1].strip() == BUILD)
+        assert build.get("shell") == "cmd"
+        assert "vcvars64.bat" in build["run"] and "vswhere.exe" in build["run"]
+        assert build["run"].index("vcvars64.bat") < build["run"].index(BUILD)
 
 
 class TestThePureMatcherHasAJobOnEveryPlatform:

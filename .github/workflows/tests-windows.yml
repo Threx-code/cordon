@@ -63,7 +63,13 @@ jobs:
       - run: pip install --require-hashes -r ci/dev-requirements.txt && pip install --no-deps -e .
       # The native matcher is compiled into the tree, so the tests that need it run here (an editable install builds none)
       # and fail, not skip, when it is not built. The pure matcher has its own job below, on every platform.
-      - run: python scripts/build/native_in_place.py
+      - name: Build the native matcher with MSVC
+        # The runner's own Visual Studio, found by its own locator, as native-wheels.yml finds it: the build needs its environment.
+        shell: cmd
+        run: |
+          for /f "usebackq delims=" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath`) do call "%%i\VC\Auxiliary\Build\vcvars64.bat"
+          if errorlevel 1 exit /b 1
+          python scripts/build/native_in_place.py
       # OPA and Cedar, each held to its pinned SHA-256 (ci/policy-engines.json, one pin per platform): the export tests run
       # them, and fail, not skip, when a program is missing or is not the pinned one.
       - name: Fetch the policy engines
