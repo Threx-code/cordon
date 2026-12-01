@@ -122,8 +122,6 @@ class TestTheWalkIsTheTreesOnce:
         import ast
         import warnings
 
-        import pytest
-
         tree = PythonSyntax.parse(self.SOURCE + "S = 'text'\nN = 3\n")
         with warnings.catch_warnings():
             warnings.simplefilter("ignore", DeprecationWarning)

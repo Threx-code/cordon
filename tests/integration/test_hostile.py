@@ -18,7 +18,6 @@ and shipping one in a security tool's own tree is a poor way to build trust.
 from __future__ import annotations
 
 import io
-import sys
 import tarfile
 import time
 import zipfile

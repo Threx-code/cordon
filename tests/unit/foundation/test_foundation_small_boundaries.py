@@ -151,7 +151,6 @@ class TestPaths:
         self, monkeypatch: pytest.MonkeyPatch, failure: Exception
     ) -> None:
         """The account store as a stand-in module, so the same fallback is read where there is no passwd database (Windows)."""
-        import sys
         from types import SimpleNamespace
 
         def missing(uid: int) -> object:
@@ -164,7 +163,6 @@ class TestPaths:
     def test_where_there_is_no_account_store_at_all_the_home_directory_is_used(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        import sys
 
         monkeypatch.setitem(
             sys.modules, "pwd", None

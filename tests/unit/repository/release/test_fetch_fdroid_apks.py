@@ -9,6 +9,7 @@ from __future__ import annotations
 import hashlib
 import importlib.util
 import io
+import re
 import sys
 import urllib.request
 from pathlib import Path
@@ -104,7 +105,7 @@ class TestARowThatAsksForAnotherPlace:
     )
     def test_only_the_f_droid_repository_is_fetched(self, tmp_path, source) -> None:
         table = Table.write(tmp_path, ("a.apk", b"x", source, "GPL-3.0-only"))
-        with pytest.raises(Mismatch, match="not https://f-droid.org/repo/"):
+        with pytest.raises(Mismatch, match=re.escape("not https://f-droid.org/repo/")):
             Apps.rows(table)
 
     def test_a_name_that_climbs_out_of_the_folder_is_refused(self, tmp_path) -> None:

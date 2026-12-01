@@ -122,15 +122,15 @@ class TestSpill:
         calls: list[str] = []
 
         class Kernel:
-            def OpenProcess(self, access: int, inherit: bool, pid: int) -> int:  # noqa: N802
+            def OpenProcess(self, access: int, inherit: bool, pid: int) -> int:
                 calls.append("open")
                 return opened
 
-            def GetExitCodeProcess(self, handle: int, ref: Any) -> int:  # noqa: N802
+            def GetExitCodeProcess(self, handle: int, ref: Any) -> int:
                 ref._obj.value = 259 if still_active else 0
                 return 1 if asked else 0
 
-            def CloseHandle(self, handle: int) -> int:  # noqa: N802
+            def CloseHandle(self, handle: int) -> int:
                 calls.append("close")
                 return 1
 
