@@ -21,10 +21,26 @@ each, so closing a gap is noticed.
 
 from __future__ import annotations
 
+import base64
 from dataclasses import dataclass
+from pathlib import Path
 from typing import ClassVar, Final
 
 SH: Final = ("sh", "-c")
+
+
+class Lock:
+    """A tool installed by hash: the closure of its dependencies, every file hash pinned, in `locks/<name>.txt`."""
+
+    @staticmethod
+    def install(name: str) -> str:
+        """The prep command: the lock is written inside the container and pip refuses any file whose hash is not in it."""
+        text = (Path(__file__).parent / "locks" / f"{name}.txt").read_text(encoding="utf-8")
+        encoded = base64.b64encode(text.encode()).decode()
+        return (
+            f"echo {encoded} | base64 -d > /tmp/lock.txt && "
+            "pip install --no-cache-dir --require-hashes --no-deps -r /tmp/lock.txt && rm /tmp/lock.txt"
+        )
 
 
 @dataclass(frozen=True)
@@ -314,7 +330,7 @@ done"""
         "conan": Run(
             image="python@sha256:44cf1793efa7c7a476bb0f2cff81443f4a072c90c1cb127e2924933daa3e8c64",
             runtime="python3",
-            prep=("pip install --no-cache-dir conan==2.34.0",),
+            prep=(Lock.install("conan"),),
             env=(("HOME", "/work"), ("CONAN_HOME", "/work/conan")),
             install=(
                 *SH,
@@ -323,14 +339,14 @@ done"""
                 "{artifact}",
             ),
             toolchain=frozenset({"center2.conan.io", "center.conan.io"}),
-            gaps=("conan is pinned by version, not by hash",),
         ),
         "vcpkg": Run(
             image="gcc@sha256:5e927c284bf55a7dc796262e311a0703344f62f41f5621eb56843111b1d37e15",
             prep=(
                 "apt-get update && apt-get install -y --no-install-recommends git curl zip unzip tar cmake ninja-build"
-                " pkg-config ca-certificates && git clone --depth 1 --branch 2024.11.16 https://github.com/microsoft/vcpkg"
-                " /opt/vcpkg && VCPKG_FORCE_SYSTEM_BINARIES=1 VCPKG_DISABLE_METRICS=1 /opt/vcpkg/bootstrap-vcpkg.sh"
+                " pkg-config ca-certificates && git init -q /opt/vcpkg && cd /opt/vcpkg"
+                " && git fetch -q --depth 1 https://github.com/microsoft/vcpkg b2cb0da531c2f1f740045bfe7c4dac59f0b2b69c"
+                " && git checkout -q FETCH_HEAD && VCPKG_FORCE_SYSTEM_BINARIES=1 VCPKG_DISABLE_METRICS=1 /opt/vcpkg/bootstrap-vcpkg.sh"
                 " -disableMetrics && chmod -R a+rX /opt/vcpkg",
             ),
             env=(
@@ -350,7 +366,6 @@ done"""
                 "{artifact}",
             ),
             toolchain=frozenset({"github.com", "raw.githubusercontent.com"}),
-            gaps=("the vcpkg checkout is pinned by tag, not by commit",),
         ),
         "nix": Run(
             image="nixos/nix@sha256:a09d508c2e46d3a4c7205ff3fa0d506d626a5a966c31e879df7efe737e22f003",
@@ -468,7 +483,7 @@ done"""
         "ansible": Run(
             image="python@sha256:44cf1793efa7c7a476bb0f2cff81443f4a072c90c1cb127e2924933daa3e8c64",
             runtime="python3",
-            prep=("pip install --no-cache-dir ansible-core==2.21.6",),
+            prep=(Lock.install("ansible-core"),),
             env=(
                 ("HOME", "/work"),
                 ("ANSIBLE_HOME", "/work/ans"),
@@ -484,10 +499,7 @@ done"""
             ),
             first_use=(*SH, ANSIBLE_MODULES),
             toolchain=frozenset({"galaxy.ansible.com"}),
-            gaps=(
-                "every module runs with no arguments",
-                "ansible-core is pinned by version, not by hash",
-            ),
+            gaps=("every module runs with no arguments",),
         ),
         "actions": Run(
             image="node@sha256:2cf067cfed83d5ea958367df9f966191a942351a2df77d6f0193e162b5febfc0",

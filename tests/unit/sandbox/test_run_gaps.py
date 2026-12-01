@@ -32,8 +32,6 @@ GAPS: dict[str, tuple[str, ...]] = {
     "swift": (
         "a manifest that starts a child with Foundation's Process hangs the evaluation: only system() children run",
     ),
-    "conan": ("conan is pinned by version, not by hash",),
-    "vcpkg": ("the vcpkg checkout is pinned by tag, not by commit",),
     "nix": (
         "the build runs with the Nix sandbox off: the container is the boundary, not Nix's own",
     ),
@@ -45,7 +43,6 @@ GAPS: dict[str, tuple[str, ...]] = {
     "helm": ("a hook's command runs in this shell, not in the hook's own image",),
     "ansible": (
         "every module runs with no arguments",
-        "ansible-core is pinned by version, not by hash",
     ),
     "actions": ("an action that runs a container image runs its entrypoint script, not its image",),
     "image": (
