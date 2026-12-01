@@ -15,7 +15,6 @@ import pytest
 from cordon_scanner import Scanner
 from cordon_scanner.detect.binary import clamav
 from cordon_scanner.foundation.config.settings import Config
-from support import requires_posix_calls
 
 MARKER = b"cordon-clamav-test-marker"
 
@@ -230,9 +229,10 @@ class TestConnectionEdges:
         with pytest.raises(clamav.ClamdError, match=f"127.0.0.1:{port} could not be reached"):
             clamav.Clamd.connect(f"tcp://127.0.0.1:{port}")
 
-    @requires_posix_calls
-    def test_a_missing_unix_socket_is_said_unreachable(self, tmp_path) -> None:
-        with pytest.raises(clamav.ClamdError, match="could not be reached"):
+    def test_a_missing_unix_socket_is_said_unreachable_where_there_are_unix_sockets(self, tmp_path) -> None:
+        """Where the platform has no Unix sockets (Windows) a socket path is refused with what to use instead."""
+        wanted = "could not be reached" if hasattr(socket, "AF_UNIX") else "Unix sockets are not available here"
+        with pytest.raises(clamav.ClamdError, match=wanted):
             clamav.Clamd.connect(str(tmp_path / "absent.sock"))
 
     def test_a_reply_past_its_bound_is_cut(self) -> None:

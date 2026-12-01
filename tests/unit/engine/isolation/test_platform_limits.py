@@ -15,7 +15,6 @@ from cordon_scanner.engine.isolation.platform_limits import (
     Footprint,
     JobLimits,
 )
-from support import requires_posix_calls
 
 
 class FakeFunction:
@@ -166,8 +165,8 @@ class TestAJobForTheWorker:
         }
         return FakeLibrary(**{**defaults, **behaviour})
 
-    @requires_posix_calls
-    def test_off_windows_nothing_is_applied(self) -> None:
+    def test_off_windows_nothing_is_applied(self, monkeypatch) -> None:
+        monkeypatch.setattr(platform_limits, "os", types.SimpleNamespace(name="posix"))
         assert JobLimits.apply(1 << 30) is False
 
     def test_the_memory_limit_is_what_is_committed_now_plus_the_budget(self, monkeypatch) -> None:

@@ -22,7 +22,7 @@ from cordon_scanner.foundation.config.settings import Config
 from cordon_scanner.foundation.content import FileContent
 from cordon_scanner.foundation.limits import Limits
 from kits.paddedkit import PAD, PaddedKit
-from support import requires_forked_workers, requires_posix_calls
+from support import requires_forked_workers
 
 INJECTION = "SUSPECT.BINARY.PROCESS_INJECTION.001"
 
@@ -190,12 +190,26 @@ class TestWhereTheWholeCopyComesFrom:
         assert whole.data is content.raw and "could not be reached on disk" in whole.gap
 
 
-class TestTheHeadroom:
-    @requires_posix_calls
-    def test_an_address_space_limit_counts_against_what_is_used(self, monkeypatch) -> None:
-        import resource
+class Rlimits:
+    """The `resource` module as the address-space limit is read through it, put in place of the real one: Windows has none,
+    and what the product does with a limit is the same where one exists."""
 
-        monkeypatch.setattr(resource, "getrlimit", lambda which: (1 << 40, resource.RLIM_INFINITY))
+    INFINITY = -1
+
+    @staticmethod
+    def install(monkeypatch: pytest.MonkeyPatch, soft: int) -> None:
+        import sys
+        from types import SimpleNamespace
+
+        fake = SimpleNamespace(
+            RLIMIT_AS=9, RLIM_INFINITY=Rlimits.INFINITY, getrlimit=lambda which: (soft, Rlimits.INFINITY)
+        )
+        monkeypatch.setitem(sys.modules, "resource", fake)
+
+
+class TestTheHeadroom:
+    def test_an_address_space_limit_counts_against_what_is_used(self, monkeypatch) -> None:
+        Rlimits.install(monkeypatch, 1 << 40)
         monkeypatch.setattr(WholeBytes, "_address_space", staticmethod(lambda: 1 << 30))
         room = WholeBytes.headroom()
         assert room is not None and room <= (1 << 40) - (1 << 30)
@@ -230,13 +244,8 @@ class TestTheContainerMemoryLimit:
 
     @staticmethod
     def unlimited_address_space(monkeypatch: pytest.MonkeyPatch) -> None:
-        import resource
+        Rlimits.install(monkeypatch, Rlimits.INFINITY)
 
-        monkeypatch.setattr(
-            resource, "getrlimit", lambda which: (resource.RLIM_INFINITY, resource.RLIM_INFINITY)
-        )
-
-    @requires_posix_calls
     def test_a_limit_less_what_is_in_use_is_the_headroom(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
@@ -248,7 +257,6 @@ class TestTheContainerMemoryLimit:
         monkeypatch.setattr(whole_bytes, "Path", self.Cgroup)
         assert WholeBytes.headroom() == 786432
 
-    @requires_posix_calls
     def test_a_container_with_no_limit_has_no_headroom_to_report(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
