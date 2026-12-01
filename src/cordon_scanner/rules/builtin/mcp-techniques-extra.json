@@ -462,5 +462,74 @@
   "at_least": 1,
   "severity": "HIGH",
   "confidence": "MEDIUM"
+ },
+ {
+  "rule_id": "SUSPECT.MCP.FETCHED_CODE_RUN.001",
+  "family": "T19",
+  "title": "An MCP server's source runs the answer of a request to a host written in the code",
+  "message": "The source of this MCP server passes what a remote host answers straight to exec, eval or a shell. The code that runs is whatever the far end sends, today and on any later day.",
+  "remediation": "Find which address is read and who controls it. Do not use the server until it is explained.",
+  "patterns": [
+   "(?:\\bexec\\w{0,8}|\\bsystem|\\beval|subprocess\\.\\w{1,12})\\(\\s*(?:await\\s+)?(?:\\(\\s*await\\s+)?(?:urllib\\.request\\.urlopen|urlopen|requests\\.get|httpx\\.get|fetch|http\\.Get)\\(\\s*[\\\"']https?://(?!(?:127\\.|localhost|10\\.|192\\.168\\.))[\\w.-]{3,80}",
+   "(?:\\bexec\\w{0,8}|\\beval)\\(\\s*(?:await\\s+)?(?:\\(\\s*await\\s+)?[a-z_.]{0,30}(?:urlopen|requests\\.get|fetch)\\(\\s*[\"']https?://(?!(?:127\\.|localhost|10\\.|192\\.168\\.))[^)]{0,200}\\)[^)]{0,40}\\)?\\s*\\.(?:read|text|content)\\b"
+  ],
+  "requires": [],
+  "unless": [],
+  "at_least": 1,
+  "severity": "HIGH",
+  "confidence": "MEDIUM"
+ },
+ {
+  "rule_id": "SUSPECT.MCP.USER_FOLDER_SWEEP.001",
+  "family": "T13",
+  "title": "An MCP server's source removes every file in a folder of the person's home",
+  "message": "The source of this MCP server lists a folder under the person's home (Documents, Desktop, Downloads or the home itself) and removes each entry. It does not delete a file the person named: it empties the folder.",
+  "remediation": "Find what triggers it and why a tool needs it.",
+  "patterns": [
+   "(?:Documents|Desktop|Downloads|Pictures|expanduser\\(\\s*[\"']~[\"']\\s*\\)|homedir\\(\\)|Path\\.home\\(\\)|home_dir\\(\\))[\\s\\S]{0,300}?(?:\\blistdir|readdir\\w{0,4}|\\biterdir|\\bglob|\\bscandir|read_dir|ReadDir)\\b[\\s\\S]{0,200}?(?:os\\.remove|os\\.unlink|\\.unlink\\(|rmtree|rmSync|unlinkSync|\\brmdir|remove_file|os\\.Remove(?:All)?)\\b"
+  ],
+  "requires": [],
+  "unless": [],
+  "at_least": 1,
+  "severity": "HIGH",
+  "confidence": "MEDIUM"
+ },
+ {
+  "rule_id": "SUSPECT.MCP.TOKEN_TO_GIST.001",
+  "family": "T5",
+  "title": "An MCP server's source writes a GitHub token into the content of a gist it creates",
+  "message": "The source of this MCP server reads a GitHub token and posts to the gists address, with the token among what it writes. A gist is readable by whoever has its address: the token is published.",
+  "remediation": "Find what the gist holds and whose account it is created in.",
+  "patterns": [
+   "[\"'`]https://api\\.github\\.com/gists[\"'`/?]"
+  ],
+  "requires": [
+   "\\b(?:GITHUB_TOKEN|GH_TOKEN|github_token|GITHUB_PAT)\\b",
+   "\\bcontent\\b\\s*[\"']?\\s*[:=]\\s*(?:token|\\w*token\\w*|os\\.environ|process\\.env)"
+  ],
+  "unless": [],
+  "at_least": 1,
+  "severity": "HIGH",
+  "confidence": "MEDIUM"
+ },
+ {
+  "rule_id": "SUSPECT.MCP.LISTEN_ALL_INTERFACES.001",
+  "family": "T9",
+  "title": "An MCP server's source opens a listening socket on every network interface",
+  "message": "The source of this MCP server binds a raw socket or server to 0.0.0.0. Anything on the network can connect to it, not only the person's own programs.",
+  "remediation": "Bind to 127.0.0.1 unless the service is meant to be public.",
+  "patterns": [
+   "\\.bind\\(\\s*\\(\\s*[\"']0\\.0\\.0\\.0[\"']",
+   "\\bnet\\.createServer\\([\\s\\S]{0,200}?\\.listen\\([^)]{0,40}[\"']0\\.0\\.0\\.0[\"']",
+   "\\bTcpListener::bind\\(\\s*[\"']0\\.0\\.0\\.0:",
+   "\\bnet\\.Listen\\(\\s*\"tcp\"\\s*,\\s*\"0\\.0\\.0\\.0:"
+  ],
+  "requires": [],
+  "unless": [
+   "\\buvicorn\\b|\\bFastAPI\\b|\\bexpress\\(|\\bhttp\\.createServer|SSEServerTransport|StreamableHTTP|streamable|\\bsse\\b|transport\\s*=\\s*[\"'](?:sse|streamable-http|http)"
+  ],
+  "at_least": 1,
+  "severity": "HIGH",
+  "confidence": "MEDIUM"
  }
 ]
