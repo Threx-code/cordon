@@ -57,3 +57,17 @@ class TestThePureMatcherHasAJobOnEveryPlatform:
         coverage = Workflow.jobs("tests-linux.yml")["coverage"]
         assert set(coverage["needs"]) == {"test", "pure-part"}
         assert any('-eq 5' in run for run in Workflow.runs(coverage))
+
+
+class TestTheWheelJobsRunFromACheckout:
+    """An installed wheel does not ship the C source; the tests that read it take it from the checkout they run in."""
+
+    def test_every_wheel_job_checks_the_repository_out_before_it_runs_pytest(self) -> None:
+        for name, job in Workflow.jobs("native-wheels.yml").items():
+            steps = job["steps"]
+            checked = [i for i, step in enumerate(steps) if str(step.get("uses", "")).startswith("actions/checkout@")]
+            tested = [i for i, step in enumerate(steps) if "pytest" in step.get("run", "")]
+            assert checked and tested and checked[0] < tested[0], f"native-wheels.yml: {name} runs pytest without a checkout"
+
+    def test_the_source_the_tests_read_is_in_the_checkout(self) -> None:
+        assert (ROOT / "src" / "cordon_scanner" / "_native" / "anchors.c").is_file()
