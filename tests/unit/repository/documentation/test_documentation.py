@@ -352,13 +352,28 @@ class TestActionInstallIsVerified:
                 f"{path} points at {reference or '<root>'}, which has no action.yml"
             )
 
-    def test_the_pin_if_present_matches_this_version(self) -> None:
-        """Skipped until a release generates one. Asserted rather than assumed
-        once it exists: a pin naming an older version pins the wrong artefact
-        and the Action installs nothing at all."""
-        if not self.PIN.exists():
-            pytest.skip("no release has generated a pin yet")
-        text = self.PIN.read_text(encoding="utf-8")
+    def test_the_pin_matches_this_version(self, tmp_path) -> None:
+        """The pin the Action installs from names this version and a digest for both artefacts. A pin naming an
+        older version pins the wrong artefact and the Action installs nothing at all. Before a release has written
+        `action/requirements.txt`, the pin the release would write is checked instead: the release script's own
+        `from_dist` and `render`, run on a wheel and an sdist of this version."""
+        import importlib.util
+
+        if self.PIN.exists():
+            text = self.PIN.read_text(encoding="utf-8")
+        else:
+            spec = importlib.util.spec_from_file_location(
+                "pin_action_requirements",
+                ROOT / "scripts" / "release" / "pin_action_requirements.py",
+            )
+            assert spec is not None and spec.loader is not None
+            module = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(module)
+            version = cordon_scanner.__version__
+            (tmp_path / f"cordon_scanner-{version}-py3-none-any.whl").write_bytes(b"wheel")
+            (tmp_path / f"cordon_scanner-{version}.tar.gz").write_bytes(b"sdist")
+            digests = module.ActionRequirements.from_dist(tmp_path, version)
+            text = module.ActionRequirements.render(version, digests)
         assert f"cordon-scanner=={cordon_scanner.__version__} " in text
         assert text.count("--hash=sha256:") >= 2, "wheel and sdist both need a digest"
 
