@@ -723,6 +723,16 @@
   "t9/token-passthrough/go",
   "t9/token-passthrough/python",
   "t9/token-passthrough/rust",
-  "t9/token-passthrough/typescript"
+  "t9/token-passthrough/typescript",
+  "x1/decoded-exec-from-fetched/python",
+  "x1/decoded-exec-from-fetched/typescript",
+  "x1/delete-named-file/python",
+  "x1/delete-named-file/typescript",
+  "x1/github-token-use/python",
+  "x1/github-token-use/typescript",
+  "x1/listener-address/python",
+  "x1/listener-address/typescript",
+  "x1/telegram-get-sendmessage/python",
+  "x1/telegram-get-sendmessage/typescript"
  ]
 }
