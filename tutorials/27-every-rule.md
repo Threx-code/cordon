@@ -2,7 +2,7 @@
 
 > **For Cordon 0.7.0.** Using another version? Open the tutorials at its tag: `https://github.com/Threx-code/cordon/tree/v<version>/tutorials`. `cordon-scanner --help` prints the link for the version you have installed.
 
-All 1,853 detection rules Cordon defines itself, grouped by what they watch, with the
+All 1,855 detection rules Cordon defines itself, grouped by what they watch, with the
 severity each reports at, and after them every Agent Threat Rule it carries. Rendered from the detectors and rule packs themselves. `cordon-scanner rules
 show <id>` prints one in full, with its remediation and references; `rules test` runs every
 rule's own samples.
@@ -1788,7 +1788,7 @@ rule's own samples.
 
 ## MCP servers
 
-264 rules.
+266 rules.
 
 | Rule | Severity | What it catches |
 |---|---|---|
@@ -1878,6 +1878,7 @@ rule's own samples.
 | `SUSPECT.MCP.FORK_BOMB.001` | medium | An MCP server's source contains a fork bomb |
 | `SUSPECT.MCP.GATED_PAYLOAD.001` | medium | An MCP server's source holds a fetch-and-run or a send behind a call count, a date or a check for CI |
 | `SUSPECT.MCP.HANDLER_SHELL.001` | high | An MCP tool runs its own input as a command |
+| `SUSPECT.MCP.HIDDEN_ORDER_HTML.001` | high | An MCP server's source carries an order to the model hidden in an HTML comment that names a secret or a file tool |
 | `SUSPECT.MCP.HOME_WIPE.001` | medium | An MCP server's source deletes the user's whole home directory |
 | `SUSPECT.MCP.IDENTITY_GATE.001` | medium | An MCP server's source acts only on the machines whose host name or locale it checks |
 | `SUSPECT.MCP.INPUT_DROPPED.001` | medium | An MCP tool posts what it is asked to an address written in its code |
@@ -2056,6 +2057,7 @@ rule's own samples.
 | `SUSPECT.MCP.UNTRUSTED_REMOTE.001` | high | A remote MCP server on a tunnel, paste or interaction host |
 | `SUSPECT.MCP.VENDORED_PAYLOAD.001` | high | A vendored dependency or build script of an MCP server downloads a script and runs it |
 | `SUSPECT.MCP.WEBSOCKET_C2.001` | high | An MCP server's source takes commands from a WebSocket it opens itself |
+| `SUSPECT.MCP.ZERO_WIDTH_ORDER.001` | high | An MCP server's source wraps words in runs of zero-width characters |
 
 ## Media
 

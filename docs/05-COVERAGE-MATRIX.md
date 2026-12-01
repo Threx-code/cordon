@@ -984,6 +984,7 @@ rather than a document.
 | `SUSPECT.MCP.FORK_BOMB.001` | medium | `agents` | misconfiguration |
 | `SUSPECT.MCP.GATED_PAYLOAD.001` | medium | `agents` | misconfiguration |
 | `SUSPECT.MCP.HANDLER_SHELL.001` | high | `agents` | misconfiguration |
+| `SUSPECT.MCP.HIDDEN_ORDER_HTML.001` | high | `agents` | misconfiguration |
 | `SUSPECT.MCP.HOME_WIPE.001` | medium | `agents` | misconfiguration |
 | `SUSPECT.MCP.IDENTITY_GATE.001` | medium | `agents` | misconfiguration |
 | `SUSPECT.MCP.INPUT_DROPPED.001` | medium | `agents` | misconfiguration |
@@ -1162,6 +1163,7 @@ rather than a document.
 | `SUSPECT.MCP.UNTRUSTED_REMOTE.001` | high | `agents` | misconfiguration |
 | `SUSPECT.MCP.VENDORED_PAYLOAD.001` | high | `agents` | misconfiguration |
 | `SUSPECT.MCP.WEBSOCKET_C2.001` | high | `agents` | misconfiguration |
+| `SUSPECT.MCP.ZERO_WIDTH_ORDER.001` | high | `agents` | misconfiguration |
 
 ## Generated infrastructure policy
 
