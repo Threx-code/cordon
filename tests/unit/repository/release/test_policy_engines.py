@@ -255,7 +255,7 @@ class TestEveryPlatformHasItsOwnPin:
                 "program": "cedar.exe",
             }
         }
-        pins["opa"]["platforms"] = {"windows-x86_64": pins["opa"]}
+        pins["opa"]["platforms"] = {"windows-x86_64": dict(pins["opa"])}
         served = {
             pins["opa"]["url"]: b"opa",
             pins["cedar"]["platforms"]["windows-x86_64"]["url"]: b"not the pinned zip",
