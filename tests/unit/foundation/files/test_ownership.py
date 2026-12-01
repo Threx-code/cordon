@@ -12,24 +12,53 @@ from pathlib import Path
 import pytest
 
 from cordon_scanner.foundation.files.ownership import Ownership
+from support import Private
 
 
-@pytest.mark.skipif(os.name == "nt", reason="POSIX mode bits")
-class TestOnPosix:
+class TestOnThisPlatform:
     @pytest.mark.parametrize(
         ("mode", "private", "closed_to_writers"),
         [(0o600, True, True), (0o644, False, True), (0o666, False, False), (0o620, False, False)],
     )
-    def test_the_mode_decides(
+    def test_the_modes_contract_is_this_platforms(
         self, tmp_path: Path, mode: int, private: bool, closed_to_writers: bool
     ) -> None:
+        """POSIX: the mode bits decide. Windows: `chmod` only toggles the read-only flag and the profile ACL is trusted, so
+        every mode reads as private and closed to writers."""
         file = tmp_path / "entry"
         file.write_bytes(b"x")
         file.chmod(mode)
         st = file.stat()
         assert Ownership.mine(st)
-        assert Ownership.private(st) is private
-        assert Ownership.others_cannot_write(st) is closed_to_writers
+        if os.name == "nt":
+            assert Ownership.private(st) and Ownership.others_cannot_write(st)
+        else:
+            assert Ownership.private(st) is private
+            assert Ownership.others_cannot_write(st) is closed_to_writers
+
+
+class TestPrivateAsTheTestsAskIt:
+    def test_the_owner_only_bits_hold_on_posix_and_a_loose_file_does_not(self, tmp_path: Path) -> None:
+        tight, loose = tmp_path / "tight", tmp_path / "loose"
+        tight.write_bytes(b"x")
+        loose.write_bytes(b"x")
+        tight.chmod(0o600)
+        loose.chmod(0o644)
+        if os.name == "nt":
+            assert Private.holds(tight) and Private.holds(loose)  # inside the profile: its ACL closes both
+        else:
+            assert Private.holds(tight) and Private.holds(tight, 0o600)
+            assert not Private.holds(loose) and not Private.holds(tight, 0o700)
+
+    def test_on_windows_what_holds_is_the_place_inside_the_profile(self, tmp_path: Path, monkeypatch) -> None:
+        profile = tmp_path / "profile"
+        (profile / "AppData").mkdir(parents=True)
+        elsewhere = tmp_path / "shared"
+        elsewhere.mkdir()
+        monkeypatch.setattr(os, "name", "nt")
+        monkeypatch.setenv("USERPROFILE", str(profile))
+        assert Private.holds(profile / "AppData") and Private.holds(profile)
+        assert not Private.holds(elsewhere)
 
 
 class TestAsWindowsSeesIt:

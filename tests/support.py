@@ -26,6 +26,7 @@ asserts its discovery found something whenever the directory exists.
 
 from __future__ import annotations
 
+import os
 import sys
 import tempfile
 from pathlib import Path
@@ -225,6 +226,23 @@ class Probes:
             return (Path(folder) / "link").is_symlink()
 
 
+class Private:
+    """Whether what the product made is closed to other users on this platform.
+
+    POSIX: the owner-only mode bits (`mode` when the exact bits are the claim, else nothing for group and others). Windows: a file's
+    `st_mode` means nothing there (0o666 whatever its ACL says), and the product keeps what it makes inside the user's own profile
+    directory, which its ACL closes to other users (`foundation/files/ownership.py` defers to that), so what is held is the place."""
+
+    @staticmethod
+    def holds(path: Path, mode: int | None = None) -> bool:
+        if os.name == "nt":
+            profile = Path(os.path.realpath(os.environ.get("USERPROFILE") or Path.home()))
+            real = Path(os.path.realpath(path))
+            return real == profile or profile in real.parents
+        found = path.stat().st_mode
+        return found & 0o777 == mode if mode is not None else found & 0o077 == 0
+
+
 requires_symlinks = pytest.mark.skipif(
     not Probes.symlinks_work(),
     reason=(
@@ -260,6 +278,7 @@ __all__ = [
     "MALICIOUS",
     "ROOT",
     "WORKFLOWS",
+    "Private",
     "Probes",
     "Support",
     "requires_case_sensitive_files",

@@ -25,7 +25,7 @@ from cordon_scanner.sources.install.managers.hackage.planner import HackagePlann
 from cordon_scanner.sources.install.managers.hackage.repository import HackageRepository
 from cordon_scanner.sources.install.managers.hackage.trust import HackageTrust, IndexFacts
 from cordon_scanner.sources.install.plan import InstallPlan, InstallRefused, PackageFile
-from support import requires_posix_modes
+from support import Private
 
 NOW = datetime(2026, 11, 27, tzinfo=UTC)
 LATER = "2030-01-01T00:00:00Z"
@@ -489,7 +489,6 @@ class TestTheCachedIndex:
     def facts(self) -> IndexFacts:
         return IndexFacts(len(self.DATA), hashlib.sha256(self.DATA).hexdigest())
 
-    @requires_posix_modes
     def test_the_whole_index_is_fetched_from_the_server_when_none_is_cached(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
@@ -498,7 +497,7 @@ class TestTheCachedIndex:
         path = HackageIndex.current(tmp_path / "cache", self.facts())
         assert path.read_bytes() == self.DATA
         assert opener.requests[0].get_header("Range") == f"bytes=0-{n - 1}"
-        assert path.stat().st_mode & 0o777 == 0o600
+        assert Private.holds(path, 0o600)
 
     def test_a_complete_cache_is_asked_only_for_the_closing_blocks(self, tmp_path: Path) -> None:
         (tmp_path / HackageIndex.FILE).write_bytes(self.DATA)
@@ -552,11 +551,10 @@ class TestTheCachedIndex:
     def test_what_a_tar_ends_in_is_the_two_zero_blocks_hackage_appends_over(self) -> None:
         assert (HackageIndex.BLOCK, HackageIndex.CLOSING) == (512, 1024)
 
-    @requires_posix_modes
     def test_the_cache_folder_is_made_private_with_its_parents(self, tmp_path: Path) -> None:
         folder = tmp_path / "one" / "two"
         HackageIndex.current(folder, self.facts(), lambda start: [self.DATA[start:]])
-        assert folder.stat().st_mode & 0o777 == 0o700
+        assert Private.holds(folder, 0o700)
 
     def test_a_cache_shorter_than_the_closing_blocks_is_fetched_from_the_start(
         self, tmp_path: Path
