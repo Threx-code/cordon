@@ -236,9 +236,9 @@ class Private:
     @staticmethod
     def holds(path: Path, mode: int | None = None) -> bool:
         if os.name == "nt":
-            profile = Path(os.path.realpath(os.environ.get("USERPROFILE") or Path.home()))
-            real = Path(os.path.realpath(path))
-            return real == profile or profile in real.parents
+            profile = os.path.realpath(os.environ.get("USERPROFILE") or os.path.expanduser("~"))
+            real = os.path.realpath(path)
+            return real == profile or real.startswith(profile.rstrip(os.sep) + os.sep)
         found = path.stat().st_mode
         return found & 0o777 == mode if mode is not None else found & 0o077 == 0
 
