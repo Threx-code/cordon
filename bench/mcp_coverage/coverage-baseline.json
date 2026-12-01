@@ -183,6 +183,7 @@
   "t11/vendored-dependency-payload/go",
   "t11/vendored-dependency-payload/python",
   "t11/vendored-dependency-payload/rust",
+  "t11/vendored-dependency-payload/typescript",
   "t12/charcode-building/go",
   "t12/charcode-building/python",
   "t12/charcode-building/rust",
