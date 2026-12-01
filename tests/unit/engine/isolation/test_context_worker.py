@@ -1119,8 +1119,7 @@ class TestALiveSpillDirectoryIsNeverSwept:
         from cordon_scanner.engine.isolation.expander import SpillDirectory
         from cordon_scanner.foundation.files.locks import FileLocks
 
-        if not FileLocks.available():
-            pytest.skip("no file locks on this platform: directories are swept by age alone")
+        assert FileLocks.available(), "every platform CPython runs on has `fcntl` or `msvcrt`"
         monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
         real_take = FileLocks.take
         swept: list[bool] = []

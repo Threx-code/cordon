@@ -17,6 +17,7 @@ test here defends.
 
 from __future__ import annotations
 
+import os
 import re
 from pathlib import Path
 
@@ -481,35 +482,50 @@ class TestWorkflowShellParses:
         return blocks
 
     @staticmethod
-    def _usable_shell() -> bool:
-        """Whether `bash` on this machine actually runs a script.
+    def _usable_shell() -> str | None:
+        """A `bash` on this machine that actually runs a script, or None.
 
-        On Windows `bash.exe` is ordinarily the WSL launcher, which exits 1 with
-        no output when no distribution is installed -- indistinguishable, to a
-        caller checking a return code, from a syntax error. This test failed on
-        all three Windows runners for that reason and on nothing else.
-
-        What is being checked is the content of a file in this repository, which
-        does not vary by platform, so one runner with a real shell is enough.
-        Probed rather than keyed to `sys.platform`, because a Windows machine
-        with a genuine bash should run it.
+        On Windows `bash.exe` on the PATH is ordinarily the WSL launcher, which exits 1 with no output when no distribution is
+        installed -- indistinguishable, to a caller checking a return code, from a syntax error. Git for Windows ships a real one,
+        which every Windows runner has, so its own folders are tried too. Probed rather than keyed to `sys.platform`: a machine
+        with a genuine bash anywhere should run it.
         """
+        import os
+        import shutil
         import subprocess
 
-        try:
-            probe = subprocess.run(
-                ["bash", "-c", "exit 0"], capture_output=True, check=False, timeout=30
-            )
-        except (OSError, subprocess.SubprocessError):
-            return False
-        return probe.returncode == 0
+        candidates = [shutil.which("bash")]
+        for variable in ("ProgramFiles", "ProgramW6432", "ProgramFiles(x86)"):
+            base = os.environ.get(variable)
+            if base:
+                candidates += [
+                    str(Path(base) / "Git" / "bin" / "bash.exe"),
+                    str(Path(base) / "Git" / "usr" / "bin" / "bash.exe"),
+                ]
+        for candidate in candidates:
+            if not candidate or not Path(candidate).is_file():
+                continue
+            try:
+                probe = subprocess.run(
+                    [candidate, "-c", "exit 0"], capture_output=True, check=False, timeout=30
+                )
+            except (OSError, subprocess.SubprocessError):
+                continue
+            if probe.returncode == 0:
+                return candidate
+        return None
 
     @pytest.mark.parametrize("workflow", WORKFLOWS, ids=lambda p: p.name)
     def test_every_run_block_is_valid_shell(self, workflow: Path) -> None:
         import subprocess
 
-        if not self._usable_shell():
-            pytest.skip("no usable POSIX shell; the file is the same on every platform")
+        shell = self._usable_shell()
+        if shell is None:
+            if os.environ.get("CI"):
+                pytest.fail(
+                    "this runner has no usable bash (Git for Windows ships one): the workflow blocks cannot be checked"
+                )
+            pytest.skip("no usable POSIX shell here; the file is the same on every platform")
 
         blocks = self._run_blocks(workflow.read_text(encoding="utf-8"))
         for number, block in enumerate(blocks, start=1):
@@ -517,7 +533,7 @@ class TestWorkflowShellParses:
             # word so the surrounding syntax can be judged on its own.
             script = re.sub(r"\$\{\{[^}]*\}\}", "X", block)
             result = subprocess.run(
-                ["bash", "-n"], input=script, text=True, capture_output=True, check=False
+                [shell, "-n"], input=script, text=True, capture_output=True, check=False
             )
             assert result.returncode == 0, (
                 f"{workflow.name} run block {number} is not valid shell: {result.stderr.strip()}"
