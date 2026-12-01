@@ -14,18 +14,6 @@ from cordon_sandbox.runs import EcosystemRuns
 
 #: Every open gap, by ecosystem: what the step cannot give, word for word as the table says it.
 GAPS: dict[str, tuple[str, ...]] = {
-    "maven": ("a jar with no Main-Class is installed but nothing of it runs",),
-    "gomod": (
-        "go test runs the module's own tests only: a module with none runs nothing of itself",
-    ),
-    "pub": ("only the package's bin scripts run: a library with none runs nothing of itself",),
-    "nuget": ("only the package's msbuild props and targets run: its assemblies are never loaded",),
-    "gradle": (
-        "a jar with no gradle-plugins descriptor is put on the classpath but no plugin of it is applied",
-    ),
-    "hackage": (
-        "a package with the simple build type has no Setup.hs of its own, so nothing of it runs at configure",
-    ),
     "julia": (
         "Pkg.build is not run: it needs the General registry, which a package-less container cannot read",
     ),

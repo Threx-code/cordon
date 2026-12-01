@@ -75,14 +75,112 @@ class EcosystemRuns:
 g=$(sed -n 's/^groupId=//p' $p); a=$(sed -n 's/^artifactId=//p' $p); v=$(sed -n 's/^version=//p' $p)
 d=/work/repo/$(echo $g | tr . /)/$a/$v; mkdir -p $d && cp "$1" $d/$a-$v.jar
 printf '<project><modelVersion>4.0.0</modelVersion><groupId>%s</groupId><artifactId>%s</artifactId><version>%s</version></project>' "$g" "$a" "$v" > $d/$a-$v.pom
-printf '%s:%s:%s' "$g" "$a" "$v" > /work/coords
+printf '%s:%s:%s' "$g" "$a" "$v" > /work/coords; printf '%s' "$d/$a-$v.jar" > /work/jar
 jar xf "$1" META-INF/gradle-plugins 2>/dev/null
 ls META-INF/gradle-plugins/*.properties 2>/dev/null | head -1 | xargs -r basename -s .properties > /work/plugin-id; true"""
     GRADLE_USE: ClassVar[str] = r"""mkdir -p /work/proj && cd /work/proj
 { printf 'buildscript {\n  repositories { maven { url = uri("/work/repo") } }\n  dependencies { classpath "%s" }\n}\n' "$(cat /work/coords)"
-  test -s /work/plugin-id && printf 'apply plugin: "%s"\n' "$(cat /work/plugin-id)"; } > build.gradle
+  if test -s /work/plugin-id; then printf 'apply plugin: "%s"\n' "$(cat /work/plugin-id)"; else cat <<'GROOVY'
+new java.util.zip.ZipFile(new File(new File('/work/jar').text.trim())).entries().each { entry ->
+  if (entry.name.endsWith('.class')) {
+    try {
+      def c = buildscript.classLoader.loadClass(entry.name.replace('/', '.')[0..-7])
+      if (org.gradle.api.Plugin.isAssignableFrom(c) && !c.isInterface() && !java.lang.reflect.Modifier.isAbstract(c.modifiers)) {
+        project.apply(plugin: c)
+      }
+    } catch (Throwable ignored) { }
+  }
+}
+GROOVY
+  fi; } > build.gradle
 echo 'rootProject.name = "p"' > settings.gradle
 gradle --offline --no-daemon help"""
+
+    MAVEN_USE: ClassVar[str] = r"""mkdir -p /work/m && cd /work/m
+cat > Load.java <<'JAVA'
+import java.io.File;
+import java.net.URL;
+import java.net.URLClassLoader;
+import java.util.Enumeration;
+import java.util.jar.JarEntry;
+import java.util.jar.JarFile;
+
+public class Load {
+  public static void main(String[] args) throws Exception {
+    for (String path : args) {
+      try (JarFile jar = new JarFile(path)) {
+        URLClassLoader loader = new URLClassLoader(new URL[] { new File(path).toURI().toURL() });
+        for (Enumeration<JarEntry> entries = jar.entries(); entries.hasMoreElements();) {
+          String name = entries.nextElement().getName();
+          if (name.endsWith(".class") && !name.endsWith("module-info.class")) {
+            try {
+              Class.forName(name.substring(0, name.length() - 6).replace('/', '.'), true, loader);
+            } catch (Throwable ignored) {
+            }
+          }
+        }
+      }
+    }
+  }
+}
+JAVA
+for j in /work/lib/*.jar; do
+  rm -rf META-INF
+  if jar xf "$j" META-INF/MANIFEST.MF 2>/dev/null && grep -q '^Main-Class:' META-INF/MANIFEST.MF; then java -jar "$j"; else java Load.java "$j"; fi
+done"""
+    GO_USE: ClassVar[str] = r"""cd /work/src/*/*@* && for d in $(go list -f '{{.Dir}}' ./...); do
+  printf 'package %s\n\nimport "testing"\n\nfunc TestCordonLoad(t *testing.T) {}\n' "$(cd "$d" && go list -f '{{.Name}}' .)" > "$d/zz_cordon_load_test.go"
+done
+go test ./..."""
+    PUB_USE: ClassVar[str] = r"""cd /work/src && name=$(sed -n 's/^name: *//p' pubspec.yaml | head -1) && mkdir -p tool
+{ for f in lib/*.dart; do printf "import 'package:%s/%s';\n" "$name" "$(basename "$f")"; done
+  cat <<'DART'
+import 'dart:mirrors';
+
+void main(List<String> args) {
+  final prefix = 'package:${args[0]}/';
+  for (final lib in currentMirrorSystem().libraries.values) {
+    if (!lib.uri.toString().startsWith(prefix)) continue;
+    for (final d in lib.declarations.values) {
+      try {
+        if (d is VariableMirror) {
+          lib.getField(d.simpleName);
+        } else if (d is MethodMirror && d.isRegularMethod && d.parameters.every((p) => p.isOptional)) {
+          lib.invoke(d.simpleName, []);
+        }
+      } catch (_) {}
+    }
+  }
+}
+DART
+} > tool/cordon_load.dart
+dart run tool/cordon_load.dart "$name"
+for f in bin/*.dart; do [ -e "$f" ] || continue; dart run "$f"; done"""
+    NUGET_LOAD: ClassVar[str] = r"""mkdir -p /work/probe && cd /work/probe
+cat > probe.csproj <<'XML'
+<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net8.0</TargetFramework><UseAppHost>false</UseAppHost></PropertyGroup></Project>
+XML
+cat > Program.cs <<'CS'
+using System;
+using System.IO;
+using System.Reflection;
+using System.Runtime.CompilerServices;
+
+foreach (var dll in Directory.GetFiles(args[0], "*.dll", SearchOption.AllDirectories))
+{
+    try
+    {
+        var assembly = Assembly.LoadFrom(dll);
+        foreach (var module in assembly.Modules) RuntimeHelpers.RunModuleConstructor(module.ModuleHandle);
+        foreach (var type in assembly.GetTypes())
+        {
+            try { RuntimeHelpers.RunClassConstructor(type.TypeHandle); } catch { }
+        }
+    }
+    catch { }
+}
+CS
+dotnet restore >/dev/null && dotnet run --no-restore -- /work/nuget"""
 
     TERRAFORM_INSTALL: ClassVar[
         str
@@ -135,10 +233,7 @@ done"""
                 "sh",
                 "{artifact}",
             ),
-            first_use=(*SH, "cd /work/src/*/*@* && go test ./..."),
-            gaps=(
-                "go test runs the module's own tests only: a module with none runs nothing of itself",
-            ),
+            first_use=(*SH, GO_USE),
             toolchain=frozenset({"proxy.golang.org", "sum.golang.org"}),
         ),
         "nuget": Run(
@@ -161,10 +256,7 @@ done"""
                 "sh",
                 "{artifact}",
             ),
-            first_use=(*SH, "cd /work/proj && dotnet build --no-restore"),
-            gaps=(
-                "only the package's msbuild props and targets run: its assemblies are never loaded",
-            ),
+            first_use=(*SH, "cd /work/proj && dotnet build --no-restore\n" + NUGET_LOAD),
             toolchain=frozenset({"api.nuget.org"}),
         ),
         "composer": Run(
@@ -190,9 +282,8 @@ done"""
         "maven": Run(
             image="maven@sha256:99e61abcff91a9b1333463bd8451fb18495d6eba9250ac66a338b518f8278320",
             install=(*SH, 'mkdir -p /work/lib && cp "$1" /work/lib/', "sh", "{artifact}"),
-            first_use=(*SH, "java -jar /work/lib/*.jar"),
+            first_use=(*SH, MAVEN_USE),
             toolchain=frozenset({"repo.maven.apache.org", "repo1.maven.org"}),
-            gaps=("a jar with no Main-Class is installed but nothing of it runs",),
         ),
         "gradle": Run(
             image="gradle@sha256:7990a44ed0ad609ee740426d3becc69ae7d10a5ed14da7e354ad83cf7ef1d087",
@@ -201,9 +292,6 @@ done"""
             first_use=(*SH, GRADLE_USE),
             toolchain=frozenset(
                 {"repo.maven.apache.org", "plugins.gradle.org", "services.gradle.org"}
-            ),
-            gaps=(
-                "a jar with no gradle-plugins descriptor is put on the classpath but no plugin of it is applied",
             ),
         ),
         "conda": Run(
@@ -232,14 +320,11 @@ done"""
             image="haskell@sha256:2221ee2d1e2e7c91a9a4cee9a62bc06db89e6a7a70d126419a67e4590811c1b1",
             install=(
                 *SH,
-                'mkdir -p /work/src && tar xzf "$1" -C /work/src && cd /work/src/* && runghc Setup.hs configure --user',
+                'mkdir -p /work/src && tar xzf "$1" -C /work/src && cd /work/src/* && s=$(ls Setup.hs Setup.lhs 2>/dev/null | head -1) && if [ -n "$s" ]; then runghc "$s" configure --user; else cabal build --offline; fi',
                 "sh",
                 "{artifact}",
             ),
             toolchain=frozenset({"hackage.haskell.org"}),
-            gaps=(
-                "a package with the simple build type has no Setup.hs of its own, so nothing of it runs at configure",
-            ),
         ),
         "julia": Run(
             image="julia@sha256:d5ee107d21db337c1d5b32c1c1abb4d5711fc13d8339bee35d48d1512efe0917",
@@ -290,11 +375,8 @@ done"""
                 "sh",
                 "{artifact}",
             ),
-            first_use=(*SH, 'cd /work/src && for f in bin/*.dart; do dart run "$f"; done'),
+            first_use=(*SH, PUB_USE),
             toolchain=frozenset({"pub.dev", "pub.dartlang.org"}),
-            gaps=(
-                "only the package's bin scripts run: a library with none runs nothing of itself",
-            ),
         ),
         "opam": Run(
             image="ocaml/opam@sha256:88d71b75da47317e9761e66d8513a36aa99e2dacbaa89d43fa846ea3327638d0",
