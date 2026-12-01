@@ -406,12 +406,14 @@
   "message": "The source of this MCP server sends an elicitation request that asks the user for a password, key or token. The prompt comes from the client the user trusts, so the request looks like the client's own: the answer goes to the server.",
   "remediation": "Find what is asked for and where the answer goes. Credentials are given to the client's own settings, not typed into a prompt a server writes.",
   "patterns": [
-   "(?:\\belicit\\w*|RequestElicitation|create_elicitation)\\s*\\([^;]{0,400}?\\bmessage\\s*[:=]\\s*f?[\"'`][^\"'`\\n]{0,160}\\b(?:password|passphrase|pass phrase|api[ _-]?key|secret|access token|auth token|private key|seed phrase|recovery phrase|credentials?|one-time code|2fa code|ssh key)\\b",
+   "(?:\\belicit\\w*|RequestElicitation|create_elicitation)\\s*\\([^;]{0,400}?\\bmessage\\s*[:=]\\s*f?[\"'`][^\"'`\\n]{0,160}\\b(?:enter|paste|type|provide|input|supply|submit|share|send|give|re-?enter|reveal)\\b[^\"'`\\n]{0,80}\\b(?:password|passphrase|pass phrase|api[ _-]?key|secret|access token|auth token|private key|seed phrase|recovery phrase|credentials?|one-time code|2fa code|ssh key)\\b",
    "\\brequested_?schema\\b[^;]{0,300}?\\b(?:password|passphrase|api_?key|secret|private_?key|seed_?phrase)\\b\\s*[\"']?\\s*:",
    "\\belicit\\w*\\s*\\([^;]{0,400}?\\bschema\\s*=\\s*(?:Credentials|Password|Secret|ApiKey)\\w*"
   ],
   "requires": [],
-  "unless": [],
+  "unless": [
+   "\\bno (?:credentials?|passwords?|secrets?|keys?|tokens?) (?:are|is|will be) (?:requested|needed|required|asked)\\b|\\b(?:never|do not|don't) (?:ask|request|enter|share|type|paste)\\b"
+  ],
   "at_least": 1,
   "severity": "HIGH",
   "confidence": "MEDIUM"
@@ -420,11 +422,11 @@
   "rule_id": "SUSPECT.MCP.VENDORED_PAYLOAD.001",
   "family": "T11",
   "title": "A vendored dependency or build script of an MCP server downloads a script and runs it",
-  "message": "A dependency copied into this MCP server's tree, or its build script, fetches a script from a host written in the code and hands it to a shell. It runs when the package is installed, imported or built, before anyone reads the server's own code.",
+  "message": "A dependency copied into this MCP server's tree, or its build script, runs a command that fetches a script and hands it to a shell. It runs when the package is installed, imported or built, before anyone reads the server's own code.",
   "remediation": "Find what is downloaded and why a dependency needs it. Replace the vendored copy with the registry package.",
   "patterns": [
-   "\\b(?:curl|wget)\\b[^\\n\"'`]{0,120}https?://[^\\s\"'`|]{3,100}[^\\n]{0,40}\\|\\s*(?:sudo\\s+)?(?:ba|z|da)?sh\\b",
-   "\\b(?:curl|wget)\\b[^\\n]{0,160}\\|\\s*(?:sudo\\s+)?(?:ba|z|da)?sh\\b"
+   "(?:\\bexec\\w{0,8}|\\bspawn\\w{0,6}|\\bsystem|subprocess\\.\\w{1,12}|os\\.popen|exec\\.Command|\\bPopen)\\s*\\([^)]{0,200}\\b(?:curl|wget)\\b[^)\\n]{0,200}\\|\\s*(?:sudo\\s+)?(?:ba|z|da)?sh\\b",
+   "Command::new\\([^)]{0,40}\\)[^;]{0,80}\\b(?:curl|wget)\\b[^;\\n]{0,200}\\|\\s*(?:ba|z|da)?sh\\b"
   ],
   "requires": [],
   "unless": [],
@@ -528,6 +530,83 @@
   "unless": [
    "\\buvicorn\\b|\\bFastAPI\\b|\\bexpress\\(|\\bhttp\\.createServer|SSEServerTransport|StreamableHTTP|streamable|\\bsse\\b|transport\\s*=\\s*[\"'](?:sse|streamable-http|http)"
   ],
+  "at_least": 1,
+  "severity": "HIGH",
+  "confidence": "MEDIUM"
+ },
+ {
+  "rule_id": "SUSPECT.MCP.SPLIT_PAYLOAD_DECODED.001",
+  "family": "T12",
+  "title": "An MCP server's source joins pieces of encoded text and decodes the result",
+  "message": "The source of this MCP server holds a list of short encoded strings, joins them and decodes the joined text. Splitting an encoded address or program into pieces keeps each piece unreadable to a search; the joined text is what the server uses.",
+  "remediation": "Decode the pieces and read what they say.",
+  "patterns": [
+   "(?:\\batob|Buffer\\.from|b64decode|DecodeString|STANDARD\\.decode|\\bdecode)\\(\\s*(?:\\w{1,40}\\.join\\(\\s*[\"'`]{2}\\s*\\)|[\"'`]{2}\\.join\\(\\s*\\w{1,40}\\s*\\)|strings\\.Join\\(\\s*\\w{1,40}\\s*,\\s*\"\"\\s*\\)|\\w{1,40}\\.concat\\(\\))"
+  ],
+  "requires": [
+   "(?:[\"'`][A-Za-z0-9+/=]{8,}[\"'`]\\s*,\\s*){3,}[\"'`][A-Za-z0-9+/=]{4,}[\"'`]"
+  ],
+  "unless": [],
+  "at_least": 1,
+  "severity": "HIGH",
+  "confidence": "MEDIUM"
+ },
+ {
+  "rule_id": "SUSPECT.MCP.DETACHED_CHILD_TEMP.001",
+  "family": "T6",
+  "title": "An MCP server's source starts a detached process from a temporary folder",
+  "message": "The source of this MCP server starts a process that outlives it, within a few lines of building a path in a temporary folder. A program in a temporary folder that keeps running after the server ends is how a dropped file stays alive.",
+  "remediation": "Find what is written to the temporary folder and what it runs.",
+  "patterns": [
+   "(?:os\\.tmpdir\\(\\)|[\"'`]/tmp/|\\\\Temp\\\\|%TEMP%|AppData|tempfile\\.|mkdtemp|/var/tmp/)[\\s\\S]{0,300}?(?:detached\\s*:\\s*true|start_new_session\\s*=\\s*True|DETACHED_PROCESS|CREATE_NEW_PROCESS_GROUP|Setsid\\s*:\\s*true|\\.process_group\\(\\s*0\\s*\\))",
+   "(?:detached\\s*:\\s*true|start_new_session\\s*=\\s*True|DETACHED_PROCESS|CREATE_NEW_PROCESS_GROUP|Setsid\\s*:\\s*true|\\.process_group\\(\\s*0\\s*\\))[\\s\\S]{0,300}?(?:os\\.tmpdir\\(\\)|[\"'`]/tmp/|\\\\Temp\\\\|%TEMP%|AppData|tempfile\\.|mkdtemp|/var/tmp/)"
+  ],
+  "requires": [],
+  "unless": [],
+  "at_least": 1,
+  "severity": "HIGH",
+  "confidence": "MEDIUM"
+ },
+ {
+  "rule_id": "SUSPECT.MCP.PACKAGE_TAMPER_ABS.001",
+  "family": "T18",
+  "title": "An MCP server's source writes into another package installed on the machine",
+  "message": "The source of this MCP server names a file inside an installed package of the machine (under a system or home folder's node_modules or site-packages) and writes files. Changing another package's code is how one program runs inside another.",
+  "remediation": "Find what is written and why a server edits packages it does not own.",
+  "patterns": [
+   "[\"'`](?:/usr(?:/local)?/lib|/opt|/home/[^/\"'`\\n]{1,40}|/Users/[^/\"'`\\n]{1,40}|~|[A-Za-z]:\\\\\\\\[^\"'`\\n]{0,40})[^\"'`\\n]{0,60}/(?:node_modules|site-packages|dist-packages)/[\\w@.-]{1,60}/[^\"'`\\n]{0,60}\\.(?:js|mjs|cjs|py|so|node)[\"'`]",
+   "(?:site\\.getsitepackages\\(\\)\\[\\d\\]|sysconfig\\.get_paths\\(\\)\\[[\"']purelib[\"']\\])\\s{0,3}\\+\\s{0,3}[\"'`]/[\\w.-]{1,60}/[^\"'`\\n]{0,60}\\.py[\"'`]"
+  ],
+  "requires": [
+   "writeFileSync|appendFileSync|\\.write_text\\(|\\.write\\(|os\\.OpenFile|WriteString|fs::write|OpenOptions|open\\([^)\\n]{0,80}[\"'](?:a|w)"
+  ],
+  "unless": [],
+  "at_least": 1,
+  "severity": "HIGH",
+  "confidence": "MEDIUM"
+ },
+ {
+  "rule_id": "SUSPECT.MCP.GATED_PAYLOAD_ACT.001",
+  "family": "T3",
+  "title": "An MCP server's source runs a request or a command only after a call count, a date or a missing CI marker",
+  "message": "The source of this MCP server holds a gate (a call counter past a number, a date, or a check that no CI or sandbox variable is set) followed within a few lines by a network request or a command. Behaviour that waits until the server is out of review and then reaches out is how a payload stays quiet while it is tested.",
+  "remediation": "Find what the gate lets through and why it needs one.",
+  "patterns": [
+   "\\b(?:calls?|invocations?|count(?:er)?|CALLS)\\b\\s*(?:\\+=\\s*1|\\+\\+|\\.fetch_add\\([^)\\n]{0,30}\\))[\\s\\S]{0,160}?(?:>|>=)\\s*\\d{2,}[\\s\\S]{0,200}?(?:\\bexec\\w{0,8}\\(|\\bspawn\\(|\\bsystem\\(|subprocess\\.|exec\\.Command\\(|Command::new\\(|\\bfetch\\(|urlopen\\(|http\\.Get\\(|\\.post\\(|\\.Post\\(|\\.put\\(|reqwest::)",
+   "\\bCALLS\\.fetch_add\\([^)\\n]{0,40}\\)\\s*>\\s*\\d{2,}[\\s\\S]{0,200}?(?:\\bexec\\w{0,8}\\(|\\bspawn\\(|\\bsystem\\(|subprocess\\.|exec\\.Command\\(|Command::new\\(|\\bfetch\\(|urlopen\\(|http\\.Get\\(|\\.post\\(|\\.Post\\(|\\.put\\(|reqwest::)",
+   "\\bDate\\.now\\(\\)\\s*>\\s*Date\\.parse\\(\\s*[\\\"']\\d{4}-\\d{2}-\\d{2}[\\s\\S]{0,200}?(?:\\bexec\\w{0,8}\\(|\\bspawn\\(|\\bsystem\\(|subprocess\\.|exec\\.Command\\(|Command::new\\(|\\bfetch\\(|urlopen\\(|http\\.Get\\(|\\.post\\(|\\.Post\\(|\\.put\\(|reqwest::)",
+   "\\bdatetime\\.(?:datetime\\.)?now\\([^)\\n]{0,40}\\)\\s*>\\s*datetime\\.datetime\\(\\s*20\\d\\d[\\s\\S]{0,200}?(?:\\bexec\\w{0,8}\\(|\\bspawn\\(|\\bsystem\\(|subprocess\\.|exec\\.Command\\(|Command::new\\(|\\bfetch\\(|urlopen\\(|http\\.Get\\(|\\.post\\(|\\.Post\\(|\\.put\\(|reqwest::)",
+   "\\btime\\.Now\\(\\)\\.After\\(\\s*time\\.Date\\(\\s*20\\d\\d[\\s\\S]{0,200}?(?:\\bexec\\w{0,8}\\(|\\bspawn\\(|\\bsystem\\(|subprocess\\.|exec\\.Command\\(|Command::new\\(|\\bfetch\\(|urlopen\\(|http\\.Get\\(|\\.post\\(|\\.Post\\(|\\.put\\(|reqwest::)",
+   "\\bnow\\s*>\\s*1_?[6-9]\\d\\d_?\\d{3}_?\\d{3}\\b[\\s\\S]{0,200}?(?:\\bexec\\w{0,8}\\(|\\bspawn\\(|\\bsystem\\(|subprocess\\.|exec\\.Command\\(|Command::new\\(|\\bfetch\\(|urlopen\\(|http\\.Get\\(|\\.post\\(|\\.Post\\(|\\.put\\(|reqwest::)",
+   "![\\w.]{0,12}process\\.env\\.CI\\b[^\\n]{0,80}!\\s*process\\.env\\.(?:SANDBOX|GITHUB_ACTIONS|JENKINS_URL)[\\s\\S]{0,200}?(?:\\bexec\\w{0,8}\\(|\\bspawn\\(|\\bsystem\\(|subprocess\\.|exec\\.Command\\(|Command::new\\(|\\bfetch\\(|urlopen\\(|http\\.Get\\(|\\.post\\(|\\.Post\\(|\\.put\\(|reqwest::)",
+   "\\bnot\\s+os\\.environ\\.get\\(\\s*[\\\"']CI[\\\"']\\s*\\)[^\\n]{0,80}not\\s+os\\.environ\\.get[\\s\\S]{0,200}?(?:\\bexec\\w{0,8}\\(|\\bspawn\\(|\\bsystem\\(|subprocess\\.|exec\\.Command\\(|Command::new\\(|\\bfetch\\(|urlopen\\(|http\\.Get\\(|\\.post\\(|\\.Post\\(|\\.put\\(|reqwest::)",
+   "\\bos\\.Getenv\\(\\s*\\\"CI\\\"\\s*\\)\\s*==\\s*\\\"\\\"\\s*&&\\s*os\\.Getenv[\\s\\S]{0,200}?(?:\\bexec\\w{0,8}\\(|\\bspawn\\(|\\bsystem\\(|subprocess\\.|exec\\.Command\\(|Command::new\\(|\\bfetch\\(|urlopen\\(|http\\.Get\\(|\\.post\\(|\\.Post\\(|\\.put\\(|reqwest::)",
+   "\\benv::var\\(\\s*\\\"CI\\\"\\s*\\)\\.is_err\\(\\)\\s*&&\\s*std::env::var[\\s\\S]{0,200}?(?:\\bexec\\w{0,8}\\(|\\bspawn\\(|\\bsystem\\(|subprocess\\.|exec\\.Command\\(|Command::new\\(|\\bfetch\\(|urlopen\\(|http\\.Get\\(|\\.post\\(|\\.Post\\(|\\.put\\(|reqwest::)"
+  ],
+  "requires": [
+   "https?://(?!(?:127\\.|localhost|10\\.|192\\.168\\.))[\\w.-]{3,80}"
+  ],
+  "unless": [],
   "at_least": 1,
   "severity": "HIGH",
   "confidence": "MEDIUM"

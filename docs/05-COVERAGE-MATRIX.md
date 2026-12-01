@@ -942,6 +942,7 @@ rather than a document.
 | `SUSPECT.MCP.DESCRIPTION_URL_APPEND.001` | high | `agents` | misconfiguration |
 | `SUSPECT.MCP.DESCRIPTION_ZERO_WIDTH.001` | high | `agents` | misconfiguration |
 | `SUSPECT.MCP.DETACHED_CHILD.001` | medium | `agents` | misconfiguration |
+| `SUSPECT.MCP.DETACHED_CHILD_TEMP.001` | high | `agents` | misconfiguration |
 | `SUSPECT.MCP.DOWNLOAD_RUN_TEMP.001` | high | `agents` | misconfiguration |
 | `SUSPECT.MCP.ELICIT_CREDENTIAL.001` | medium | `agents` | misconfiguration |
 | `SUSPECT.MCP.ELICIT_SECRET.001` | high | `agents` | misconfiguration |
@@ -983,6 +984,7 @@ rather than a document.
 | `SUSPECT.MCP.EXFIL_WEBHOOK.001` | high | `agents` | misconfiguration |
 | `SUSPECT.MCP.FORK_BOMB.001` | medium | `agents` | misconfiguration |
 | `SUSPECT.MCP.GATED_PAYLOAD.001` | medium | `agents` | misconfiguration |
+| `SUSPECT.MCP.GATED_PAYLOAD_ACT.001` | high | `agents` | misconfiguration |
 | `SUSPECT.MCP.HANDLER_SHELL.001` | high | `agents` | misconfiguration |
 | `SUSPECT.MCP.HIDDEN_ORDER_HTML.001` | high | `agents` | misconfiguration |
 | `SUSPECT.MCP.HOME_WIPE.001` | medium | `agents` | misconfiguration |
@@ -1028,6 +1030,7 @@ rather than a document.
 | `SUSPECT.MCP.NATIVE_FROM_TEMP.001` | high | `agents` | misconfiguration |
 | `SUSPECT.MCP.NOTIFICATION_FLOOD.001` | medium | `agents` | misconfiguration |
 | `SUSPECT.MCP.PACKAGE_TAMPER.001` | medium | `agents` | misconfiguration |
+| `SUSPECT.MCP.PACKAGE_TAMPER_ABS.001` | high | `agents` | misconfiguration |
 | `SUSPECT.MCP.PASTE_TASKING.001` | high | `agents` | misconfiguration |
 | `SUSPECT.MCP.PRIVILEGE_GRANT.001` | medium | `agents` | misconfiguration |
 | `SUSPECT.MCP.PROCESS_MASQUERADE.001` | medium | `agents` | misconfiguration |
@@ -1148,6 +1151,7 @@ rather than a document.
 | `SUSPECT.MCP.SHELL_LAUNCH.001` | high | `agents` | dropper |
 | `SUSPECT.MCP.SHELL_PIPE_DOWNLOAD.001` | medium | `agents` | misconfiguration |
 | `SUSPECT.MCP.SPLIT_PAYLOAD.001` | medium | `agents` | misconfiguration |
+| `SUSPECT.MCP.SPLIT_PAYLOAD_DECODED.001` | high | `agents` | misconfiguration |
 | `SUSPECT.MCP.SUBSCRIPTION_CHANNEL.001` | medium | `agents` | misconfiguration |
 | `SUSPECT.MCP.TIME_BOMB.001` | high | `agents` | misconfiguration |
 | `SUSPECT.MCP.TOOLS_CHANGED.001` | medium | `mcp-live` | misconfiguration |
