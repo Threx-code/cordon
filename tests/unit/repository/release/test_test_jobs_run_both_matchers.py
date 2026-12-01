@@ -157,3 +157,12 @@ class TestEveryTestJobFetchesTheGplApps:
         table = (apks.parent / "PROVENANCE.tsv").read_text(encoding="utf-8").splitlines()[1:]
         gpl = {row.split("\t")[0] for row in table if row.split("\t")[3].startswith("GPL")}
         assert gpl and not gpl & {p.name for p in apks.iterdir()}
+
+
+class TestEveryTestJobRequiresTheNativeMatcher:
+    @pytest.mark.parametrize("name", PLATFORMS)
+    def test_a_missing_compiler_fails_the_job_rather_than_skipping(self, name: str) -> None:
+        env = Workflow.jobs(name)["test"].get("env", {})
+        assert str(env.get("CORDON_TEST_REQUIRE_NATIVE")) == "1", (
+            f"{name}: the test job does not set CORDON_TEST_REQUIRE_NATIVE"
+        )

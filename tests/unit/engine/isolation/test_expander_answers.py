@@ -27,7 +27,7 @@ from cordon_scanner.engine.isolation.expander import (
 from cordon_scanner.foundation.errors import ArchiveError
 from cordon_scanner.foundation.files.locks import FileLocks
 from cordon_scanner.foundation.limits import DEFAULT_LIMITS
-from support import Private, requires_symlinks
+from support import Private
 
 
 class Spills:
@@ -168,13 +168,26 @@ class TestReadingAMemberBack(Spills):
         with pytest.raises(ArchiveError, match="could not be read back"):
             ArchiveExpander._read_back(self.area / "absent", 1, "0" * 64, -1)
 
-    @requires_symlinks
-    def test_a_link_is_never_followed(self) -> None:
+    def test_a_link_is_never_followed(self, monkeypatch) -> None:
         target = self.area / "secret"
         target.write_bytes(b"payload")
         link = self.area / "link"
-        link.symlink_to(target)
         digest = hashlib.sha256(b"payload").hexdigest()
+        try:
+            link.symlink_to(target)
+        except (OSError, NotImplementedError):
+            # An account that may not make links (Windows without the privilege) cannot be handed one: what it is handed instead is
+            # the entry `lstat` reports as a link, which the product refuses the same way.
+            monkeypatch.setattr(
+                expander_module.os,
+                "lstat",
+                lambda p: SimpleNamespace(st_mode=0o120777, st_file_attributes=0),
+            )
+            monkeypatch.delattr(expander_module.os, "O_NOFOLLOW", raising=False)
+            link = target
+            with pytest.raises(ArchiveError, match="a link is never followed"):
+                ArchiveExpander._read_back(link, 7, digest, -1)
+            return
         with pytest.raises(ArchiveError, match="could not be read back"):
             ArchiveExpander._read_back(link, 7, digest, -1)
 

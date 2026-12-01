@@ -62,7 +62,6 @@ class CoverageTree:
         import atexit
         import shutil
         import tarfile
-        import tempfile
 
         dest = Path(tempfile.mkdtemp(prefix="cordon-coverage-")) / "coverage"
         dest.mkdir()
@@ -211,14 +210,6 @@ class ColdMcp:
 
 class Probes:
     @staticmethod
-    def case_sensitive_files() -> bool:
-        """Whether the temporary directory tells `a` from `A`: it does on most Linux file systems, and does not on
-        Windows or on a default macOS volume."""
-        with tempfile.TemporaryDirectory() as folder:
-            (Path(folder) / "a").write_text("x", encoding="utf-8")
-            return not (Path(folder) / "A").exists()
-
-    @staticmethod
     def checkout_file(path: Path) -> pytest.MarkDecorator:
         """Skip a test that reads `path` only where the repository is not checked out (an sdist ships no docs or
         release files). In a checkout a missing file fails the test, so a rename never turns it off silently."""
@@ -227,19 +218,6 @@ class Probes:
             not in_checkout and not path.exists(),
             reason=f"{path.relative_to(ROOT)} is not part of this distribution",
         )
-
-    @staticmethod
-    def symlinks_work() -> bool:
-        """Whether this account can make a symbolic link here: tried in a temporary directory, not assumed from the
-        platform. Windows allows it only with a privilege or developer mode; a restricted container may not either."""
-        with tempfile.TemporaryDirectory() as folder:
-            target = Path(folder) / "target"
-            target.write_text("x", encoding="utf-8")
-            try:
-                (Path(folder) / "link").symlink_to(target)
-            except (OSError, NotImplementedError):
-                return False
-            return (Path(folder) / "link").is_symlink()
 
 
 class Private:
@@ -322,23 +300,6 @@ class Links:
             )
 
 
-requires_symlinks = pytest.mark.skipif(
-    not Probes.symlinks_work(),
-    reason=(
-        "makes or follows symbolic links, which this account cannot create here (a Windows account needs a privilege "
-        "or developer mode); the product's link handling is tested where it can"
-    ),
-)
-
-requires_case_sensitive_files = pytest.mark.skipif(
-    not Probes.case_sensitive_files(),
-    reason=(
-        "makes two files whose names differ only in case, which are one file on this file system; the product keeps "
-        "both names apart where the file system does"
-    ),
-)
-
-
 __all__ = [
     "BENIGN",
     "CORPUS",
@@ -352,10 +313,8 @@ __all__ = [
     "Probes",
     "Support",
     "Unreadable",
-    "requires_case_sensitive_files",
     "requires_corpus",
     "requires_malicious_corpus",
-    "requires_symlinks",
     "requires_workflows",
 ]
 

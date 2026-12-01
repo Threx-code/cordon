@@ -38,6 +38,9 @@ jobs:
     # CLI returned a different job's log for the same name.
     name: test (linux, python ${{ matrix.python }}, part ${{ matrix.shard }})
     runs-on: ubuntu-latest
+    # The native matcher is built in place by a step below: the tests that need a C compiler fail, not skip, when it is not there.
+    env:
+      CORDON_TEST_REQUIRE_NATIVE: "1"
     strategy:
       fail-fast: false
       matrix:
