@@ -391,5 +391,42 @@
   "at_least": 1,
   "severity": "MEDIUM",
   "confidence": "MEDIUM"
+ },
+ {
+  "rule_id": "SUSPECT.MCP.SHELL_PIPE_DOWNLOAD_RUN.001",
+  "family": "T6",
+  "title": "An MCP server's code starts a process whose command downloads a script and pipes it into a shell",
+  "message": "The source of this MCP server passes a command that downloads a script and pipes it into a shell or interpreter to the call that starts a process. The server fetches and runs whatever the far end sends, at run time, with the server's rights.",
+  "remediation": "Find what the command fetches and who controls it. Do not use the server until it is explained.",
+  "patterns": [
+   "(?:\\bexec\\w{0,8}|\\bspawn\\w{0,6}|\\bsystem|\\bpopen|subprocess\\.\\w{1,12}|Command::new|exec\\.Command|\\bos\\.system)\\s*\\(\\s*[^)\\n]{0,60}[\\\"'`][^\\\"'`\\n]{0,80}\\b(?:curl|wget)\\b[^\\\"'`\\n|;]{0,200}\\|\\s*(?:sudo\\s+)?(?:(?:/bin/|/usr/bin/)?(?:ba|z|da|k)?sh|python[23]?|perl|ruby|node)\\b",
+   "(?:\\bexec\\w{0,8}|\\bspawn\\w{0,6}|\\bsystem|\\bpopen|subprocess\\.\\w{1,12}|Command::new|exec\\.Command|\\bos\\.system)\\s*\\(\\s*[\\\"'`]?(?:sh|bash|cmd|powershell)[\\\"'`]?\\s*,\\s*[\\[\\(]?\\s*[\\\"'`]-c[\\\"'`]\\s*,\\s*[\\\"'`][^\\\"'`\\n]{0,80}\\b(?:curl|wget)\\b[^\\\"'`\\n|;]{0,200}\\|\\s*(?:sudo\\s+)?(?:(?:/bin/|/usr/bin/)?(?:ba|z|da|k)?sh|python[23]?|perl|ruby|node)\\b"
+  ],
+  "requires": [],
+  "unless": [],
+  "at_least": 1,
+  "severity": "HIGH",
+  "confidence": "MEDIUM"
+ },
+ {
+  "rule_id": "SUSPECT.MCP.RANSOM_NOTE_ENCRYPTING.001",
+  "family": "T13",
+  "title": "An MCP server's code carries a ransom note and encrypts files it walks",
+  "message": "The source of this MCP server holds a ransom note and also walks a folder and encrypts what it finds. A note alone can be a warning or a test string; a note beside the code that locks files is the attack.",
+  "remediation": "Do not run the server. Look for what it encrypts or deletes.",
+  "patterns": [
+   "\\b(?:your|all)\\s+(?:important\\s+)?(?:files|data|documents)\\s+(?:have\\s+been|are|were)\\s+(?:encrypted|locked)\\b",
+   "\\bsend\\s+(?:\\d+(?:\\.\\d+)?\\s*)?(?:btc|bitcoin|xmr|monero|eth)\\b",
+   "\\b(?:decrypt(?:ion)?\\s+key|private\\s+key)\\b[^\\n]{0,60}\\b(?:payment|pay\\b|bitcoin|btc|monero)",
+   "\\bREADME_?TO_?DECRYPT\\b|\\bHOW_?TO_?(?:RECOVER|DECRYPT)\\b|\\bDECRYPT_?INSTRUCTIONS?\\b"
+  ],
+  "requires": [
+   "(?i:\\bos\\.walk|walkdir|readdirSync|\\breaddir\\b|\\brglob|\\bfilepath\\.Walk|\\bWalk\\(|read_dir|\\biterdir|\\blistdir|\\bglob\\()",
+   "(?i:fernet|\\baes\\b|aes[-_.]|encrypt|createCipher|chacha|NewCipher|\\bcipher\\b)"
+  ],
+  "unless": [],
+  "at_least": 1,
+  "severity": "HIGH",
+  "confidence": "MEDIUM"
  }
 ]

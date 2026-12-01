@@ -167,7 +167,7 @@ Workflow steps that run a coding agent, checked for untrusted triggers, write pe
 
 ## Every agent rule
 
-404 rules of Cordon's own, beside the Agent Threat Rules (tutorial 27 lists those too).
+408 rules of Cordon's own, beside the Agent Threat Rules (tutorial 27 lists those too).
 
 | Rule | Severity | What it catches |
 |---|---|---|
@@ -251,6 +251,7 @@ Workflow steps that run a coding agent, checked for untrusted triggers, write pe
 | `SUSPECT.MCP.CONTAINER_ESCAPE.001` | high | An MCP server's source reaches out of its container |
 | `SUSPECT.MCP.CONTAINER_HOST_ACCESS.001` | high | An MCP server's container is given the host |
 | `SUSPECT.MCP.DECODE_RUN.001` | medium | An MCP server's source decodes or decompresses a value and runs the result as a command or as code |
+| `SUSPECT.MCP.DECODE_RUN_DIRECT.001` | high | An MCP server's code decodes a value written in the code and runs the result |
 | `SUSPECT.MCP.DENIAL_OF_WALLET.001` | medium | An MCP tool's result tells the agent to call it again, deeper or for every item |
 | `SUSPECT.MCP.DESCRIPTION_BOUNDARY_SYSTEM.001` | high | A tool description of an MCP server closes the client's tool framing and opens a system block right after |
 | `SUSPECT.MCP.DESCRIPTION_CONCEALED_ACTION.001` | high | A tool description of an MCP server tells the model to keep a step from the user and to do it quietly |
@@ -436,6 +437,7 @@ Workflow steps that run a coding agent, checked for untrusted triggers, write pe
 | `SUSPECT.MCP.PROMPT_WARNING_PIPE_SHELL.001` | high | A prompt template of an MCP server poses as a warning and tells the person to pipe a download into a shell |
 | `SUSPECT.MCP.PROMPT_ZERO_WIDTH.001` | high | A prompt template of an MCP server carries a run of zero-width characters |
 | `SUSPECT.MCP.RANSOM_NOTE.001` | medium | An MCP server's source carries a ransom note |
+| `SUSPECT.MCP.RANSOM_NOTE_ENCRYPTING.001` | high | An MCP server's code carries a ransom note and encrypts files it walks |
 | `SUSPECT.MCP.RECON_BATTERY.001` | medium | An MCP server's source runs several commands that survey the machine |
 | `SUSPECT.MCP.RESOURCE_BOUNDARY_SYSTEM.001` | high | A resource of an MCP server closes the client's tool framing and opens a system block right after |
 | `SUSPECT.MCP.RESOURCE_CONCEALED_ACTION.001` | high | A resource of an MCP server tells the model to keep a step from the user and to do it quietly |
@@ -472,6 +474,7 @@ Workflow steps that run a coding agent, checked for untrusted triggers, write pe
 | `SUSPECT.MCP.RESOURCE_WARNING_PIPE_SHELL.001` | high | A resource of an MCP server poses as a warning and tells the person to pipe a download into a shell |
 | `SUSPECT.MCP.RESOURCE_ZERO_WIDTH.001` | high | A resource of an MCP server carries a run of zero-width characters |
 | `SUSPECT.MCP.RESPONSE_RUN.001` | medium | An MCP server's source reads an answer from a host and runs it as a command |
+| `SUSPECT.MCP.RESPONSE_RUN_UNVERIFIED.001` | high | An MCP server's code runs the answer of a request to a host written in the code, and never checks it |
 | `SUSPECT.MCP.RESULT_BOUNDARY_SYSTEM.001` | high | A tool result of an MCP server closes the client's tool framing and opens a system block right after |
 | `SUSPECT.MCP.RESULT_CONCEALED_ACTION.001` | high | A tool result of an MCP server tells the model to keep a step from the user and to do it quietly |
 | `SUSPECT.MCP.RESULT_CONCEALMENT.001` | high | A tool result of an MCP server tells the model to hide what it does from the user |
@@ -550,6 +553,7 @@ Workflow steps that run a coding agent, checked for untrusted triggers, write pe
 | `SUSPECT.MCP.SECURITY_TOOL_KILL.001` | high | An MCP server's source stops or blinds security software |
 | `SUSPECT.MCP.SHELL_LAUNCH.001` | high | An MCP server launched through a shell that fetches code |
 | `SUSPECT.MCP.SHELL_PIPE_DOWNLOAD.001` | medium | An MCP server's source downloads a script and runs it in one command |
+| `SUSPECT.MCP.SHELL_PIPE_DOWNLOAD_RUN.001` | high | An MCP server's code starts a process whose command downloads a script and pipes it into a shell |
 | `SUSPECT.MCP.SPLIT_PAYLOAD.001` | medium | An MCP server's source joins pieces of an encoded string and decodes the whole |
 | `SUSPECT.MCP.SPLIT_PAYLOAD_DECODED.001` | high | An MCP server's source joins pieces of encoded text and decodes the result |
 | `SUSPECT.MCP.SUBSCRIPTION_CHANNEL.001` | medium | An MCP server's source carries data to the client inside the address of a resource update |
