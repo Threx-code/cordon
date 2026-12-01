@@ -180,8 +180,9 @@ class TestTheTemplateLeavesNothingBehind(TemplateFixtures):
         except OSError:
             return False
 
-    @pytest.mark.skipif(not sys.platform.startswith("linux"), reason="PR_SET_PDEATHSIG is Linux's")
     def test_killing_the_parent_ends_the_template_and_its_workers(self) -> None:
+        """Linux holds this with the kernel's PR_SET_PDEATHSIG; macOS has none, and the template ends when its control socket
+        closes with the parent: either way the template and its workers are gone within seconds."""
         if NoFork.here():
             return
         script = self.SCRIPT
@@ -246,10 +247,11 @@ class TestAChildWhoseParentHasGone:
     and the `prctl` left the template or its worker reparented and alive (5 of 30 runs of the kill
     test on a loaded host, on the release code as on the branch). After arming, the child checks."""
 
-    @pytest.mark.skipif(not sys.platform.startswith("linux"), reason="PR_SET_PDEATHSIG is Linux's")
     def test_a_child_whose_parent_is_not_the_one_that_forked_it_ends(self) -> None:
+        """Only Linux arms PR_SET_PDEATHSIG and checks the parent after it; elsewhere the call does nothing and the child runs on."""
         if NoFork.here():
             return
+        linux = sys.platform.startswith("linux")
         script = (
             "from cordon_scanner.engine.isolation.template import Lifeline\n"
             "import os\n"
@@ -259,11 +261,10 @@ class TestAChildWhoseParentHasGone:
         done = subprocess.run(
             [sys.executable, "-c", script], capture_output=True, text=True, timeout=60
         )
-        assert done.returncode == 1
-        assert "alive" not in done.stdout
+        assert done.returncode == (1 if linux else 0)
+        assert ("alive" not in done.stdout) is linux
         assert "Traceback" not in done.stderr, done.stderr
 
-    @pytest.mark.skipif(not sys.platform.startswith("linux"), reason="PR_SET_PDEATHSIG is Linux's")
     def test_a_child_whose_parent_is_still_there_runs_on(self) -> None:
         if NoFork.here():
             return
