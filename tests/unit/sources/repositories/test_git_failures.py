@@ -5,6 +5,7 @@ temporary directory; the failures are made by replacing the one call that would 
 from __future__ import annotations
 
 import io
+import os
 import shutil
 import subprocess
 import types
@@ -18,7 +19,6 @@ from cordon_scanner.foundation.errors import SourceError
 from cordon_scanner.foundation.files.walk import Walker
 from cordon_scanner.sources import git as git_module
 from cordon_scanner.sources.git import GitIndexSource, GitRepository, GitTreeSource
-from support import requires_posix_filenames
 
 pytestmark = pytest.mark.skipif(shutil.which("git") is None, reason="git is not installed")
 
@@ -41,6 +41,21 @@ class Repo:
             (root / name).parent.mkdir(parents=True, exist_ok=True)
             (root / name).write_bytes(body)
         Repo.run(root, "add", "-A")
+        return root
+
+    @staticmethod
+    def indexed(tmp_path: Path, name: str, body: bytes) -> Path:
+        """A repository whose index holds `name` with `body`, made by git's plumbing: no file of that name is needed on disk, so a
+        name no file system allows (a newline in it, on Windows) is still in the index."""
+        root = tmp_path / "repo"
+        root.mkdir()
+        Repo.run(root, "init", "-q", "-b", "main")
+        Repo.run(root, "config", "user.email", "t@example.invalid")
+        Repo.run(root, "config", "user.name", "T")
+        git = shutil.which("git")
+        blob = subprocess.run([git, "hash-object", "-w", "--stdin"], cwd=root, input=body, check=True, capture_output=True).stdout.strip()
+        entry = b"100644 " + blob + b"\t" + name.encode() + b"\0"
+        subprocess.run([git, "update-index", "-z", "--add", "--index-info"], cwd=root, input=entry, check=True, capture_output=True)
         return root
 
     @staticmethod
@@ -152,21 +167,19 @@ class TestReadsWhenTheBatchCannotAnswer:
     NAME = "odd\nname.js"
 
     def staged(self, tmp_path: Path) -> Path:
-        root = Repo.make(tmp_path, {self.NAME: b"const staged = 1;\n"})
-        (root / self.NAME).write_bytes(b"const working = 2;\n")
+        root = Repo.indexed(tmp_path, self.NAME, b"const staged = 1;\n")
+        if os.name != "nt":  # where the file system allows the name, the disk holds other bytes: the staged ones win
+            (root / self.NAME).write_bytes(b"const working = 2;\n")
         return root
 
-    @requires_posix_filenames
     def test_a_staged_path_the_protocol_cannot_name_is_read_from_the_index(self, tmp_path) -> None:
         git = GitRepository(self.staged(tmp_path))
         assert git.staged_content(self.NAME) == b"const staged = 1;\n"
 
-    @requires_posix_filenames
     def test_a_path_that_is_not_staged_reads_as_absent(self, tmp_path) -> None:
         git = GitRepository(self.staged(tmp_path))
         assert git.staged_content("not\nstaged.js") is None
 
-    @requires_posix_filenames
     def test_a_committed_path_the_protocol_cannot_name_is_read_from_the_commit(
         self, tmp_path
     ) -> None:
@@ -176,7 +189,6 @@ class TestReadsWhenTheBatchCannotAnswer:
         assert git.blob_at("HEAD", self.NAME) == b"const staged = 1;\n"
         assert git.blob_at("HEAD", "not\nthere.js") is None
 
-    @requires_posix_filenames
     def test_a_single_shot_read_that_cannot_run_reads_as_absent(
         self, monkeypatch, tmp_path
     ) -> None:
