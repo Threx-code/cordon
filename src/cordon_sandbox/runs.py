@@ -473,9 +473,11 @@ done"""
                 "{artifact}",
             ),
             toolchain=frozenset({"github.com"}),
-            gaps=(
-                "a manifest that waits for a child it starts with Foundation's Process hangs the evaluation: only system() children run",
-            ),
+            # Foundation's Process.waitUntilExit never returns in the swift images (5.10, 6.0.3, 6.1) on an arm64 Docker Desktop VM, with
+            # no tracer at all. On native x86_64 Linux (Docker, --network none, the pinned index's amd64 image) a program that starts a
+            # child and waits for it prints its result and exits 0 well inside 60 s (reported by the lead, 2026-12-01). The run is therefore
+            # only made on an x86_64 host and refused on any other.
+            requires_arch="x86_64",
         ),
         "conan": Run(
             image="python@sha256:44cf1793efa7c7a476bb0f2cff81443f4a072c90c1cb127e2924933daa3e8c64",

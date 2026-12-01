@@ -100,6 +100,11 @@ class TestAnImageForOneArchitectureIsNotRunOnAnother:
         Observer.require_arch("homebrew", "AMD64")
         Observer.require_arch("npm", "arm64")
 
+    def test_swift_is_refused_on_an_arm_host_where_a_manifest_that_waits_for_a_child_never_finishes(self) -> None:
+        with pytest.raises(IsolationError, match="built for x86_64 only"):
+            Observer.require_arch("swift", "aarch64")
+        Observer.require_arch("swift", "x86_64")
+
 
 FORMULA = 'class Demo < Formula\n  url "https://github.com/acme/demo/archive/v1.tar.gz"\n  sha256 "{sha}"\nend\n'
 

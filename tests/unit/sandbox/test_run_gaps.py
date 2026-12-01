@@ -14,9 +14,6 @@ from cordon_sandbox.runs import EcosystemRuns
 
 #: Every open gap, by ecosystem: what the step cannot give, word for word as the table says it.
 GAPS: dict[str, tuple[str, ...]] = {
-    "swift": (
-        "a manifest that waits for a child it starts with Foundation's Process hangs the evaluation: only system() children run",
-    ),
 }
 
 CASES = [(eco, gap) for eco, gaps in sorted(GAPS.items()) for gap in gaps]

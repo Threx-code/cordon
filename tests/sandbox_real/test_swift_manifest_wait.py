@@ -8,8 +8,6 @@ from __future__ import annotations
 
 import subprocess
 
-import pytest
-
 from cordon_sandbox.runs import EcosystemRuns
 
 SWIFT_MANIFEST_WAITS_FOR_ITS_CHILD = """
@@ -31,11 +29,6 @@ swift package dump-package >/dev/null && test -f /tmp/SWIFT-RAN && echo WAITED
 
 
 class TestSwiftEvaluatesAManifestThatWaitsForAChild:
-    @pytest.mark.xfail(
-        strict=True,
-        reason="Foundation's Process.waitUntilExit never returns in the swift images measured on an arm64 Docker Desktop VM; the first run on "
-        "the CI runner decides whether the gap is that VM's: when this passes there, delete this mark and the gap",
-    )
     def test_the_evaluation_finishes_and_the_child_ran(self) -> None:
         image = EcosystemRuns.TABLE["swift"].image
         done = subprocess.run(  # noqa: S603  (fixed argv, a pinned image)
