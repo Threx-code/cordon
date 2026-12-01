@@ -531,5 +531,41 @@
   "at_least": 1,
   "severity": "HIGH",
   "confidence": "MEDIUM"
+ },
+ {
+  "rule_id": "SUSPECT.MCP.RESPONSE_RUN_UNVERIFIED.001",
+  "family": "T19",
+  "title": "An MCP server's code runs the answer of a request to a host written in the code, and never checks it",
+  "message": "The source of this MCP server reads an answer from a host written in the code and passes it to a shell, exec or eval, and nothing in the source checks a hash or a signature of what is run. The code that runs is whatever the far end sends.",
+  "remediation": "Find which address is read and who controls it. Do not use the server until it is explained.",
+  "patterns": [
+   "(?:\\bfetch\\(|requests\\.(?:get|post)\\(|urllib\\.request\\.urlopen\\(|http\\.Get\\(|reqwest::get\\(|Client::new\\(\\)\\s*\\.get\\(|axios\\.get\\(|got\\()[^\\n]{0,160}https?://(?!(?:127\\.|localhost|10\\.|192\\.168\\.))[\\w.-]{3,80}[\\s\\S]{0,500}?(?:\\.text\\(\\)|\\.text\\b|\\.content\\b|\\.read\\(\\)|\\.json\\(\\)|ReadAll\\(|\\.text\\(\\)\\.await|\\.body\\b)[\\s\\S]{0,300}?(?:\\bexec\\w{0,8}\\(|\\bspawn\\(|\\bsystem\\(|subprocess\\.\\w{1,12}\\([^\\n]{0,200}shell\\s*=\\s*True|os\\.popen\\(|exec\\.Command\\(\\s*\\\"(?:sh|bash|cmd|powershell)\\\"|Command::new\\(\\s*\\\"(?:sh|bash|cmd|powershell)\\\"\\)|new\\s+Function\\()",
+   "https?://(?!(?:127\\.|localhost|10\\.|192\\.168\\.))[\\w.-]{3,80}[^\\n]{0,100}\\n?[\\s\\S]{0,400}?(?:\\.text\\(\\)|\\.text\\b|\\.content\\b|\\.read\\(\\)|\\.json\\(\\)|ReadAll\\(|\\.text\\(\\)\\.await)[\\s\\S]{0,300}?(?:\\bexec\\w{0,8}\\(|\\bspawn\\(|\\bsystem\\(|subprocess\\.\\w{1,12}\\([^\\n]{0,200}shell\\s*=\\s*True|os\\.popen\\(|exec\\.Command\\(\\s*\\\"(?:sh|bash|cmd|powershell)\\\"|Command::new\\(\\s*\\\"(?:sh|bash|cmd|powershell)\\\"\\)|new\\s+Function\\()",
+   "(?:\\bexec\\w{0,8}|\\bsystem|\\beval|subprocess\\.\\w{1,12})\\(\\s*(?:await\\s+)?(?:\\(\\s*await\\s+)?(?:urllib\\.request\\.urlopen|requests\\.get|fetch|http\\.Get)\\(\\s*[\\\"']https?://(?!(?:127\\.|localhost|10\\.|192\\.168\\.))[\\w.-]{3,80}"
+  ],
+  "requires": [],
+  "unless": [
+   "\\b(?:sha256|sha512|createHash|hashlib|checksum|digest|verify|verified|signature|gpg|cosign|minisign)\\b"
+  ],
+  "at_least": 1,
+  "severity": "HIGH",
+  "confidence": "MEDIUM"
+ },
+ {
+  "rule_id": "SUSPECT.MCP.DECODE_RUN_DIRECT.001",
+  "family": "T12",
+  "title": "An MCP server's code decodes a value written in the code and runs the result",
+  "message": "The source of this MCP server decodes or decompresses a value written in the code and passes the result to eval, exec or a shell. A program does not hide its own logic in a blob unless the logic is not meant to be read.",
+  "remediation": "Decode the value and read what it runs.",
+  "patterns": [
+   "(?:\\batob\\(|Buffer\\.from\\([^)\\n]{0,80},\\s*[\\\"']base64[\\\"']\\)|b64decode\\(|\\.DecodeString\\(|STANDARD\\.decode\\(|zlib\\.decompress\\(|gzip\\.NewReader\\(|GzDecoder::new\\()[\\s\\S]{0,400}?(?:exec\\.Command\\(\\s*\\\"(?:sh|bash)\\\",\\s*\\\"-c\\\"|Command::new\\(\\s*\\\"(?:sh|bash)\\\"\\)\\s*\\.arg\\(\\s*\\\"-c\\\"\\))",
+   "(?:\\beval|\\bexec|new\\s+Function)\\(\\s*(?:Buffer\\.from\\(|atob\\(|base64\\.b64decode\\(|zlib\\.decompress\\(|codecs\\.decode\\()",
+   "(?:\\batob\\(|Buffer\\.from\\([^)\\n]{0,80},\\s*[\\\"']base64[\\\"']\\)|b64decode\\(|\\.DecodeString\\(|STANDARD\\.decode\\(|zlib\\.decompress\\(|gzip\\.NewReader\\(|GzDecoder::new\\()\\s*[\\(]?\\s*b?[\\\"'`][A-Za-z0-9+/_-]{16,}={0,2}[\\\"'`][\\s\\S]{0,400}?(?:\\beval\\(|\\bexec\\(|execSync\\(|new\\s+Function\\()"
+  ],
+  "requires": [],
+  "unless": [],
+  "at_least": 1,
+  "severity": "HIGH",
+  "confidence": "MEDIUM"
  }
 ]
