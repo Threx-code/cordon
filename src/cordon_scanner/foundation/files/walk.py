@@ -27,7 +27,9 @@ vendored dependencies.
 from __future__ import annotations
 
 import errno
+import json
 import os
+import re
 import stat as stat_module
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -243,6 +245,10 @@ class WalkStats:
     files_excluded: int = 0
     files_not_included: int = 0
 
+    vendored_packages_read: int = 0
+    """Packages under a pruned `node_modules` that declare an install script and were entered for it (`Walker.read_vendored`).
+    The directory is still counted in `pruned_dirs`: everything else in it was skipped."""
+
     too_deep: list[str] = field(default_factory=list)
     """Directories abandoned for exceeding `max_path_depth`.
 
@@ -331,13 +337,16 @@ class Walker:
         prune_dirs: frozenset[str] = DEFAULT_PRUNE_DIRS,
         descend_into: frozenset[str] = DEFAULT_DESCEND_INTO,
         follow_symlinks: bool = False,
+        vendored_scripts: bool = True,
     ) -> None:
         self.exclude = tuple(exclude)
         self.include = tuple(include)
         self.limits = limits
         self.prune_dirs = prune_dirs
         self.descend_into = descend_into
+        self._base_descend = descend_into
         self.follow_symlinks = follow_symlinks
+        self.vendored_scripts = vendored_scripts
         self.stats = WalkStats()
 
     def walk(self, root: str | Path) -> Iterator[WalkEntry]:
@@ -358,6 +367,7 @@ class Walker:
             return
 
         self.stats = WalkStats()
+        self.descend_into = self._base_descend
         self.stats.root_was_link = named_link
         matched_patterns: set[str] = set()
         total_bytes = 0
@@ -445,7 +455,7 @@ class Walker:
             # every other loose file at that level.
             if (
                 self._inside_pruned(rel_dir)
-                and not any(rel.startswith(f"{wanted}/") for wanted in self.descend_into)
+                and not any(rel == wanted or rel.startswith(f"{wanted}/") for wanted in self.descend_into)
                 # An explicit include reaches inside a pruned tree. Without
                 # this, `--include 'node_modules/**'` walked into the
                 # directory and then dropped every file in it, scanning
@@ -515,6 +525,8 @@ class Walker:
                     # A link to a directory, or a junction: never entered, so nothing outside the root is read.
                     self.stats.symlinks_skipped += 1
                     continue
+            if self.vendored_scripts and name == "node_modules" and name in self.prune_dirs:
+                self._read_vendored(current / name, child_rel)
             if self._prune(name, child_rel):
                 self.stats.dirs_pruned += 1
                 # A user exclusion covering an already-pruned directory is
@@ -547,6 +559,74 @@ class Walker:
                 continue
             kept.append(name)
         dirnames[:] = kept
+
+    #: Install hooks a package runs when it is installed, and what a script may name as the file it runs.
+    _HOOKS: ClassVar[tuple[str, ...]] = ("preinstall", "install", "postinstall")
+    _SCRIPT_FILE = re.compile(r"(?:^|[\s;&|])(?:node|sh|bash|python3?)\s+(?:--?\S+\s+)*(\.?/?[\w@./-]{1,120}\.(?:c?js|mjs|sh|py))\b")
+    MAX_VENDORED_PACKAGES = 20_000
+    MAX_VENDORED_MANIFEST = 262_144
+
+    def _read_vendored(self, folder: Path, rel: str) -> None:
+        """Enter the packages of a pruned `node_modules` that declare an install script, for their manifest and the files
+        those scripts name. Everything else stays pruned, and `node_modules` is still counted as pruned."""
+        wanted: set[str] = set()
+        packages = 0
+        try:
+            names = sorted(os.listdir(folder))
+        except OSError as exc:
+            self.stats.errors.append(WalkError.of(rel, exc))
+            return
+        for name in names:
+            if name.startswith("."):
+                continue
+            children = [name]
+            if name.startswith("@"):
+                try:
+                    children = [f"{name}/{c}" for c in sorted(os.listdir(folder / name))]
+                except OSError:
+                    continue
+            for child in children:
+                packages += 1
+                if packages > self.MAX_VENDORED_PACKAGES:
+                    self.stats.errors.append(
+                        WalkError(rel, "more packages than the walk reads install hooks of", WalkError.UNKNOWN)
+                    )
+                    break
+                wanted |= self._vendored_files(folder / child, f"{rel}/{child}")
+        if wanted:
+            self.descend_into = self._base_descend | frozenset(wanted)
+            # Entered for these files only: the directory is still one the walk did not read, and says so.
+            self.stats.pruned_dirs[rel] = self.stats.pruned_dirs.get(rel, 0) + 1
+
+    def _vendored_files(self, package: Path, rel: str) -> set[str]:
+        """The manifest and the existing files an install hook of this package names, as walk-relative paths."""
+        manifest = package / "package.json"
+        try:
+            info = manifest.lstat()
+            if not stat_module.S_ISREG(info.st_mode) or info.st_size > self.MAX_VENDORED_MANIFEST:
+                return set()
+            scripts = json.loads(manifest.read_text(encoding="utf-8", errors="replace")).get("scripts")
+        except (OSError, ValueError, AttributeError):
+            return set()
+        if not isinstance(scripts, dict):
+            return set()
+        hooks = [scripts[h] for h in self._HOOKS if isinstance(scripts.get(h), str)]
+        if not hooks:
+            return set()
+        found = {f"{rel}/package.json"}
+        for hook in hooks:
+            for match in self._SCRIPT_FILE.finditer(hook):
+                relative = os.path.normpath(match.group(1))
+                if relative.startswith(("..", "/")) or os.path.isabs(relative):
+                    continue
+                target = package / relative
+                try:
+                    if stat_module.S_ISREG(target.lstat().st_mode):
+                        found.add(f"{rel}/{Path(relative).as_posix()}")
+                except OSError:
+                    continue
+        self.stats.vendored_packages_read += 1
+        return found
 
     def _walk_single_file(self, path: Path) -> Iterator[WalkEntry]:
         """Yield one named file.
