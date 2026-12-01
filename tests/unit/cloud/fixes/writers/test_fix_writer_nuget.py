@@ -3,6 +3,8 @@ refused with dotnet's own command."""
 
 from __future__ import annotations
 
+import base64
+import hashlib
 import json
 from pathlib import Path
 from typing import Any
@@ -10,6 +12,7 @@ from typing import Any
 import pytest
 
 from cordon_scanner.cloud.fixer import DependencyFixer, FixRefused, FixSpec
+from cordon_scanner.intel.provenance.releases.nuget_signature import ZipLayout
 from support import ROOT
 
 OLD_HASH, NEW_HASH = "A" * 86 + "==", "B" * 86 + "=="
@@ -171,6 +174,10 @@ FIXES = ROOT / "tests" / "unit" / "cloud" / "fixes" / "fix_captures"
 REAL_LOCK = (FIXES / "packages.lock.json.servicedesklite-web").read_text(encoding="utf-8")
 CATALOG_OLD = json.loads((FIXES / "nuget-catalog-markdig.1.3.2.json").read_text(encoding="utf-8"))
 CATALOG_NEW = json.loads((FIXES / "nuget-catalog-markdig.1.6.0.json").read_text(encoding="utf-8"))
+#: What a lock records for each version (NuGet's content hash: the archive with the signature entry cut out), taken from the archive
+#: nuget.org serves with `ZipLayout.package_hash("sha512")`. The old one is the lock's own; the catalogs state the served archive's.
+OLD_CONTENT_HASH = "fZgOC/3CswUrndjDTac70aQpYdtxbW5+5bRumR7vzvI2HJbkmgKisB1c9oT+GA6v0jB/JDR9BLa9FiPzQmaK6A=="
+NEW_CONTENT_HASH = "rJEpDfPM8wrfXUgkNejjg2bJN9bciy44uVyRwKUI+92CnSmbaLeJTLPYcCdvgM4RFsKrhs8d2H2hO78yZpMl3g=="
 
 
 class TestServiceDeskLitesRealLock:
@@ -202,7 +209,7 @@ class TestServiceDeskLitesRealLock:
             }
         )
         options["payload"] = {
-            "content_hash": CATALOG_NEW["packageHash"],
+            "content_hash": NEW_CONTENT_HASH,
             "dependencies_from": self.dependencies(CATALOG_OLD),
             "dependencies_to": self.dependencies(CATALOG_NEW),
         }
@@ -227,7 +234,7 @@ class TestServiceDeskLitesRealLock:
             ('"resolved": "1.3.2",', '"resolved": "1.6.0",'),
             (
                 f'"contentHash": "{self.lock_hash("Markdig")}"',
-                f'"contentHash": "{CATALOG_NEW["packageHash"]}"',
+                f'"contentHash": "{NEW_CONTENT_HASH}"',
             ),
         ]
         assert 'Version="1.6.0"' in (tmp_path / "App.csproj").read_text(encoding="utf-8")
@@ -245,13 +252,16 @@ class TestServiceDeskLitesRealLock:
             DependencyFixer.apply(tmp_path, FixSpec.from_options(self.options()))
         assert (tmp_path / "packages.lock.json").read_text(encoding="utf-8") == REAL_LOCK
 
-    @pytest.mark.xfail(
-        strict=True,
-        reason=(
-            "in a real lock written by `dotnet restore` (SDK 10) the contentHash of Markdig 1.3.2 is not the SHA-512 of the "
-            "nupkg nuget.org serves, which is the packageHash its catalog records: a payload built from the catalog may not "
-            "be the hash a locked restore checks. To be settled against NuGet's own definition of the lock's contentHash."
-        ),
-    )
-    def test_the_locks_content_hash_is_the_catalogs_package_hash(self) -> None:
-        assert self.lock_hash("Markdig") == CATALOG_OLD["packageHash"]
+    def test_the_locks_content_hash_is_the_signed_package_hash_and_not_the_catalogs_package_hash(self) -> None:
+        """nuget.org signs every package it hosts, and the signature is an entry of the archive it serves. The catalog's
+        `packageHash` is the SHA-512 of that archive; a lock's `contentHash` is the hash NuGet defines with the signature
+        entry cut out. For Markdig 1.3.2 the lock holds `OLD_CONTENT_HASH`, which is `ZipLayout.package_hash("sha512")` of
+        the archive nuget.org serves (checked against it when this was written), and not the catalog's."""
+        assert self.lock_hash("Markdig") == OLD_CONTENT_HASH
+        assert self.lock_hash("Markdig") != CATALOG_OLD["packageHash"]
+
+    def test_a_signed_package_has_two_hashes_and_the_lock_records_the_one_without_the_signature(self) -> None:
+        archive = (ROOT / "tests" / "unit" / "intel" / "provenance" / "nuget" / "isexternalinit.1.0.3.nupkg").read_bytes()
+        served = base64.b64encode(hashlib.sha512(archive).digest()).decode()
+        content = base64.b64encode(ZipLayout(archive).package_hash("sha512")).decode()
+        assert served != content
