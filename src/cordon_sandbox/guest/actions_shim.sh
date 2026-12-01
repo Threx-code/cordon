@@ -72,12 +72,19 @@ case "$using" in
         case "$image" in
             docker://*)
                 # The image was fetched with the action when the fetch layer could reach it.
-                archive="/work/image/$(printf '%s' "${image#docker://}" | tr '/:' '__').tar"
+                archive="/work/images/$(printf '%s' "${image#docker://}" | tr '/:' '__').tar"
                 if [ -f "$archive" ]; then
                     python3 /opt/cordon/imagerun.py unpack "$archive" /work/rootfs && python3 /opt/cordon/imagerun.py entry /work/rootfs && exit 0
                 fi
+                echo "actions_shim: the image ${image#docker://} was not delivered; its entrypoint script is run instead" >&2
                 ;;
         esac
+        if [ "$image" = Dockerfile ] && [ -f "$root/Dockerfile" ]; then
+            if python3 /opt/cordon/imagerun.py build "$root" "$root/Dockerfile" /work/rootfs 2>/work/build.err; then
+                python3 /opt/cordon/imagerun.py entry /work/rootfs && exit 0
+            fi
+            cat /work/build.err >&2
+        fi
         for candidate in "$root/$entry" "$entry"; do
             if [ -n "$entry" ] && [ -f "$candidate" ]; then (cd /work/ws && sh "$candidate") || status=$?; break; fi
         done

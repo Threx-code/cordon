@@ -3,6 +3,8 @@
     imagerun.py unpack <archive> <rootfs>   lay the saved image's layers into <rootfs>; keep its config beside it
     imagerun.py entry  <rootfs>             start the entrypoint: own namespaces, own cgroup, PID 1, volumes, the image's user
     imagerun.py health <rootfs>             run the image's health check the same way, when it declares one
+    imagerun.py exec   <rootfs> <command..> run a command of the caller's in the image, with its environment, user and volumes
+    imagerun.py build  <context> <Dockerfile> <rootfs>   build a Dockerfile over its delivered base image (see `Build`)
 
 The archive is the `docker save` form `fetch_oci` writes: `manifest.json`, the config and the layers. Standard library only: this file is
 copied into the analysis image as it is and runs under the image's own Python.
@@ -17,6 +19,7 @@ import io
 import json
 import os
 import shlex
+import shutil
 import subprocess
 import sys
 import tarfile
@@ -93,7 +96,7 @@ class Unpack:
                     if origin is not None and origin.is_file():
                         cls._clear(target)
                         target.parent.mkdir(parents=True, exist_ok=True)
-                        target.write_bytes(origin.read_bytes())
+                        os.link(origin, target)
         return size
 
     @staticmethod
@@ -227,6 +230,9 @@ class Host:
         except OSError as error:
             print(f"imagerun: no cgroup ({error.strerror})", file=sys.stderr)
 
+    def start(self, detail: dict[str, Any]) -> int:
+        return self._start(detail)
+
     def _start(self, detail: dict[str, Any]) -> int:
         inner = f"cd {shlex.quote(detail['workdir'])} && exec {' '.join(shlex.quote(a) for a in detail['argv'])}"
         env = ["env", "-i", *(f"{k}={v}" for k, v in detail["environment"].items())]
@@ -246,9 +252,139 @@ class Host:
         return int(self.run(argv, check=False, timeout=120).returncode)
 
 
+class Build:
+    """A Dockerfile built over its base image, in the root folder: the instructions an action's Dockerfile uses.
+
+    FROM (the base image's archive is looked up in `images`), ENV, ARG, WORKDIR, USER, VOLUME, COPY and ADD (from the context folder; a URL or
+    `--from` is refused), RUN (in the root, through the host), ENTRYPOINT and CMD in either form. Anything else is read and ignored: LABEL,
+    EXPOSE, HEALTHCHECK, SHELL, STOPSIGNAL.
+    """
+
+    def __init__(self, context: Path, root: Path, images: Path, host: Host | None = None) -> None:
+        self.context, self.root, self.images = context, root, images
+        self.host = host or Host()
+        self.config: dict[str, Any] = {}
+        self.settings: dict[str, Any] = {}
+
+    @staticmethod
+    def lines(text: str) -> list[tuple[str, str]]:
+        joined, pending = [], ""
+        for raw in text.splitlines():
+            stripped = raw.strip()
+            if not pending and (not stripped or stripped.startswith("#")):
+                continue
+            pending += stripped[:-1] + " " if stripped.endswith("\\") else stripped
+            if not stripped.endswith("\\"):
+                joined.append(pending)
+                pending = ""
+        if pending:
+            joined.append(pending)
+        return [(line.split(None, 1)[0].upper(), line.split(None, 1)[1] if len(line.split(None, 1)) > 1 else "") for line in joined]
+
+    def run(self, text: str) -> dict[str, Any]:
+        for word, argument in self.lines(text):
+            getattr(self, f"do_{word.lower()}", self.do_ignored)(argument)
+        self.config["config"] = self.settings
+        Path(f"{self.root}.config.json").write_text(json.dumps(self.config), encoding="utf-8")
+        return self.config
+
+    @staticmethod
+    def words(argument: str) -> list[str]:
+        try:
+            parsed = json.loads(argument)
+            if isinstance(parsed, list) and all(isinstance(item, str) for item in parsed):
+                return parsed
+        except ValueError:
+            pass
+        return ["/bin/sh", "-c", argument]
+
+    def do_ignored(self, argument: str) -> None:
+        return None
+
+    def do_from(self, argument: str) -> None:
+        reference = [word for word in argument.split() if not word.startswith("--")][0]
+        if reference.lower() == "scratch":
+            self.root.mkdir(parents=True, exist_ok=True)
+            return
+        archive = self.images / (reference.replace("/", "_").replace(":", "_") + ".tar")
+        if not archive.is_file():
+            raise ImageError(f"the base image {reference} was not delivered")
+        self.config = Unpack.run(archive, self.root)
+        self.settings = dict(self.config.get("config") or self.config.get("Config") or {})
+
+    def do_env(self, argument: str) -> None:
+        items = shlex.split(argument)
+        env = list(self.settings.get("Env") or [])
+        if items and "=" not in items[0]:
+            items = [f"{items[0]}={' '.join(items[1:])}"]
+        for item in items:
+            key = item.split("=", 1)[0]
+            env = [entry for entry in env if not entry.startswith(f"{key}=")] + [item]
+        self.settings["Env"] = env
+
+    def do_arg(self, argument: str) -> None:
+        if "=" in argument:
+            self.do_env(argument)
+
+    def do_workdir(self, argument: str) -> None:
+        current = str(self.settings.get("WorkingDir") or "/")
+        path = argument if argument.startswith("/") else str(PurePosixPath(current) / argument)
+        (self.root / path.lstrip("/")).mkdir(parents=True, exist_ok=True)
+        self.settings["WorkingDir"] = path
+
+    def do_user(self, argument: str) -> None:
+        self.settings["User"] = argument.strip()
+
+    def do_volume(self, argument: str) -> None:
+        names = self.words(argument) if argument.lstrip().startswith("[") else argument.split()
+        self.settings["Volumes"] = {**(self.settings.get("Volumes") or {}), **{name: {} for name in names}}
+
+    def do_entrypoint(self, argument: str) -> None:
+        self.settings["Entrypoint"] = self.words(argument)
+        self.settings["Cmd"] = []
+
+    def do_cmd(self, argument: str) -> None:
+        self.settings["Cmd"] = self.words(argument)
+
+    def do_copy(self, argument: str) -> None:
+        if "--from" in argument or "://" in argument:
+            raise ImageError("COPY --from and a URL source are not built")
+        parts = [word for word in shlex.split(argument) if not word.startswith("--")]
+        *sources, destination = parts
+        workdir = str(self.settings.get("WorkingDir") or "/")
+        target = destination if destination.startswith("/") else str(PurePosixPath(workdir) / destination)
+        base = self.root / target.lstrip("/")
+        for pattern in sources:
+            for source in sorted(self.context.glob(pattern.lstrip("/"))):
+                if not source.resolve().is_relative_to(self.context.resolve()):
+                    raise ImageError("a COPY source outside the build context")
+                into = base / source.name if (target.endswith("/") or len(sources) > 1 or base.is_dir()) else base
+                into.parent.mkdir(parents=True, exist_ok=True)
+                if source.is_dir():
+                    shutil.copytree(source, into, dirs_exist_ok=True, symlinks=True)
+                else:
+                    shutil.copy2(source, into)
+
+    do_add = do_copy
+
+    def do_run(self, argument: str) -> None:
+        plan = Plan({"config": self.settings}, self.root)
+        command = self.words(argument)
+        self.host.start(plan.steps(command)[-1][1])
+
+
 def main(argv: Sequence[str], host: Host | None = None) -> int:
-    if len(argv) < 3 or argv[1] not in {"unpack", "entry", "health"}:
-        print("usage: imagerun.py unpack <archive> <rootfs> | entry <rootfs> | health <rootfs>", file=sys.stderr)
+    if len(argv) >= 5 and argv[1] == "build":
+        try:
+            Build(Path(argv[2]), Path(argv[4]), Path(os.environ.get("CORDON_IMAGES", "/work/images")), host).run(
+                Path(argv[3]).read_text(encoding="utf-8")
+            )
+            return 0
+        except (ImageError, OSError, ValueError, tarfile.TarError) as error:
+            print(f"imagerun: {error}", file=sys.stderr)
+            return 1
+    if len(argv) < 3 or argv[1] not in {"unpack", "entry", "health", "exec"}:
+        print("usage: imagerun.py unpack <archive> <rootfs> | entry <rootfs> | health <rootfs> | exec <rootfs> <command..>", file=sys.stderr)
         return 2
     try:
         if argv[1] == "unpack":
@@ -256,7 +392,7 @@ def main(argv: Sequence[str], host: Host | None = None) -> int:
             return 0
         root = Path(argv[2])
         plan = Plan(json.loads(Path(f"{root}.config.json").read_text(encoding="utf-8")), root)
-        command = plan.command() if argv[1] == "entry" else plan.health()
+        command = {"entry": plan.command, "health": plan.health, "exec": lambda: list(argv[3:])}[argv[1]]()
         if not command:
             print(f"imagerun: the image declares no {'entrypoint' if argv[1] == 'entry' else 'health check'}", file=sys.stderr)
             return 0

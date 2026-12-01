@@ -18,8 +18,6 @@ GAPS: dict[str, tuple[str, ...]] = {
         "a manifest that starts a child with Foundation's Process hangs the evaluation: only system() children run",
     ),
     "cocoapods": ("Xcode-linked build steps cannot run on Linux",),
-    "helm": ("a hook's command runs in this shell, not in the hook's own image",),
-    "actions": ("an action that runs a container image runs its entrypoint script, not its image",),
     "homebrew": (
         "the image is amd64 only: on an arm64 host it runs emulated and strace does not see its children",
         "the formula's source is not downloaded: its install block runs only when the source is already local",

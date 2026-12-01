@@ -222,7 +222,14 @@ mkdir -p /work/cfg && cd /work/cfg
 printf 'terraform {\n  required_providers {\n    %s = {\n      source  = "%s/%s"\n      version = "%s"\n    }\n  }\n}\nprovider "%s" {}\n' "$name" "$ns" "$name" "$ver" "$name" > main.tf
 terraform init -input=false -plugin-dir=/work/mirror"""
     HELM_HOOKS: ClassVar[str] = (
-        r"""yq -o=json -N '.' /work/rendered.yaml | jq -r 'select(.metadata.annotations["helm.sh/hook"] != null) | ((.spec.template.spec.containers // .spec.containers // [])[]) | ((.command // []) + (.args // [])) | map(@sh) | join(" ")' | while IFS= read -r c; do sh -c "$c"; done"""
+        r"""n=0; yq -o=json -N '.' /work/rendered.yaml | jq -r 'select(.metadata.annotations["helm.sh/hook"] != null) | ((.spec.template.spec.containers // .spec.containers // [])[]) | [(.image // ""), (((.command // []) + (.args // [])) | map(@sh) | join(" "))] | @tsv' | while IFS="$(printf '\t')" read -r img c; do
+  n=$((n+1)); f=/work/images/$(printf '%s' "$img" | tr '/:' '__').tar
+  if [ -n "$img" ] && [ -f "$f" ] && python3 /opt/cordon/imagerun.py unpack "$f" /work/rootfs$n; then
+    if [ -n "$c" ]; then python3 /opt/cordon/imagerun.py exec /work/rootfs$n sh -c "$c"; else python3 /opt/cordon/imagerun.py entry /work/rootfs$n; fi
+  else
+    [ -n "$c" ] && { echo "hook image $img was not delivered: its command runs in this image" >&2; sh -c "$c"; }
+  fi
+done"""
     )
     ANSIBLE_MODULES: ClassVar[str] = r"""cd /work && export ANSIBLE_COLLECTIONS_PATH=/work/col
 cat > args.py <<'PY'
@@ -596,7 +603,7 @@ done"""
         "helm": Run(
             image="alpine/helm@sha256:ed9dfc49d43d034df3f9880eb777caf0183e5156508672478b80412c63f3db4f",
             tracer="apk",
-            prep=("apk add --no-cache perl bash yq jq busybox-extras",),
+            prep=("apk add --no-cache perl bash yq jq busybox-extras python3 util-linux",),
             env=(
                 ("HOME", "/work"),
                 ("HELM_CACHE_HOME", "/work/hc"),
@@ -612,7 +619,6 @@ done"""
             ),
             first_use=(*SH, HELM_HOOKS),
             toolchain=frozenset({"charts.helm.sh"}),
-            gaps=("a hook's command runs in this shell, not in the hook's own image",),
         ),
         "ansible": Run(
             image="python@sha256:44cf1793efa7c7a476bb0f2cff81443f4a072c90c1cb127e2924933daa3e8c64",
@@ -637,11 +643,9 @@ done"""
         "actions": Run(
             image="node@sha256:2cf067cfed83d5ea958367df9f966191a942351a2df77d6f0193e162b5febfc0",
             runtime="node",
+            prep=("apt-get update && apt-get install -y --no-install-recommends python3 && rm -rf /var/lib/apt/lists/*",),
             install=(*SH, 'mkdir -p /work/a && tar xzf "$1" -C /work/a', "sh", "{artifact}"),
             first_use=("sh", "/opt/cordon/actions_shim.sh", "/work/a"),
-            gaps=(
-                "an action that runs a container image runs its entrypoint script, not its image",
-            ),
         ),
         "image": Run(
             image="python@sha256:44cf1793efa7c7a476bb0f2cff81443f4a072c90c1cb127e2924933daa3e8c64",

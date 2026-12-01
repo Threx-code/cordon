@@ -623,8 +623,9 @@ class Observer:
         logger: str,
         canaries: Canaries | None = None,
         clock_shift_days: int = 0,
+        with_images: bool = False,
     ) -> str:
-        """What the container runs: write the artefact from stdin, then the traced install.
+        """What the container runs: write the artefact from stdin (a tar of it and its images when `with_images`), then the traced install.
 
         The traced part is GROUPED. It starts the lookup recorder with a trailing `&`, and in
         `A && B & C` the shell backgrounds `A && B` - so ungrouped, writing the artefact went to the
@@ -634,7 +635,12 @@ class Observer:
         (`NONCE_VARIABLE`), because this command is PID 1's argv and argv is readable by every user."""
         return (
             f"umask 077 && mkdir -p {RUN_DIR} && chmod 0700 {RUN_DIR} && "
-            f"cat > {shlex.quote(f'/work/{filename}')} && "
+            + (
+                f"mkdir -p /work/images && tar xf - -C /work && mv /work/.artefact {shlex.quote(f'/work/{filename}')} && "
+                f"chmod -R a+rX /work/images && "
+                if with_images
+                else f"cat > {shlex.quote(f'/work/{filename}')} && "
+            )
             # The decoys first, as root, then `/work` and the artefact to the install's user --
             # not recursively, so the decoys stay root's (see `Canaries.plant`). Root holds no
             # CAP_DAC_OVERRIDE, so it could not plant inside a `/work` it no longer owned.
@@ -846,6 +852,7 @@ class Observer:
                     DnsRecorder.command_for(ecosystem),
                     canaries,
                     clock_shift_days,
+                    bool(artefact.images),
                 ),
             ]
 
@@ -867,7 +874,7 @@ class Observer:
         # a hostile package's container, with its writable layer, behind on the sandbox daemon.
         try:
             status, output, errors, timed_out = Observer._attached(
-                [backend.command, "start", "--attach", "--interactive", name], artefact.data
+                [backend.command, "start", "--attach", "--interactive", name], artefact.payload()
             )
             if timed_out:
                 Observer._run([backend.command, "kill", name], timeout=30)
