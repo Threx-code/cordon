@@ -57,6 +57,11 @@ class Run:
     gaps: tuple[str, ...] = ()
     #: Set over `env` when the run is inside the micro-VM, which has the privileges a container run has dropped.
     microvm_env: tuple[tuple[str, str], ...] = ()
+    #: `"container"` runs the steps in a Linux container; `"macos"` also runs `mac_steps` on a macOS machine (see `executors.py`).
+    executor: str = "container"
+    mac_steps: tuple[str, ...] = ()
+    #: The CPU architecture the run needs from its host (`platform.machine()`), when the image is built for one only.
+    requires_arch: str = ""
 
 
 class EcosystemRuns:
@@ -584,7 +589,16 @@ done"""
                 "{artifact}",
             ),
             toolchain=frozenset({"cdn.cocoapods.org"}),
-            gaps=("Xcode-linked build steps cannot run on Linux",),
+            executor="macos",
+            # On the macOS machine: the pod is installed into a real Xcode project and that project is built, which runs the build phases,
+            # script phases and compiler plug-ins the package declares (code signing off: nothing is installed on a device).
+            mac_steps=(
+                'mkdir -p src app && tar xzf "$ARTIFACT" -C src && cd app && name=$(basename ../src/*.podspec .podspec)'
+                ' && ruby -rxcodeproj -e \'Xcodeproj::Project.new("App.xcodeproj").save\''
+                ' && printf "platform :ios, \\"13.0\\"\\ntarget \\"App\\" do\\n  pod \\"$name\\", :path => \\"../src\\"\\nend\\n" > Podfile'
+                " && pod install --no-repo-update",
+                "cd app && xcodebuild -workspace App.xcworkspace -scheme App -sdk iphonesimulator CODE_SIGNING_ALLOWED=NO build",
+            ),
         ),
         "terraform": Run(
             image="hashicorp/terraform@sha256:18f9986038bbaf02cf49db9c09261c778161c51dcc7fb7e355ae8938459428cd",
@@ -688,14 +702,13 @@ done"""
             install=(
                 *SH,
                 "mkdir -p $HOME && brew tap-new --no-git probe/local >/dev/null 2>&1; d=$(brew --repository probe/local)/Formula"
-                ' && mkdir -p $d && cp "$1" $d/ && brew install --build-from-source probe/local/$(basename "$1" .rb)',
+                ' && mkdir -p $d && cp "$1" $d/'
+                ' && for s in /work/images/source-*; do test -f "$s" && sed -i "0,/^  url \\".*\\"/s||  url \\"file://$s\\"|" "$d/$(basename "$1")"; done; true'
+                ' && brew install --build-from-source probe/local/$(basename "$1" .rb)',
                 "sh",
                 "{artifact}",
             ),
             toolchain=frozenset({"formulae.brew.sh", "ghcr.io"}),
-            gaps=(
-                "the image is amd64 only: on an arm64 host it runs emulated and strace does not see its children",
-                "the formula's source is not downloaded: its install block runs only when the source is already local",
-            ),
+            requires_arch="x86_64",
         ),
     }

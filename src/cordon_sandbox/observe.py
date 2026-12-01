@@ -39,6 +39,7 @@ which is exactly the property the static tiers cannot have.
 from __future__ import annotations
 
 import base64
+import platform
 import contextlib
 import re
 import shlex
@@ -749,6 +750,22 @@ class Observer:
         )
 
     @staticmethod
+    def require_arch(ecosystem: str, machine: str | None = None) -> None:
+        """Refuses a run whose image is built for one CPU architecture on a host of another: emulated, the tracer cannot see the children."""
+        from cordon_sandbox.runs import EcosystemRuns
+
+        run = EcosystemRuns.TABLE.get(ecosystem)
+        if run is None or not run.requires_arch:
+            return
+        names = {"aarch64": "arm64", "arm64": "arm64", "x86_64": "x86_64", "amd64": "x86_64"}
+        host = names.get((machine or platform.machine()).lower(), (machine or platform.machine()).lower())
+        if host != names.get(run.requires_arch, run.requires_arch):
+            raise IsolationError(
+                f"nothing was run: the {ecosystem} image is built for {run.requires_arch} only and this host is {host}, "
+                f"where it would run emulated and the tracer would not see its children"
+            )
+
+    @staticmethod
     def observe(
         backend: Backend, ecosystem: str, artefact: Artefact, clock_shift_days: int = 0
     ) -> Run:
@@ -762,6 +779,7 @@ class Observer:
         The artefact is copied rather than mounted. A bind mount would make a host
         path reachable from inside, which is the one thing the isolation is for.
         """
+        Observer.require_arch(ecosystem)
         image = Observer.prepare_image(backend, ecosystem)
         _, command = Observer.install_command(ecosystem, artefact.filename)
         name = f"cordon-sandbox-{uuid.uuid4().hex[:12]}"

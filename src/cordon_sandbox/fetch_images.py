@@ -8,6 +8,7 @@ a download that fails) is left out, and the step that wanted it runs its command
 from __future__ import annotations
 
 import dataclasses
+import hashlib
 import io
 import re
 import tarfile
@@ -90,12 +91,37 @@ class ImageRefs:
         return files
 
 
+class FormulaSource:
+    """The source archive a Homebrew formula builds, fetched beside it: its first `url "https://..."`, kept only if it hashes to the formula's `sha256`."""
+
+    URL: ClassVar[re.Pattern[str]] = re.compile(r'^\s*url\s+"(https://[^"]+)"', re.MULTILINE)
+    SHA: ClassVar[re.Pattern[str]] = re.compile(r'^\s*sha256\s+"([0-9a-f]{64})"', re.MULTILINE)
+    UNSAFE: ClassVar[re.Pattern[str]] = re.compile(r"[^A-Za-z0-9._+-]")
+
+    @classmethod
+    def attach(cls, artefact: Artefact, get: Get) -> Artefact:
+        text = artefact.data.decode("utf-8", "replace")
+        url, sha = cls.URL.search(text), cls.SHA.search(text)
+        if url is None or sha is None:
+            return artefact
+        try:
+            data = get(url.group(1), {})
+        except IsolationError:
+            return artefact
+        if hashlib.sha256(data).hexdigest() != sha.group(1):
+            return artefact
+        name = "source-" + cls.UNSAFE.sub("_", url.group(1).rsplit("/", 1)[-1])
+        return dataclasses.replace(artefact, images=(*artefact.images, (name, data)))
+
+
 class ImageDelivery:
     #: The ecosystems whose packages name images, and how each finds them.
     FINDERS: ClassVar[dict[str, str]] = {"helm": "in_chart", "actions": "in_action"}
 
     @classmethod
     def attach(cls, ecosystem: str, artefact: Artefact, get: Get) -> Artefact:
+        if ecosystem == "homebrew":
+            return FormulaSource.attach(artefact, get)
         finder = cls.FINDERS.get(ecosystem)
         if finder is None:
             return artefact

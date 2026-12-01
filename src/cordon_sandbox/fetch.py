@@ -54,6 +54,7 @@ ALLOWED_HOSTS = (
     )
     | FetchTable.hosts()
     | OciImage.HOSTS
+    | frozenset({"github.com", "codeload.github.com", "objects.githubusercontent.com"})
 )
 """The only hosts this component will talk to.
 

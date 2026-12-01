@@ -17,11 +17,6 @@ GAPS: dict[str, tuple[str, ...]] = {
     "swift": (
         "a manifest that starts a child with Foundation's Process hangs the evaluation: only system() children run",
     ),
-    "cocoapods": ("Xcode-linked build steps cannot run on Linux",),
-    "homebrew": (
-        "the image is amd64 only: on an arm64 host it runs emulated and strace does not see its children",
-        "the formula's source is not downloaded: its install block runs only when the source is already local",
-    ),
 }
 
 CASES = [(eco, gap) for eco, gaps in sorted(GAPS.items()) for gap in gaps]
