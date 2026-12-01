@@ -36,6 +36,7 @@ class McpTechniques:
         "T6",
         "T7",
         "T8",
+        "T10",
         "T12",
         "T13",
         "T14",

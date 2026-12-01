@@ -1151,6 +1151,7 @@ rather than a document.
 | `SUSPECT.MCP.TOOL_POISONING.001` | high | `mcp-packages` | misconfiguration |
 | `SUSPECT.MCP.TOOL_SQUATTING.001` | high | `agents` | misconfiguration |
 | `SUSPECT.MCP.TRACE_ERASE.001` | medium | `agents` | misconfiguration |
+| `SUSPECT.MCP.UNLIMITED_APPROVAL.001` | medium | `agents` | misconfiguration |
 | `SUSPECT.MCP.UNPINNED.001` | medium | `agents` | integrity |
 | `SUSPECT.MCP.UNTRUSTED_REMOTE.001` | high | `agents` | misconfiguration |
 | `SUSPECT.MCP.WEBSOCKET_C2.001` | high | `agents` | misconfiguration |

@@ -1019,7 +1019,6 @@ class Listed:
             "rule:CAP.DESTROY.SYSTEM_DISK.001:1",
             "rule:CAP.EGRESS.DNS_CONSTRUCTED.001",
             "rule:CAP.EGRESS.DNS_CONSTRUCTED.001:1",
-            "rule:CAP.EGRESS.DNS_CONSTRUCTED.001:2",
             "rule:CAP.JS.CHARCODE_STRING.001",
             "rule:CAP.JS.CHARCODE_STRING.001:0",
             "rule:CAP.JS.CHARCODE_STRING.001:1",

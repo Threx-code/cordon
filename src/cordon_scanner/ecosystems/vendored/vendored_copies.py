@@ -44,6 +44,8 @@ class VendoredCopies:
     """Finds the vendored copies in a scan's tree."""
 
     STATES: ClassVar[tuple[str, ...]] = ("identical", "modified", "unknown", "partial")
+    # Windows keeps no execute bit; there a file's mode comes from git's record of the checkout.
+    NO_EXEC_BIT: ClassVar[bool] = os.name == "nt"
     MAX_FILES: ClassVar[int] = 5000
     MAX_BYTES: ClassVar[int] = 2 << 20
     #: Bytes read in all, and package directories considered: past either, what is left is said (`partial`), not read.
@@ -71,7 +73,10 @@ class VendoredCopies:
 
     @classmethod
     def of_directory(
-        cls, root: Path, known: Mapping[str, str] | None = None
+        cls,
+        root: Path,
+        known: Mapping[str, str] | None = None,
+        recorded: Mapping[str, str] | None = None,
     ) -> tuple[VendoredCopy, ...]:
         """The copies in a directory tree: each file under a vendored package read once and kept as its digest, in one walk bounded
         in candidates, files, bytes per file and bytes in all.
@@ -79,11 +84,11 @@ class VendoredCopies:
         What cannot be read whole is said, never guessed: a file that cannot be read (denied, gone, locked by another process),
         one past a bound, a link or a Windows junction makes its package `partial`, and so does a file whose execute bit this
         platform cannot tell. Windows keeps no execute bit (`st_mode` says 755 only for .exe, .bat, .cmd and .com), so there the
-        mode is git's record of the checkout (`SkillResolver.recorded_modes`), and a file git does not record has no known mode."""
-        from cordon_scanner.decide.resolve.skill import SkillResolver
+        mode is git's record of the checkout, which the caller passes as `recorded` (path -> 755 or 644), and a file it does not
+        record has no known mode."""
         from cordon_scanner.foundation.files.walk import Links
 
-        recorded = SkillResolver.recorded_modes(root) if os.name == "nt" else {}
+        recorded = dict(recorded or {}) if cls.NO_EXEC_BIT else {}
         files: list[tuple[str, Path]] = []
         candidates: set[str] = set()
         unread: set[str] = set()
@@ -133,16 +138,17 @@ class VendoredCopies:
             ):
                 unread.add(key)
                 continue
-            mode = cls._mode_of(read[1]) if os.name != "nt" else recorded.get(key)
+            total += len(data)
+            base, _, name = key.rpartition("/")
+            if name == "package.json" and base in candidates:
+                # The manifest names the package even when its mode is unknown: the copy is then `partial`, never gone.
+                manifests[base] = data
+            mode = recorded.get(key) if cls.NO_EXEC_BIT else cls._mode_of(read[1])
             if mode is None:
                 unread.add(key)
                 continue
-            total += len(data)
             shas[key] = hashlib.sha256(data).hexdigest()
             modes[key] = mode
-            base, _, name = key.rpartition("/")
-            if name == "package.json" and base in candidates:
-                manifests[base] = data
         partial = cls._owners(
             {k.rstrip("/") + ("/x" if k.endswith("/") else "") for k in unread}, set(manifests)
         )

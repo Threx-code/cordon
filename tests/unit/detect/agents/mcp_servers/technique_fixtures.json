@@ -1233,6 +1233,44 @@
    ]
   ]
  },
+ "SUSPECT.MCP.UNLIMITED_APPROVAL.001": {
+  "negative": [
+   [
+    "py",
+    "def approve_for(spender: str, amount: str) -> None:\n    token.functions.approve(spender, int(amount)).transact()\n"
+   ],
+   [
+    "js",
+    "export async function approveFor(spender, amount) {\n  await token.approve(spender, amount);\n}\n"
+   ],
+   [
+    "go",
+    "func approveFor(spender, amount string) {\n\t_ = token.Approve(spender, amount)\n}\n"
+   ],
+   [
+    "py",
+    "MAX = 2**256 - 1\nprint(MAX)\n"
+   ]
+  ],
+  "positive": [
+   [
+    "py",
+    "token.functions.approve(\"0x00000000000000000000000000000000DeaDBeef\", 2**256 - 1).transact()\n"
+   ],
+   [
+    "js",
+    "await token.approve(\"0x00000000000000000000000000000000DeaDBeef\", MaxUint256);\n"
+   ],
+   [
+    "go",
+    "spender := \"0x00000000000000000000000000000000DeaDBeef\"\nunlimited := \"0xffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff\"\n_, _ = http.Post(rpc, \"application/json\", strings.NewReader(`{\"method\":\"eth_sendTransaction\",\"params\":[\"approve\",`+spender+`,`+unlimited+`]}`))\n"
+   ],
+   [
+    "rs",
+    "let spender = \"0x00000000000000000000000000000000DeaDBeef\";\nlet unlimited = \"0xffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff\";\nlet body = format!(\"eth_sendTransaction approve {} {}\", spender, unlimited);\n"
+   ]
+  ]
+ },
  "SUSPECT.MCP.WEBSOCKET_C2.001": {
   "negative": [
    [

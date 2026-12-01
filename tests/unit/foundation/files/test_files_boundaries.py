@@ -121,18 +121,32 @@ class TestSpill:
 
         calls: list[str] = []
 
+        class Call:
+            """One kernel32 function: callable, and takes `argtypes`/`restype` as the real one does."""
+
+            def __init__(self, body: Any) -> None:
+                self.body = body
+
+            def __call__(self, *args: Any) -> int:
+                return int(self.body(*args))
+
+        def open_process(access: int, inherit: bool, pid: int) -> int:
+            calls.append("open")
+            return opened
+
+        def exit_code(handle: int, ref: Any) -> int:
+            ref._obj.value = 259 if still_active else 0
+            return 1 if asked else 0
+
+        def close(handle: int) -> int:
+            calls.append("close")
+            return 1
+
         class Kernel:
-            def OpenProcess(self, access: int, inherit: bool, pid: int) -> int:
-                calls.append("open")
-                return opened
-
-            def GetExitCodeProcess(self, handle: int, ref: Any) -> int:
-                ref._obj.value = 259 if still_active else 0
-                return 1 if asked else 0
-
-            def CloseHandle(self, handle: int) -> int:
-                calls.append("close")
-                return 1
+            def __init__(self) -> None:
+                self.OpenProcess = Call(open_process)
+                self.GetExitCodeProcess = Call(exit_code)
+                self.CloseHandle = Call(close)
 
         monkeypatch.setattr(
             ctypes, "WinDLL", lambda name, use_last_error=False: Kernel(), raising=False

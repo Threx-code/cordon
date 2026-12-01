@@ -16,6 +16,7 @@ import pytest
 
 from cordon_scanner.engine.isolation import template as template_module
 from cordon_scanner.engine.isolation.template import Lifeline, Lines, Template, TemplateMain
+from cordon_scanner.foundation.files.spill import Spill
 from support import NoFork
 
 
@@ -31,9 +32,7 @@ class Kit:
         """Whether the process has ended (a zombie not yet reaped counts as ended)."""
         deadline = time.monotonic() + 10
         while time.monotonic() < deadline:
-            try:
-                os.kill(pid, 0)
-            except ProcessLookupError:
+            if not Spill.running(pid):  # portable: never signal 0, which is Ctrl+C on Windows
                 return True
             try:
                 if os.waitpid(pid, os.WNOHANG)[0] == pid:

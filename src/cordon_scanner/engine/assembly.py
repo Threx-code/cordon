@@ -18,7 +18,6 @@ if TYPE_CHECKING:
     from cordon_scanner.engine.engine import Engine
     from cordon_scanner.engine.progress import Progress
     from cordon_scanner.foundation.config.settings import Config
-    from cordon_scanner.rules.loader import RuleSet
     from cordon_scanner.sources.base import FileSource
 
 
@@ -35,8 +34,9 @@ class ScanAssembly:
     ) -> Engine:
         from cordon_scanner.engine.engine import Engine
         from cordon_scanner.engine.registry import Registry
+        from cordon_scanner.rules.scan_rules import ScanRules
 
-        rules = ScanAssembly.rules(config)
+        rules = ScanRules.of(config)
 
         shadowed: list[tuple[str, str, str]] = []
         if detectors is None:
@@ -55,34 +55,6 @@ class ScanAssembly:
             progress=progress,
             shadowed=shadowed,
         )
-
-    @staticmethod
-    def rules(config: Config) -> RuleSet:
-        """The built-in packs and the operator's own (`--rules`, `rules.extra`), each pack's samples run first. Every
-        engine a scan builds takes its rules from here: the parent's, and each worker's. A worker that built its engine
-        from the configuration alone had the built-in packs only, so an operator's pack matched nothing in a spawned or
-        fork-server worker (every scan on Windows) and nothing said so."""
-        from cordon_scanner.rules.loader import RuleLoader, RuleSet
-
-        packs = list(RuleLoader.load_builtin())
-        if config.extra_rule_paths:
-            from cordon_scanner.foundation.errors import RulePackError
-            from cordon_scanner.rules.tester import RuleTester
-
-            loader = RuleLoader()
-            for path in config.extra_rule_paths:
-                pack = loader.load_file(path)
-                # The samples run here too, not only under `cordon-scanner rules test`: a pack whose own
-                # samples fail would load and report nothing while the scan looks healthy.
-                failures = RuleTester.run(pack)
-                if failures:
-                    first = failures[0]
-                    raise RulePackError(
-                        f"{path}: {first.rule_id} fails its own {first.kind} sample: {first.detail}",
-                        hint="Run `cordon-scanner rules test` on the pack to see every failing sample.",
-                    )
-                packs.append(pack)
-        return RuleSet(packs)
 
 
 __all__ = ["ScanAssembly"]

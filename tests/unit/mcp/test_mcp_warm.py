@@ -64,11 +64,10 @@ class WarmKit:
 
     @staticmethod
     def alive(pid: int) -> bool:
-        try:
-            os.kill(pid, 0)
-        except ProcessLookupError:
-            return False
-        return True
+        """Whether the process runs (portable: never signal 0, which is Ctrl+C on Windows)."""
+        from cordon_scanner.foundation.files.spill import Spill
+
+        return Spill.running(pid)
 
 
 class TestWarmScanner:

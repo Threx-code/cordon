@@ -9,6 +9,7 @@ from typing import ClassVar
 
 import pytest
 
+from cordon_scanner.cloud.results import SignedResults
 from cordon_scanner.ecosystems.vendored.vendored_copies import VendoredCopies
 
 PURL = "pkg:npm/left-pad@1.3.0"
@@ -173,9 +174,33 @@ class TestTheTreeDigestOfARelease:
         subprocess.run([*git, "init", "-q"], check=True)
         subprocess.run([*git, "add", "--chmod=+x", "vendor/left-pad/run.sh"], check=True)
         subprocess.run([*git, "add", "vendor/left-pad/package.json"], check=True)
-        (found,) = VendoredCopies.of_directory(tmp_path)
+        (found,) = SignedResults.vendored(tmp_path)
         files = {"package.json": self.FILES["package.json"], "run.sh": b"#!/bin/sh\n"}
-        assert found.digest == VendoredCopies.tree_digest(files, {"run.sh": "755"})
+        assert found["digest"] == VendoredCopies.tree_digest(files, {"run.sh": "755"})
+
+    def test_where_no_execute_bit_is_kept_git_record_gives_the_mode(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """As Windows sees it, on any platform: the bit on disk is not read, git's record is, so the digest is the same as on
+        POSIX; and a file git does not record makes the copy `partial`, never a guessed 644."""
+        import subprocess
+
+        monkeypatch.setattr(VendoredCopies, "NO_EXEC_BIT", True)
+        base = tmp_path / "vendor" / "left-pad"
+        base.mkdir(parents=True)
+        (base / "package.json").write_text(self.FILES["package.json"].decode(), encoding="utf-8")
+        run = base / "run.sh"
+        run.write_text("#!/bin/sh\n", encoding="utf-8")
+        run.chmod(0o644)  # nothing on disk says executable: only git's record does
+        git = ["git", "-C", str(tmp_path), "-c", "core.fileMode=false", "-c", "safe.directory=*"]
+        subprocess.run([*git, "init", "-q"], check=True)
+        subprocess.run([*git, "add", "--chmod=+x", "vendor/left-pad/run.sh"], check=True)
+        subprocess.run([*git, "add", "vendor/left-pad/package.json"], check=True)
+        (found,) = SignedResults.vendored(tmp_path)
+        files = {"package.json": self.FILES["package.json"], "run.sh": b"#!/bin/sh\n"}
+        assert found["digest"] == VendoredCopies.tree_digest(files, {"run.sh": "755"})
+        (unrecorded,) = VendoredCopies.of_directory(tmp_path)
+        assert unrecorded.state == "partial"
 
 
 class TestWhatCannotBeReadIsSaid:

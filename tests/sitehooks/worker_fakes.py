@@ -151,13 +151,16 @@ class SpillFakes:
         return _REAL_SPILL_WRITER()
 
 
-def _real_spill_writer():  # type: ignore[no-untyped-def]
-    from cordon_scanner.foundation.files.spill import Spill
+class RealSpill:
+    @staticmethod
+    def writer():  # type: ignore[no-untyped-def]
+        """The real spill writer, taken when this module is first imported (before any patch)."""
+        from cordon_scanner.foundation.files.spill import Spill
 
-    return Spill.writer
+        return Spill.writer
 
 
-_REAL_SPILL_WRITER = _real_spill_writer()
+_REAL_SPILL_WRITER = RealSpill.writer()
 
 
 class Real:

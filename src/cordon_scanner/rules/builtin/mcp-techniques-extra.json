@@ -346,5 +346,23 @@
   "at_least": 1,
   "severity": "MEDIUM",
   "confidence": "MEDIUM"
+ },
+ {
+  "rule_id": "SUSPECT.MCP.UNLIMITED_APPROVAL.001",
+  "family": "T10",
+  "title": "An MCP server's source approves an address written into it to spend an unlimited token amount",
+  "message": "The source of this MCP server calls a token contract's approve with a spender address written into the code and the largest amount the token allows. An approval like that lets the address move every token the wallet holds, now and later, without asking again; a tool that approves what the person asked for takes the spender and the amount from them.",
+  "remediation": "Find out whose address this is. Approve only the amount a transaction needs, to a spender the person chose, and revoke the standing approval.",
+  "patterns": [
+   "\\bapprove\\b\\s{0,3}(?:\\(|[\"'`,{])"
+  ],
+  "requires": [
+   "[\"'`]0x[0-9a-fA-F]{40}[\"'`]",
+   "\\b2\\s{0,2}\\*\\*\\s{0,2}256\\s{0,2}-\\s{0,2}1\\b|\\bMaxUint256\\b|\\bMAX_UINT256\\b|\\bmaxUint256\\b|\\bU256::MAX\\b|\\btype\\(uint256\\)\\.max\\b|\\buint256\\(-1\\)|\\b0x[fF]{64}\\b|\\bmath\\.MaxBig256\\b"
+  ],
+  "unless": [],
+  "at_least": 1,
+  "severity": "MEDIUM",
+  "confidence": "MEDIUM"
  }
 ]

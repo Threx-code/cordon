@@ -155,6 +155,7 @@
   "t10/hard-coded-recipient/rust",
   "t10/hard-coded-recipient/typescript",
   "t10/unlimited-approval-to-fixed-spender/go",
+  "t10/unlimited-approval-to-fixed-spender/python",
   "t10/unlimited-approval-to-fixed-spender/rust",
   "t10/unlimited-approval-to-fixed-spender/typescript",
   "t10/wallet-key-theft/go",
