@@ -23,17 +23,20 @@ class ReaderKit:
     def expect(source: str, kept: str) -> None:
         """What this Python makes of a file the reader is asked about, and holds the reader to it.
 
-        A file this Python parses itself is code as it stands (from 3.14 `except A, B:` is two exception types, PEP 758; from 3.13 a
-        type parameter's default is grammar): the reader leaves it alone. A file it does not parse is rewritten to what `kept`
-        says. One a Python has no grammar for even rewritten (3.11 has no type parameters) is read as not parsing, the conservative
-        reading.
+        A file this Python does not parse is rewritten to what `kept` says. One it parses itself is read as it stands, or, where its
+        own reading differs from Python 2's (from 3.14 `except A, B:` is two exception types, PEP 758), with Python 2's meaning:
+        either way the reading is code. One a Python has no grammar for even rewritten (3.11 has no type parameters) is read as
+        not parsing, the conservative reading.
         """
         try:
             ast.parse(source)
         except SyntaxError:
             pass
         else:
-            assert PythonTwoReader.read(source).text in (None, source), "a file this Python parses is left alone"
+            reading = PythonTwoReader.read(source)
+            assert reading.text is not None
+            ast.parse(reading.text)
+            assert reading.text == source or kept in reading.text
             return
         reading = PythonTwoReader.read(source)
         if reading.text is None:
