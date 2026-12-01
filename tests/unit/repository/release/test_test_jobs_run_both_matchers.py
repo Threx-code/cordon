@@ -71,3 +71,14 @@ class TestTheWheelJobsRunFromACheckout:
 
     def test_the_source_the_tests_read_is_in_the_checkout(self) -> None:
         assert (ROOT / "src" / "cordon_scanner" / "_native" / "anchors.c").is_file()
+
+
+class TestEveryTestJobFetchesThePolicyEngines:
+    @pytest.mark.parametrize("name", PLATFORMS)
+    def test_the_engines_are_fetched_on_the_pins_before_pytest_and_exported(self, name: str) -> None:
+        steps = Workflow.runs(Workflow.jobs(name)["test"])
+        fetch = "python scripts/checks/policy_engines.py ci/policy-engines.json"
+        fetched = [i for i, run in enumerate(steps) if run.strip().startswith(fetch)]
+        tested = [i for i, run in enumerate(steps) if "pytest" in run]
+        assert fetched and fetched[0] < tested[0], f"{name}: the policy engines are not fetched before the tests"
+        assert '>> "$GITHUB_ENV"' in steps[fetched[0]], f"{name}: CORDON_OPA and CORDON_CEDAR are not exported"
