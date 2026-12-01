@@ -630,14 +630,6 @@ done"""
                 *SH,
                 "python3 /opt/cordon/imagerun.py entry /work/rootfs; python3 /opt/cordon/imagerun.py health /work/rootfs",
             ),
-            gaps=(
-                "cgroups are not created",
-                "namespaces are not created",
-                "the entrypoint is not PID 1",
-                "the image's volumes are not mounted",
-                "user mapping is not applied",
-                "children of a glibc entrypoint use the host loader and fail when the libc versions differ",
-            ),
         ),
         "vscode": Run(
             image="node@sha256:2cf067cfed83d5ea958367df9f966191a942351a2df77d6f0193e162b5febfc0",
@@ -653,9 +645,6 @@ done"""
             ),
             first_use=("node", "/opt/cordon/extrun.js", "/work/ext"),
             toolchain=frozenset({"marketplace.visualstudio.com", "open-vsx.org"}),
-            gaps=(
-                "there is no workbench: activation events raised by the UI (commands, views, webviews) are not raised",
-            ),
         ),
         "homebrew": Run(
             image="homebrew/brew@sha256:a033533c465041ed8026ed1954418d5a2c6c62b011962bf07bea1027ccc93a2f",

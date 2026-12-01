@@ -50,6 +50,7 @@ from typing import IO
 from cordon_sandbox.canaries import Canaries
 from cordon_sandbox.dns_recorder import DnsRecorder
 from cordon_sandbox.fetch import Artefact
+from cordon_sandbox.guest_files import GuestFiles
 from cordon_sandbox.isolation import Backend, IsolationError
 
 BASE_IMAGES = {
@@ -452,6 +453,8 @@ class Observer:
             "ascii"
         )
         dockerfile += f"RUN mkdir -p /opt/cordon && echo {encoded} | base64 -d > {DNS_LOGGER}\n"
+        # The programs the run table calls by path (an image's entrypoint runner, the actions shim, the extension host).
+        dockerfile += GuestFiles.dockerfile_lines()
 
         built = subprocess.run(  # noqa: S603  (fixed argv)
             [backend.command, "build", "-t", tag, "-"],

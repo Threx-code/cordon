@@ -26,17 +26,6 @@ GAPS: dict[str, tuple[str, ...]] = {
     "cocoapods": ("Xcode-linked build steps cannot run on Linux",),
     "helm": ("a hook's command runs in this shell, not in the hook's own image",),
     "actions": ("an action that runs a container image runs its entrypoint script, not its image",),
-    "image": (
-        "cgroups are not created",
-        "namespaces are not created",
-        "the entrypoint is not PID 1",
-        "the image's volumes are not mounted",
-        "user mapping is not applied",
-        "children of a glibc entrypoint use the host loader and fail when the libc versions differ",
-    ),
-    "vscode": (
-        "there is no workbench: activation events raised by the UI (commands, views, webviews) are not raised",
-    ),
     "homebrew": (
         "the image is amd64 only: on an arm64 host it runs emulated and strace does not see its children",
         "the formula's source is not downloaded: its install block runs only when the source is already local",
