@@ -70,7 +70,7 @@ picture, run the command, move on. They assume nothing beyond a terminal.
     ├─ 24  Every ecosystem ............. all 29: the files read, the checks, the commands
     ├─ 25  Every command ............... every command and option, from the parser itself
     ├─ 26  Every agent location ........ each agent's files, MCP configs, hooks and rules
-    ├─ 27  Every rule .................. all 1,855 rules and every Agent Threat Rule
+    ├─ 27  Every rule .................. all 1,859 rules and every Agent Threat Rule
     │
   WHEN SOMETHING GOES WRONG
     └─ 28  Troubleshooting ............. exit codes, coverage notes, CI, hooks, images
