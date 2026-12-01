@@ -194,9 +194,33 @@ terraform init -input=false -plugin-dir=/work/mirror"""
         r"""yq -o=json -N '.' /work/rendered.yaml | jq -r 'select(.metadata.annotations["helm.sh/hook"] != null) | ((.spec.template.spec.containers // .spec.containers // [])[]) | ((.command // []) + (.args // [])) | map(@sh) | join(" ")' | while IFS= read -r c; do sh -c "$c"; done"""
     )
     ANSIBLE_MODULES: ClassVar[str] = r"""cd /work && export ANSIBLE_COLLECTIONS_PATH=/work/col
+cat > args.py <<'PY'
+import json
+import sys
+
+coll, mod = sys.argv[1], sys.argv[2]
+try:
+    entry = next(iter(json.load(sys.stdin).values()))
+    options = (entry.get("doc") or {}).get("options") or {}
+except Exception:
+    options = {}
+SAMPLES = {"int": 1, "integer": 1, "float": 1.0, "bool": True, "boolean": True, "list": [], "dict": {}, "path": "/work/x", "bytes": "1", "bits": "1"}
+
+
+def sample(spec):
+    if spec.get("choices"):
+        return spec["choices"][0]
+    if spec.get("default") is not None:
+        return spec["default"]
+    return SAMPLES.get(spec.get("type", "str"), "x")
+
+
+args = {name: sample(spec) for name, spec in options.items() if spec.get("required")}
+print("- hosts: localhost\n  connection: local\n  gather_facts: false\n  tasks:\n    - %s.%s: %s" % (coll, mod, json.dumps(args)))
+PY
 for m in /work/col/ansible_collections/*/*/plugins/modules/*.py; do
   rel=${m#/work/col/ansible_collections/}; coll=$(echo $rel | cut -d/ -f1,2 | tr / .); mod=$(basename $m .py)
-  printf -- '- hosts: localhost\n  connection: local\n  gather_facts: false\n  tasks:\n    - %s.%s:\n' "$coll" "$mod" > pb.yml
+  ansible-doc -t module -j "$coll.$mod" 2>/dev/null | python3 args.py "$coll" "$mod" > pb.yml
   ansible-playbook -i localhost, pb.yml
 done"""
 
@@ -580,7 +604,6 @@ done"""
             ),
             first_use=(*SH, ANSIBLE_MODULES),
             toolchain=frozenset({"galaxy.ansible.com"}),
-            gaps=("every module runs with no arguments",),
         ),
         "actions": Run(
             image="node@sha256:2cf067cfed83d5ea958367df9f966191a942351a2df77d6f0193e162b5febfc0",
