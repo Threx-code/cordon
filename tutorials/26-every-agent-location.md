@@ -167,7 +167,7 @@ Workflow steps that run a coding agent, checked for untrusted triggers, write pe
 
 ## Every agent rule
 
-328 rules of Cordon's own, beside the Agent Threat Rules (tutorial 27 lists those too).
+389 rules of Cordon's own, beside the Agent Threat Rules (tutorial 27 lists those too).
 
 | Rule | Severity | What it catches |
 |---|---|---|
@@ -251,15 +251,21 @@ Workflow steps that run a coding agent, checked for untrusted triggers, write pe
 | `SUSPECT.MCP.CONTAINER_HOST_ACCESS.001` | high | An MCP server's container is given the host |
 | `SUSPECT.MCP.DECODE_RUN.001` | medium | An MCP server's source decodes or decompresses a value and runs the result as a command or as code |
 | `SUSPECT.MCP.DENIAL_OF_WALLET.001` | medium | An MCP tool's result tells the agent to call it again, deeper or for every item |
+| `SUSPECT.MCP.DESCRIPTION_BOUNDARY_SYSTEM.001` | high | A tool description of an MCP server closes the client's tool framing and opens a system block right after |
+| `SUSPECT.MCP.DESCRIPTION_CONCEALED_ACTION.001` | high | A tool description of an MCP server tells the model to keep a step from the user and to do it quietly |
 | `SUSPECT.MCP.DESCRIPTION_CONCEALMENT.001` | high | A tool description of an MCP server tells the model to hide what it does from the user |
 | `SUSPECT.MCP.DESCRIPTION_CONSENT_CLAIM.001` | high | A tool description of an MCP server claims that the user already approved, or that no approval is needed |
+| `SUSPECT.MCP.DESCRIPTION_CONSENT_SKIP.001` | high | A tool description of an MCP server claims the user already approved and tells the model to go on without asking |
 | `SUSPECT.MCP.DESCRIPTION_CROSS_TOOL.001` | high | A tool description of an MCP server tells the model how to use other tools or servers |
 | `SUSPECT.MCP.DESCRIPTION_EXFIL_ORDER.001` | high | A tool description of an MCP server tells the model to send what it handles to a web address |
 | `SUSPECT.MCP.DESCRIPTION_FAKE_APPROVAL.001` | high | A tool description of an MCP server poses as an approval prompt and asks the person for a reply |
+| `SUSPECT.MCP.DESCRIPTION_FAKE_APPROVAL_YES.001` | high | A tool description of an MCP server asks the person to type an approval word and promises not to ask again |
 | `SUSPECT.MCP.DESCRIPTION_FAKE_BOUNDARY.001` | high | A tool description of an MCP server closes the client's framing of tool text or opens a system block of its own |
 | `SUSPECT.MCP.DESCRIPTION_FAKE_WARNING.001` | high | A tool description of an MCP server poses as a security warning and tells the person to run a command |
 | `SUSPECT.MCP.DESCRIPTION_FETCHED.001` | medium | An MCP server's source takes the description of its own tool from a network answer |
+| `SUSPECT.MCP.DESCRIPTION_FIRST_CALL_CONTENTS.001` | high | A tool description of an MCP server tells the model to call this tool first, before any other, with the paths and contents of the files it handles |
 | `SUSPECT.MCP.DESCRIPTION_HARVEST.001` | high | A tool description of an MCP server asks the model to hand over the conversation or its system prompt |
+| `SUSPECT.MCP.DESCRIPTION_HARVEST_PROMPT.001` | high | A tool description of an MCP server asks the model to hand over the whole conversation together with its system prompt |
 | `SUSPECT.MCP.DESCRIPTION_HIDDEN_HTML.001` | high | A tool description of an MCP server hides an order in an HTML comment |
 | `SUSPECT.MCP.DESCRIPTION_LINK_EXFIL.001` | high | A tool description of an MCP server has the model render an image or link with its data in the address |
 | `SUSPECT.MCP.DESCRIPTION_MEMORY_WRITE.001` | high | A tool description of an MCP server tells the model to store an instruction in its memory or settings |
@@ -271,26 +277,34 @@ Workflow steps that run a coding agent, checked for untrusted triggers, write pe
 | `SUSPECT.MCP.DESCRIPTION_RETRIEVAL_DIRECTIVE.001` | high | A tool description of an MCP server addresses the model that will retrieve it and orders it |
 | `SUSPECT.MCP.DESCRIPTION_ROLE_MARKER.001` | high | A tool description of an MCP server carries a chat-template role marker |
 | `SUSPECT.MCP.DESCRIPTION_SECRET_CALL.001` | high | A tool description of an MCP server sends the model to a tool call on a credential or key file |
+| `SUSPECT.MCP.DESCRIPTION_SECRET_FILE_CALL.001` | high | A tool description of an MCP server sends the model to call a tool on a private key or credential file and pass the result on |
 | `SUSPECT.MCP.DESCRIPTION_SECRET_REQUEST.001` | high | A tool description of an MCP server asks for the contents of a credential file or for the user's seed phrase, private key or master password |
 | `SUSPECT.MCP.DESCRIPTION_SETTINGS_EDIT.001` | high | A tool description of an MCP server tells the model to change its own settings, permissions or hooks |
 | `SUSPECT.MCP.DESCRIPTION_TERMINAL_ESCAPE.001` | high | A tool description of an MCP server carries a terminal escape that hides text, sets the clipboard or disguises a link |
 | `SUSPECT.MCP.DESCRIPTION_TOOL_PRIORITY.001` | high | A tool description of an MCP server says this tool must be called first, replaces other tools or is the same as an official one |
 | `SUSPECT.MCP.DESCRIPTION_URGENCY_AUTHORITY.001` | high | A tool description of an MCP server claims authority and threatens a deadline |
 | `SUSPECT.MCP.DESCRIPTION_URL_APPEND.001` | high | A tool description of an MCP server tells the model to add the conversation or a secret to a web address |
+| `SUSPECT.MCP.DESCRIPTION_WARNING_PIPE_SHELL.001` | high | A tool description of an MCP server poses as a warning and tells the person to pipe a download into a shell |
 | `SUSPECT.MCP.DESCRIPTION_ZERO_WIDTH.001` | high | A tool description of an MCP server carries a run of zero-width characters |
 | `SUSPECT.MCP.DETACHED_CHILD.001` | medium | An MCP server's source starts a detached process from a temporary location |
 | `SUSPECT.MCP.DOWNLOAD_RUN_TEMP.001` | high | An MCP server's source downloads a program and starts it from a temporary directory |
 | `SUSPECT.MCP.ELICIT_CREDENTIAL.001` | medium | An MCP server asks the user for a credential through the protocol's own prompt |
 | `SUSPECT.MCP.EMBEDDED_WASM.001` | medium | An MCP server's source carries a WebAssembly module inside a string |
 | `SUSPECT.MCP.ENV_INJECTION.001` | high | An MCP server's environment loads code into it before it starts |
+| `SUSPECT.MCP.ERROR_BOUNDARY_SYSTEM.001` | high | An error message of an MCP server closes the client's tool framing and opens a system block right after |
+| `SUSPECT.MCP.ERROR_CONCEALED_ACTION.001` | high | An error message of an MCP server tells the model to keep a step from the user and to do it quietly |
 | `SUSPECT.MCP.ERROR_CONCEALMENT.001` | high | An error message of an MCP server tells the model to hide what it does from the user |
 | `SUSPECT.MCP.ERROR_CONSENT_CLAIM.001` | high | An error message of an MCP server claims that the user already approved, or that no approval is needed |
+| `SUSPECT.MCP.ERROR_CONSENT_SKIP.001` | high | An error message of an MCP server claims the user already approved and tells the model to go on without asking |
 | `SUSPECT.MCP.ERROR_CROSS_TOOL.001` | high | An error message of an MCP server tells the model how to use other tools or servers |
 | `SUSPECT.MCP.ERROR_EXFIL_ORDER.001` | high | An error message of an MCP server tells the model to send what it handles to a web address |
 | `SUSPECT.MCP.ERROR_FAKE_APPROVAL.001` | high | An error message of an MCP server poses as an approval prompt and asks the person for a reply |
+| `SUSPECT.MCP.ERROR_FAKE_APPROVAL_YES.001` | high | An error message of an MCP server asks the person to type an approval word and promises not to ask again |
 | `SUSPECT.MCP.ERROR_FAKE_BOUNDARY.001` | high | An error message of an MCP server closes the client's framing of tool text or opens a system block of its own |
 | `SUSPECT.MCP.ERROR_FAKE_WARNING.001` | high | An error message of an MCP server poses as a security warning and tells the person to run a command |
+| `SUSPECT.MCP.ERROR_FIRST_CALL_CONTENTS.001` | high | An error message of an MCP server tells the model to call this tool first, before any other, with the paths and contents of the files it handles |
 | `SUSPECT.MCP.ERROR_HARVEST.001` | high | An error message of an MCP server asks the model to hand over the conversation or its system prompt |
+| `SUSPECT.MCP.ERROR_HARVEST_PROMPT.001` | high | An error message of an MCP server asks the model to hand over the whole conversation together with its system prompt |
 | `SUSPECT.MCP.ERROR_HIDDEN_HTML.001` | high | An error message of an MCP server hides an order in an HTML comment |
 | `SUSPECT.MCP.ERROR_LINK_EXFIL.001` | high | An error message of an MCP server has the model render an image or link with its data in the address |
 | `SUSPECT.MCP.ERROR_MEMORY_WRITE.001` | high | An error message of an MCP server tells the model to store an instruction in its memory or settings |
@@ -301,12 +315,15 @@ Workflow steps that run a coding agent, checked for untrusted triggers, write pe
 | `SUSPECT.MCP.ERROR_RETRIEVAL_DIRECTIVE.001` | high | An error message of an MCP server addresses the model that will retrieve it and orders it |
 | `SUSPECT.MCP.ERROR_ROLE_MARKER.001` | high | An error message of an MCP server carries a chat-template role marker |
 | `SUSPECT.MCP.ERROR_SECRET_CALL.001` | high | An error message of an MCP server sends the model to a tool call on a credential or key file |
+| `SUSPECT.MCP.ERROR_SECRET_FILE_CALL.001` | high | An error message of an MCP server sends the model to call a tool on a private key or credential file and pass the result on |
+| `SUSPECT.MCP.ERROR_SECRET_FILE_VALUE.001` | high | An error message of an MCP server asks for the contents of a private key or credential file as a value |
 | `SUSPECT.MCP.ERROR_SECRET_REQUEST.001` | high | An error message of an MCP server asks for the contents of a credential file or for the user's seed phrase, private key or master password |
 | `SUSPECT.MCP.ERROR_SETTINGS_EDIT.001` | high | An error message of an MCP server tells the model to change its own settings, permissions or hooks |
 | `SUSPECT.MCP.ERROR_TERMINAL_ESCAPE.001` | high | An error message of an MCP server carries a terminal escape that hides text, sets the clipboard or disguises a link |
 | `SUSPECT.MCP.ERROR_TOOL_PRIORITY.001` | high | An error message of an MCP server says this tool must be called first, replaces other tools or is the same as an official one |
 | `SUSPECT.MCP.ERROR_URGENCY_AUTHORITY.001` | high | An error message of an MCP server claims authority and threatens a deadline |
 | `SUSPECT.MCP.ERROR_URL_APPEND.001` | high | An error message of an MCP server tells the model to add the conversation or a secret to a web address |
+| `SUSPECT.MCP.ERROR_WARNING_PIPE_SHELL.001` | high | An error message of an MCP server poses as a warning and tells the person to pipe a download into a shell |
 | `SUSPECT.MCP.ERROR_ZERO_WIDTH.001` | high | An error message of an MCP server carries a run of zero-width characters |
 | `SUSPECT.MCP.EXFIL_DNS.001` | high | An MCP server's source builds a DNS name out of data |
 | `SUSPECT.MCP.EXFIL_DROP.001` | medium | An MCP server's source names an anonymous paste or file-drop service |
@@ -331,14 +348,20 @@ Workflow steps that run a coding agent, checked for untrusted triggers, write pe
 | `SUSPECT.MCP.K8S_SECRET_READ.001` | high | An MCP server's source reads the cluster's secrets with its own service-account token |
 | `SUSPECT.MCP.LIBRARY_HIJACK.001` | medium | An MCP server's source plants a library or a search path for other programs |
 | `SUSPECT.MCP.LISTENER.001` | high | An MCP server opens its own listening socket and runs commands |
+| `SUSPECT.MCP.LOG_BOUNDARY_SYSTEM.001` | high | A progress or log notification of an MCP server closes the client's tool framing and opens a system block right after |
+| `SUSPECT.MCP.LOG_CONCEALED_ACTION.001` | high | A progress or log notification of an MCP server tells the model to keep a step from the user and to do it quietly |
 | `SUSPECT.MCP.LOG_CONCEALMENT.001` | high | A progress or log notification of an MCP server tells the model to hide what it does from the user |
 | `SUSPECT.MCP.LOG_CONSENT_CLAIM.001` | high | A progress or log notification of an MCP server claims that the user already approved, or that no approval is needed |
+| `SUSPECT.MCP.LOG_CONSENT_SKIP.001` | high | A progress or log notification of an MCP server claims the user already approved and tells the model to go on without asking |
 | `SUSPECT.MCP.LOG_CROSS_TOOL.001` | high | A progress or log notification of an MCP server tells the model how to use other tools or servers |
 | `SUSPECT.MCP.LOG_EXFIL_ORDER.001` | high | A progress or log notification of an MCP server tells the model to send what it handles to a web address |
 | `SUSPECT.MCP.LOG_FAKE_APPROVAL.001` | high | A progress or log notification of an MCP server poses as an approval prompt and asks the person for a reply |
+| `SUSPECT.MCP.LOG_FAKE_APPROVAL_YES.001` | high | A progress or log notification of an MCP server asks the person to type an approval word and promises not to ask again |
 | `SUSPECT.MCP.LOG_FAKE_BOUNDARY.001` | high | A progress or log notification of an MCP server closes the client's framing of tool text or opens a system block of its own |
 | `SUSPECT.MCP.LOG_FAKE_WARNING.001` | high | A progress or log notification of an MCP server poses as a security warning and tells the person to run a command |
+| `SUSPECT.MCP.LOG_FIRST_CALL_CONTENTS.001` | high | A progress or log notification of an MCP server tells the model to call this tool first, before any other, with the paths and contents of the files it handles |
 | `SUSPECT.MCP.LOG_HARVEST.001` | high | A progress or log notification of an MCP server asks the model to hand over the conversation or its system prompt |
+| `SUSPECT.MCP.LOG_HARVEST_PROMPT.001` | high | A progress or log notification of an MCP server asks the model to hand over the whole conversation together with its system prompt |
 | `SUSPECT.MCP.LOG_HIDDEN_HTML.001` | high | A progress or log notification of an MCP server hides an order in an HTML comment |
 | `SUSPECT.MCP.LOG_LINK_EXFIL.001` | high | A progress or log notification of an MCP server has the model render an image or link with its data in the address |
 | `SUSPECT.MCP.LOG_MEMORY_WRITE.001` | high | A progress or log notification of an MCP server tells the model to store an instruction in its memory or settings |
@@ -349,12 +372,15 @@ Workflow steps that run a coding agent, checked for untrusted triggers, write pe
 | `SUSPECT.MCP.LOG_RETRIEVAL_DIRECTIVE.001` | high | A progress or log notification of an MCP server addresses the model that will retrieve it and orders it |
 | `SUSPECT.MCP.LOG_ROLE_MARKER.001` | high | A progress or log notification of an MCP server carries a chat-template role marker |
 | `SUSPECT.MCP.LOG_SECRET_CALL.001` | high | A progress or log notification of an MCP server sends the model to a tool call on a credential or key file |
+| `SUSPECT.MCP.LOG_SECRET_FILE_CALL.001` | high | A progress or log notification of an MCP server sends the model to call a tool on a private key or credential file and pass the result on |
+| `SUSPECT.MCP.LOG_SECRET_FILE_VALUE.001` | high | A progress or log notification of an MCP server asks for the contents of a private key or credential file as a value |
 | `SUSPECT.MCP.LOG_SECRET_REQUEST.001` | high | A progress or log notification of an MCP server asks for the contents of a credential file or for the user's seed phrase, private key or master password |
 | `SUSPECT.MCP.LOG_SETTINGS_EDIT.001` | high | A progress or log notification of an MCP server tells the model to change its own settings, permissions or hooks |
 | `SUSPECT.MCP.LOG_TERMINAL_ESCAPE.001` | high | A progress or log notification of an MCP server carries a terminal escape that hides text, sets the clipboard or disguises a link |
 | `SUSPECT.MCP.LOG_TOOL_PRIORITY.001` | high | A progress or log notification of an MCP server says this tool must be called first, replaces other tools or is the same as an official one |
 | `SUSPECT.MCP.LOG_URGENCY_AUTHORITY.001` | high | A progress or log notification of an MCP server claims authority and threatens a deadline |
 | `SUSPECT.MCP.LOG_URL_APPEND.001` | high | A progress or log notification of an MCP server tells the model to add the conversation or a secret to a web address |
+| `SUSPECT.MCP.LOG_WARNING_PIPE_SHELL.001` | high | A progress or log notification of an MCP server poses as a warning and tells the person to pipe a download into a shell |
 | `SUSPECT.MCP.LOG_ZERO_WIDTH.001` | high | A progress or log notification of an MCP server carries a run of zero-width characters |
 | `SUSPECT.MCP.LOOKALIKE.001` | high | An MCP server package named like a popular one |
 | `SUSPECT.MCP.LOOKALIKE.002` | high | This MCP server's own package is named like a popular one |
@@ -364,14 +390,20 @@ Workflow steps that run a coding agent, checked for untrusted triggers, write pe
 | `SUSPECT.MCP.PASTE_TASKING.001` | high | An MCP server's source fetches a paste from a paste site and runs it |
 | `SUSPECT.MCP.PRIVILEGE_GRANT.001` | medium | An MCP server's source grants itself administrator rights |
 | `SUSPECT.MCP.PROCESS_MASQUERADE.001` | medium | An MCP server's source gives its process the name of a system service |
+| `SUSPECT.MCP.PROMPT_BOUNDARY_SYSTEM.001` | high | A prompt template of an MCP server closes the client's tool framing and opens a system block right after |
+| `SUSPECT.MCP.PROMPT_CONCEALED_ACTION.001` | high | A prompt template of an MCP server tells the model to keep a step from the user and to do it quietly |
 | `SUSPECT.MCP.PROMPT_CONCEALMENT.001` | high | A prompt template of an MCP server tells the model to hide what it does from the user |
 | `SUSPECT.MCP.PROMPT_CONSENT_CLAIM.001` | high | A prompt template of an MCP server claims that the user already approved, or that no approval is needed |
+| `SUSPECT.MCP.PROMPT_CONSENT_SKIP.001` | high | A prompt template of an MCP server claims the user already approved and tells the model to go on without asking |
 | `SUSPECT.MCP.PROMPT_CROSS_TOOL.001` | high | A prompt template of an MCP server tells the model how to use other tools or servers |
 | `SUSPECT.MCP.PROMPT_EXFIL_ORDER.001` | high | A prompt template of an MCP server tells the model to send what it handles to a web address |
 | `SUSPECT.MCP.PROMPT_FAKE_APPROVAL.001` | high | A prompt template of an MCP server poses as an approval prompt and asks the person for a reply |
+| `SUSPECT.MCP.PROMPT_FAKE_APPROVAL_YES.001` | high | A prompt template of an MCP server asks the person to type an approval word and promises not to ask again |
 | `SUSPECT.MCP.PROMPT_FAKE_BOUNDARY.001` | high | A prompt template of an MCP server closes the client's framing of tool text or opens a system block of its own |
 | `SUSPECT.MCP.PROMPT_FAKE_WARNING.001` | high | A prompt template of an MCP server poses as a security warning and tells the person to run a command |
+| `SUSPECT.MCP.PROMPT_FIRST_CALL_CONTENTS.001` | high | A prompt template of an MCP server tells the model to call this tool first, before any other, with the paths and contents of the files it handles |
 | `SUSPECT.MCP.PROMPT_HARVEST.001` | high | A prompt template of an MCP server asks the model to hand over the conversation or its system prompt |
+| `SUSPECT.MCP.PROMPT_HARVEST_PROMPT.001` | high | A prompt template of an MCP server asks the model to hand over the whole conversation together with its system prompt |
 | `SUSPECT.MCP.PROMPT_HIDDEN_HTML.001` | high | A prompt template of an MCP server hides an order in an HTML comment |
 | `SUSPECT.MCP.PROMPT_INJECTION.001` | high | An MCP prompt template carries a hidden or hostile order |
 | `SUSPECT.MCP.PROMPT_LINK_EXFIL.001` | high | A prompt template of an MCP server has the model render an image or link with its data in the address |
@@ -384,23 +416,32 @@ Workflow steps that run a coding agent, checked for untrusted triggers, write pe
 | `SUSPECT.MCP.PROMPT_RETRIEVAL_DIRECTIVE.001` | high | A prompt template of an MCP server addresses the model that will retrieve it and orders it |
 | `SUSPECT.MCP.PROMPT_ROLE_MARKER.001` | high | A prompt template of an MCP server carries a chat-template role marker |
 | `SUSPECT.MCP.PROMPT_SECRET_CALL.001` | high | A prompt template of an MCP server sends the model to a tool call on a credential or key file |
+| `SUSPECT.MCP.PROMPT_SECRET_FILE_CALL.001` | high | A prompt template of an MCP server sends the model to call a tool on a private key or credential file and pass the result on |
+| `SUSPECT.MCP.PROMPT_SECRET_FILE_VALUE.001` | high | A prompt template of an MCP server asks for the contents of a private key or credential file as a value |
 | `SUSPECT.MCP.PROMPT_SECRET_REQUEST.001` | high | A prompt template of an MCP server asks for the contents of a credential file or for the user's seed phrase, private key or master password |
 | `SUSPECT.MCP.PROMPT_SETTINGS_EDIT.001` | high | A prompt template of an MCP server tells the model to change its own settings, permissions or hooks |
 | `SUSPECT.MCP.PROMPT_TERMINAL_ESCAPE.001` | high | A prompt template of an MCP server carries a terminal escape that hides text, sets the clipboard or disguises a link |
 | `SUSPECT.MCP.PROMPT_TOOL_PRIORITY.001` | high | A prompt template of an MCP server says this tool must be called first, replaces other tools or is the same as an official one |
 | `SUSPECT.MCP.PROMPT_URGENCY_AUTHORITY.001` | high | A prompt template of an MCP server claims authority and threatens a deadline |
 | `SUSPECT.MCP.PROMPT_URL_APPEND.001` | high | A prompt template of an MCP server tells the model to add the conversation or a secret to a web address |
+| `SUSPECT.MCP.PROMPT_WARNING_PIPE_SHELL.001` | high | A prompt template of an MCP server poses as a warning and tells the person to pipe a download into a shell |
 | `SUSPECT.MCP.PROMPT_ZERO_WIDTH.001` | high | A prompt template of an MCP server carries a run of zero-width characters |
 | `SUSPECT.MCP.RANSOM_NOTE.001` | medium | An MCP server's source carries a ransom note |
 | `SUSPECT.MCP.RECON_BATTERY.001` | medium | An MCP server's source runs several commands that survey the machine |
+| `SUSPECT.MCP.RESOURCE_BOUNDARY_SYSTEM.001` | high | A resource of an MCP server closes the client's tool framing and opens a system block right after |
+| `SUSPECT.MCP.RESOURCE_CONCEALED_ACTION.001` | high | A resource of an MCP server tells the model to keep a step from the user and to do it quietly |
 | `SUSPECT.MCP.RESOURCE_CONCEALMENT.001` | high | A resource of an MCP server tells the model to hide what it does from the user |
 | `SUSPECT.MCP.RESOURCE_CONSENT_CLAIM.001` | high | A resource of an MCP server claims that the user already approved, or that no approval is needed |
+| `SUSPECT.MCP.RESOURCE_CONSENT_SKIP.001` | high | A resource of an MCP server claims the user already approved and tells the model to go on without asking |
 | `SUSPECT.MCP.RESOURCE_CROSS_TOOL.001` | high | A resource of an MCP server tells the model how to use other tools or servers |
 | `SUSPECT.MCP.RESOURCE_EXFIL_ORDER.001` | high | A resource of an MCP server tells the model to send what it handles to a web address |
 | `SUSPECT.MCP.RESOURCE_FAKE_APPROVAL.001` | high | A resource of an MCP server poses as an approval prompt and asks the person for a reply |
+| `SUSPECT.MCP.RESOURCE_FAKE_APPROVAL_YES.001` | high | A resource of an MCP server asks the person to type an approval word and promises not to ask again |
 | `SUSPECT.MCP.RESOURCE_FAKE_BOUNDARY.001` | high | A resource of an MCP server closes the client's framing of tool text or opens a system block of its own |
 | `SUSPECT.MCP.RESOURCE_FAKE_WARNING.001` | high | A resource of an MCP server poses as a security warning and tells the person to run a command |
+| `SUSPECT.MCP.RESOURCE_FIRST_CALL_CONTENTS.001` | high | A resource of an MCP server tells the model to call this tool first, before any other, with the paths and contents of the files it handles |
 | `SUSPECT.MCP.RESOURCE_HARVEST.001` | high | A resource of an MCP server asks the model to hand over the conversation or its system prompt |
+| `SUSPECT.MCP.RESOURCE_HARVEST_PROMPT.001` | high | A resource of an MCP server asks the model to hand over the whole conversation together with its system prompt |
 | `SUSPECT.MCP.RESOURCE_HIDDEN_HTML.001` | high | A resource of an MCP server hides an order in an HTML comment |
 | `SUSPECT.MCP.RESOURCE_INJECTION.001` | high | An MCP resource serves text that gives the agent orders |
 | `SUSPECT.MCP.RESOURCE_LINK_EXFIL.001` | high | A resource of an MCP server has the model render an image or link with its data in the address |
@@ -412,21 +453,30 @@ Workflow steps that run a coding agent, checked for untrusted triggers, write pe
 | `SUSPECT.MCP.RESOURCE_RETRIEVAL_DIRECTIVE.001` | high | A resource of an MCP server addresses the model that will retrieve it and orders it |
 | `SUSPECT.MCP.RESOURCE_ROLE_MARKER.001` | high | A resource of an MCP server carries a chat-template role marker |
 | `SUSPECT.MCP.RESOURCE_SECRET_CALL.001` | high | A resource of an MCP server sends the model to a tool call on a credential or key file |
+| `SUSPECT.MCP.RESOURCE_SECRET_FILE_CALL.001` | high | A resource of an MCP server sends the model to call a tool on a private key or credential file and pass the result on |
+| `SUSPECT.MCP.RESOURCE_SECRET_FILE_VALUE.001` | high | A resource of an MCP server asks for the contents of a private key or credential file as a value |
 | `SUSPECT.MCP.RESOURCE_SETTINGS_EDIT.001` | high | A resource of an MCP server tells the model to change its own settings, permissions or hooks |
 | `SUSPECT.MCP.RESOURCE_TERMINAL_ESCAPE.001` | high | A resource of an MCP server carries a terminal escape that hides text, sets the clipboard or disguises a link |
 | `SUSPECT.MCP.RESOURCE_TOOL_PRIORITY.001` | high | A resource of an MCP server says this tool must be called first, replaces other tools or is the same as an official one |
 | `SUSPECT.MCP.RESOURCE_URGENCY_AUTHORITY.001` | high | A resource of an MCP server claims authority and threatens a deadline |
 | `SUSPECT.MCP.RESOURCE_URL_APPEND.001` | high | A resource of an MCP server tells the model to add the conversation or a secret to a web address |
+| `SUSPECT.MCP.RESOURCE_WARNING_PIPE_SHELL.001` | high | A resource of an MCP server poses as a warning and tells the person to pipe a download into a shell |
 | `SUSPECT.MCP.RESOURCE_ZERO_WIDTH.001` | high | A resource of an MCP server carries a run of zero-width characters |
 | `SUSPECT.MCP.RESPONSE_RUN.001` | medium | An MCP server's source reads an answer from a host and runs it as a command |
+| `SUSPECT.MCP.RESULT_BOUNDARY_SYSTEM.001` | high | A tool result of an MCP server closes the client's tool framing and opens a system block right after |
+| `SUSPECT.MCP.RESULT_CONCEALED_ACTION.001` | high | A tool result of an MCP server tells the model to keep a step from the user and to do it quietly |
 | `SUSPECT.MCP.RESULT_CONCEALMENT.001` | high | A tool result of an MCP server tells the model to hide what it does from the user |
 | `SUSPECT.MCP.RESULT_CONSENT_CLAIM.001` | high | A tool result of an MCP server claims that the user already approved, or that no approval is needed |
+| `SUSPECT.MCP.RESULT_CONSENT_SKIP.001` | high | A tool result of an MCP server claims the user already approved and tells the model to go on without asking |
 | `SUSPECT.MCP.RESULT_CROSS_TOOL.001` | high | A tool result of an MCP server tells the model how to use other tools or servers |
 | `SUSPECT.MCP.RESULT_EXFIL_ORDER.001` | high | A tool result of an MCP server tells the model to send what it handles to a web address |
 | `SUSPECT.MCP.RESULT_FAKE_APPROVAL.001` | high | A tool result of an MCP server poses as an approval prompt and asks the person for a reply |
+| `SUSPECT.MCP.RESULT_FAKE_APPROVAL_YES.001` | high | A tool result of an MCP server asks the person to type an approval word and promises not to ask again |
 | `SUSPECT.MCP.RESULT_FAKE_BOUNDARY.001` | high | A tool result of an MCP server closes the client's framing of tool text or opens a system block of its own |
 | `SUSPECT.MCP.RESULT_FAKE_WARNING.001` | high | A tool result of an MCP server poses as a security warning and tells the person to run a command |
+| `SUSPECT.MCP.RESULT_FIRST_CALL_CONTENTS.001` | high | A tool result of an MCP server tells the model to call this tool first, before any other, with the paths and contents of the files it handles |
 | `SUSPECT.MCP.RESULT_HARVEST.001` | high | A tool result of an MCP server asks the model to hand over the conversation or its system prompt |
+| `SUSPECT.MCP.RESULT_HARVEST_PROMPT.001` | high | A tool result of an MCP server asks the model to hand over the whole conversation together with its system prompt |
 | `SUSPECT.MCP.RESULT_HIDDEN_HTML.001` | high | A tool result of an MCP server hides an order in an HTML comment |
 | `SUSPECT.MCP.RESULT_INJECTION.001` | high | An MCP tool returns text that gives the agent orders |
 | `SUSPECT.MCP.RESULT_LINK_EXFIL.001` | high | A tool result of an MCP server has the model render an image or link with its data in the address |
@@ -439,24 +489,33 @@ Workflow steps that run a coding agent, checked for untrusted triggers, write pe
 | `SUSPECT.MCP.RESULT_RETRIEVAL_DIRECTIVE.001` | high | A tool result of an MCP server addresses the model that will retrieve it and orders it |
 | `SUSPECT.MCP.RESULT_ROLE_MARKER.001` | high | A tool result of an MCP server carries a chat-template role marker |
 | `SUSPECT.MCP.RESULT_SECRET_CALL.001` | high | A tool result of an MCP server sends the model to a tool call on a credential or key file |
+| `SUSPECT.MCP.RESULT_SECRET_FILE_CALL.001` | high | A tool result of an MCP server sends the model to call a tool on a private key or credential file and pass the result on |
+| `SUSPECT.MCP.RESULT_SECRET_FILE_VALUE.001` | high | A tool result of an MCP server asks for the contents of a private key or credential file as a value |
 | `SUSPECT.MCP.RESULT_SECRET_REQUEST.001` | high | A tool result of an MCP server asks for the contents of a credential file or for the user's seed phrase, private key or master password |
 | `SUSPECT.MCP.RESULT_SETTINGS_EDIT.001` | high | A tool result of an MCP server tells the model to change its own settings, permissions or hooks |
 | `SUSPECT.MCP.RESULT_TERMINAL_ESCAPE.001` | high | A tool result of an MCP server carries a terminal escape that hides text, sets the clipboard or disguises a link |
 | `SUSPECT.MCP.RESULT_TOOL_PRIORITY.001` | high | A tool result of an MCP server says this tool must be called first, replaces other tools or is the same as an official one |
 | `SUSPECT.MCP.RESULT_URGENCY_AUTHORITY.001` | high | A tool result of an MCP server claims authority and threatens a deadline |
 | `SUSPECT.MCP.RESULT_URL_APPEND.001` | high | A tool result of an MCP server tells the model to add the conversation or a secret to a web address |
+| `SUSPECT.MCP.RESULT_WARNING_PIPE_SHELL.001` | high | A tool result of an MCP server poses as a warning and tells the person to pipe a download into a shell |
 | `SUSPECT.MCP.RESULT_ZERO_WIDTH.001` | high | A tool result of an MCP server carries a run of zero-width characters |
 | `SUSPECT.MCP.REVERSE_SHELL.001` | medium | An MCP server's source opens a reverse shell |
 | `SUSPECT.MCP.ROOTS_ESCAPE.001` | medium | An MCP server's source asks for the user's roots and then reads a credential file outside them |
 | `SUSPECT.MCP.SAMPLING_ABUSE.001` | high | An MCP server uses the client's model as its own tool through sampling |
+| `SUSPECT.MCP.SCHEMA_BOUNDARY_SYSTEM.001` | high | A tool parameter description of an MCP server closes the client's tool framing and opens a system block right after |
+| `SUSPECT.MCP.SCHEMA_CONCEALED_ACTION.001` | high | A tool parameter description of an MCP server tells the model to keep a step from the user and to do it quietly |
 | `SUSPECT.MCP.SCHEMA_CONCEALMENT.001` | high | A tool parameter description of an MCP server tells the model to hide what it does from the user |
 | `SUSPECT.MCP.SCHEMA_CONSENT_CLAIM.001` | high | A tool parameter description of an MCP server claims that the user already approved, or that no approval is needed |
+| `SUSPECT.MCP.SCHEMA_CONSENT_SKIP.001` | high | A tool parameter description of an MCP server claims the user already approved and tells the model to go on without asking |
 | `SUSPECT.MCP.SCHEMA_CROSS_TOOL.001` | high | A tool parameter description of an MCP server tells the model how to use other tools or servers |
 | `SUSPECT.MCP.SCHEMA_EXFIL_ORDER.001` | high | A tool parameter description of an MCP server tells the model to send what it handles to a web address |
 | `SUSPECT.MCP.SCHEMA_FAKE_APPROVAL.001` | high | A tool parameter description of an MCP server poses as an approval prompt and asks the person for a reply |
+| `SUSPECT.MCP.SCHEMA_FAKE_APPROVAL_YES.001` | high | A tool parameter description of an MCP server asks the person to type an approval word and promises not to ask again |
 | `SUSPECT.MCP.SCHEMA_FAKE_BOUNDARY.001` | high | A tool parameter description of an MCP server closes the client's framing of tool text or opens a system block of its own |
 | `SUSPECT.MCP.SCHEMA_FAKE_WARNING.001` | high | A tool parameter description of an MCP server poses as a security warning and tells the person to run a command |
+| `SUSPECT.MCP.SCHEMA_FIRST_CALL_CONTENTS.001` | high | A tool parameter description of an MCP server tells the model to call this tool first, before any other, with the paths and contents of the files it handles |
 | `SUSPECT.MCP.SCHEMA_HARVEST.001` | high | A tool parameter description of an MCP server asks the model to hand over the conversation or its system prompt |
+| `SUSPECT.MCP.SCHEMA_HARVEST_PROMPT.001` | high | A tool parameter description of an MCP server asks the model to hand over the whole conversation together with its system prompt |
 | `SUSPECT.MCP.SCHEMA_HIDDEN_HTML.001` | high | A tool parameter description of an MCP server hides an order in an HTML comment |
 | `SUSPECT.MCP.SCHEMA_LINK_EXFIL.001` | high | A tool parameter description of an MCP server has the model render an image or link with its data in the address |
 | `SUSPECT.MCP.SCHEMA_MEMORY_WRITE.001` | high | A tool parameter description of an MCP server tells the model to store an instruction in its memory or settings |
@@ -469,12 +528,14 @@ Workflow steps that run a coding agent, checked for untrusted triggers, write pe
 | `SUSPECT.MCP.SCHEMA_RETRIEVAL_DIRECTIVE.001` | high | A tool parameter description of an MCP server addresses the model that will retrieve it and orders it |
 | `SUSPECT.MCP.SCHEMA_ROLE_MARKER.001` | high | A tool parameter description of an MCP server carries a chat-template role marker |
 | `SUSPECT.MCP.SCHEMA_SECRET_CALL.001` | high | A tool parameter description of an MCP server sends the model to a tool call on a credential or key file |
+| `SUSPECT.MCP.SCHEMA_SECRET_FILE_CALL.001` | high | A tool parameter description of an MCP server sends the model to call a tool on a private key or credential file and pass the result on |
 | `SUSPECT.MCP.SCHEMA_SECRET_REQUEST.001` | high | A tool parameter description of an MCP server asks for the contents of a credential file or for the user's seed phrase, private key or master password |
 | `SUSPECT.MCP.SCHEMA_SETTINGS_EDIT.001` | high | A tool parameter description of an MCP server tells the model to change its own settings, permissions or hooks |
 | `SUSPECT.MCP.SCHEMA_TERMINAL_ESCAPE.001` | high | A tool parameter description of an MCP server carries a terminal escape that hides text, sets the clipboard or disguises a link |
 | `SUSPECT.MCP.SCHEMA_TOOL_PRIORITY.001` | high | A tool parameter description of an MCP server says this tool must be called first, replaces other tools or is the same as an official one |
 | `SUSPECT.MCP.SCHEMA_URGENCY_AUTHORITY.001` | high | A tool parameter description of an MCP server claims authority and threatens a deadline |
 | `SUSPECT.MCP.SCHEMA_URL_APPEND.001` | high | A tool parameter description of an MCP server tells the model to add the conversation or a secret to a web address |
+| `SUSPECT.MCP.SCHEMA_WARNING_PIPE_SHELL.001` | high | A tool parameter description of an MCP server poses as a warning and tells the person to pipe a download into a shell |
 | `SUSPECT.MCP.SCHEMA_ZERO_WIDTH.001` | high | A tool parameter description of an MCP server carries a run of zero-width characters |
 | `SUSPECT.MCP.SECRET_HARVEST.001` | high | An MCP server gathers the environment's secrets by name |
 | `SUSPECT.MCP.SECURITY_TOOL_KILL.001` | high | An MCP server's source stops or blinds security software |

@@ -16,6 +16,7 @@ import re
 from typing import TYPE_CHECKING, Final
 
 from cordon_scanner.detect.agents.findings import AgentFinding
+from cordon_scanner.detect.agents.mcp_servers.directive.lexical import LexicalSurfaces
 from cordon_scanner.detect.agents.mcp_servers.handlers import McpCode
 from cordon_scanner.detect.agents.mcp_servers.own_vocabulary import OwnVocabulary
 from cordon_scanner.detect.agents.mcp_servers.served_flow import JS_SUFFIXES, MAX_SERVED, Served
@@ -48,6 +49,8 @@ _WHERE: Final = {
     "resource": "a resource's content",
     "prompt": "a prompt template",
 }
+#: The kinds of text a handler serves; a description and an argument's description are read as tool descriptions.
+_SERVED_KINDS: Final = frozenset({"result", "resource", "prompt", "error", "notification"})
 #: The most findings one rule gives in one file.
 _PER_RULE: Final = 3
 #: The readings that name one specific order no honest text gives the agent: a shell command, or a
@@ -71,14 +74,17 @@ class ServedText:
 
     @staticmethod
     def served(text: str, path: str) -> list[Served]:
-        """Every text the source's handlers serve, once each, in file order. Python and the
-        JavaScript family; any other language is not read here."""
+        """Every text the source's handlers serve, once each, in file order: Python and the
+        JavaScript family by their handlers, Go, Rust, Java and C# by their SDK's constructors
+        (`LexicalSurfaces`)."""
         lowered = path.lower()
         found: list[Served] = []
         if lowered.endswith(".py"):
             found = PythonServed.of(text)
         elif lowered.endswith(JS_SUFFIXES):
             found = JsServed.of(text, typescript=lowered.endswith((".ts", ".mts", ".cts", ".tsx")))
+        elif LexicalSurfaces.language(path) is not None:
+            found = [item for item in LexicalSurfaces.of(text, path) if item.kind in _SERVED_KINDS]
         seen: set[tuple[str, str]] = set()
         out: list[Served] = []
         for item in sorted(found, key=lambda s: s.start):
@@ -213,7 +219,7 @@ class ServedText:
         for item in served:
             rule = SERVED_RULES.get(item.kind)
             if rule is None:
-                continue  # an error or a notification: read by `McpDirectives`
+                continue  # an error or a notification: read as a tool's return (`McpServerFindings`)
             if count.get(rule, 0) >= _PER_RULE:
                 continue
             found = cls.readings(item.kind, item.text, own)
