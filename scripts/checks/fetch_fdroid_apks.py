@@ -35,7 +35,9 @@ class Apps:
     def rows(table: Path) -> list[dict[str, str]]:
         """The rows of the provenance table that are not under a permissive licence: the ones to fetch."""
         text = table.read_text(encoding="utf-8").splitlines()
-        rows = [row for row in csv.DictReader(text, delimiter="\t") if row["licence"] not in PERMISSIVE]
+        rows = [
+            row for row in csv.DictReader(text, delimiter="\t") if row["licence"] not in PERMISSIVE
+        ]
         for row in rows:
             if not row["source"].startswith(REPOSITORY):
                 raise Mismatch(f"{row['file']}: the source is not {REPOSITORY}")

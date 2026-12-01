@@ -50,8 +50,12 @@ class Platform:
     @staticmethod
     def current() -> str:
         """The runner's platform as the pins name it: `linux-x86_64`, `macos-arm64`, `windows-x86_64`."""
-        system = {"Linux": "linux", "Darwin": "macos", "Windows": "windows"}.get(platform.system(), platform.system().lower())
-        machine = {"x86_64": "x86_64", "AMD64": "x86_64", "arm64": "arm64", "aarch64": "arm64"}.get(platform.machine(), platform.machine().lower())
+        system = {"Linux": "linux", "Darwin": "macos", "Windows": "windows"}.get(
+            platform.system(), platform.system().lower()
+        )
+        machine = {"x86_64": "x86_64", "AMD64": "x86_64", "arm64": "arm64", "aarch64": "arm64"}.get(
+            platform.machine(), platform.machine().lower()
+        )
         return f"{system}-{machine}"
 
 
@@ -123,9 +127,13 @@ class Fetch:
         out = directory / f"{engine}-program{Path(name).suffix}"
         if archive.suffix == ".zip":
             with zipfile.ZipFile(archive) as bundle:
-                members = [m for m in bundle.infolist() if not m.is_dir() and Path(m.filename).name == name]
+                members = [
+                    m for m in bundle.infolist() if not m.is_dir() and Path(m.filename).name == name
+                ]
                 if len(members) != 1:
-                    raise PinMismatch(f"{engine}: the archive holds {len(members)} plain files named {name}, not one")
+                    raise PinMismatch(
+                        f"{engine}: the archive holds {len(members)} plain files named {name}, not one"
+                    )
                 out.write_bytes(bundle.read(members[0]))
         else:
             with tarfile.open(archive) as tarred:
@@ -158,7 +166,14 @@ class Main:
 if __name__ == "__main__":
     try:
         lines = Main.run(Path(sys.argv[1]), Path(sys.argv[2]), Platform.current())
-    except (PinMismatch, ValueError, OSError, tarfile.TarError, zipfile.BadZipFile, KeyError) as error:
+    except (
+        PinMismatch,
+        ValueError,
+        OSError,
+        tarfile.TarError,
+        zipfile.BadZipFile,
+        KeyError,
+    ) as error:
         print(f"policy engines: {error}", file=sys.stderr)
         sys.exit(1)
     print("\n".join(lines))
