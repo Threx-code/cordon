@@ -7,8 +7,6 @@ import json
 import tarfile
 import zipfile
 
-import pytest
-
 from cordon_scanner import Scanner
 from cordon_scanner.detect.code.capability.javascript import JavaScriptCapabilities
 from cordon_scanner.foundation.config.settings import Config

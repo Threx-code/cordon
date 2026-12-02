@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import gzip
 import json
-from typing import ClassVar
+from typing import Any, ClassVar
 from unittest import mock
 
 import pytest
@@ -492,7 +492,13 @@ class TestLowers:
         )
 
     #: What the call takes besides the rule: a trained area below the line, no floor, nothing kept.
-    BELOW_THE_LINE = {"score": 0.1, "block": 0.9, "liftable": True, "floor": frozenset(), "keep": frozenset()}
+    BELOW_THE_LINE: ClassVar[dict[str, Any]] = {
+        "score": 0.1,
+        "block": 0.9,
+        "liftable": True,
+        "floor": frozenset(),
+        "keep": frozenset(),
+    }
 
     def test_a_credential_send_in_an_install_hook_is_not_lowered(self) -> None:
         assert not Verdict._lowers(
@@ -525,7 +531,7 @@ class TestLowers:
         )
 
     def test_the_rules_protected_at_install_are_exactly_these(self) -> None:
-        assert Verdict.STANDS_AT_INSTALL == frozenset({"MALWARE.EXFIL.001"})
+        assert frozenset({"MALWARE.EXFIL.001"}) == Verdict.STANDS_AT_INSTALL
 
 
 class TestTheVerdictModelShips:

@@ -13830,7 +13830,7 @@ class TestAPublishedPackagesHookIsGradedByWhatItRuns:
     UNREAD = "SUSPECT.INSTALL.UNREAD.001"
     EXECUTABLE = "SUSPECT.BINARY.EXECUTABLE_PATH.001"
     BINARY_MANIFEST = b'{"name":"tool","version":"1.0.0","scripts":{"postinstall":"./bin/helper"}}'
-    BINARY_FILES = {"bin/helper": b"\x7fELF\x02\x01\x01" + b"\x00" * 64}
+    BINARY_FILES: ClassVar[dict[str, bytes]] = {"bin/helper": b"\x7fELF\x02\x01\x01" + b"\x00" * 64}
 
     def test_a_target_that_is_not_there_blocks_as_the_user_sees_it(self, tmp_path) -> None:
         assert self._severity(tmp_path, {"package.json": self.MANIFEST}, self.UNREAD) == ["HIGH"]
@@ -13839,7 +13839,9 @@ class TestAPublishedPackagesHookIsGradedByWhatItRuns:
         files = {"package.json": self.BINARY_MANIFEST, **self.BINARY_FILES}
         assert self._severity(tmp_path, files, self.EXECUTABLE) == ["HIGH"]
 
-    def test_the_hook_rule_itself_is_held_as_a_warning_by_the_verdict_on_this_fixture(self, tmp_path) -> None:
+    def test_the_hook_rule_itself_is_held_as_a_warning_by_the_verdict_on_this_fixture(
+        self, tmp_path
+    ) -> None:
         assert self._severity(tmp_path, {"package.json": self.MANIFEST}) == ["MEDIUM"]
 
 

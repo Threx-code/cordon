@@ -32,7 +32,14 @@ class Twice:
         Twice.compared = []
 
         def both(
-            findings, units, profile=None, intent=None, *, repository=False, facts=None, install_paths=frozenset()
+            findings,
+            units,
+            profile=None,
+            intent=None,
+            *,
+            repository=False,
+            facts=None,
+            install_paths=frozenset(),
         ):
             from_facts = real(
                 list(findings),
