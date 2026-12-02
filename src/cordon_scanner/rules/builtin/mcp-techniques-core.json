@@ -19,7 +19,7 @@
   "requires": [],
   "unless": [],
   "at_least": 1,
-  "severity": "MEDIUM",
+  "severity": "HIGH",
   "confidence": "MEDIUM"
  },
  {
@@ -37,7 +37,7 @@
   "requires": [],
   "unless": [],
   "at_least": 1,
-  "severity": "MEDIUM",
+  "severity": "HIGH",
   "confidence": "MEDIUM"
  },
  {
@@ -138,7 +138,7 @@
    "example\\.(?:com|org|net)|noreply@|no-reply@"
   ],
   "at_least": 1,
-  "severity": "MEDIUM",
+  "severity": "HIGH",
   "confidence": "MEDIUM"
  },
  {
@@ -273,7 +273,7 @@
   "requires": [],
   "unless": [],
   "at_least": 1,
-  "severity": "MEDIUM",
+  "severity": "HIGH",
   "confidence": "MEDIUM"
  },
  {
@@ -389,7 +389,7 @@
   ],
   "unless": [],
   "at_least": 1,
-  "severity": "MEDIUM",
+  "severity": "HIGH",
   "confidence": "MEDIUM"
  },
  {

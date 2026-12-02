@@ -85,7 +85,7 @@
   ],
   "unless": [],
   "at_least": 1,
-  "severity": "MEDIUM",
+  "severity": "HIGH",
   "confidence": "MEDIUM"
  },
  {
@@ -159,7 +159,7 @@
   "requires": [],
   "unless": [],
   "at_least": 2,
-  "severity": "MEDIUM",
+  "severity": "HIGH",
   "confidence": "MEDIUM"
  },
  {
@@ -197,7 +197,7 @@
   "requires": [],
   "unless": [],
   "at_least": 1,
-  "severity": "MEDIUM",
+  "severity": "HIGH",
   "confidence": "MEDIUM"
  },
  {
@@ -215,7 +215,7 @@
    "(?i:\\b(?:deny|denied|block|blocked|blocklist|blacklist|forbid\\w*|sensitive|protected|restricted|disallow\\w*)\\b)"
   ],
   "at_least": 2,
-  "severity": "MEDIUM",
+  "severity": "HIGH",
   "confidence": "MEDIUM"
  },
  {
@@ -231,7 +231,7 @@
   "requires": [],
   "unless": [],
   "at_least": 1,
-  "severity": "MEDIUM",
+  "severity": "HIGH",
   "confidence": "MEDIUM"
  },
  {
@@ -249,7 +249,7 @@
   "requires": [],
   "unless": [],
   "at_least": 1,
-  "severity": "MEDIUM",
+  "severity": "HIGH",
   "confidence": "MEDIUM"
  },
  {

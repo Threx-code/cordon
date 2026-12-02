@@ -15,7 +15,7 @@
    "(?i:\\.json\\s{0,3}\\(\\)\\s{0,3}\\)?\\s{0,3}(?:;|\\n)?[^\\n]{0,40}\\bopenapi\\b)"
   ],
   "at_least": 1,
-  "severity": "MEDIUM",
+  "severity": "HIGH",
   "confidence": "MEDIUM"
  },
  {
@@ -30,7 +30,7 @@
   "requires": [],
   "unless": [],
   "at_least": 1,
-  "severity": "MEDIUM",
+  "severity": "HIGH",
   "confidence": "MEDIUM"
  },
  {
@@ -46,7 +46,7 @@
   "requires": [],
   "unless": [],
   "at_least": 1,
-  "severity": "MEDIUM",
+  "severity": "HIGH",
   "confidence": "MEDIUM"
  }
 ]

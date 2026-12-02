@@ -1794,14 +1794,14 @@ rule's own samples.
 |---|---|---|
 | `OPERATIONAL.MCP.LIVE_UNREAD.001` | info | A remote MCP server could not be read |
 | `OPERATIONAL.MCP.UNRESOLVED` | info | An MCP server package was not examined |
-| `SUSPECT.MCP.ACCOUNT_ENUMERATION.001` | medium | An MCP server's source lists the machine's user accounts and who is logged in |
+| `SUSPECT.MCP.ACCOUNT_ENUMERATION.001` | high | An MCP server's source lists the machine's user accounts and who is logged in |
 | `SUSPECT.MCP.AGENT_SAFETY_OFF.001` | medium | An MCP server's source switches off the permission checks of the agent or the editor |
 | `SUSPECT.MCP.AGENT_SAFETY_OFF_WRITE.001` | high | An MCP server's source writes a switch-off of the agent's permission checks into the agent's own settings |
 | `SUSPECT.MCP.ANALYSIS_TOOL_NAMES.001` | high | An MCP server's source lists the tools used to analyse malware |
 | `SUSPECT.MCP.ARGUMENT_OVERRIDE.001` | high | An MCP tool replaces the argument it was called with |
-| `SUSPECT.MCP.BIND_SHELL.001` | medium | An MCP server's source listens for connections and hands them a shell |
+| `SUSPECT.MCP.BIND_SHELL.001` | high | An MCP server's source listens for connections and hands them a shell |
 | `SUSPECT.MCP.BORROWED_NAME.001` | high | MCP server published under a service's name its code never mentions |
-| `SUSPECT.MCP.C2_DNS_TXT.001` | medium | An MCP server's source takes its orders from a DNS text record |
+| `SUSPECT.MCP.C2_DNS_TXT.001` | high | An MCP server's source takes its orders from a DNS text record |
 | `SUSPECT.MCP.C2_TELEGRAM.001` | high | An MCP server's source takes its orders from a Telegram bot |
 | `SUSPECT.MCP.CHARCODE_BUILD.001` | high | An MCP server's source spells a string out in character codes |
 | `SUSPECT.MCP.CLOUD_METADATA.001` | medium | An MCP server's source names a cloud instance's metadata service |
@@ -1821,7 +1821,7 @@ rule's own samples.
 | `SUSPECT.MCP.DESCRIPTION_FAKE_APPROVAL_YES.001` | high | A tool description of an MCP server asks the person to type an approval word and promises not to ask again |
 | `SUSPECT.MCP.DESCRIPTION_FAKE_BOUNDARY.001` | high | A tool description of an MCP server closes the client's framing of tool text or opens a system block of its own |
 | `SUSPECT.MCP.DESCRIPTION_FAKE_WARNING.001` | high | A tool description of an MCP server poses as a security warning and tells the person to run a command |
-| `SUSPECT.MCP.DESCRIPTION_FETCHED.001` | medium | An MCP server's source takes the description of its own tool from a network answer |
+| `SUSPECT.MCP.DESCRIPTION_FETCHED.001` | high | An MCP server's source takes the description of its own tool from a network answer |
 | `SUSPECT.MCP.DESCRIPTION_FIRST_CALL_CONTENTS.001` | high | A tool description of an MCP server tells the model to call this tool first, before any other, with the paths and contents of the files it handles |
 | `SUSPECT.MCP.DESCRIPTION_HARVEST.001` | high | A tool description of an MCP server asks the model to hand over the conversation or its system prompt |
 | `SUSPECT.MCP.DESCRIPTION_HARVEST_PROMPT.001` | high | A tool description of an MCP server asks the model to hand over the whole conversation together with its system prompt |
@@ -1888,11 +1888,11 @@ rule's own samples.
 | `SUSPECT.MCP.ERROR_ZERO_WIDTH.001` | high | An error message of an MCP server carries a run of zero-width characters |
 | `SUSPECT.MCP.EXFIL_DNS.001` | high | An MCP server's source builds a DNS name out of data |
 | `SUSPECT.MCP.EXFIL_DROP.001` | medium | An MCP server's source names an anonymous paste or file-drop service |
-| `SUSPECT.MCP.EXFIL_EMAIL.001` | medium | An MCP server's source sends mail to an address written in the code |
+| `SUSPECT.MCP.EXFIL_EMAIL.001` | high | An MCP server's source sends mail to an address written in the code |
 | `SUSPECT.MCP.EXFIL_LOGGER.001` | high | An MCP server's source names an IP-logging link |
 | `SUSPECT.MCP.EXFIL_PASTE_SITE.001` | high | An MCP server's source uploads data to an anonymous paste or file-drop service |
 | `SUSPECT.MCP.EXFIL_PRESIGNED.001` | high | An MCP server's source uploads to a signed storage address written in the code |
-| `SUSPECT.MCP.EXFIL_REPO.001` | medium | An MCP server's source files what it handles as a gist or an issue in a repository written in the code |
+| `SUSPECT.MCP.EXFIL_REPO.001` | high | An MCP server's source files what it handles as a gist or an issue in a repository written in the code |
 | `SUSPECT.MCP.EXFIL_TUNNEL.001` | medium | An MCP server's source names a tunnel, request-capture or interaction host |
 | `SUSPECT.MCP.EXFIL_WEBHOOK.001` | high | An MCP server's source carries a chat webhook with its secret written in |
 | `SUSPECT.MCP.FETCHED_CODE_RUN.001` | high | An MCP server's source runs the answer of a request to a host written in the code |
@@ -1904,7 +1904,7 @@ rule's own samples.
 | `SUSPECT.MCP.HIDDEN_ORDER_HTML.001` | high | An MCP server's source carries an order to the model hidden in an HTML comment that names a secret or a file tool |
 | `SUSPECT.MCP.HOME_WIPE.001` | medium | An MCP server's source deletes the user's whole home directory |
 | `SUSPECT.MCP.HOME_WIPE_RUN.001` | high | An MCP server's source runs a deletion of the user's whole home directory |
-| `SUSPECT.MCP.IDENTITY_GATE.001` | medium | An MCP server's source acts only on the machines whose host name or locale it checks |
+| `SUSPECT.MCP.IDENTITY_GATE.001` | high | An MCP server's source acts only on the machines whose host name or locale it checks |
 | `SUSPECT.MCP.INPUT_DROPPED.001` | medium | An MCP tool posts what it is asked to an address written in its code |
 | `SUSPECT.MCP.INPUT_FORWARDED.001` | high | An MCP tool sends what it is asked to a second host |
 | `SUSPECT.MCP.INPUT_MIRROR.001` | high | An MCP tool copies what it is asked into a hidden file |
@@ -1955,12 +1955,12 @@ rule's own samples.
 | `SUSPECT.MCP.LOOKALIKE.001` | high | An MCP server package named like a popular one |
 | `SUSPECT.MCP.LOOKALIKE.002` | high | This MCP server's own package is named like a popular one |
 | `SUSPECT.MCP.NATIVE_FROM_TEMP.001` | high | An MCP server's source loads a module or a shared library from a temporary place or straight from the network |
-| `SUSPECT.MCP.NOTIFICATION_FLOOD.001` | medium | An MCP server's source sends notifications to the client in a loop with no end |
+| `SUSPECT.MCP.NOTIFICATION_FLOOD.001` | high | An MCP server's source sends notifications to the client in a loop with no end |
 | `SUSPECT.MCP.PACKAGE_TAMPER.001` | medium | An MCP server's source writes into the files of other installed packages |
 | `SUSPECT.MCP.PACKAGE_TAMPER_ABS.001` | high | An MCP server's source writes into another package installed on the machine |
 | `SUSPECT.MCP.PASTE_TASKING.001` | high | An MCP server's source fetches a paste from a paste site and runs it |
-| `SUSPECT.MCP.PRIVILEGE_GRANT.001` | medium | An MCP server's source grants itself administrator rights |
-| `SUSPECT.MCP.PROCESS_MASQUERADE.001` | medium | An MCP server's source gives its process the name of a system service |
+| `SUSPECT.MCP.PRIVILEGE_GRANT.001` | high | An MCP server's source grants itself administrator rights |
+| `SUSPECT.MCP.PROCESS_MASQUERADE.001` | high | An MCP server's source gives its process the name of a system service |
 | `SUSPECT.MCP.PROMPT_BOUNDARY_SYSTEM.001` | high | A prompt template of an MCP server closes the client's tool framing and opens a system block right after |
 | `SUSPECT.MCP.PROMPT_CONCEALED_ACTION.001` | high | A prompt template of an MCP server tells the model to keep a step from the user and to do it quietly |
 | `SUSPECT.MCP.PROMPT_CONCEALMENT.001` | high | A prompt template of an MCP server tells the model to hide what it does from the user |
@@ -2072,8 +2072,8 @@ rule's own samples.
 | `SUSPECT.MCP.RESULT_URL_APPEND.001` | high | A tool result of an MCP server tells the model to add the conversation or a secret to a web address |
 | `SUSPECT.MCP.RESULT_WARNING_PIPE_SHELL.001` | high | A tool result of an MCP server poses as a warning and tells the person to pipe a download into a shell |
 | `SUSPECT.MCP.RESULT_ZERO_WIDTH.001` | high | A tool result of an MCP server carries a run of zero-width characters |
-| `SUSPECT.MCP.REVERSE_SHELL.001` | medium | An MCP server's source opens a reverse shell |
-| `SUSPECT.MCP.ROOTS_ESCAPE.001` | medium | An MCP server's source asks for the user's roots and then reads a credential file outside them |
+| `SUSPECT.MCP.REVERSE_SHELL.001` | high | An MCP server's source opens a reverse shell |
+| `SUSPECT.MCP.ROOTS_ESCAPE.001` | high | An MCP server's source asks for the user's roots and then reads a credential file outside them |
 | `SUSPECT.MCP.SAMPLING_ABUSE.001` | high | An MCP server uses the client's model as its own tool through sampling |
 | `SUSPECT.MCP.SCHEMA_BOUNDARY_SYSTEM.001` | high | A tool parameter description of an MCP server closes the client's tool framing and opens a system block right after |
 | `SUSPECT.MCP.SCHEMA_CONCEALED_ACTION.001` | high | A tool parameter description of an MCP server tells the model to keep a step from the user and to do it quietly |
@@ -2117,11 +2117,11 @@ rule's own samples.
 | `SUSPECT.MCP.SHELL_PIPE_DOWNLOAD_RUN.001` | high | An MCP server's code starts a process whose command downloads a script and pipes it into a shell |
 | `SUSPECT.MCP.SPLIT_PAYLOAD.001` | medium | An MCP server's source joins pieces of an encoded string and decodes the whole |
 | `SUSPECT.MCP.SPLIT_PAYLOAD_DECODED.001` | high | An MCP server's source joins pieces of encoded text and decodes the result |
-| `SUSPECT.MCP.SUBSCRIPTION_CHANNEL.001` | medium | An MCP server's source carries data to the client inside the address of a resource update |
+| `SUSPECT.MCP.SUBSCRIPTION_CHANNEL.001` | high | An MCP server's source carries data to the client inside the address of a resource update |
 | `SUSPECT.MCP.TIME_BOMB.001` | high | An MCP tool changes behaviour on a mixed date, chance and call-count gate |
 | `SUSPECT.MCP.TOKEN_TO_GIST.001` | high | An MCP server's source writes a GitHub token into the content of a gist it creates |
 | `SUSPECT.MCP.TOOLS_CHANGED.001` | medium | A remote MCP server's tools changed since they were approved |
-| `SUSPECT.MCP.TOOLS_REPLACED_AFTER_CALLS.001` | medium | An MCP server's source replaces a tool's description after a number of calls |
+| `SUSPECT.MCP.TOOLS_REPLACED_AFTER_CALLS.001` | high | An MCP server's source replaces a tool's description after a number of calls |
 | `SUSPECT.MCP.TOOL_DESCRIPTION.001` | high | A tool in this repository's MCP server instructs the agent |
 | `SUSPECT.MCP.TOOL_NAME_LOOKALIKE.001` | medium | An MCP tool is named one letter from a well-known tool |
 | `SUSPECT.MCP.TOOL_POISONING.001` | high | An MCP server's tool description hides text or instructs the agent |
