@@ -25,7 +25,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from verdict_train import VerdictTrain  # noqa: E402
+from verdict_train import VerdictTrain
 
 
 class PreparedCheck:
