@@ -354,6 +354,7 @@ class ScanStages:
                 self.engine._intent_observation(units, ctx, acc.facts),
                 repository=not ctx.package_distribution,
                 facts=acc.facts,
+                install_paths=ctx.install_hook_paths,
             )
         findings = (*graded, *code_model, *remote_control)
         # Package-scope composites, over everything the rules and the verdict left (`package_rules.py`).

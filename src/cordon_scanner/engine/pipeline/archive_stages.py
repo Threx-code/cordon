@@ -762,6 +762,7 @@ class ArchiveStages:
                 self.engine._intent_observation(units, ctx, acc.facts),
                 repository=not ctx.package_distribution,
                 facts=acc.facts,
+                install_paths=ctx.install_hook_paths,
             )
         acc.findings.extend(code_model)
         acc.findings.extend(remote_control)
