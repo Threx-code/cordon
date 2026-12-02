@@ -47,7 +47,7 @@ import json
 import re
 from collections.abc import Iterable, Mapping
 from pathlib import Path
-from typing import Any
+from typing import Any, ClassVar
 
 from cordon_scanner.decide.feature_schema import FeatureFold, FeatureRecord, FeatureScope
 from cordon_scanner.decide.verdict import Verdict, VerdictFeatures, VerdictModel
@@ -408,6 +408,51 @@ class VerdictTrain:
                     size[cls.half(key)][name] += 1
         return data, size
 
+    PREPARED_FIELDS: ClassVar[frozenset[str]] = frozenset(
+        {
+            "file",
+            "label",
+            "eco",
+            "source",
+            "half",
+            "family_half",
+            "family",
+            "area",
+            "f",
+            "findings",
+            "date",
+        }
+    )
+    """The fields `load` returns on every row, and so every line of a prepared file carries."""
+
+    @classmethod
+    def dump_prepared(
+        cls, data: list[dict], size: dict[str, collections.Counter], path: Path
+    ) -> None:
+        """What `load` returned, as a file `read_prepared` reads back: the denominators on a first
+        line, then one row a line."""
+        with path.open("w", encoding="utf-8") as handle:
+            handle.write(json.dumps({"__size__": {k: dict(v) for k, v in size.items()}}) + "\n")
+            for row in data:
+                handle.write(json.dumps(row) + "\n")
+
+    @classmethod
+    def read_prepared(cls, path: Path) -> tuple[list[dict], dict[str, collections.Counter]]:
+        """`load`'s result from a file `dump_prepared` wrote; a file without its denominators, or a
+        row without every field, is refused rather than fitted."""
+        lines = path.read_text(encoding="utf-8").splitlines()
+        head = json.loads(lines[0]) if lines else {}
+        if not isinstance(head, dict) or set(head) != {"__size__"}:
+            raise SystemExit(f"{path}: the first line must be the size line, {{'__size__': ...}}")
+        size = {half: collections.Counter(counts) for half, counts in head["__size__"].items()}
+        for half in ("work", "holdout"):
+            size.setdefault(half, collections.Counter())
+        data = [json.loads(line) for line in lines[1:] if line.strip()]
+        for number, row in enumerate(data, start=2):
+            if set(row) != cls.PREPARED_FIELDS:
+                raise SystemExit(f"{path}: line {number} does not carry exactly the row fields")
+        return data, size
+
     @staticmethod
     def rows_any(path: Path):
         for line in path.read_text(encoding="utf-8").splitlines():
@@ -586,12 +631,16 @@ class VerdictTrain:
 
     @classmethod
     def main(cls) -> None:
-        import numpy as np
-        from sklearn.ensemble import HistGradientBoostingClassifier
-
         p = argparse.ArgumentParser()
-        p.add_argument("--corpus", type=Path, required=True, help="every benign corpus unit")
-        p.add_argument("--benign", type=Path, required=True)
+        p.add_argument(
+            "--prepared",
+            type=Path,
+            default=None,
+            help="rows as `dump_prepared` wrote them (a size line, then one row a line) in place of "
+            "reading --corpus, --benign, --malware and the other inputs through `load`",
+        )
+        p.add_argument("--corpus", type=Path, help="every benign corpus unit")
+        p.add_argument("--benign", type=Path)
         p.add_argument(
             "--established",
             type=Path,
@@ -820,9 +869,18 @@ class VerdictTrain:
         if a.hard_legit_from is not None and not a.hard_legit_factor:
             p.error("--hard-legit-from needs --hard-legit-factor")
 
-        if not (a.malware or a.benchmark):
-            raise SystemExit("--malware or --benchmark is required")
-        data, size = cls.load(a)
+        # The arguments are checked, and a prepared file read, before the numerical libraries are
+        # imported: a refusal needs none of them.
+        if a.prepared is None:
+            if a.corpus is None or a.benign is None:
+                p.error("--corpus and --benign are required without --prepared")
+            if not (a.malware or a.benchmark):
+                raise SystemExit("--malware or --benchmark is required")
+            data, size = cls.load(a)
+        else:
+            data, size = cls.read_prepared(a.prepared)
+        import numpy as np
+        from sklearn.ensemble import HistGradientBoostingClassifier
         p8_halves: dict[str, str] = {}
         if a.p8_split:
             for row in cls.rows_any(a.p8_split):
@@ -1523,7 +1581,9 @@ class VerdictTrain:
                     "half": "work",
                     "benign": int(len(yw) - yw.sum()),
                     "malware": int(yw.sum()),
-                    "inputs": [
+                    "inputs": [str(a.prepared)]
+                    if a.prepared
+                    else [
                         str(a.benign),
                         str(a.malware),
                         *map(str, a.benchmark or ()),

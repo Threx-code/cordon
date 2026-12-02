@@ -2294,6 +2294,7 @@
   "test_spdx_round_trip.py": "report",
   "test_split_run.py": "bench/measure",
   "test_split_weights.py": "bench/model",
+  "test_verdict_train_prepared.py": "bench/model",
   "test_stages.py": "bench/cdi",
   "test_stale_reasons.py": "repository/release",
   "test_standards_conformance.py": "report",
