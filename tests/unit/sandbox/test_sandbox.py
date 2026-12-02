@@ -21,7 +21,7 @@ import pytest
 
 from cordon_sandbox import cli
 from cordon_sandbox.fetch import ArtefactFetcher, _ValidatingRedirect
-from cordon_sandbox.isolation import Backend, IsolationError, IsolationRuntime
+from cordon_sandbox.isolation import RUNTIMES, Backend, IsolationError, IsolationRuntime
 from cordon_sandbox.observe import (
     DNS_LOGGER_COMMAND,
     DNS_LOGGERS,
@@ -345,12 +345,21 @@ class TestInstallCommands:
             Observer.install_command("cargo", "pkg.crate")
 
 
-@pytest.mark.skipif(not SandboxHelpers.has_runtime(), reason="no container runtime available")
-class TestAgainstARealRuntime:
-    def test_a_backend_reports_a_version(self) -> None:
-        backend = IsolationRuntime.available_backend()
-        assert backend.version
-        assert backend.command
+class TestAgainstTheRuntimeOfThisMachine:
+    """On a machine with a runtime it reports one; on a machine without, it refuses and never runs the code here."""
+
+    def test_a_backend_reports_a_version_or_the_refusal_names_every_runtime_tried(self) -> None:
+        if SandboxHelpers.has_runtime():
+            backend = IsolationRuntime.available_backend()
+            assert backend.version
+            assert backend.command
+            return
+        with pytest.raises(IsolationError) as refusal:
+            IsolationRuntime.available_backend()
+        message = str(refusal.value)
+        assert "no container runtime is available, so the package was not run" in message
+        assert "does not fall back to running the code on this machine" in message
+        assert all(f"{runtime}: " in message for runtime in RUNTIMES)
 
 
 class TestTheSyscallTrace:

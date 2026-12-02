@@ -43,6 +43,8 @@ class FetchSpec:
     meta_url: str = ""
     url_path: Path = ()
     name_path: Path = ()
+    #: Put in front of the name the registry gives, when the name alone does not say whose it is.
+    name_prefix: str = ""
     digest: Path = ()
     digest_algo: str = "sha256"
     #: Put in front of the URL the registry names (a protocol-relative `//host/..` or a path in a repository).
@@ -184,6 +186,7 @@ class FetchTable:
             meta_url="https://registry.terraform.io/v1/providers/{ns}/{nm}/{version}/download/linux/amd64",
             url_path=("download_url",),
             name_path=("filename",),
+            name_prefix="{ns}__",
             digest=("shasum",),
             url="",
             filename="{nm}-{version}.zip",
@@ -299,7 +302,7 @@ class FetchTable:
             if spec.url
             else spec.url_prefix + cls._text(cls._walk(document, spec.url_path, values))
         )
-        name = (
+        name = cls._fill(spec.name_prefix, values) + (
             cls._text(cls._walk(document, spec.name_path, values))
             if spec.name_path
             else cls._fill(spec.filename, values)

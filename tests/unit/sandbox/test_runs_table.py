@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import re
+from pathlib import Path
 
 import pytest
 
+from cordon_sandbox import runs as runs_module
 from cordon_sandbox.observe import BASE_IMAGES
 from cordon_sandbox.runs import EcosystemRuns, Run
 from cordon_scanner.ecosystems.registry import EcosystemRegistry
@@ -65,6 +67,21 @@ class TestEveryEcosystemHasARun:
             "image",
             "vscode",
         } & installs_only == set()
+
+    def test_the_vcpkg_checkout_is_pinned_by_commit_never_by_tag(self) -> None:
+        prep = " ".join(EcosystemRuns.TABLE["vcpkg"].prep)
+        assert re.search(r"git fetch -q --depth 1 https://github\.com/microsoft/vcpkg [0-9a-f]{40} ", prep)
+        assert "--branch" not in prep and "git clone" not in prep
+
+    @pytest.mark.parametrize("ecosystem", ["conan", "ansible"])
+    def test_a_pip_installed_tool_is_installed_by_hash_with_every_dependency_pinned(self, ecosystem: str) -> None:
+        (prep,) = EcosystemRuns.TABLE[ecosystem].prep
+        assert "--require-hashes --no-deps" in prep
+        name = {"conan": "conan", "ansible": "ansible-core"}[ecosystem]
+        lock = (Path(runs_module.__file__).parent / "locks" / f"{name}.txt").read_text()
+        assert re.search(rf"^{name}==\d+(\.\d+)+ \\$", lock, re.M)
+        entries = re.findall(r"^\S+==\S+ \\$(?:\n    --hash=sha256:[0-9a-f]{64}(?: \\)?)+", lock, re.M)
+        assert entries and len(entries) == len(re.findall(r"^\S+==", lock, re.M))
 
     def test_a_run_is_plain_data(self) -> None:
         with pytest.raises(AttributeError):

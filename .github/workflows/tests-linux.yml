@@ -64,6 +64,13 @@ jobs:
           # Up to fifteen jobs install the locked toolchain on every run.
           cache: pip
           cache-dependency-path: pyproject.toml
+      # The sandbox's lookup recorders are written in Ruby and Node, and their tests compile each one: both must be present.
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22"
+      - uses: ruby/setup-ruby@e5517072e87f198d9533967ae13d97c11b604005 # v1.99.0
+        with:
+          ruby-version: "3.3"
       - run: python -m pip install --upgrade pip
       - run: pip install --require-hashes -r ci/dev-requirements.txt && pip install --no-deps -e .
       # The native matcher is compiled into the tree, so the tests that need it run here (an editable install builds none)
