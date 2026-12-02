@@ -90,6 +90,11 @@ class AstQuery:
     in the argument, and only the second is exfiltration. See
     `AstCall.has_constructed_argument`."""
 
+    argument_calls: frozenset[str] = frozenset()
+    """When set, the call matches only if the argument `argument_index` names (else any positional argument)
+    contains a call to one of these resolved dotted names (`AstCall.argument_calls`), whatever name the
+    inner function was imported under."""
+
     def matching(self, calls: Iterable[AstCall]) -> list[AstCall]:
         """The calls that satisfy this query, in source order."""
         found: list[AstCall] = []
@@ -99,6 +104,8 @@ class AstQuery:
             if call.name not in self.calls:
                 continue
             if self.argument_constructed and not call.has_constructed_argument:
+                continue
+            if self.argument_calls and not self._nests(call):
                 continue
             if self.argument_excludes is not None:
                 if self.argument_index is None:
@@ -126,6 +133,15 @@ class AstQuery:
             if subject and self.argument_matches.search(subject):
                 found.append(call)
         return found
+
+    def _nests(self, call: AstCall) -> bool:
+        """Whether the argument this query reads contains a call to one of `argument_calls`."""
+        nested = getattr(call, "argument_calls", ())
+        if self.argument_index is None:
+            groups = nested
+        else:
+            groups = nested[self.argument_index : self.argument_index + 1]
+        return any(name in self.argument_calls for group in groups for name in group)
 
 
 __all__ = ["MAX_CALLS", "AstQuery"]

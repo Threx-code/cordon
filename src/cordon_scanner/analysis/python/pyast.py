@@ -873,6 +873,15 @@ class PythonAnalyzer(
                 for value in values
             )
 
+        def nested(argument: ast.AST) -> tuple[str, ...]:
+            names = []
+            for inner in ast.walk(argument):
+                if isinstance(inner, ast.Call):
+                    callee = analyzer._resolve_callee(inner)
+                    if callee is not None and callee[0]:
+                        names.append(callee[0])
+            return tuple(names)
+
         found: list[AstCall] = []
         for node in PythonSyntax.of(tree, ast.Call):
             resolved = analyzer._resolve_callee(node)
@@ -891,6 +900,7 @@ class PythonAnalyzer(
                         if kw.arg
                     ),
                     has_constructed_argument=any(constructed(a) for a in callsite.args),
+                    argument_calls=tuple(nested(a) for a in callsite.args),
                 )
             )
         return found

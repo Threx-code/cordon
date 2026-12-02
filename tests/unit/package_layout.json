@@ -1965,6 +1965,7 @@
   "test_notify_command.py": "cli/commands",
   "test_npm_campaign_behaviours.py": "detect/code",
   "test_npm_behaviour_rules.py": "detect/code/npm_behaviours",
+  "test_python_behaviour_rules.py": "detect/code/python_behaviours",
   "test_npm_edges.py": "ecosystems/packages",
   "test_npm_payload_execution.py": "detect/code/capability",
   "test_npm_pnpm_edges.py": "sources/install/npm",

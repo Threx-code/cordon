@@ -248,6 +248,13 @@ class AstCall:
     lets an `ast` rule stay that precise while seeing through an aliased
     import, which the regex cannot."""
 
+    argument_calls: tuple[tuple[str, ...], ...] = ()
+    """Per positional argument, the resolved dotted names of the calls nested inside it, in order.
+
+    An argument that is itself a call folds to `""` (it is no constant), so a pattern cannot see what it
+    is; this names the calls inside it, resolved through imports and aliases like the callee is. Empty for
+    a provider that does not resolve nested calls."""
+
     @property
     def argument_text(self) -> str:
         """Every resolved argument as one string, for a pattern to run over."""

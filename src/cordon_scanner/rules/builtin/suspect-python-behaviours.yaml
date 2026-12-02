@@ -1,0 +1,90 @@
+pack:
+  id: cordon.suspect.python-behaviours
+  version: 0.2.0
+  license: Apache-2.0
+  source: cordon-builtin
+  description: >
+    Behaviours read from PyPI malware the verdict model let through: code that runs, as code, the result of a decode
+    written into the same call, so what runs is never in the source anyone reads. Counted on the legitimate PyPI sets
+    with no member cap before it shipped.
+
+rules:
+  - id: CAP.PY.AST.EXEC_DECODED.001
+    version: 1.0.0
+    category: policy
+    severity: info
+    confidence: high
+    capability: execute
+    title: Runs, as code, the result of a decode call written into the same call
+    message: >
+      This file hands exec, eval or compile the value a decode call in the same expression returns. Resolved from the
+      parsed source. It is the label the finding below reads.
+    remediation: >
+      No action for this signal alone; the finding that reads it says what to do.
+    languages: [python]
+    match:
+      kind: ast
+      calls:
+        - exec
+        - eval
+        - compile
+        - builtins.exec
+        - builtins.eval
+        - builtins.compile
+      argument_index: 0
+      argument_calls:
+        - base64.b64decode
+        - base64.standard_b64decode
+        - base64.urlsafe_b64decode
+        - base64.b32decode
+        - base64.b32hexdecode
+        - base64.b16decode
+        - base64.a85decode
+        - base64.b85decode
+        - base64.z85decode
+        - base64.decodebytes
+        - binascii.a2b_base64
+        - binascii.a2b_hex
+        - binascii.unhexlify
+        - bytes.fromhex
+        - codecs.decode
+        - zlib.decompress
+        - gzip.decompress
+        - bz2.decompress
+        - lzma.decompress
+        - marshal.loads
+    tests:
+      positive:
+        - "import base64\nexec(base64.b64decode(blob))"
+        - "import zlib, base64\nexec(compile(zlib.decompress(base64.b64decode(b)), '<x>', 'exec'))"
+        - "import binascii\neval(binascii.unhexlify(h))"
+        - "import marshal\nexec(marshal.loads(data))"
+      negative:
+        - "import base64\nprint(base64.b64decode(blob))"
+        - "exec(code)"
+        - "import base64\ndata = base64.b64decode(blob)\nexec('y = 2')"
+        - "eval(expression, {}, names)"
+
+  - id: SUSPECT.EXECUTE.DECODED_INLINE.001
+    version: 1.0.0
+    category: suspicious
+    severity: high
+    confidence: high
+    title: Runs, as code, what a decode call in the same call returns
+    message: >
+      This file hands exec, eval or compile the result of a decode written into the same call: base64, hex, a
+      compressed stream or marshalled bytes turned back into a program and run. The program that runs is never in the
+      source, so nobody reading the package reads what it does. Ordinary code runs the code it ships, not an encoded
+      copy of it.
+    remediation: >
+      Do not install. Decode the value outside any interpreter and read it as code before trusting the package.
+    evidence_policy: masked
+    match:
+      kind: composite
+      scope: file
+      proximity: 1
+      any:
+        - rule: CAP.PY.AST.EXEC_DECODED.001
+      unless:
+        - path_glob: "**/test_*.py"
+        - path_glob: "tests/**"

@@ -386,6 +386,7 @@ rather than a document.
 | `SUSPECT.DYNAMIC_DISPATCH.001` | high | `composites` | obfuscation |
 | `SUSPECT.DYNAMIC_DISPATCH.002` | high | `composites` | obfuscation |
 | `SUSPECT.EXECUTE.DECODED_BYTES.001` | high | `composites` | obfuscation |
+| `SUSPECT.EXECUTE.DECODED_INLINE.001` | high | `suspect.python-behaviours` | obfuscation |
 | `SUSPECT.MEDIA.APPENDED_PAYLOAD.001` | high | `formats` | obfuscation |
 | `SUSPECT.MEDIA.OPAQUE_TRAILER.001` | medium | `formats` | obfuscation |
 | `SUSPECT.MEDIA.TRAILING_DATA.001` | low | `formats` | obfuscation |

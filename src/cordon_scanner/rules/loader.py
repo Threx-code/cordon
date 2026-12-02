@@ -109,6 +109,7 @@ _MATCH_KEYS = frozenset(
         "argument_index",
         "argument_excludes",
         "argument_constructed",
+        "argument_calls",
     }
 )
 
@@ -681,15 +682,26 @@ class RuleLoader:
             not isinstance(index, int) or isinstance(index, bool) or index < 0
         ):
             raise RulePackError(f"{where}: `argument_index` must be a non-negative integer")
-        if index is not None and pattern is None and excludes is None:
+        if (
+            index is not None
+            and pattern is None
+            and excludes is None
+            and not raw.get("argument_calls")
+        ):
             raise RulePackError(
-                f"{where}: `argument_index` narrows `argument_matches` or `argument_excludes`, "
-                "and neither is present"
+                f"{where}: `argument_index` narrows `argument_matches`, `argument_excludes` or "
+                "`argument_calls`, and none is present"
             )
 
         constructed = raw.get("argument_constructed", False)
         if not isinstance(constructed, bool):
             raise RulePackError(f"{where}: `argument_constructed` must be true or false")
+
+        nested_raw = raw.get("argument_calls", [])
+        if not isinstance(nested_raw, list) or not all(
+            isinstance(n, str) and n.strip() and "(" not in n and ")" not in n for n in nested_raw
+        ):
+            raise RulePackError(f"{where}: `argument_calls` takes a list of dotted names")
 
         return CompiledMatch(
             kind=MatchKind.AST,
@@ -699,6 +711,7 @@ class RuleLoader:
                 argument_index=index,
                 argument_excludes=excludes,
                 argument_constructed=constructed,
+                argument_calls=frozenset(n.strip() for n in nested_raw),
             ),
             raw=dict(raw),
         )

@@ -917,7 +917,7 @@ The source Cordon reads inside any of those projects: 39 languages, each identif
 | Perl | `*.pl`, `*.pm` | 11 |
 | PHP | `*.php` | 16 |
 | PowerShell | `*.ps1`, `*.psm1` | 14 |
-| Python | `*.pth`, `*.py`, `*.pyi`, `*.pyw`, `conanfile.py`, `setup.py` | 27 |
+| Python | `*.pth`, `*.py`, `*.pyi`, `*.pyw`, `conanfile.py`, `setup.py` | 28 |
 | R | `*.r` | 8 |
 | Ruby | `*.rb`, `Gemfile`, `Podfile`, `Rakefile` | 19 |
 | Rust | `*.rs`, `build.rs` | 17 |

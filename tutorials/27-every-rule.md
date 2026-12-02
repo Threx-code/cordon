@@ -2,7 +2,7 @@
 
 > **For Cordon 0.7.0.** Using another version? Open the tutorials at its tag: `https://github.com/Threx-code/cordon/tree/v<version>/tutorials`. `cordon-scanner --help` prints the link for the version you have installed.
 
-All 1,935 detection rules Cordon defines itself, grouped by what they watch, with the
+All 1,936 detection rules Cordon defines itself, grouped by what they watch, with the
 severity each reports at, and after them every Agent Threat Rule it carries. Rendered from the detectors and rule packs themselves. `cordon-scanner rules
 show <id>` prints one in full, with its remediation and references; `rules test` runs every
 rule's own samples.
@@ -698,11 +698,12 @@ rule's own samples.
 
 ## Execute
 
-1 rules.
+2 rules.
 
 | Rule | Severity | What it catches |
 |---|---|---|
 | `SUSPECT.EXECUTE.DECODED_BYTES.001` | high | Bytes handed to the code are decoded to text and executed |
+| `SUSPECT.EXECUTE.DECODED_INLINE.001` | high | Runs, as code, what a decode call in the same call returns |
 
 ## Exfiltration
 

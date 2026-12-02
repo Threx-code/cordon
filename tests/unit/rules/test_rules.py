@@ -693,7 +693,7 @@ class TestEveryPackMistakeIsNamed:
                 "with_match",
                 (
                     "    match:\n      kind: ast\n      calls: [eval]\n      argument_index: 0\n",
-                    "and neither is present",
+                    "and none is present",
                 ),
             ),
             (
