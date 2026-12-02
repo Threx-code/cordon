@@ -39,6 +39,7 @@ which is exactly the property the static tiers cannot have.
 from __future__ import annotations
 
 import base64
+import platform
 import contextlib
 import re
 import shlex
@@ -50,6 +51,7 @@ from typing import IO
 from cordon_sandbox.canaries import Canaries
 from cordon_sandbox.dns_recorder import DnsRecorder
 from cordon_sandbox.fetch import Artefact
+from cordon_sandbox.guest_files import GuestFiles
 from cordon_sandbox.isolation import Backend, IsolationError
 
 BASE_IMAGES = {
@@ -452,6 +454,8 @@ class Observer:
             "ascii"
         )
         dockerfile += f"RUN mkdir -p /opt/cordon && echo {encoded} | base64 -d > {DNS_LOGGER}\n"
+        # The programs the run table calls by path (an image's entrypoint runner, the actions shim, the extension host).
+        dockerfile += GuestFiles.dockerfile_lines()
 
         built = subprocess.run(  # noqa: S603  (fixed argv)
             [backend.command, "build", "-t", tag, "-"],
@@ -620,8 +624,9 @@ class Observer:
         logger: str,
         canaries: Canaries | None = None,
         clock_shift_days: int = 0,
+        with_images: bool = False,
     ) -> str:
-        """What the container runs: write the artefact from stdin, then the traced install.
+        """What the container runs: write the artefact from stdin (a tar of it and its images when `with_images`), then the traced install.
 
         The traced part is GROUPED. It starts the lookup recorder with a trailing `&`, and in
         `A && B & C` the shell backgrounds `A && B` - so ungrouped, writing the artefact went to the
@@ -631,7 +636,12 @@ class Observer:
         (`NONCE_VARIABLE`), because this command is PID 1's argv and argv is readable by every user."""
         return (
             f"umask 077 && mkdir -p {RUN_DIR} && chmod 0700 {RUN_DIR} && "
-            f"cat > {shlex.quote(f'/work/{filename}')} && "
+            + (
+                f"mkdir -p /work/images && tar xf - -C /work && mv /work/.artefact {shlex.quote(f'/work/{filename}')} && "
+                f"chmod -R a+rX /work/images && "
+                if with_images
+                else f"cat > {shlex.quote(f'/work/{filename}')} && "
+            )
             # The decoys first, as root, then `/work` and the artefact to the install's user --
             # not recursively, so the decoys stay root's (see `Canaries.plant`). Root holds no
             # CAP_DAC_OVERRIDE, so it could not plant inside a `/work` it no longer owned.
@@ -740,6 +750,22 @@ class Observer:
         )
 
     @staticmethod
+    def require_arch(ecosystem: str, machine: str | None = None) -> None:
+        """Refuses a run whose image is built for one CPU architecture on a host of another: emulated, the tracer cannot see the children."""
+        from cordon_sandbox.runs import EcosystemRuns
+
+        run = EcosystemRuns.TABLE.get(ecosystem)
+        if run is None or not run.requires_arch:
+            return
+        names = {"aarch64": "arm64", "arm64": "arm64", "x86_64": "x86_64", "amd64": "x86_64"}
+        host = names.get((machine or platform.machine()).lower(), (machine or platform.machine()).lower())
+        if host != names.get(run.requires_arch, run.requires_arch):
+            raise IsolationError(
+                f"nothing was run: the {ecosystem} image is built for {run.requires_arch} only and this host is {host}, "
+                f"where it would run emulated and the tracer would not see its children"
+            )
+
+    @staticmethod
     def observe(
         backend: Backend, ecosystem: str, artefact: Artefact, clock_shift_days: int = 0
     ) -> Run:
@@ -753,6 +779,7 @@ class Observer:
         The artefact is copied rather than mounted. A bind mount would make a host
         path reachable from inside, which is the one thing the isolation is for.
         """
+        Observer.require_arch(ecosystem)
         image = Observer.prepare_image(backend, ecosystem)
         _, command = Observer.install_command(ecosystem, artefact.filename)
         name = f"cordon-sandbox-{uuid.uuid4().hex[:12]}"
@@ -843,6 +870,7 @@ class Observer:
                     DnsRecorder.command_for(ecosystem),
                     canaries,
                     clock_shift_days,
+                    bool(artefact.images),
                 ),
             ]
 
@@ -864,7 +892,7 @@ class Observer:
         # a hostile package's container, with its writable layer, behind on the sandbox daemon.
         try:
             status, output, errors, timed_out = Observer._attached(
-                [backend.command, "start", "--attach", "--interactive", name], artefact.data
+                [backend.command, "start", "--attach", "--interactive", name], artefact.payload()
             )
             if timed_out:
                 Observer._run([backend.command, "kill", name], timeout=30)

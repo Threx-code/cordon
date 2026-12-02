@@ -23,8 +23,10 @@ any point, and the install runs with `--no-index` against the local file.
 
 from __future__ import annotations
 
+import io
 import json
 import re
+import tarfile
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -52,6 +54,7 @@ ALLOWED_HOSTS = (
     )
     | FetchTable.hosts()
     | OciImage.HOSTS
+    | frozenset({"github.com", "codeload.github.com", "objects.githubusercontent.com"})
 )
 """The only hosts this component will talk to.
 
@@ -171,7 +174,11 @@ class ArtefactFetcher:
         if ecosystem == "rubygems":
             return ArtefactFetcher._rubygems(package)
         if ecosystem in FetchTable.SPECS or ecosystem in FetchTable.FROM_GITHUB:
-            return ArtefactFetcher._table(ecosystem, package)
+            from cordon_sandbox.fetch_images import ImageDelivery
+
+            return ImageDelivery.attach(
+                ecosystem, ArtefactFetcher._table(ecosystem, package), ArtefactFetcher._get_with
+            )
         if ecosystem == "image":
             filename, data, source = OciImage.fetch(package, ArtefactFetcher._get_with)
             return Artefact(filename=filename, data=data, source_url=source)
@@ -338,6 +345,21 @@ class Artefact:
     filename: str
     data: bytes
     source_url: str
+    #: Container images the package runs, as `(file name, docker-save archive)`: delivered into the run's `/work/images`.
+    images: tuple[tuple[str, bytes], ...] = ()
+
+    def payload(self) -> bytes:
+        """What goes in on the container's standard input: the artefact alone, or a tar of the artefact (as `.artefact`) and `images/<name>`."""
+        if not self.images:
+            return self.data
+        out = io.BytesIO()
+        with tarfile.open(fileobj=out, mode="w") as archive:
+            for name, data in ((".artefact", self.data), *((f"images/{n}", d) for n, d in self.images)):
+                info = tarfile.TarInfo(name)
+                info.size = len(data)
+                info.mode = 0o644
+                archive.addfile(info, io.BytesIO(data))
+        return out.getvalue()
 
 
 __all__ = ["MAX_ARTEFACT_BYTES", "TIMEOUT_SECONDS", "Artefact", "ArtefactFetcher"]

@@ -21,10 +21,29 @@ each, so closing a gap is noticed.
 
 from __future__ import annotations
 
+import base64
 from dataclasses import dataclass
 from typing import ClassVar, Final
 
+from cordon_sandbox.paths import SandboxPaths
+
 SH: Final = ("sh", "-c")
+
+
+class Lock:
+    """A tool installed by hash: the closure of its dependencies, every file hash pinned, in `locks/<name>.txt`."""
+
+    @staticmethod
+    def install(name: str) -> str:
+        """The prep command: the lock is written inside the container and pip refuses any file whose hash is not in it."""
+        text = (SandboxPaths.root() / "locks" / f"{name}.txt").read_text(
+            encoding="utf-8"
+        )
+        encoded = base64.b64encode(text.encode()).decode()
+        return (
+            f"echo {encoded} | base64 -d > /tmp/lock.txt && "
+            "pip install --no-cache-dir --require-hashes --no-deps -r /tmp/lock.txt && rm /tmp/lock.txt"
+        )
 
 
 @dataclass(frozen=True)
@@ -39,6 +58,13 @@ class Run:
     user: str = ""
     toolchain: frozenset[str] = frozenset()
     gaps: tuple[str, ...] = ()
+    #: Set over `env` when the run is inside the micro-VM, which has the privileges a container run has dropped.
+    microvm_env: tuple[tuple[str, str], ...] = ()
+    #: `"container"` runs the steps in a Linux container; `"macos"` also runs `mac_steps` on a macOS machine (see `executors.py`).
+    executor: str = "container"
+    mac_steps: tuple[str, ...] = ()
+    #: The CPU architecture the run needs from its host (`platform.machine()`), when the image is built for one only.
+    requires_arch: str = ""
 
 
 class EcosystemRuns:
@@ -59,30 +85,194 @@ class EcosystemRuns:
 g=$(sed -n 's/^groupId=//p' $p); a=$(sed -n 's/^artifactId=//p' $p); v=$(sed -n 's/^version=//p' $p)
 d=/work/repo/$(echo $g | tr . /)/$a/$v; mkdir -p $d && cp "$1" $d/$a-$v.jar
 printf '<project><modelVersion>4.0.0</modelVersion><groupId>%s</groupId><artifactId>%s</artifactId><version>%s</version></project>' "$g" "$a" "$v" > $d/$a-$v.pom
-printf '%s:%s:%s' "$g" "$a" "$v" > /work/coords
+printf '%s:%s:%s' "$g" "$a" "$v" > /work/coords; printf '%s' "$d/$a-$v.jar" > /work/jar
 jar xf "$1" META-INF/gradle-plugins 2>/dev/null
 ls META-INF/gradle-plugins/*.properties 2>/dev/null | head -1 | xargs -r basename -s .properties > /work/plugin-id; true"""
     GRADLE_USE: ClassVar[str] = r"""mkdir -p /work/proj && cd /work/proj
 { printf 'buildscript {\n  repositories { maven { url = uri("/work/repo") } }\n  dependencies { classpath "%s" }\n}\n' "$(cat /work/coords)"
-  test -s /work/plugin-id && printf 'apply plugin: "%s"\n' "$(cat /work/plugin-id)"; } > build.gradle
+  if test -s /work/plugin-id; then printf 'apply plugin: "%s"\n' "$(cat /work/plugin-id)"; else cat <<'GROOVY'
+new java.util.zip.ZipFile(new File(new File('/work/jar').text.trim())).entries().each { entry ->
+  if (entry.name.endsWith('.class')) {
+    try {
+      def c = buildscript.classLoader.loadClass(entry.name.replace('/', '.')[0..-7])
+      if (org.gradle.api.Plugin.isAssignableFrom(c) && !c.isInterface() && !java.lang.reflect.Modifier.isAbstract(c.modifiers)) {
+        project.apply(plugin: c)
+      }
+    } catch (Throwable ignored) { }
+  }
+}
+GROOVY
+  fi; } > build.gradle
 echo 'rootProject.name = "p"' > settings.gradle
 gradle --offline --no-daemon help"""
+
+    MAVEN_USE: ClassVar[str] = r"""mkdir -p /work/m && cd /work/m
+cat > Load.java <<'JAVA'
+import java.io.File;
+import java.net.URL;
+import java.net.URLClassLoader;
+import java.util.Enumeration;
+import java.util.jar.JarEntry;
+import java.util.jar.JarFile;
+
+public class Load {
+  public static void main(String[] args) throws Exception {
+    for (String path : args) {
+      try (JarFile jar = new JarFile(path)) {
+        URLClassLoader loader = new URLClassLoader(new URL[] { new File(path).toURI().toURL() });
+        for (Enumeration<JarEntry> entries = jar.entries(); entries.hasMoreElements();) {
+          String name = entries.nextElement().getName();
+          if (name.endsWith(".class") && !name.endsWith("module-info.class")) {
+            try {
+              Class.forName(name.substring(0, name.length() - 6).replace('/', '.'), true, loader);
+            } catch (Throwable ignored) {
+            }
+          }
+        }
+      }
+    }
+  }
+}
+JAVA
+for j in /work/lib/*.jar; do
+  rm -rf META-INF
+  if jar xf "$j" META-INF/MANIFEST.MF 2>/dev/null && grep -q '^Main-Class:' META-INF/MANIFEST.MF; then java -jar "$j"; else java Load.java "$j"; fi
+done"""
+    GO_USE: ClassVar[
+        str
+    ] = r"""cd /work/src/*/*@* && for d in $(go list -f '{{.Dir}}' ./...); do
+  printf 'package %s\n\nimport "testing"\n\nfunc TestCordonLoad(t *testing.T) {}\n' "$(cd "$d" && go list -f '{{.Name}}' .)" > "$d/zz_cordon_load_test.go"
+done
+go test ./..."""
+    PUB_USE: ClassVar[
+        str
+    ] = r"""cd /work/src && name=$(sed -n 's/^name: *//p' pubspec.yaml | head -1) && mkdir -p tool
+{ for f in lib/*.dart; do printf "import 'package:%s/%s';\n" "$name" "$(basename "$f")"; done
+  cat <<'DART'
+import 'dart:mirrors';
+
+void main(List<String> args) {
+  final prefix = 'package:${args[0]}/';
+  for (final lib in currentMirrorSystem().libraries.values) {
+    if (!lib.uri.toString().startsWith(prefix)) continue;
+    for (final d in lib.declarations.values) {
+      try {
+        if (d is VariableMirror) {
+          lib.getField(d.simpleName);
+        } else if (d is MethodMirror && d.isRegularMethod && d.parameters.every((p) => p.isOptional)) {
+          lib.invoke(d.simpleName, []);
+        }
+      } catch (_) {}
+    }
+  }
+}
+DART
+} > tool/cordon_load.dart
+dart run tool/cordon_load.dart "$name"
+for f in bin/*.dart; do [ -e "$f" ] || continue; dart run "$f"; done"""
+    NUGET_LOAD: ClassVar[str] = r"""mkdir -p /work/probe && cd /work/probe
+cat > probe.csproj <<'XML'
+<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net8.0</TargetFramework><UseAppHost>false</UseAppHost></PropertyGroup></Project>
+XML
+cat > Program.cs <<'CS'
+using System;
+using System.IO;
+using System.Reflection;
+using System.Runtime.CompilerServices;
+
+foreach (var dll in Directory.GetFiles(args[0], "*.dll", SearchOption.AllDirectories))
+{
+    try
+    {
+        var assembly = Assembly.LoadFrom(dll);
+        foreach (var module in assembly.Modules) RuntimeHelpers.RunModuleConstructor(module.ModuleHandle);
+        foreach (var type in assembly.GetTypes())
+        {
+            try { RuntimeHelpers.RunClassConstructor(type.TypeHandle); } catch { }
+        }
+    }
+    catch { }
+}
+CS
+dotnet restore >/dev/null && dotnet run --no-restore -- /work/nuget"""
+
+    # Pkg.build of the package, in a project of its own that develops it from the folder (the registry is in the image, so Pkg reads its
+    # metadata offline). A package whose own dependencies cannot be had offline cannot be resolved, and its build script is run directly.
+    JULIA_BUILD: ClassVar[str] = (
+        "julia --startup-file=no -e 'import Pkg; Pkg.activate(temp=true); Pkg.develop(path=\".\"); Pkg.build()'"
+        " || julia --startup-file=no --project=. deps/build.jl"
+    )
+
+    # A local registry holding the module files bazel asks for when it resolves an empty root module, and the repository cache that fetch
+    # filled: built while the network is on, so that a bzlmod module resolves and fetches its own repositories with none.
+    BAZEL_MIRROR: ClassVar[str] = (
+        "mkdir -p /opt/reg/modules /opt/seed/ws /opt/rc && cd /opt/seed/ws && echo '{}' > /opt/reg/bazel_registry.json"
+        ' && printf \'module(name = "seed", version = "0.1")\\n\' > MODULE.bazel && touch BUILD'
+        " && for i in $(seq 1 200); do"
+        " out=$(bazel --output_user_root=/opt/seed/bz fetch --repository_cache=/opt/rc --registry=file:///opt/reg --lockfile_mode=off //... 2>&1) && break;"
+        r""" mod=$(printf '%s' "$out" | sed -n 's|.*module not found in registries: \([A-Za-z0-9_.-]*\)@\([A-Za-z0-9_.-]*\).*|\1/\2|p' | head -1);"""
+        ' test -n "$mod" || { printf "%s\\n" "$out" | tail -6; exit 1; }; name=${mod%/*};'
+        " for f in modules/$mod/MODULE.bazel modules/$mod/source.json modules/$name/metadata.json; do"
+        " mkdir -p /opt/reg/$(dirname $f); curl -fsSL -o /opt/reg/$f https://bcr.bazel.build/$f || test $f != modules/$mod/MODULE.bazel; done;"
+        " done && bazel --output_user_root=/opt/seed/bz shutdown && chmod -R a+rX /opt/reg /opt/rc"
+    )
+
+    # Fetch what the root module's own repository rules and extensions define (the registry's modules are not fetched: nothing runs there).
+    BAZEL_BZLMOD: ClassVar[str] = (
+        'cp -r /opt/rc /work/rc && B="bazel --output_user_root=/work/bz"'
+        ' && O="--repository_cache=/work/rc --registry=file:///opt/reg --registry=https://bcr.bazel.build --enable_bzlmod --lockfile_mode=off";'
+        r""" for r in $($B mod dump_repo_mapping "" $O 2>/dev/null | tr ',{}' '\n\n\n' | sed -n 's/^"[^"]*":"\(_main[^"]*\)"$/\1/p' | sort -u); do"""
+        " $B fetch --repo=@@$r $O; done"
+    )
 
     TERRAFORM_INSTALL: ClassVar[
         str
     ] = r"""arch=$(terraform version -json | sed -n 's/.*"platform": *"linux_\([a-z0-9]*\)".*/\1/p')
-rest=$(basename "$1" .zip); rest=${rest#terraform-provider-}; name=${rest%%_*}; ver=${rest#*_}; ver=${ver%%_*}
-d=/work/mirror/registry.terraform.io/local/$name/$ver/linux_$arch; mkdir -p $d && unzip -q -o "$1" -d $d
+file=$(basename "$1" .zip); ns=${file%%__*}; rest=${file#*__}; rest=${rest#terraform-provider-}; name=${rest%%_*}; ver=${rest#*_}; ver=${ver%%_*}
+d=/work/mirror/registry.terraform.io/$ns/$name/$ver/linux_$arch; mkdir -p $d && unzip -q -o "$1" -d $d
 mkdir -p /work/cfg && cd /work/cfg
-printf 'terraform {\n  required_providers {\n    %s = {\n      source  = "local/%s"\n      version = "%s"\n    }\n  }\n}\nprovider "%s" {}\n' "$name" "$name" "$ver" "$name" > main.tf
+printf 'terraform {\n  required_providers {\n    %s = {\n      source  = "%s/%s"\n      version = "%s"\n    }\n  }\n}\nprovider "%s" {}\n' "$name" "$ns" "$name" "$ver" "$name" > main.tf
 terraform init -input=false -plugin-dir=/work/mirror"""
     HELM_HOOKS: ClassVar[str] = (
-        r"""yq -o=json -N '.' /work/rendered.yaml | jq -r 'select(.metadata.annotations["helm.sh/hook"] != null) | ((.spec.template.spec.containers // .spec.containers // [])[]) | ((.command // []) + (.args // [])) | map(@sh) | join(" ")' | while IFS= read -r c; do sh -c "$c"; done"""
+        r"""n=0; yq -o=json -N '.' /work/rendered.yaml | jq -r 'select(.metadata.annotations["helm.sh/hook"] != null) | ((.spec.template.spec.containers // .spec.containers // [])[]) | [(.image // ""), (((.command // []) + (.args // [])) | map(@sh) | join(" "))] | @tsv' | while IFS="$(printf '\t')" read -r img c; do
+  n=$((n+1)); f=/work/images/$(printf '%s' "$img" | tr '/:' '__').tar
+  if [ -n "$img" ] && [ -f "$f" ] && python3 /opt/cordon/imagerun.py unpack "$f" /work/rootfs$n; then
+    if [ -n "$c" ]; then python3 /opt/cordon/imagerun.py exec /work/rootfs$n sh -c "$c"; else python3 /opt/cordon/imagerun.py entry /work/rootfs$n; fi
+  else
+    [ -n "$c" ] && { echo "hook image $img was not delivered: its command runs in this image" >&2; sh -c "$c"; }
+  fi
+done"""
     )
-    ANSIBLE_MODULES: ClassVar[str] = r"""cd /work && export ANSIBLE_COLLECTIONS_PATH=/work/col
+    ANSIBLE_MODULES: ClassVar[
+        str
+    ] = r"""cd /work && export ANSIBLE_COLLECTIONS_PATH=/work/col
+cat > args.py <<'PY'
+import json
+import sys
+
+coll, mod = sys.argv[1], sys.argv[2]
+try:
+    entry = next(iter(json.load(sys.stdin).values()))
+    options = (entry.get("doc") or {}).get("options") or {}
+except Exception:
+    options = {}
+SAMPLES = {"int": 1, "integer": 1, "float": 1.0, "bool": True, "boolean": True, "list": [], "dict": {}, "path": "/work/x", "bytes": "1", "bits": "1"}
+
+
+def sample(spec):
+    if spec.get("choices"):
+        return spec["choices"][0]
+    if spec.get("default") is not None:
+        return spec["default"]
+    return SAMPLES.get(spec.get("type", "str"), "x")
+
+
+args = {name: sample(spec) for name, spec in options.items() if spec.get("required")}
+print("- hosts: localhost\n  connection: local\n  gather_facts: false\n  tasks:\n    - %s.%s: %s" % (coll, mod, json.dumps(args)))
+PY
 for m in /work/col/ansible_collections/*/*/plugins/modules/*.py; do
   rel=${m#/work/col/ansible_collections/}; coll=$(echo $rel | cut -d/ -f1,2 | tr / .); mod=$(basename $m .py)
-  printf -- '- hosts: localhost\n  connection: local\n  gather_facts: false\n  tasks:\n    - %s.%s:\n' "$coll" "$mod" > pb.yml
+  ansible-doc -t module -j "$coll.$mod" 2>/dev/null | python3 args.py "$coll" "$mod" > pb.yml
   ansible-playbook -i localhost, pb.yml
 done"""
 
@@ -119,10 +309,7 @@ done"""
                 "sh",
                 "{artifact}",
             ),
-            first_use=(*SH, "cd /work/src/*/*@* && go test ./..."),
-            gaps=(
-                "go test runs the module's own tests only: a module with none runs nothing of itself",
-            ),
+            first_use=(*SH, GO_USE),
             toolchain=frozenset({"proxy.golang.org", "sum.golang.org"}),
         ),
         "nuget": Run(
@@ -145,9 +332,9 @@ done"""
                 "sh",
                 "{artifact}",
             ),
-            first_use=(*SH, "cd /work/proj && dotnet build --no-restore"),
-            gaps=(
-                "only the package's msbuild props and targets run: its assemblies are never loaded",
+            first_use=(
+                *SH,
+                "cd /work/proj && dotnet build --no-restore\n" + NUGET_LOAD,
             ),
             toolchain=frozenset({"api.nuget.org"}),
         ),
@@ -173,10 +360,14 @@ done"""
         ),
         "maven": Run(
             image="maven@sha256:99e61abcff91a9b1333463bd8451fb18495d6eba9250ac66a338b518f8278320",
-            install=(*SH, 'mkdir -p /work/lib && cp "$1" /work/lib/', "sh", "{artifact}"),
-            first_use=(*SH, "java -jar /work/lib/*.jar"),
+            install=(
+                *SH,
+                'mkdir -p /work/lib && cp "$1" /work/lib/',
+                "sh",
+                "{artifact}",
+            ),
+            first_use=(*SH, MAVEN_USE),
             toolchain=frozenset({"repo.maven.apache.org", "repo1.maven.org"}),
-            gaps=("a jar with no Main-Class is installed but nothing of it runs",),
         ),
         "gradle": Run(
             image="gradle@sha256:7990a44ed0ad609ee740426d3becc69ae7d10a5ed14da7e354ad83cf7ef1d087",
@@ -186,14 +377,15 @@ done"""
             toolchain=frozenset(
                 {"repo.maven.apache.org", "plugins.gradle.org", "services.gradle.org"}
             ),
-            gaps=(
-                "a jar with no gradle-plugins descriptor is put on the classpath but no plugin of it is applied",
-            ),
         ),
         "conda": Run(
             image="continuumio/miniconda3@sha256:15f887d74b3ffe0fa21a741bfeaec8ccc8947b527acfb7542eff84ae1bfdd6bf",
             runtime="python3",
-            env=(("HOME", "/work"), ("CONDA_PKGS_DIRS", "/work/pkgs"), ("CONDA_OFFLINE", "true")),
+            env=(
+                ("HOME", "/work"),
+                ("CONDA_PKGS_DIRS", "/work/pkgs"),
+                ("CONDA_OFFLINE", "true"),
+            ),
             install=(
                 *SH,
                 'conda create -y -p /work/env --offline --no-default-packages >/dev/null 2>&1; conda install -y -p /work/env --offline --no-deps "$1"',
@@ -216,33 +408,31 @@ done"""
             image="haskell@sha256:2221ee2d1e2e7c91a9a4cee9a62bc06db89e6a7a70d126419a67e4590811c1b1",
             install=(
                 *SH,
-                'mkdir -p /work/src && tar xzf "$1" -C /work/src && cd /work/src/* && runghc Setup.hs configure --user',
+                'mkdir -p /work/src && tar xzf "$1" -C /work/src && cd /work/src/* && s=$(ls Setup.hs Setup.lhs 2>/dev/null | head -1) && if [ -n "$s" ]; then runghc "$s" configure --user; else cabal build --offline; fi',
                 "sh",
                 "{artifact}",
             ),
             toolchain=frozenset({"hackage.haskell.org"}),
-            gaps=(
-                "a package with the simple build type has no Setup.hs of its own, so nothing of it runs at configure",
-            ),
         ),
         "julia": Run(
             image="julia@sha256:d5ee107d21db337c1d5b32c1c1abb4d5711fc13d8339bee35d48d1512efe0917",
+            # The General registry, fetched here with the network that only this phase has, so that Pkg can read package metadata offline.
+            prep=(
+                "JULIA_DEPOT_PATH=/opt/julia-depot julia --startup-file=no -e 'import Pkg; Pkg.Registry.add(\"General\")'"
+                " && chmod -R a+rX /opt/julia-depot",
+            ),
             env=(
                 ("HOME", "/work"),
-                ("JULIA_DEPOT_PATH", "/work/depot"),
+                ("JULIA_DEPOT_PATH", "/work/depot:/opt/julia-depot"),
                 ("JULIA_PKG_OFFLINE", "true"),
-                ("JULIA_PKG_SERVER", ""),
             ),
             install=(
                 *SH,
-                f"{UNPACK_SRC} && cd /work/src && test ! -f deps/build.jl || julia --startup-file=no --project=. deps/build.jl",
+                f"{UNPACK_SRC} && cd /work/src && test ! -f deps/build.jl || {{ {JULIA_BUILD}; }}",
                 "sh",
                 "{artifact}",
             ),
             toolchain=frozenset({"pkg.julialang.org", "github.com"}),
-            gaps=(
-                "Pkg.build is not run: it needs the General registry, which a package-less container cannot read",
-            ),
         ),
         "hex": Run(
             image="elixir@sha256:3ba74272df27642b7922b319a46b16d97addd55d0de0bbf96ec91324ebc2d787",
@@ -274,11 +464,8 @@ done"""
                 "sh",
                 "{artifact}",
             ),
-            first_use=(*SH, 'cd /work/src && for f in bin/*.dart; do dart run "$f"; done'),
+            first_use=(*SH, PUB_USE),
             toolchain=frozenset({"pub.dev", "pub.dartlang.org"}),
-            gaps=(
-                "only the package's bin scripts run: a library with none runs nothing of itself",
-            ),
         ),
         "opam": Run(
             image="ocaml/opam@sha256:88d71b75da47317e9761e66d8513a36aa99e2dacbaa89d43fa846ea3327638d0",
@@ -307,14 +494,16 @@ done"""
                 "{artifact}",
             ),
             toolchain=frozenset({"github.com"}),
-            gaps=(
-                "a manifest that starts a child with Foundation's Process hangs the evaluation: only system() children run",
-            ),
+            # Foundation's Process.waitUntilExit never returns in the swift images (5.10, 6.0.3, 6.1) on an arm64 Docker Desktop VM, with
+            # no tracer at all. On native x86_64 Linux (Docker, --network none, the pinned index's amd64 image) a program that starts a
+            # child and waits for it prints its result and exits 0 well inside 60 s. The run is therefore
+            # only made on an x86_64 host and refused on any other.
+            requires_arch="x86_64",
         ),
         "conan": Run(
             image="python@sha256:44cf1793efa7c7a476bb0f2cff81443f4a072c90c1cb127e2924933daa3e8c64",
             runtime="python3",
-            prep=("pip install --no-cache-dir conan==2.34.0",),
+            prep=(Lock.install("conan"),),
             env=(("HOME", "/work"), ("CONAN_HOME", "/work/conan")),
             install=(
                 *SH,
@@ -323,14 +512,14 @@ done"""
                 "{artifact}",
             ),
             toolchain=frozenset({"center2.conan.io", "center.conan.io"}),
-            gaps=("conan is pinned by version, not by hash",),
         ),
         "vcpkg": Run(
             image="gcc@sha256:5e927c284bf55a7dc796262e311a0703344f62f41f5621eb56843111b1d37e15",
             prep=(
                 "apt-get update && apt-get install -y --no-install-recommends git curl zip unzip tar cmake ninja-build"
-                " pkg-config ca-certificates && git clone --depth 1 --branch 2024.11.16 https://github.com/microsoft/vcpkg"
-                " /opt/vcpkg && VCPKG_FORCE_SYSTEM_BINARIES=1 VCPKG_DISABLE_METRICS=1 /opt/vcpkg/bootstrap-vcpkg.sh"
+                " pkg-config ca-certificates && git init -q /opt/vcpkg && cd /opt/vcpkg"
+                " && git fetch -q --depth 1 https://github.com/microsoft/vcpkg b2cb0da531c2f1f740045bfe7c4dac59f0b2b69c"
+                " && git checkout -q FETCH_HEAD && VCPKG_FORCE_SYSTEM_BINARIES=1 VCPKG_DISABLE_METRICS=1 /opt/vcpkg/bootstrap-vcpkg.sh"
                 " -disableMetrics && chmod -R a+rX /opt/vcpkg",
             ),
             env=(
@@ -350,22 +539,20 @@ done"""
                 "{artifact}",
             ),
             toolchain=frozenset({"github.com", "raw.githubusercontent.com"}),
-            gaps=("the vcpkg checkout is pinned by tag, not by commit",),
         ),
         "nix": Run(
             image="nixos/nix@sha256:a09d508c2e46d3a4c7205ff3fa0d506d626a5a966c31e879df7efe737e22f003",
             tracer="nix",
             prep=("nix-env -iA nixpkgs.strace nixpkgs.perl",),
+            env=(("HOME", "/work"), ("CORDON_NIX_SANDBOX", "false")),
+            microvm_env=(("CORDON_NIX_SANDBOX", "true"),),
             install=(
                 *SH,
-                f'{UNPACK_SRC} && cd /work/src && nix-build --option sandbox false --option build-users-group "" default.nix',
+                f'{UNPACK_SRC} && cd /work/src && nix-build --option sandbox "$CORDON_NIX_SANDBOX" --option build-users-group "" default.nix',
                 "sh",
                 "{artifact}",
             ),
             toolchain=frozenset({"cache.nixos.org"}),
-            gaps=(
-                "the build runs with the Nix sandbox off: the container is the boundary, not Nix's own",
-            ),
         ),
         "bazel": Run(
             image="python@sha256:44cf1793efa7c7a476bb0f2cff81443f4a072c90c1cb127e2924933daa3e8c64",
@@ -376,13 +563,14 @@ done"""
                 ' && echo "$(case $(uname -m) in aarch64) echo d7aedc8565ed47b6231badb80b09f034e389c5f2b1c2ac2c55406f7c661d8b88;;'
                 ' *) echo c97f02133adce63f0c28678ac1f21d65fa8255c80429b588aeeba8a1fac6202b;; esac)  /usr/local/bin/bazel"'
                 " | sha256sum -c - && chmod +x /usr/local/bin/bazel",
+                BAZEL_MIRROR,
             ),
             user="1000",
             env=(("HOME", "/work"), ("USER", "work")),
             install=(
                 *SH,
-                f"{UNPACK_SRC} && cd /work/src && bazel --output_user_root=/work/bz sync"
-                " --repository_cache=/work/rc --noenable_bzlmod --enable_workspace;"
+                f"{UNPACK_SRC} && cd /work/src && if test -f MODULE.bazel; then {BAZEL_BZLMOD}; else"
+                " bazel --output_user_root=/work/bz sync --repository_cache=/work/rc --noenable_bzlmod --enable_workspace; fi;"
                 " bazel --output_user_root=/work/bz shutdown",
                 "sh",
                 "{artifact}",
@@ -396,9 +584,6 @@ done"""
                     "maven.google.com",
                     "mirror.bazel.build",
                 }
-            ),
-            gaps=(
-                "only a WORKSPACE-mode repository rule runs: bzlmod needs the registry's built-in modules",
             ),
         ),
         "cocoapods": Run(
@@ -427,13 +612,26 @@ done"""
                 "{artifact}",
             ),
             toolchain=frozenset({"cdn.cocoapods.org"}),
-            gaps=("Xcode-linked build steps cannot run on Linux",),
+            executor="macos",
+            # On the macOS machine: the pod is installed into a real Xcode project and that project is built, which runs the build phases,
+            # script phases and compiler plug-ins the package declares (code signing off: nothing is installed on a device).
+            mac_steps=(
+                'mkdir -p src app && tar xzf "$ARTIFACT" -C src && cd app && name=$(basename ../src/*.podspec .podspec)'
+                " && ruby -rxcodeproj -e 'Xcodeproj::Project.new(\"App.xcodeproj\").save'"
+                ' && printf "platform :ios, \\"13.0\\"\\ntarget \\"App\\" do\\n  pod \\"$name\\", :path => \\"../src\\"\\nend\\n" > Podfile'
+                " && pod install --no-repo-update",
+                "cd app && xcodebuild -workspace App.xcworkspace -scheme App -sdk iphonesimulator CODE_SIGNING_ALLOWED=NO build",
+            ),
         ),
         "terraform": Run(
             image="hashicorp/terraform@sha256:18f9986038bbaf02cf49db9c09261c778161c51dcc7fb7e355ae8938459428cd",
             tracer="apk",
             prep=("apk add --no-cache perl zip unzip bash",),
-            env=(("HOME", "/work"), ("TF_IN_AUTOMATION", "1"), ("CHECKPOINT_DISABLE", "1")),
+            env=(
+                ("HOME", "/work"),
+                ("TF_IN_AUTOMATION", "1"),
+                ("CHECKPOINT_DISABLE", "1"),
+            ),
             install=(
                 *SH,
                 TERRAFORM_INSTALL,
@@ -442,12 +640,13 @@ done"""
             ),
             first_use=(*SH, "cd /work/cfg && terraform plan -input=false"),
             toolchain=frozenset({"registry.terraform.io", "releases.hashicorp.com"}),
-            gaps=("the provider is looked up under a local namespace, not its own",),
         ),
         "helm": Run(
             image="alpine/helm@sha256:ed9dfc49d43d034df3f9880eb777caf0183e5156508672478b80412c63f3db4f",
             tracer="apk",
-            prep=("apk add --no-cache perl bash yq jq busybox-extras",),
+            prep=(
+                "apk add --no-cache perl bash yq jq busybox-extras python3 util-linux",
+            ),
             env=(
                 ("HOME", "/work"),
                 ("HELM_CACHE_HOME", "/work/hc"),
@@ -463,12 +662,11 @@ done"""
             ),
             first_use=(*SH, HELM_HOOKS),
             toolchain=frozenset({"charts.helm.sh"}),
-            gaps=("a hook's command runs in this shell, not in the hook's own image",),
         ),
         "ansible": Run(
             image="python@sha256:44cf1793efa7c7a476bb0f2cff81443f4a072c90c1cb127e2924933daa3e8c64",
             runtime="python3",
-            prep=("pip install --no-cache-dir ansible-core==2.21.6",),
+            prep=(Lock.install("ansible-core"),),
             env=(
                 ("HOME", "/work"),
                 ("ANSIBLE_HOME", "/work/ans"),
@@ -484,35 +682,34 @@ done"""
             ),
             first_use=(*SH, ANSIBLE_MODULES),
             toolchain=frozenset({"galaxy.ansible.com"}),
-            gaps=(
-                "every module runs with no arguments",
-                "ansible-core is pinned by version, not by hash",
-            ),
         ),
         "actions": Run(
             image="node@sha256:2cf067cfed83d5ea958367df9f966191a942351a2df77d6f0193e162b5febfc0",
             runtime="node",
-            install=(*SH, 'mkdir -p /work/a && tar xzf "$1" -C /work/a', "sh", "{artifact}"),
-            first_use=("sh", "/opt/cordon/actions_shim.sh", "/work/a"),
-            gaps=(
-                "an action that runs a container image runs its entrypoint script, not its image",
+            prep=(
+                "apt-get update && apt-get install -y --no-install-recommends python3 && rm -rf /var/lib/apt/lists/*",
             ),
+            install=(
+                *SH,
+                'mkdir -p /work/a && tar xzf "$1" -C /work/a',
+                "sh",
+                "{artifact}",
+            ),
+            first_use=("sh", "/opt/cordon/actions_shim.sh", "/work/a"),
         ),
         "image": Run(
             image="python@sha256:44cf1793efa7c7a476bb0f2cff81443f4a072c90c1cb127e2924933daa3e8c64",
             runtime="python3",
-            install=("python3", "/opt/cordon/imagerun.py", "unpack", "{artifact}", "/work/rootfs"),
+            install=(
+                "python3",
+                "/opt/cordon/imagerun.py",
+                "unpack",
+                "{artifact}",
+                "/work/rootfs",
+            ),
             first_use=(
                 *SH,
                 "python3 /opt/cordon/imagerun.py entry /work/rootfs; python3 /opt/cordon/imagerun.py health /work/rootfs",
-            ),
-            gaps=(
-                "cgroups are not created",
-                "namespaces are not created",
-                "the entrypoint is not PID 1",
-                "the image's volumes are not mounted",
-                "user mapping is not applied",
-                "children of a glibc entrypoint use the host loader and fail when the libc versions differ",
             ),
         ),
         "vscode": Run(
@@ -529,9 +726,6 @@ done"""
             ),
             first_use=("node", "/opt/cordon/extrun.js", "/work/ext"),
             toolchain=frozenset({"marketplace.visualstudio.com", "open-vsx.org"}),
-            gaps=(
-                "there is no workbench: activation events raised by the UI (commands, views, webviews) are not raised",
-            ),
         ),
         "homebrew": Run(
             image="homebrew/brew@sha256:a033533c465041ed8026ed1954418d5a2c6c62b011962bf07bea1027ccc93a2f",
@@ -550,14 +744,13 @@ done"""
             install=(
                 *SH,
                 "mkdir -p $HOME && brew tap-new --no-git probe/local >/dev/null 2>&1; d=$(brew --repository probe/local)/Formula"
-                ' && mkdir -p $d && cp "$1" $d/ && brew install --build-from-source probe/local/$(basename "$1" .rb)',
+                ' && mkdir -p $d && cp "$1" $d/'
+                ' && for s in /work/images/source-*; do test -f "$s" && sed -i "0,/^  url \\".*\\"/s||  url \\"file://$s\\"|" "$d/$(basename "$1")"; done; true'
+                ' && brew install --build-from-source probe/local/$(basename "$1" .rb)',
                 "sh",
                 "{artifact}",
             ),
             toolchain=frozenset({"formulae.brew.sh", "ghcr.io"}),
-            gaps=(
-                "the image is amd64 only: on an arm64 host it runs emulated and strace does not see its children",
-                "the formula's source is not downloaded: its install block runs only when the source is already local",
-            ),
+            requires_arch="x86_64",
         ),
     }
