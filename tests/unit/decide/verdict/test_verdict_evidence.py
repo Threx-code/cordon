@@ -77,7 +77,9 @@ class EvidenceKit:
             mock.patch.object(Verdict, "area", return_value="npm"),
         ):
             graded, summary = Verdict.decide(
-                findings, [("package.json", len(manifest)), ("index.js", 200)], {"package.json": manifest}
+                findings,
+                [("package.json", len(manifest)), ("index.js", 200)],
+                {"package.json": manifest},
             )
         assert summary["area"] == "npm"
         assert summary["score"] >= summary["block"]
@@ -87,22 +89,32 @@ class EvidenceKit:
 
 class TestAnEvidenceArea:
     def test_a_score_beside_a_high_suspicious_finding_blocks(self) -> None:
-        found = [EvidenceKit.finding("SUSPECT.OBFUSCATION.PACKED.001", Category.SUSPICIOUS, Severity.HIGH)]
+        found = [
+            EvidenceKit.finding(
+                "SUSPECT.OBFUSCATION.PACKED.001", Category.SUSPICIOUS, Severity.HIGH
+            )
+        ]
         assert EvidenceKit.blocked_by_score(found, ["npm"])
 
     def test_a_score_beside_only_medium_findings_does_not(self) -> None:
-        found = [EvidenceKit.finding("SUSPECT.INSTALL.SCRIPT.001", Category.SUSPICIOUS, Severity.MEDIUM)]
+        found = [
+            EvidenceKit.finding("SUSPECT.INSTALL.SCRIPT.001", Category.SUSPICIOUS, Severity.MEDIUM)
+        ]
         assert not EvidenceKit.blocked_by_score(found, ["npm"])
 
     def test_a_known_vulnerable_dependency_is_not_evidence(self) -> None:
         found = [
             EvidenceKit.finding("SUSPECT.INSTALL.SCRIPT.001", Category.SUSPICIOUS, Severity.MEDIUM),
-            EvidenceKit.finding("VULNERABLE.DEPENDENCY.KNOWN.001", Category.VULNERABLE, Severity.HIGH),
+            EvidenceKit.finding(
+                "VULNERABLE.DEPENDENCY.KNOWN.001", Category.VULNERABLE, Severity.HIGH
+            ),
         ]
         assert not EvidenceKit.blocked_by_score(found, ["npm"])
 
 
 class TestEveryOtherArea:
     def test_keeps_the_score_only_block(self) -> None:
-        found = [EvidenceKit.finding("SUSPECT.INSTALL.SCRIPT.001", Category.SUSPICIOUS, Severity.MEDIUM)]
+        found = [
+            EvidenceKit.finding("SUSPECT.INSTALL.SCRIPT.001", Category.SUSPICIOUS, Severity.MEDIUM)
+        ]
         assert EvidenceKit.blocked_by_score(found, [])

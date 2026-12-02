@@ -25,26 +25,20 @@ class TestEveryEcosystemHasARun:
         assert set(BASE_IMAGES) >= IN_OBSERVE
 
     @pytest.mark.parametrize("ecosystem", sorted(EcosystemRuns.TABLE))
-    def test_each_run_names_a_pinned_image_and_installs_the_artefact(
-        self, ecosystem: str
-    ) -> None:
+    def test_each_run_names_a_pinned_image_and_installs_the_artefact(self, ecosystem: str) -> None:
         run = EcosystemRuns.TABLE[ecosystem]
         assert DIGEST.match(run.image), run.image
-        assert any(
-            "{artifact}" in part for part in run.install
-        ), "the install never names the artefact"
+        assert any("{artifact}" in part for part in run.install), (
+            "the install never names the artefact"
+        )
         assert run.runtime in {"perl", "python3", "ruby", "node"}
         assert run.tracer in {"apt", "apk", "nix"}
 
     @pytest.mark.parametrize("ecosystem", sorted(EcosystemRuns.TABLE))
-    def test_a_gap_is_a_sentence_and_the_toolchain_is_hosts(
-        self, ecosystem: str
-    ) -> None:
+    def test_a_gap_is_a_sentence_and_the_toolchain_is_hosts(self, ecosystem: str) -> None:
         run = EcosystemRuns.TABLE[ecosystem]
         assert all(len(gap) >= 20 for gap in run.gaps), run.gaps
-        assert all(
-            "." in host and "/" not in host for host in run.toolchain
-        ), run.toolchain
+        assert all("." in host and "/" not in host for host in run.toolchain), run.toolchain
 
     def test_a_run_that_refuses_root_names_its_user(self) -> None:
         users = {e: r.user for e, r in EcosystemRuns.TABLE.items() if r.user}

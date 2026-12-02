@@ -36,9 +36,7 @@ class Lock:
     @staticmethod
     def install(name: str) -> str:
         """The prep command: the lock is written inside the container and pip refuses any file whose hash is not in it."""
-        text = (SandboxPaths.root() / "locks" / f"{name}.txt").read_text(
-            encoding="utf-8"
-        )
+        text = (SandboxPaths.root() / "locks" / f"{name}.txt").read_text(encoding="utf-8")
         encoded = base64.b64encode(text.encode()).decode()
         return (
             f"echo {encoded} | base64 -d > /tmp/lock.txt && "
@@ -138,9 +136,7 @@ for j in /work/lib/*.jar; do
   rm -rf META-INF
   if jar xf "$j" META-INF/MANIFEST.MF 2>/dev/null && grep -q '^Main-Class:' META-INF/MANIFEST.MF; then java -jar "$j"; else java Load.java "$j"; fi
 done"""
-    GO_USE: ClassVar[
-        str
-    ] = r"""cd /work/src/*/*@* && for d in $(go list -f '{{.Dir}}' ./...); do
+    GO_USE: ClassVar[str] = r"""cd /work/src/*/*@* && for d in $(go list -f '{{.Dir}}' ./...); do
   printf 'package %s\n\nimport "testing"\n\nfunc TestCordonLoad(t *testing.T) {}\n' "$(cd "$d" && go list -f '{{.Name}}' .)" > "$d/zz_cordon_load_test.go"
 done
 go test ./..."""
@@ -233,8 +229,9 @@ d=/work/mirror/registry.terraform.io/$ns/$name/$ver/linux_$arch; mkdir -p $d && 
 mkdir -p /work/cfg && cd /work/cfg
 printf 'terraform {\n  required_providers {\n    %s = {\n      source  = "%s/%s"\n      version = "%s"\n    }\n  }\n}\nprovider "%s" {}\n' "$name" "$ns" "$name" "$ver" "$name" > main.tf
 terraform init -input=false -plugin-dir=/work/mirror"""
-    HELM_HOOKS: ClassVar[str] = (
-        r"""n=0; yq -o=json -N '.' /work/rendered.yaml | jq -r 'select(.metadata.annotations["helm.sh/hook"] != null) | ((.spec.template.spec.containers // .spec.containers // [])[]) | [(.image // ""), (((.command // []) + (.args // [])) | map(@sh) | join(" "))] | @tsv' | while IFS="$(printf '\t')" read -r img c; do
+    HELM_HOOKS: ClassVar[
+        str
+    ] = r"""n=0; yq -o=json -N '.' /work/rendered.yaml | jq -r 'select(.metadata.annotations["helm.sh/hook"] != null) | ((.spec.template.spec.containers // .spec.containers // [])[]) | [(.image // ""), (((.command // []) + (.args // [])) | map(@sh) | join(" "))] | @tsv' | while IFS="$(printf '\t')" read -r img c; do
   n=$((n+1)); f=/work/images/$(printf '%s' "$img" | tr '/:' '__').tar
   if [ -n "$img" ] && [ -f "$f" ] && python3 /opt/cordon/imagerun.py unpack "$f" /work/rootfs$n; then
     if [ -n "$c" ]; then python3 /opt/cordon/imagerun.py exec /work/rootfs$n sh -c "$c"; else python3 /opt/cordon/imagerun.py entry /work/rootfs$n; fi
@@ -242,10 +239,7 @@ terraform init -input=false -plugin-dir=/work/mirror"""
     [ -n "$c" ] && { echo "hook image $img was not delivered: its command runs in this image" >&2; sh -c "$c"; }
   fi
 done"""
-    )
-    ANSIBLE_MODULES: ClassVar[
-        str
-    ] = r"""cd /work && export ANSIBLE_COLLECTIONS_PATH=/work/col
+    ANSIBLE_MODULES: ClassVar[str] = r"""cd /work && export ANSIBLE_COLLECTIONS_PATH=/work/col
 cat > args.py <<'PY'
 import json
 import sys
@@ -644,9 +638,7 @@ done"""
         "helm": Run(
             image="alpine/helm@sha256:ed9dfc49d43d034df3f9880eb777caf0183e5156508672478b80412c63f3db4f",
             tracer="apk",
-            prep=(
-                "apk add --no-cache perl bash yq jq busybox-extras python3 util-linux",
-            ),
+            prep=("apk add --no-cache perl bash yq jq busybox-extras python3 util-linux",),
             env=(
                 ("HOME", "/work"),
                 ("HELM_CACHE_HOME", "/work/hc"),

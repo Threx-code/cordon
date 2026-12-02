@@ -10,7 +10,7 @@ import re
 import subprocess
 import tarfile
 from pathlib import Path
-from typing import Any
+from typing import Any, ClassVar
 
 import pytest
 
@@ -49,9 +49,7 @@ class Kit:
         return out.getvalue()
 
     @staticmethod
-    def archive(
-        path: Path, layers: list[dict[str, bytes | None]], config: dict[str, Any]
-    ) -> Path:
+    def archive(path: Path, layers: list[dict[str, bytes | None]], config: dict[str, Any]) -> Path:
         with tarfile.open(path, "w") as outer:
             blobs = {"config.json": json.dumps(config).encode()}
             names = []
@@ -82,9 +80,7 @@ class TestTheTableNamesOnlyProgramsTheImageBuildBakesIn:
         assert missing == []
 
     def test_each_helper_has_a_source_file_and_the_table_uses_it(self) -> None:
-        used = {
-            path for _, part in Kit.commands() for path in GuestFiles.named_in(part)
-        }
+        used = {path for _, part in Kit.commands() for path in GuestFiles.named_in(part)}
         for target, name in GuestFiles.SOURCES.items():
             assert (GUEST / name).is_file(), name
             assert target in used, target
@@ -92,16 +88,12 @@ class TestTheTableNamesOnlyProgramsTheImageBuildBakesIn:
     def test_the_build_writes_each_helper_byte_for_byte(self) -> None:
         text = GuestFiles.dockerfile_lines()
         for target, name in GuestFiles.SOURCES.items():
-            line = next(
-                item for item in text.splitlines() if item.endswith(f"> {target}")
-            )
+            line = next(item for item in text.splitlines() if item.endswith(f"> {target}"))
             encoded = re.search(r"echo (\S+) \| base64", line)
             assert encoded is not None
             assert base64.b64decode(encoded.group(1)) == (GUEST / name).read_bytes()
 
-    def test_the_prepared_image_carries_them(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
+    def test_the_prepared_image_carries_them(self, monkeypatch: pytest.MonkeyPatch) -> None:
         seen: list[bytes] = []
 
         def fake_run(*args: Any, **kwargs: Any) -> subprocess.CompletedProcess[bytes]:
@@ -138,13 +130,11 @@ class TestAnImageIsLaidDownSafely:
         imagerun.Unpack.run(archive, tmp_path / "root")
         assert (tmp_path / "root/etc/a").read_bytes() == b"three"
         assert not (tmp_path / "root/etc/b").exists()
-        assert json.loads(
-            (tmp_path / "root.config.json").read_text(encoding="utf-8")
-        ) == {"config": {}}
+        assert json.loads((tmp_path / "root.config.json").read_text(encoding="utf-8")) == {
+            "config": {}
+        }
 
-    def test_a_name_that_climbs_out_of_the_root_is_not_written(
-        self, tmp_path: Path
-    ) -> None:
+    def test_a_name_that_climbs_out_of_the_root_is_not_written(self, tmp_path: Path) -> None:
         archive = Kit.archive(tmp_path / "i.tar", [{"../escape": b"x", "ok": b"y"}], {})
         imagerun.Unpack.run(archive, tmp_path / "root")
         assert not (tmp_path / "escape").exists()
@@ -161,7 +151,7 @@ class TestAnImageIsLaidDownSafely:
 
 
 class TestStartingAnImageDoesWhatARuntimeDoes:
-    CONFIG: dict[str, Any] = {
+    CONFIG: ClassVar[dict[str, Any]] = {
         "config": {
             "Entrypoint": ["/app/run"],
             "Cmd": ["--serve"],
@@ -182,14 +172,10 @@ class TestStartingAnImageDoesWhatARuntimeDoes:
         (tmp_path / "etc/group").write_text("staff:x:60:\n", encoding="utf-8")
         return imagerun.Plan(copy.deepcopy(self.CONFIG), tmp_path)
 
-    def test_the_command_is_the_entrypoint_then_the_arguments(
-        self, tmp_path: Path
-    ) -> None:
+    def test_the_command_is_the_entrypoint_then_the_arguments(self, tmp_path: Path) -> None:
         assert self._plan(tmp_path).command() == ["/app/run", "--serve"]
 
-    def test_the_user_and_group_come_from_the_images_own_files(
-        self, tmp_path: Path
-    ) -> None:
+    def test_the_user_and_group_come_from_the_images_own_files(self, tmp_path: Path) -> None:
         assert self._plan(tmp_path).user() == (1000, 60)
 
     def test_a_user_the_image_does_not_define_is_refused(self, tmp_path: Path) -> None:
@@ -231,11 +217,7 @@ class TestStartingAnImageDoesWhatARuntimeDoes:
         assert len(mounts) == 2
         start = calls[-1]
         assert start[0] == "unshare"
-        assert (
-            "--pid" in start
-            and "--fork" in start
-            and f"--mount-proc={tmp_path}/proc" in start
-        )
+        assert "--pid" in start and "--fork" in start and f"--mount-proc={tmp_path}/proc" in start
         assert "chroot" in start and "--userspec=1000:60" in start
         assert (tmp_path / "base/sys/fs/cgroup/cordon-image/pids.max").read_text(
             encoding="utf-8"

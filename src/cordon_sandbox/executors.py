@@ -40,7 +40,9 @@ class Transport(Protocol):
 
     def put(self, machine: str, name: str, data: bytes) -> None: ...
 
-    def run(self, machine: str, argv: Sequence[str], env: dict[str, str], timeout: int) -> Result: ...
+    def run(
+        self, machine: str, argv: Sequence[str], env: dict[str, str], timeout: int
+    ) -> Result: ...
 
     def destroy(self, machine: str) -> None: ...
 
@@ -73,7 +75,12 @@ class MacExecutor:
                 return MacRun(False, "not run: the macOS machine has a route to the outside")
             self.transport.put(machine, filename, data)
             results = tuple(
-                self.transport.run(machine, ["/bin/sh", "-c", f"cd ~ && ARTIFACT={shlex.quote(filename)} && {step}"], env, self.STEP_TIMEOUT)
+                self.transport.run(
+                    machine,
+                    ["/bin/sh", "-c", f"cd ~ && ARTIFACT={shlex.quote(filename)} && {step}"],
+                    env,
+                    self.STEP_TIMEOUT,
+                )
                 for step in steps
             )
             return MacRun(True, "ran", results)

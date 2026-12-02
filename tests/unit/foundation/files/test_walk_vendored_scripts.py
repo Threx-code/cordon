@@ -59,7 +59,9 @@ class TestAnInstallScriptInADependency:
         assert not any(name.endswith("outside.js") and "node_modules" in name for name in found)
 
     def test_the_rest_of_node_modules_stays_pruned_and_is_said(self, tmp_path: Path) -> None:
-        Tree.package(tmp_path, "left-padd", {"postinstall": "node install.js"}, {"install.js": "1\n"})
+        Tree.package(
+            tmp_path, "left-padd", {"postinstall": "node install.js"}, {"install.js": "1\n"}
+        )
         Tree.package(tmp_path, "other", {}, {"index.js": "1\n"})
         walker = Walker()
         Tree.names(walker, tmp_path)
@@ -67,7 +69,9 @@ class TestAnInstallScriptInADependency:
         assert walker.stats.vendored_packages_read == 1
 
     def test_it_can_be_switched_off(self, tmp_path: Path) -> None:
-        Tree.package(tmp_path, "left-padd", {"postinstall": "node install.js"}, {"install.js": "1\n"})
+        Tree.package(
+            tmp_path, "left-padd", {"postinstall": "node install.js"}, {"install.js": "1\n"}
+        )
         found = Tree.names(Walker(vendored_scripts=False), tmp_path)
         assert not any(name.startswith("node_modules/") for name in found)
 

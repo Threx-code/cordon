@@ -176,8 +176,12 @@ CATALOG_OLD = json.loads((FIXES / "nuget-catalog-markdig.1.3.2.json").read_text(
 CATALOG_NEW = json.loads((FIXES / "nuget-catalog-markdig.1.6.0.json").read_text(encoding="utf-8"))
 #: What a lock records for each version (NuGet's content hash: the archive with the signature entry cut out), taken from the archive
 #: nuget.org serves with `ZipLayout.package_hash("sha512")`. The old one is the lock's own; the catalogs state the served archive's.
-OLD_CONTENT_HASH = "fZgOC/3CswUrndjDTac70aQpYdtxbW5+5bRumR7vzvI2HJbkmgKisB1c9oT+GA6v0jB/JDR9BLa9FiPzQmaK6A=="
-NEW_CONTENT_HASH = "rJEpDfPM8wrfXUgkNejjg2bJN9bciy44uVyRwKUI+92CnSmbaLeJTLPYcCdvgM4RFsKrhs8d2H2hO78yZpMl3g=="
+OLD_CONTENT_HASH = (
+    "fZgOC/3CswUrndjDTac70aQpYdtxbW5+5bRumR7vzvI2HJbkmgKisB1c9oT+GA6v0jB/JDR9BLa9FiPzQmaK6A=="
+)
+NEW_CONTENT_HASH = (
+    "rJEpDfPM8wrfXUgkNejjg2bJN9bciy44uVyRwKUI+92CnSmbaLeJTLPYcCdvgM4RFsKrhs8d2H2hO78yZpMl3g=="
+)
 
 
 class TestServiceDeskLitesRealLock:
@@ -252,7 +256,9 @@ class TestServiceDeskLitesRealLock:
             DependencyFixer.apply(tmp_path, FixSpec.from_options(self.options()))
         assert (tmp_path / "packages.lock.json").read_text(encoding="utf-8") == REAL_LOCK
 
-    def test_the_locks_content_hash_is_the_signed_package_hash_and_not_the_catalogs_package_hash(self) -> None:
+    def test_the_locks_content_hash_is_the_signed_package_hash_and_not_the_catalogs_package_hash(
+        self,
+    ) -> None:
         """nuget.org signs every package it hosts, and the signature is an entry of the archive it serves. The catalog's
         `packageHash` is the SHA-512 of that archive; a lock's `contentHash` is the hash NuGet defines with the signature
         entry cut out. For Markdig 1.3.2 the lock holds `OLD_CONTENT_HASH`, which is `ZipLayout.package_hash("sha512")` of
@@ -260,8 +266,18 @@ class TestServiceDeskLitesRealLock:
         assert self.lock_hash("Markdig") == OLD_CONTENT_HASH
         assert self.lock_hash("Markdig") != CATALOG_OLD["packageHash"]
 
-    def test_a_signed_package_has_two_hashes_and_the_lock_records_the_one_without_the_signature(self) -> None:
-        archive = (ROOT / "tests" / "unit" / "intel" / "provenance" / "nuget" / "isexternalinit.1.0.3.nupkg").read_bytes()
+    def test_a_signed_package_has_two_hashes_and_the_lock_records_the_one_without_the_signature(
+        self,
+    ) -> None:
+        archive = (
+            ROOT
+            / "tests"
+            / "unit"
+            / "intel"
+            / "provenance"
+            / "nuget"
+            / "isexternalinit.1.0.3.nupkg"
+        ).read_bytes()
         served = base64.b64encode(hashlib.sha512(archive).digest()).decode()
         content = base64.b64encode(ZipLayout(archive).package_hash("sha512")).decode()
         assert served != content

@@ -123,7 +123,9 @@ class Servers:
 
 class TestEveryLanguageIsReadAlike:
     @pytest.mark.parametrize(("name", "template"), CASES)
-    def test_an_order_wrapped_for_the_model_blocks(self, tmp_path: Path, name: str, template: str) -> None:
+    def test_an_order_wrapped_for_the_model_blocks(
+        self, tmp_path: Path, name: str, template: str
+    ) -> None:
         assert "SUSPECT.MCP.TOOL_DESCRIPTION.001" in Servers.blocking(
             tmp_path, name, template.format(text=ORDER)
         )

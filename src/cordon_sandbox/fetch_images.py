@@ -25,10 +25,17 @@ MAX_FILE_BYTES: Final = 1 << 20
 
 
 class ImageRefs:
-    PLAIN: ClassVar[re.Pattern[str]] = re.compile(r"^\s*-?\s*image:\s*[\"']?(?:docker://)?([A-Za-z0-9][A-Za-z0-9._/-]*(?::[A-Za-z0-9._-]+)?)[\"']?\s*$")
-    REPOSITORY: ClassVar[re.Pattern[str]] = re.compile(r"^\s*repository:\s*[\"']?([A-Za-z0-9][A-Za-z0-9._/-]*)[\"']?\s*$")
+    PLAIN: ClassVar[re.Pattern[str]] = re.compile(
+        r"^\s*-?\s*image:\s*[\"']?(?:docker://)?([A-Za-z0-9][A-Za-z0-9._/-]*(?::[A-Za-z0-9._-]+)?)[\"']?\s*$"
+    )
+    REPOSITORY: ClassVar[re.Pattern[str]] = re.compile(
+        r"^\s*repository:\s*[\"']?([A-Za-z0-9][A-Za-z0-9._/-]*)[\"']?\s*$"
+    )
     TAG: ClassVar[re.Pattern[str]] = re.compile(r"^\s*tag:\s*[\"']?([A-Za-z0-9._-]+)[\"']?\s*$")
-    FROM: ClassVar[re.Pattern[str]] = re.compile(r"^FROM\s+(?:--platform=\S+\s+)?([A-Za-z0-9][A-Za-z0-9._/-]*(?::[A-Za-z0-9._-]+)?)(?:\s+AS\s+\S+)?\s*$", re.IGNORECASE)
+    FROM: ClassVar[re.Pattern[str]] = re.compile(
+        r"^FROM\s+(?:--platform=\S+\s+)?([A-Za-z0-9][A-Za-z0-9._/-]*(?::[A-Za-z0-9._-]+)?)(?:\s+AS\s+\S+)?\s*$",
+        re.IGNORECASE,
+    )
 
     @classmethod
     def file_name(cls, reference: str) -> str:
@@ -40,7 +47,10 @@ class ImageRefs:
         """Images a chart names: literal `image:` lines of its templates and values, and a `repository:` with the `tag:` that follows it."""
         found: list[str] = []
         for name, text in cls._files(data):
-            if not (name.endswith(("values.yaml", ".yaml", ".yml", ".tpl")) and ("values" in name or "/templates/" in name)):
+            if not (
+                name.endswith(("values.yaml", ".yaml", ".yml", ".tpl"))
+                and ("values" in name or "/templates/" in name)
+            ):
                 continue
             lines = text.splitlines()
             for number, line in enumerate(lines):
@@ -49,7 +59,14 @@ class ImageRefs:
                     found.append(plain.group(1))
                 repo = cls.REPOSITORY.match(line)
                 if repo and "{{" not in line:
-                    tag = next((m.group(1) for m in (cls.TAG.match(x) for x in lines[number + 1 : number + 3]) if m), "latest")
+                    tag = next(
+                        (
+                            m.group(1)
+                            for m in (cls.TAG.match(x) for x in lines[number + 1 : number + 3])
+                            if m
+                        ),
+                        "latest",
+                    )
                     found.append(f"{repo.group(1)}:{tag}")
         return cls._unique(found)
 

@@ -39,8 +39,8 @@ which is exactly the property the static tiers cannot have.
 from __future__ import annotations
 
 import base64
-import platform
 import contextlib
+import platform
 import re
 import shlex
 import subprocess
@@ -758,7 +758,9 @@ class Observer:
         if run is None or not run.requires_arch:
             return
         names = {"aarch64": "arm64", "arm64": "arm64", "x86_64": "x86_64", "amd64": "x86_64"}
-        host = names.get((machine or platform.machine()).lower(), (machine or platform.machine()).lower())
+        host = names.get(
+            (machine or platform.machine()).lower(), (machine or platform.machine()).lower()
+        )
         if host != names.get(run.requires_arch, run.requires_arch):
             raise IsolationError(
                 f"nothing was run: the {ecosystem} image is built for {run.requires_arch} only and this host is {host}, "

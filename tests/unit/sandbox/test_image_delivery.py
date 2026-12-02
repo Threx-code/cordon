@@ -84,9 +84,7 @@ class TestImagesAreFoundWithoutRunningAnything:
 
     def test_an_action_names_a_docker_image_or_the_base_of_its_dockerfile(self) -> None:
         docker = Kit.tgz(
-            {
-                "a/action.yml": "runs:\n  using: docker\n  image: 'docker://alpine:3.20'\n"
-            }
+            {"a/action.yml": "runs:\n  using: docker\n  image: 'docker://alpine:3.20'\n"}
         )
         built = Kit.tgz(
             {
@@ -116,9 +114,7 @@ class TestImagesAreFetchedBesideThePackage:
             return reference, f"archive of {reference}".encode(), "https://registry"
 
         monkeypatch.setattr(fetch_images.OciImage, "fetch", staticmethod(fetch))
-        result = ImageDelivery.attach(
-            "helm", Artefact("c.tgz", CHART, "u"), lambda *_: b""
-        )
+        result = ImageDelivery.attach("helm", Artefact("c.tgz", CHART, "u"), lambda *_: b"")
         assert [name for name, _ in result.images] == [
             "acme_tool_1.2.tar",
             "busybox_1.36.tar",
@@ -171,20 +167,14 @@ class TestACommandRunsInTheImageItNamed:
         )
         assert code == 0
         start = recorder.calls[-1]
-        assert (
-            start[0] == "unshare"
-            and "--userspec=7:8" in start
-            and "echo hi" in start[-1]
-        )
+        assert start[0] == "unshare" and "--userspec=7:8" in start and "echo hi" in start[-1]
 
 
 class TestADockerfileIsBuiltOverItsDeliveredBase:
     def _context(self, tmp_path: Path) -> tuple[Path, Path]:
         context = tmp_path / "ctx"
         context.mkdir()
-        (context / "entrypoint.sh").write_text(
-            "#!/bin/sh\necho action\n", encoding="utf-8"
-        )
+        (context / "entrypoint.sh").write_text("#!/bin/sh\necho action\n", encoding="utf-8")
         images = tmp_path / "images"
         images.mkdir()
         Kit.image(
@@ -194,9 +184,7 @@ class TestADockerfileIsBuiltOverItsDeliveredBase:
         )
         return context, images
 
-    def test_copy_env_workdir_run_and_entrypoint_all_take_effect(
-        self, tmp_path: Path
-    ) -> None:
+    def test_copy_env_workdir_run_and_entrypoint_all_take_effect(self, tmp_path: Path) -> None:
         context, images = self._context(tmp_path)
         recorder = Recorder()
         dockerfile = (
@@ -208,9 +196,7 @@ class TestADockerfileIsBuiltOverItsDeliveredBase:
         )
         config = build.run(dockerfile)["config"]
         assert (
-            (tmp_path / "root/entrypoint.sh")
-            .read_text(encoding="utf-8")
-            .endswith("echo action\n")
+            (tmp_path / "root/entrypoint.sh").read_text(encoding="utf-8").endswith("echo action\n")
         )
         assert config["WorkingDir"] == "/app"
         assert config["Entrypoint"] == ["/entrypoint.sh"] and config["Cmd"] == ["--go"]
@@ -219,22 +205,16 @@ class TestADockerfileIsBuiltOverItsDeliveredBase:
             recorder.calls[-1][0] == "unshare"
             and "chmod +x /entrypoint.sh" in recorder.calls[-1][-1]
         )
-        assert json.loads((tmp_path / "root.config.json").read_text(encoding="utf-8"))[
-            "config"
-        ]["Cmd"] == ["--go"]
+        assert json.loads((tmp_path / "root.config.json").read_text(encoding="utf-8"))["config"][
+            "Cmd"
+        ] == ["--go"]
 
-    def test_a_base_image_that_was_not_delivered_stops_the_build(
-        self, tmp_path: Path
-    ) -> None:
+    def test_a_base_image_that_was_not_delivered_stops_the_build(self, tmp_path: Path) -> None:
         context, images = self._context(tmp_path)
         with pytest.raises(imagerun.ImageError):
-            imagerun.Build(context, tmp_path / "root", images).run(
-                "FROM ghcr.io/x/y:1\n"
-            )
+            imagerun.Build(context, tmp_path / "root", images).run("FROM ghcr.io/x/y:1\n")
 
-    def test_a_copy_that_reaches_outside_the_context_is_refused(
-        self, tmp_path: Path
-    ) -> None:
+    def test_a_copy_that_reaches_outside_the_context_is_refused(self, tmp_path: Path) -> None:
         context, images = self._context(tmp_path)
         (tmp_path / "secret").write_text("s", encoding="utf-8")
         with pytest.raises(imagerun.ImageError):
@@ -260,9 +240,7 @@ class TestTheHelmAndActionsRunsStartTheirImages:
         self,
     ) -> None:
         assert "python3" in " ".join(EcosystemRuns.TABLE["actions"].prep)
-        shim = (Path(imagerun.__file__).parent / "actions_shim.sh").read_text(
-            encoding="utf-8"
-        )
+        shim = (Path(imagerun.__file__).parent / "actions_shim.sh").read_text(encoding="utf-8")
         assert "/work/images/" in shim and "imagerun.py build" in shim
 
 

@@ -455,7 +455,9 @@ class Walker:
             # every other loose file at that level.
             if (
                 self._inside_pruned(rel_dir)
-                and not any(rel == wanted or rel.startswith(f"{wanted}/") for wanted in self.descend_into)
+                and not any(
+                    rel == wanted or rel.startswith(f"{wanted}/") for wanted in self.descend_into
+                )
                 # An explicit include reaches inside a pruned tree. Without
                 # this, `--include 'node_modules/**'` walked into the
                 # directory and then dropped every file in it, scanning
@@ -562,7 +564,9 @@ class Walker:
 
     #: Install hooks a package runs when it is installed, and what a script may name as the file it runs.
     _HOOKS: ClassVar[tuple[str, ...]] = ("preinstall", "install", "postinstall")
-    _SCRIPT_FILE = re.compile(r"(?:^|[\s;&|])(?:node|sh|bash|python3?)(?:[ \t]+-[\w=.-]{1,60}){0,3}[ \t]+(\.?/?[\w@./-]{1,120}\.(?:c?js|mjs|sh|py))\b")
+    _SCRIPT_FILE = re.compile(
+        r"(?:^|[\s;&|])(?:node|sh|bash|python3?)(?:[ \t]+-[\w=.-]{1,60}){0,3}[ \t]+(\.?/?[\w@./-]{1,120}\.(?:c?js|mjs|sh|py))\b"
+    )
     MAX_VENDORED_PACKAGES = 20_000
     MAX_VENDORED_MANIFEST = 262_144
 
@@ -572,7 +576,7 @@ class Walker:
         wanted: set[str] = set()
         packages = 0
         try:
-            names = sorted(os.listdir(folder))
+            names = sorted(child.name for child in folder.iterdir())
         except OSError as exc:
             self.stats.errors.append(WalkError.of(rel, exc))
             return
@@ -582,14 +586,21 @@ class Walker:
             children = [name]
             if name.startswith("@"):
                 try:
-                    children = [f"{name}/{c}" for c in sorted(os.listdir(folder / name))]
+                    children = [
+                        f"{name}/{c}"
+                        for c in sorted(child.name for child in (folder / name).iterdir())
+                    ]
                 except OSError:
                     continue
             for child in children:
                 packages += 1
                 if packages > self.MAX_VENDORED_PACKAGES:
                     self.stats.errors.append(
-                        WalkError(rel, "more packages than the walk reads install hooks of", WalkError.UNKNOWN)
+                        WalkError(
+                            rel,
+                            "more packages than the walk reads install hooks of",
+                            WalkError.UNKNOWN,
+                        )
                     )
                     break
                 wanted |= self._vendored_files(folder / child, f"{rel}/{child}")
@@ -605,7 +616,9 @@ class Walker:
             info = manifest.lstat()
             if not stat_module.S_ISREG(info.st_mode) or info.st_size > self.MAX_VENDORED_MANIFEST:
                 return set()
-            scripts = json.loads(manifest.read_text(encoding="utf-8", errors="replace")).get("scripts")
+            scripts = json.loads(manifest.read_text(encoding="utf-8", errors="replace")).get(
+                "scripts"
+            )
         except (OSError, ValueError, AttributeError):
             return set()
         if not isinstance(scripts, dict):
@@ -617,7 +630,7 @@ class Walker:
         for hook in hooks:
             for match in self._SCRIPT_FILE.finditer(hook):
                 relative = os.path.normpath(match.group(1))
-                if relative.startswith(("..", "/")) or os.path.isabs(relative):
+                if relative.startswith(("..", "/")) or Path(relative).is_absolute():
                     continue
                 target = package / relative
                 try:

@@ -569,7 +569,9 @@ class TestVerdictHoldsMinimalPackages:
         # The declared-package shapes are kept by the verdict (their measured count: 0 blocks on 8,056 benign
         # npm units), so a hook the rule grades HIGH stays HIGH whatever the package's score says.
         assert any(f.severity >= Severity.HIGH for f in hook), [f.severity for f in hook]
-        assert not any("Held as a warning by the package verdict" in f.message for f in result.findings)
+        assert not any(
+            "Held as a warning by the package verdict" in f.message for f in result.findings
+        )
 
 
 class TestTheShippedScorerImportsOnlyTheStandardLibrary:

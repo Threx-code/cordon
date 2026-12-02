@@ -20,29 +20,66 @@ class TestTheRunsReachWhatThePackageHolds:
         ("ecosystem", "phase", "needles"),
         [
             # a jar with a Main-Class is run, any other has every one of its classes loaded and initialised
-            ("maven", "first_use", ["Main-Class:", "java -jar", "Class.forName(", ", true, loader)", "java Load.java"]),
+            (
+                "maven",
+                "first_use",
+                ["Main-Class:", "java -jar", "Class.forName(", ", true, loader)", "java Load.java"],
+            ),
             # a module with no tests still has every package compiled into a test binary, which runs its init functions
-            ("gomod", "first_use", ["go list -f '{{.Dir}}' ./...", "func TestCordonLoad", "go test ./..."]),
+            (
+                "gomod",
+                "first_use",
+                ["go list -f '{{.Dir}}' ./...", "func TestCordonLoad", "go test ./..."],
+            ),
             # a library has its public and private top-level variables read and its parameterless functions called
-            ("pub", "first_use", ["dart:mirrors", "lib.getField(", "lib.invoke(", "for f in bin/*.dart"]),
+            (
+                "pub",
+                "first_use",
+                ["dart:mirrors", "lib.getField(", "lib.invoke(", "for f in bin/*.dart"],
+            ),
             # the package's assemblies are loaded and every module and type initialiser is run
-            ("nuget", "first_use", ["Assembly.LoadFrom", "RunModuleConstructor", "RunClassConstructor", "dotnet build --no-restore"]),
+            (
+                "nuget",
+                "first_use",
+                [
+                    "Assembly.LoadFrom",
+                    "RunModuleConstructor",
+                    "RunClassConstructor",
+                    "dotnet build --no-restore",
+                ],
+            ),
             # a jar without a plugin descriptor has every class that implements Plugin applied
-            ("gradle", "first_use", ["org.gradle.api.Plugin.isAssignableFrom", "project.apply(plugin: c)", "/work/jar"]),
+            (
+                "gradle",
+                "first_use",
+                ["org.gradle.api.Plugin.isAssignableFrom", "project.apply(plugin: c)", "/work/jar"],
+            ),
             # a package with no Setup.hs is built, which runs what its compiler runs
             ("hackage", "install", ["Setup.hs", "Setup.lhs", "cabal build --offline"]),
             # Pkg.build runs in a project that develops the package, with the registry in the image; a package whose dependencies are not there is built directly
             ("julia", "install", ["Pkg.develop(path=", "Pkg.build()", "deps/build.jl"]),
             ("julia", "prep", ["Registry.add"]),
             # the build asks for Nix's own sandbox where the run is inside the micro-VM, and has it off in the container, which is the boundary
-            ("nix", "install", ["--option sandbox \"$CORDON_NIX_SANDBOX\""]),
+            ("nix", "install", ['--option sandbox "$CORDON_NIX_SANDBOX"']),
             # a bzlmod module resolves from a local registry mirror built in prep, and its own repository rules run
-            ("bazel", "install", ["MODULE.bazel", "dump_repo_mapping", "--registry=file:///opt/reg"]),
+            (
+                "bazel",
+                "install",
+                ["MODULE.bazel", "dump_repo_mapping", "--registry=file:///opt/reg"],
+            ),
             ("bazel", "prep", ["/opt/reg", "bazel_registry.json"]),
             # each module is called with the arguments its own documentation marks required
-            ("ansible", "first_use", ["ansible-doc -t module -j", "if spec.get(\"choices\")", "json.dumps(args)"]),
+            (
+                "ansible",
+                "first_use",
+                ["ansible-doc -t module -j", 'if spec.get("choices")', "json.dumps(args)"],
+            ),
             # the provider is looked up under the namespace the registry names, which the fetched file carries in its name
-            ("terraform", "install", ["ns=${file%%__*}", "registry.terraform.io/$ns/$name/$ver", "source  = \"%s/%s\""]),
+            (
+                "terraform",
+                "install",
+                ["ns=${file%%__*}", "registry.terraform.io/$ns/$name/$ver", 'source  = "%s/%s"'],
+            ),
         ],
     )
     def test_the_commands_do_what_the_gap_said_they_did_not(self, ecosystem, phase, needles):

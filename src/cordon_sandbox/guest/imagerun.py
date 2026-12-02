@@ -46,14 +46,14 @@ class Unpack:
                 raise ImageError("the archive holds no single image")
             entry = manifest[0]
             config = json.load(cls._member(outer, entry["Config"]))
+            if not isinstance(config, dict):
+                raise ImageError("the image's configuration is not an object")
             root.mkdir(parents=True, exist_ok=True)
             total = 0
             for name in entry["Layers"]:
                 total += cls._layer(cls._member(outer, name), root)
                 if total > MAX_BYTES:
-                    raise ImageError(
-                        "the layers are larger than this program will lay down"
-                    )
+                    raise ImageError("the layers are larger than this program will lay down")
         Path(f"{root}.config.json").write_text(json.dumps(config), encoding="utf-8")
         return config
 
@@ -70,9 +70,7 @@ class Unpack:
         with tarfile.open(fileobj=stream, mode="r|*") as layer:
             for count, member in enumerate(layer, start=1):
                 if count > MAX_MEMBERS:
-                    raise ImageError(
-                        "a layer holds more files than this program will lay down"
-                    )
+                    raise ImageError("a layer holds more files than this program will lay down")
                 target = cls._target(root, member.name)
                 if target is None:
                     continue
@@ -94,7 +92,7 @@ class Unpack:
                 elif member.issym():
                     cls._clear(target)
                     target.parent.mkdir(parents=True, exist_ok=True)
-                    os.symlink(member.linkname, target)
+                    target.symlink_to(member.linkname)
                 elif member.islnk():
                     origin = cls._target(root, member.linkname)
                     if origin is not None and origin.is_file():
@@ -140,9 +138,7 @@ class Plan:
     LIMITS: ClassVar[dict[str, str]] = {"memory.max": "1073741824", "pids.max": "512"}
 
     def __init__(self, config: dict[str, Any], root: Path) -> None:
-        self.settings: dict[str, Any] = (
-            config.get("config") or config.get("Config") or {}
-        )
+        self.settings: dict[str, Any] = config.get("config") or config.get("Config") or {}
         self.root = root
 
     def command(self) -> list[str]:
@@ -174,11 +170,7 @@ class Plan:
         if path.is_file():
             for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
                 fields = line.split(":")
-                if (
-                    len(fields) > column
-                    and fields[0] == name
-                    and fields[column].isdigit()
-                ):
+                if len(fields) > column and fields[0] == name and fields[column].isdigit():
                     return int(fields[column])
         raise ImageError(f"the image names {name!r} but its /etc/{table} does not")
 
@@ -187,9 +179,7 @@ class Plan:
 
     def environment(self) -> dict[str, str]:
         pairs = (item.partition("=") for item in self.settings.get("Env") or [])
-        return {key: value for key, _, value in pairs} or {
-            "PATH": "/usr/local/bin:/usr/bin:/bin"
-        }
+        return {key: value for key, _, value in pairs} or {"PATH": "/usr/local/bin:/usr/bin:/bin"}
 
     def health(self) -> list[str] | None:
         test = (self.settings.get("Healthcheck") or {}).get("Test") or []
@@ -221,9 +211,7 @@ class Plan:
 class Host:
     """Carries steps out. The root folder's own libc and loader are used, because the program is started inside it."""
 
-    def __init__(
-        self, run: Callable[..., Any] = subprocess.run, base: Path = Path("/")
-    ) -> None:
+    def __init__(self, run: Callable[..., Any] = subprocess.run, base: Path = Path("/")) -> None:
         self.run = run
         self.base = base
 
@@ -282,9 +270,7 @@ class Build:
     EXPOSE, HEALTHCHECK, SHELL, STOPSIGNAL.
     """
 
-    def __init__(
-        self, context: Path, root: Path, images: Path, host: Host | None = None
-    ) -> None:
+    def __init__(self, context: Path, root: Path, images: Path, host: Host | None = None) -> None:
         self.context, self.root, self.images = context, root, images
         self.host = host or Host()
         self.config: dict[str, Any] = {}
@@ -315,18 +301,14 @@ class Build:
         for word, argument in self.lines(text):
             getattr(self, f"do_{word.lower()}", self.do_ignored)(argument)
         self.config["config"] = self.settings
-        Path(f"{self.root}.config.json").write_text(
-            json.dumps(self.config), encoding="utf-8"
-        )
+        Path(f"{self.root}.config.json").write_text(json.dumps(self.config), encoding="utf-8")
         return self.config
 
     @staticmethod
     def words(argument: str) -> list[str]:
         try:
             parsed = json.loads(argument)
-            if isinstance(parsed, list) and all(
-                isinstance(item, str) for item in parsed
-            ):
+            if isinstance(parsed, list) and all(isinstance(item, str) for item in parsed):
                 return parsed
         except ValueError:
             pass
@@ -336,7 +318,7 @@ class Build:
         return None
 
     def do_from(self, argument: str) -> None:
-        reference = [word for word in argument.split() if not word.startswith("--")][0]
+        reference = next(word for word in argument.split() if not word.startswith("--"))
         if reference.lower() == "scratch":
             self.root.mkdir(parents=True, exist_ok=True)
             return
@@ -344,9 +326,7 @@ class Build:
         if not archive.is_file():
             raise ImageError(f"the base image {reference} was not delivered")
         self.config = Unpack.run(archive, self.root)
-        self.settings = dict(
-            self.config.get("config") or self.config.get("Config") or {}
-        )
+        self.settings = dict(self.config.get("config") or self.config.get("Config") or {})
 
     def do_env(self, argument: str) -> None:
         items = shlex.split(argument)
@@ -364,11 +344,7 @@ class Build:
 
     def do_workdir(self, argument: str) -> None:
         current = str(self.settings.get("WorkingDir") or "/")
-        path = (
-            argument
-            if argument.startswith("/")
-            else str(PurePosixPath(current) / argument)
-        )
+        path = argument if argument.startswith("/") else str(PurePosixPath(current) / argument)
         (self.root / path.lstrip("/")).mkdir(parents=True, exist_ok=True)
         self.settings["WorkingDir"] = path
 
@@ -376,11 +352,7 @@ class Build:
         self.settings["User"] = argument.strip()
 
     def do_volume(self, argument: str) -> None:
-        names = (
-            self.words(argument)
-            if argument.lstrip().startswith("[")
-            else argument.split()
-        )
+        names = self.words(argument) if argument.lstrip().startswith("[") else argument.split()
         self.settings["Volumes"] = {
             **(self.settings.get("Volumes") or {}),
             **{name: {} for name in names},
@@ -458,11 +430,12 @@ class Command:
                 json.loads(Path(f"{root}.config.json").read_text(encoding="utf-8")),
                 root,
             )
-            command = {
+            actions: dict[str, Callable[[], list[str] | None]] = {
                 "entry": plan.command,
                 "health": plan.health,
                 "exec": lambda: list(argv[3:]),
-            }[argv[1]]()
+            }
+            command = actions[argv[1]]()
             if not command:
                 print(
                     f"imagerun: the image declares no {'entrypoint' if argv[1] == 'entry' else 'health check'}",

@@ -208,6 +208,8 @@ class WindowsAcl:
                 if header.AceType != WindowsAcl.ACCESS_ALLOWED_ACE_TYPE:
                     continue  # a deny entry never opens a file to anyone
                 # ACCESS_ALLOWED_ACE: header (4 bytes), mask (4 bytes), then the SID itself.
+                if ace.value is None:
+                    return None, None
                 sid = WindowsAcl._sid_text(advapi, kernel, ctypes.c_void_p(ace.value + 8))
                 if sid is None:
                     return None, None
@@ -273,7 +275,7 @@ class WindowsAcl:
                 dacl,
                 None,
             )
-            return status == 0
+            return bool(status == 0)
         finally:
             kernel.LocalFree(descriptor)
 

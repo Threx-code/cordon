@@ -44,7 +44,9 @@ class FakeTransport:
 
 
 class TestAMacRunIsOneDisposableMachine:
-    def test_the_artefact_is_put_on_a_new_machine_each_step_runs_and_the_machine_is_destroyed(self) -> None:
+    def test_the_artefact_is_put_on_a_new_machine_each_step_runs_and_the_machine_is_destroyed(
+        self,
+    ) -> None:
         transport = FakeTransport()
         result = MacExecutor(transport, DIGEST).run("pod.tgz", b"data", ["one", "two"], {"A": "1"})
         kinds = [kind for kind, _ in transport.events]
@@ -79,7 +81,9 @@ class TestAMacRunIsOneDisposableMachine:
 
 
 class TestCocoapodsRunsItsXcodeBuildOnTheMacMachine:
-    def test_the_run_names_the_macos_executor_and_the_steps_install_the_pod_then_build_the_project(self) -> None:
+    def test_the_run_names_the_macos_executor_and_the_steps_install_the_pod_then_build_the_project(
+        self,
+    ) -> None:
         run = EcosystemRuns.TABLE["cocoapods"]
         assert run.executor == "macos"
         text = "\n".join(run.mac_steps)
@@ -100,7 +104,9 @@ class TestAnImageForOneArchitectureIsNotRunOnAnother:
         Observer.require_arch("homebrew", "AMD64")
         Observer.require_arch("npm", "arm64")
 
-    def test_swift_is_refused_on_an_arm_host_where_a_manifest_that_waits_for_a_child_never_finishes(self) -> None:
+    def test_swift_is_refused_on_an_arm_host_where_a_manifest_that_waits_for_a_child_never_finishes(
+        self,
+    ) -> None:
         with pytest.raises(IsolationError, match="built for x86_64 only"):
             Observer.require_arch("swift", "aarch64")
         Observer.require_arch("swift", "x86_64")
@@ -113,7 +119,9 @@ class TestAFormulasSourceIsDeliveredBesideIt:
     def test_the_source_is_kept_when_it_hashes_to_the_formulas_sha256(self) -> None:
         source = b"source bytes"
         formula = FORMULA.format(sha=hashlib.sha256(source).hexdigest()).encode()
-        result = ImageDelivery.attach("homebrew", Artefact("demo.rb", formula, "u"), lambda *_: source)
+        result = ImageDelivery.attach(
+            "homebrew", Artefact("demo.rb", formula, "u"), lambda *_: source
+        )
         assert result.images == (("source-v1.tar.gz", source),)
 
     def test_a_source_that_hashes_to_something_else_is_dropped(self) -> None:
@@ -130,4 +138,8 @@ class TestAFormulasSourceIsDeliveredBesideIt:
 
     def test_the_install_points_the_formula_at_the_delivered_file(self) -> None:
         text = "\n".join(EcosystemRuns.TABLE["homebrew"].install)
-        assert "/work/images/source-*" in text and "file://$s" in text and "--build-from-source" in text
+        assert (
+            "/work/images/source-*" in text
+            and "file://$s" in text
+            and "--build-from-source" in text
+        )

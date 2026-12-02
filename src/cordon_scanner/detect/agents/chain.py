@@ -28,12 +28,12 @@ from __future__ import annotations
 import re
 from typing import TYPE_CHECKING, Final
 
+from cordon_scanner.analysis.shared.source_paths import SourcePaths
 from cordon_scanner.detect.agents.autorun import AUTORUN_PATHS
 from cordon_scanner.detect.agents.bridges.records import BridgeRecords
 from cordon_scanner.detect.agents.ci_workflows import WorkflowFindings
 from cordon_scanner.detect.agents.extension_files import ExtensionFileFindings
 from cordon_scanner.detect.agents.findings import AgentFinding
-from cordon_scanner.analysis.shared.source_paths import SourcePaths
 from cordon_scanner.detect.agents.installs.planting import AgentPlanting
 from cordon_scanner.detect.agents.instruction_files import InstructionFileFindings
 from cordon_scanner.detect.agents.instructions import InstructionText

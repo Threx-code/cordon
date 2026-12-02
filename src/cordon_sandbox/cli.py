@@ -161,7 +161,9 @@ class SandboxCli:
         run = EcosystemRuns.TABLE.get(ecosystem)
         if run is None or run.executor != "macos":
             return None
-        return MacExecutor(SandboxCli.mac_transport()).run(artefact.filename, artefact.data, run.mac_steps, dict(run.env))
+        return MacExecutor(SandboxCli.mac_transport()).run(
+            artefact.filename, artefact.data, run.mac_steps, dict(run.env)
+        )
 
     @staticmethod
     def main(argv: Sequence[str] | None = None) -> int:

@@ -16,9 +16,9 @@ from cordon_scanner.foundation.models import Severity
 from support import ROOT
 
 FIXTURES = json.loads(
-    (ROOT / "tests" / "unit" / "detect" / "agents" / "mcp_servers" / "technique_fixtures.json").read_text(
-        encoding="utf-8"
-    )
+    (
+        ROOT / "tests" / "unit" / "detect" / "agents" / "mcp_servers" / "technique_fixtures.json"
+    ).read_text(encoding="utf-8")
 )
 ROWS = {row.rule_id: row for row in TECHNIQUES}
 PAIRS = (
@@ -41,17 +41,25 @@ class TestAHighVariantNarrowsItsMediumBase:
         assert ROWS[base].family == ROWS[variant].family
 
     @pytest.mark.parametrize(("base", "variant"), PAIRS, ids=IDS)
-    def test_everything_the_variant_finds_in_its_positives_the_base_finds_too(self, base: str, variant: str) -> None:
+    def test_everything_the_variant_finds_in_its_positives_the_base_finds_too(
+        self, base: str, variant: str
+    ) -> None:
         for _, text in FIXTURES[variant]["positive"]:
             assert ROWS[variant].find(text) is not None
             assert ROWS[base].find(text) is not None
 
     @pytest.mark.parametrize(("base", "variant"), PAIRS, ids=IDS)
-    def test_the_variant_finds_nothing_in_the_bases_own_negatives(self, base: str, variant: str) -> None:
+    def test_the_variant_finds_nothing_in_the_bases_own_negatives(
+        self, base: str, variant: str
+    ) -> None:
         for _, text in FIXTURES[base]["negative"]:
             assert ROWS[variant].find(text) is None
 
     @pytest.mark.parametrize(("base", "variant"), PAIRS, ids=IDS)
-    def test_each_variant_has_a_look_alike_the_base_flags_and_it_does_not(self, base: str, variant: str) -> None:
-        shapes = [text for _, text in FIXTURES[variant]["negative"] if ROWS[base].find(text) is not None]
+    def test_each_variant_has_a_look_alike_the_base_flags_and_it_does_not(
+        self, base: str, variant: str
+    ) -> None:
+        shapes = [
+            text for _, text in FIXTURES[variant]["negative"] if ROWS[base].find(text) is not None
+        ]
         assert shapes and all(ROWS[variant].find(text) is None for text in shapes)

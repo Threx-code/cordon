@@ -354,7 +354,10 @@ class Artefact:
             return self.data
         out = io.BytesIO()
         with tarfile.open(fileobj=out, mode="w") as archive:
-            for name, data in ((".artefact", self.data), *((f"images/{n}", d) for n, d in self.images)):
+            for name, data in (
+                (".artefact", self.data),
+                *((f"images/{n}", d) for n, d in self.images),
+            ):
                 info = tarfile.TarInfo(name)
                 info.size = len(data)
                 info.mode = 0o644

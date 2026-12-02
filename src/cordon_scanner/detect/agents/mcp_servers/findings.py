@@ -688,7 +688,9 @@ class McpServerFindings:
                 AgentFinding.byte_at(unit, text, last),
             )
 
-    _DEPENDENCY = re.compile(r"(?:^|/)(?:node_modules|vendor|_vendor|vendored)/((?:@[\w.-]+/)?[\w.-]+)")
+    _DEPENDENCY = re.compile(
+        r"(?:^|/)(?:node_modules|vendor|_vendor|vendored)/((?:@[\w.-]+/)?[\w.-]+)"
+    )
 
     @classmethod
     def vendored(cls, unit: FileUnit, ctx: ScanContext) -> Iterator[Finding]:
