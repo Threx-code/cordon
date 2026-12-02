@@ -23,8 +23,9 @@ from __future__ import annotations
 
 import base64
 from dataclasses import dataclass
-from pathlib import Path
 from typing import ClassVar, Final
+
+from cordon_sandbox.paths import SandboxPaths
 
 SH: Final = ("sh", "-c")
 
@@ -35,7 +36,9 @@ class Lock:
     @staticmethod
     def install(name: str) -> str:
         """The prep command: the lock is written inside the container and pip refuses any file whose hash is not in it."""
-        text = (Path(__file__).parent / "locks" / f"{name}.txt").read_text(encoding="utf-8")
+        text = (SandboxPaths.root() / "locks" / f"{name}.txt").read_text(
+            encoding="utf-8"
+        )
         encoded = base64.b64encode(text.encode()).decode()
         return (
             f"echo {encoded} | base64 -d > /tmp/lock.txt && "
@@ -135,11 +138,15 @@ for j in /work/lib/*.jar; do
   rm -rf META-INF
   if jar xf "$j" META-INF/MANIFEST.MF 2>/dev/null && grep -q '^Main-Class:' META-INF/MANIFEST.MF; then java -jar "$j"; else java Load.java "$j"; fi
 done"""
-    GO_USE: ClassVar[str] = r"""cd /work/src/*/*@* && for d in $(go list -f '{{.Dir}}' ./...); do
+    GO_USE: ClassVar[
+        str
+    ] = r"""cd /work/src/*/*@* && for d in $(go list -f '{{.Dir}}' ./...); do
   printf 'package %s\n\nimport "testing"\n\nfunc TestCordonLoad(t *testing.T) {}\n' "$(cd "$d" && go list -f '{{.Name}}' .)" > "$d/zz_cordon_load_test.go"
 done
 go test ./..."""
-    PUB_USE: ClassVar[str] = r"""cd /work/src && name=$(sed -n 's/^name: *//p' pubspec.yaml | head -1) && mkdir -p tool
+    PUB_USE: ClassVar[
+        str
+    ] = r"""cd /work/src && name=$(sed -n 's/^name: *//p' pubspec.yaml | head -1) && mkdir -p tool
 { for f in lib/*.dart; do printf "import 'package:%s/%s';\n" "$name" "$(basename "$f")"; done
   cat <<'DART'
 import 'dart:mirrors';
@@ -200,7 +207,7 @@ dotnet restore >/dev/null && dotnet run --no-restore -- /work/nuget"""
     # filled: built while the network is on, so that a bzlmod module resolves and fetches its own repositories with none.
     BAZEL_MIRROR: ClassVar[str] = (
         "mkdir -p /opt/reg/modules /opt/seed/ws /opt/rc && cd /opt/seed/ws && echo '{}' > /opt/reg/bazel_registry.json"
-        " && printf 'module(name = \"seed\", version = \"0.1\")\\n' > MODULE.bazel && touch BUILD"
+        ' && printf \'module(name = "seed", version = "0.1")\\n\' > MODULE.bazel && touch BUILD'
         " && for i in $(seq 1 200); do"
         " out=$(bazel --output_user_root=/opt/seed/bz fetch --repository_cache=/opt/rc --registry=file:///opt/reg --lockfile_mode=off //... 2>&1) && break;"
         r""" mod=$(printf '%s' "$out" | sed -n 's|.*module not found in registries: \([A-Za-z0-9_.-]*\)@\([A-Za-z0-9_.-]*\).*|\1/\2|p' | head -1);"""
@@ -236,7 +243,9 @@ terraform init -input=false -plugin-dir=/work/mirror"""
   fi
 done"""
     )
-    ANSIBLE_MODULES: ClassVar[str] = r"""cd /work && export ANSIBLE_COLLECTIONS_PATH=/work/col
+    ANSIBLE_MODULES: ClassVar[
+        str
+    ] = r"""cd /work && export ANSIBLE_COLLECTIONS_PATH=/work/col
 cat > args.py <<'PY'
 import json
 import sys
@@ -323,7 +332,10 @@ done"""
                 "sh",
                 "{artifact}",
             ),
-            first_use=(*SH, "cd /work/proj && dotnet build --no-restore\n" + NUGET_LOAD),
+            first_use=(
+                *SH,
+                "cd /work/proj && dotnet build --no-restore\n" + NUGET_LOAD,
+            ),
             toolchain=frozenset({"api.nuget.org"}),
         ),
         "composer": Run(
@@ -348,7 +360,12 @@ done"""
         ),
         "maven": Run(
             image="maven@sha256:99e61abcff91a9b1333463bd8451fb18495d6eba9250ac66a338b518f8278320",
-            install=(*SH, 'mkdir -p /work/lib && cp "$1" /work/lib/', "sh", "{artifact}"),
+            install=(
+                *SH,
+                'mkdir -p /work/lib && cp "$1" /work/lib/',
+                "sh",
+                "{artifact}",
+            ),
             first_use=(*SH, MAVEN_USE),
             toolchain=frozenset({"repo.maven.apache.org", "repo1.maven.org"}),
         ),
@@ -364,7 +381,11 @@ done"""
         "conda": Run(
             image="continuumio/miniconda3@sha256:15f887d74b3ffe0fa21a741bfeaec8ccc8947b527acfb7542eff84ae1bfdd6bf",
             runtime="python3",
-            env=(("HOME", "/work"), ("CONDA_PKGS_DIRS", "/work/pkgs"), ("CONDA_OFFLINE", "true")),
+            env=(
+                ("HOME", "/work"),
+                ("CONDA_PKGS_DIRS", "/work/pkgs"),
+                ("CONDA_OFFLINE", "true"),
+            ),
             install=(
                 *SH,
                 'conda create -y -p /work/env --offline --no-default-packages >/dev/null 2>&1; conda install -y -p /work/env --offline --no-deps "$1"',
@@ -475,7 +496,7 @@ done"""
             toolchain=frozenset({"github.com"}),
             # Foundation's Process.waitUntilExit never returns in the swift images (5.10, 6.0.3, 6.1) on an arm64 Docker Desktop VM, with
             # no tracer at all. On native x86_64 Linux (Docker, --network none, the pinned index's amd64 image) a program that starts a
-            # child and waits for it prints its result and exits 0 well inside 60 s (reported by the lead, 2026-12-01). The run is therefore
+            # child and waits for it prints its result and exits 0 well inside 60 s. The run is therefore
             # only made on an x86_64 host and refused on any other.
             requires_arch="x86_64",
         ),
@@ -596,7 +617,7 @@ done"""
             # script phases and compiler plug-ins the package declares (code signing off: nothing is installed on a device).
             mac_steps=(
                 'mkdir -p src app && tar xzf "$ARTIFACT" -C src && cd app && name=$(basename ../src/*.podspec .podspec)'
-                ' && ruby -rxcodeproj -e \'Xcodeproj::Project.new("App.xcodeproj").save\''
+                " && ruby -rxcodeproj -e 'Xcodeproj::Project.new(\"App.xcodeproj\").save'"
                 ' && printf "platform :ios, \\"13.0\\"\\ntarget \\"App\\" do\\n  pod \\"$name\\", :path => \\"../src\\"\\nend\\n" > Podfile'
                 " && pod install --no-repo-update",
                 "cd app && xcodebuild -workspace App.xcworkspace -scheme App -sdk iphonesimulator CODE_SIGNING_ALLOWED=NO build",
@@ -606,7 +627,11 @@ done"""
             image="hashicorp/terraform@sha256:18f9986038bbaf02cf49db9c09261c778161c51dcc7fb7e355ae8938459428cd",
             tracer="apk",
             prep=("apk add --no-cache perl zip unzip bash",),
-            env=(("HOME", "/work"), ("TF_IN_AUTOMATION", "1"), ("CHECKPOINT_DISABLE", "1")),
+            env=(
+                ("HOME", "/work"),
+                ("TF_IN_AUTOMATION", "1"),
+                ("CHECKPOINT_DISABLE", "1"),
+            ),
             install=(
                 *SH,
                 TERRAFORM_INSTALL,
@@ -619,7 +644,9 @@ done"""
         "helm": Run(
             image="alpine/helm@sha256:ed9dfc49d43d034df3f9880eb777caf0183e5156508672478b80412c63f3db4f",
             tracer="apk",
-            prep=("apk add --no-cache perl bash yq jq busybox-extras python3 util-linux",),
+            prep=(
+                "apk add --no-cache perl bash yq jq busybox-extras python3 util-linux",
+            ),
             env=(
                 ("HOME", "/work"),
                 ("HELM_CACHE_HOME", "/work/hc"),
@@ -659,14 +686,27 @@ done"""
         "actions": Run(
             image="node@sha256:2cf067cfed83d5ea958367df9f966191a942351a2df77d6f0193e162b5febfc0",
             runtime="node",
-            prep=("apt-get update && apt-get install -y --no-install-recommends python3 && rm -rf /var/lib/apt/lists/*",),
-            install=(*SH, 'mkdir -p /work/a && tar xzf "$1" -C /work/a', "sh", "{artifact}"),
+            prep=(
+                "apt-get update && apt-get install -y --no-install-recommends python3 && rm -rf /var/lib/apt/lists/*",
+            ),
+            install=(
+                *SH,
+                'mkdir -p /work/a && tar xzf "$1" -C /work/a',
+                "sh",
+                "{artifact}",
+            ),
             first_use=("sh", "/opt/cordon/actions_shim.sh", "/work/a"),
         ),
         "image": Run(
             image="python@sha256:44cf1793efa7c7a476bb0f2cff81443f4a072c90c1cb127e2924933daa3e8c64",
             runtime="python3",
-            install=("python3", "/opt/cordon/imagerun.py", "unpack", "{artifact}", "/work/rootfs"),
+            install=(
+                "python3",
+                "/opt/cordon/imagerun.py",
+                "unpack",
+                "{artifact}",
+                "/work/rootfs",
+            ),
             first_use=(
                 *SH,
                 "python3 /opt/cordon/imagerun.py entry /work/rootfs; python3 /opt/cordon/imagerun.py health /work/rootfs",

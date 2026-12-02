@@ -4,8 +4,9 @@ from __future__ import annotations
 
 import base64
 import re
-from pathlib import Path
 from typing import ClassVar, Final
+
+from cordon_sandbox.paths import SandboxPaths
 
 #: The folder every helper is installed into inside the image.
 INSTALL_DIR: Final = "/opt/cordon"
@@ -18,16 +19,20 @@ class GuestFiles:
         f"{INSTALL_DIR}/actions_shim.sh": "actions_shim.sh",
         f"{INSTALL_DIR}/extrun.js": "extrun.js",
     }
-    NAMED: ClassVar[re.Pattern[str]] = re.compile(rf"{re.escape(INSTALL_DIR)}/[A-Za-z0-9_.]+")
+    NAMED: ClassVar[re.Pattern[str]] = re.compile(
+        rf"{re.escape(INSTALL_DIR)}/[A-Za-z0-9_.]+"
+    )
 
     @classmethod
     def dockerfile_lines(cls) -> str:
         """One RUN per helper: base64, so that no quoting can change the file."""
         lines = []
         for target, name in sorted(cls.SOURCES.items()):
-            data = (Path(__file__).parent / "guest" / name).read_bytes()
+            data = (SandboxPaths.root() / "guest" / name).read_bytes()
             encoded = base64.b64encode(data).decode("ascii")
-            lines.append(f"RUN mkdir -p {INSTALL_DIR} && echo {encoded} | base64 -d > {target}\n")
+            lines.append(
+                f"RUN mkdir -p {INSTALL_DIR} && echo {encoded} | base64 -d > {target}\n"
+            )
         return "".join(lines)
 
     @classmethod

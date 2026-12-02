@@ -51,7 +51,9 @@ class Unpack:
             for name in entry["Layers"]:
                 total += cls._layer(cls._member(outer, name), root)
                 if total > MAX_BYTES:
-                    raise ImageError("the layers are larger than this program will lay down")
+                    raise ImageError(
+                        "the layers are larger than this program will lay down"
+                    )
         Path(f"{root}.config.json").write_text(json.dumps(config), encoding="utf-8")
         return config
 
@@ -68,7 +70,9 @@ class Unpack:
         with tarfile.open(fileobj=stream, mode="r|*") as layer:
             for count, member in enumerate(layer, start=1):
                 if count > MAX_MEMBERS:
-                    raise ImageError("a layer holds more files than this program will lay down")
+                    raise ImageError(
+                        "a layer holds more files than this program will lay down"
+                    )
                 target = cls._target(root, member.name)
                 if target is None:
                     continue
@@ -136,11 +140,16 @@ class Plan:
     LIMITS: ClassVar[dict[str, str]] = {"memory.max": "1073741824", "pids.max": "512"}
 
     def __init__(self, config: dict[str, Any], root: Path) -> None:
-        self.settings: dict[str, Any] = config.get("config") or config.get("Config") or {}
+        self.settings: dict[str, Any] = (
+            config.get("config") or config.get("Config") or {}
+        )
         self.root = root
 
     def command(self) -> list[str]:
-        return [*(self.settings.get("Entrypoint") or []), *(self.settings.get("Cmd") or [])]
+        return [
+            *(self.settings.get("Entrypoint") or []),
+            *(self.settings.get("Cmd") or []),
+        ]
 
     def user(self) -> tuple[int, int]:
         """The numeric user and group the image names (`name`, `uid`, `name:group`, `uid:gid`), read from its own /etc files."""
@@ -152,9 +161,11 @@ class Plan:
         gid = (
             int(group)
             if group.isdigit()
-            else self._lookup("group", group, 2)
-            if group
-            else (self._lookup("passwd", who, 3) if not who.isdigit() else uid)
+            else (
+                self._lookup("group", group, 2)
+                if group
+                else (self._lookup("passwd", who, 3) if not who.isdigit() else uid)
+            )
         )
         return uid, gid
 
@@ -163,7 +174,11 @@ class Plan:
         if path.is_file():
             for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
                 fields = line.split(":")
-                if len(fields) > column and fields[0] == name and fields[column].isdigit():
+                if (
+                    len(fields) > column
+                    and fields[0] == name
+                    and fields[column].isdigit()
+                ):
                     return int(fields[column])
         raise ImageError(f"the image names {name!r} but its /etc/{table} does not")
 
@@ -172,7 +187,9 @@ class Plan:
 
     def environment(self) -> dict[str, str]:
         pairs = (item.partition("=") for item in self.settings.get("Env") or [])
-        return {key: value for key, _, value in pairs} or {"PATH": "/usr/local/bin:/usr/bin:/bin"}
+        return {key: value for key, _, value in pairs} or {
+            "PATH": "/usr/local/bin:/usr/bin:/bin"
+        }
 
     def health(self) -> list[str] | None:
         test = (self.settings.get("Healthcheck") or {}).get("Test") or []
@@ -204,7 +221,9 @@ class Plan:
 class Host:
     """Carries steps out. The root folder's own libc and loader are used, because the program is started inside it."""
 
-    def __init__(self, run: Callable[..., Any] = subprocess.run, base: Path = Path("/")) -> None:
+    def __init__(
+        self, run: Callable[..., Any] = subprocess.run, base: Path = Path("/")
+    ) -> None:
         self.run = run
         self.base = base
 
@@ -215,7 +234,10 @@ class Host:
                 self._cgroup(detail)
             elif kind == "volume":
                 (root / detail.lstrip("/")).mkdir(parents=True, exist_ok=True)
-                self.run(["mount", "-t", "tmpfs", "tmpfs", str(root / detail.lstrip("/"))], check=False)
+                self.run(
+                    ["mount", "-t", "tmpfs", "tmpfs", str(root / detail.lstrip("/"))],
+                    check=False,
+                )
             elif kind == "start":
                 code = self._start(detail)
         return code
@@ -260,7 +282,9 @@ class Build:
     EXPOSE, HEALTHCHECK, SHELL, STOPSIGNAL.
     """
 
-    def __init__(self, context: Path, root: Path, images: Path, host: Host | None = None) -> None:
+    def __init__(
+        self, context: Path, root: Path, images: Path, host: Host | None = None
+    ) -> None:
         self.context, self.root, self.images = context, root, images
         self.host = host or Host()
         self.config: dict[str, Any] = {}
@@ -279,20 +303,30 @@ class Build:
                 pending = ""
         if pending:
             joined.append(pending)
-        return [(line.split(None, 1)[0].upper(), line.split(None, 1)[1] if len(line.split(None, 1)) > 1 else "") for line in joined]
+        return [
+            (
+                line.split(None, 1)[0].upper(),
+                line.split(None, 1)[1] if len(line.split(None, 1)) > 1 else "",
+            )
+            for line in joined
+        ]
 
     def run(self, text: str) -> dict[str, Any]:
         for word, argument in self.lines(text):
             getattr(self, f"do_{word.lower()}", self.do_ignored)(argument)
         self.config["config"] = self.settings
-        Path(f"{self.root}.config.json").write_text(json.dumps(self.config), encoding="utf-8")
+        Path(f"{self.root}.config.json").write_text(
+            json.dumps(self.config), encoding="utf-8"
+        )
         return self.config
 
     @staticmethod
     def words(argument: str) -> list[str]:
         try:
             parsed = json.loads(argument)
-            if isinstance(parsed, list) and all(isinstance(item, str) for item in parsed):
+            if isinstance(parsed, list) and all(
+                isinstance(item, str) for item in parsed
+            ):
                 return parsed
         except ValueError:
             pass
@@ -310,7 +344,9 @@ class Build:
         if not archive.is_file():
             raise ImageError(f"the base image {reference} was not delivered")
         self.config = Unpack.run(archive, self.root)
-        self.settings = dict(self.config.get("config") or self.config.get("Config") or {})
+        self.settings = dict(
+            self.config.get("config") or self.config.get("Config") or {}
+        )
 
     def do_env(self, argument: str) -> None:
         items = shlex.split(argument)
@@ -328,7 +364,11 @@ class Build:
 
     def do_workdir(self, argument: str) -> None:
         current = str(self.settings.get("WorkingDir") or "/")
-        path = argument if argument.startswith("/") else str(PurePosixPath(current) / argument)
+        path = (
+            argument
+            if argument.startswith("/")
+            else str(PurePosixPath(current) / argument)
+        )
         (self.root / path.lstrip("/")).mkdir(parents=True, exist_ok=True)
         self.settings["WorkingDir"] = path
 
@@ -336,8 +376,15 @@ class Build:
         self.settings["User"] = argument.strip()
 
     def do_volume(self, argument: str) -> None:
-        names = self.words(argument) if argument.lstrip().startswith("[") else argument.split()
-        self.settings["Volumes"] = {**(self.settings.get("Volumes") or {}), **{name: {} for name in names}}
+        names = (
+            self.words(argument)
+            if argument.lstrip().startswith("[")
+            else argument.split()
+        )
+        self.settings["Volumes"] = {
+            **(self.settings.get("Volumes") or {}),
+            **{name: {} for name in names},
+        }
 
     def do_entrypoint(self, argument: str) -> None:
         self.settings["Entrypoint"] = self.words(argument)
@@ -352,13 +399,21 @@ class Build:
         parts = [word for word in shlex.split(argument) if not word.startswith("--")]
         *sources, destination = parts
         workdir = str(self.settings.get("WorkingDir") or "/")
-        target = destination if destination.startswith("/") else str(PurePosixPath(workdir) / destination)
+        target = (
+            destination
+            if destination.startswith("/")
+            else str(PurePosixPath(workdir) / destination)
+        )
         base = self.root / target.lstrip("/")
         for pattern in sources:
             for source in sorted(self.context.glob(pattern.lstrip("/"))):
                 if not source.resolve().is_relative_to(self.context.resolve()):
                     raise ImageError("a COPY source outside the build context")
-                into = base / source.name if (target.endswith("/") or len(sources) > 1 or base.is_dir()) else base
+                into = (
+                    base / source.name
+                    if (target.endswith("/") or len(sources) > 1 or base.is_dir())
+                    else base
+                )
                 into.parent.mkdir(parents=True, exist_ok=True)
                 if source.is_dir():
                     shutil.copytree(source, into, dirs_exist_ok=True, symlinks=True)
@@ -373,34 +428,52 @@ class Build:
         self.host.start(plan.steps(command)[-1][1])
 
 
-def main(argv: Sequence[str], host: Host | None = None) -> int:
-    if len(argv) >= 5 and argv[1] == "build":
-        try:
-            Build(Path(argv[2]), Path(argv[4]), Path(os.environ.get("CORDON_IMAGES", "/work/images")), host).run(
-                Path(argv[3]).read_text(encoding="utf-8")
+class Command:
+    @staticmethod
+    def main(argv: Sequence[str], host: Host | None = None) -> int:
+        if len(argv) >= 5 and argv[1] == "build":
+            try:
+                Build(
+                    Path(argv[2]),
+                    Path(argv[4]),
+                    Path(os.environ.get("CORDON_IMAGES", "/work/images")),
+                    host,
+                ).run(Path(argv[3]).read_text(encoding="utf-8"))
+                return 0
+            except (ImageError, OSError, ValueError, tarfile.TarError) as error:
+                print(f"imagerun: {error}", file=sys.stderr)
+                return 1
+        if len(argv) < 3 or argv[1] not in {"unpack", "entry", "health", "exec"}:
+            print(
+                "usage: imagerun.py unpack <archive> <rootfs> | entry <rootfs> | health <rootfs> | exec <rootfs> <command..>",
+                file=sys.stderr,
             )
-            return 0
-        except (ImageError, OSError, ValueError, tarfile.TarError) as error:
+            return 2
+        try:
+            if argv[1] == "unpack":
+                Unpack.run(Path(argv[2]), Path(argv[3]))
+                return 0
+            root = Path(argv[2])
+            plan = Plan(
+                json.loads(Path(f"{root}.config.json").read_text(encoding="utf-8")),
+                root,
+            )
+            command = {
+                "entry": plan.command,
+                "health": plan.health,
+                "exec": lambda: list(argv[3:]),
+            }[argv[1]]()
+            if not command:
+                print(
+                    f"imagerun: the image declares no {'entrypoint' if argv[1] == 'entry' else 'health check'}",
+                    file=sys.stderr,
+                )
+                return 0
+            return (host or Host()).take(plan.steps(command), root)
+        except (ImageError, OSError, KeyError, ValueError, tarfile.TarError) as error:
             print(f"imagerun: {error}", file=sys.stderr)
             return 1
-    if len(argv) < 3 or argv[1] not in {"unpack", "entry", "health", "exec"}:
-        print("usage: imagerun.py unpack <archive> <rootfs> | entry <rootfs> | health <rootfs> | exec <rootfs> <command..>", file=sys.stderr)
-        return 2
-    try:
-        if argv[1] == "unpack":
-            Unpack.run(Path(argv[2]), Path(argv[3]))
-            return 0
-        root = Path(argv[2])
-        plan = Plan(json.loads(Path(f"{root}.config.json").read_text(encoding="utf-8")), root)
-        command = {"entry": plan.command, "health": plan.health, "exec": lambda: list(argv[3:])}[argv[1]]()
-        if not command:
-            print(f"imagerun: the image declares no {'entrypoint' if argv[1] == 'entry' else 'health check'}", file=sys.stderr)
-            return 0
-        return (host or Host()).take(plan.steps(command), root)
-    except (ImageError, OSError, KeyError, ValueError, tarfile.TarError) as error:
-        print(f"imagerun: {error}", file=sys.stderr)
-        return 1
 
 
 if __name__ == "__main__":
-    sys.exit(main(sys.argv))
+    sys.exit(Command.main(sys.argv))
