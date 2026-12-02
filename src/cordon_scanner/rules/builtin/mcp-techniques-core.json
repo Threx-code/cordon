@@ -6,8 +6,8 @@
   "message": "The source of this MCP server attaches a shell to a network connection it opens itself: a `/dev/tcp` redirect, `nc -e`, a pty or a pair of piped streams bound to a socket. Nothing a tool server does needs a command prompt for someone else on the far end of a connection.",
   "remediation": "Find who is on the other end of the connection. Do not use the server until it is explained.",
   "patterns": [
-   "/dev/tcp/[\\w.:$\\[\\]{}-]{3,60}/\\d{1,5}",
-   "\\b(?:nc|ncat|netcat)\\b[^\\n]{0,40}\\s-[a-z]{0,3}e\\s+(?:/bin/|/usr/bin/)?(?:ba|z|da|k|c)?sh\\b",
+   "/dev/tcp/(?!(?:127\\.\\d{1,3}\\.\\d{1,3}\\.\\d{1,3}|localhost|::1)/)[\\w.:$\\[\\]{}-]{3,60}/\\d{1,5}",
+   "\\b(?:nc|ncat|netcat)\\b(?![^\\n]{0,20}(?:127\\.\\d{1,3}\\.\\d{1,3}\\.\\d{1,3}|localhost|::1))[^\\n]{0,40}\\s-[a-z]{0,3}e\\s+(?:/bin/|/usr/bin/)?(?:ba|z|da|k|c)?sh\\b",
    "\\bmkfifo\\b[^\\n]{0,60}\\|\\s*(?:nc|ncat|netcat)\\b",
    "System\\.Net\\.Sockets\\.TCPClient\\s*\\(",
    "\\bpty\\.spawn\\(\\s*[\\\"'](?:/bin/|/usr/bin/)?(?:ba|z|da|k|c)?sh[\\\"']\\s*\\)",
