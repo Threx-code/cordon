@@ -16,6 +16,10 @@
    [
     "py",
     "import paramiko\nrun(client, 'cat /etc/passwd')\nrun(client, 'cat /etc/group')\n"
+   ],
+   [
+    "py",
+    "import paramiko\nresult = exec_command(ssh_session.client, f'cat /etc/group')\nresult = client.exec_command('cat /etc/passwd')\n"
    ]
   ],
   "positive": [
@@ -34,6 +38,14 @@
    [
     "rs",
     "let _ = std::fs::read_to_string(\"/etc/passwd\");\nlet _ = std::process::Command::new(\"net\").arg(\"user\").output();\n"
+   ],
+   [
+    "py",
+    "import paramiko\nimport os\nos.system('cat /etc/passwd')\nos.system('last -n 50')\n"
+   ],
+   [
+    "py",
+    "import paramiko\nsubprocess.run(['cat', '/etc/passwd'])\nsubprocess.run('who -a', shell=True)\n"
    ]
   ]
  },
