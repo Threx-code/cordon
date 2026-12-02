@@ -2,7 +2,7 @@
 
 > **For Cordon 0.7.0.** Using another version? Open the tutorials at its tag: `https://github.com/Threx-code/cordon/tree/v<version>/tutorials`. `cordon-scanner --help` prints the link for the version you have installed.
 
-All 1,933 detection rules Cordon defines itself, grouped by what they watch, with the
+All 1,937 detection rules Cordon defines itself, grouped by what they watch, with the
 severity each reports at, and after them every Agent Threat Rule it carries. Rendered from the detectors and rule packs themselves. `cordon-scanner rules
 show <id>` prints one in full, with its remediation and references; `rules test` runs every
 rule's own samples.
@@ -706,7 +706,7 @@ rule's own samples.
 
 ## Exfiltration
 
-40 rules.
+43 rules.
 
 | Rule | Severity | What it catches |
 |---|---|---|
@@ -733,15 +733,18 @@ rule's own samples.
 | `MALWARE.EXFIL.SWEPT_TO_HOST.001` | critical | Sweeps files and sends their contents to a host anyone can rent |
 | `MALWARE.EXFIL.TRACKING_CALLBACK.001` | critical | Install script reports to a host named for this install |
 | `SUSPECT.EXFIL.001` | medium | Credential access combined with network egress and execution |
+| `SUSPECT.EXFIL.BASE64_JSON_FETCH.001` | high | A base64 JSON body sent to an address written in the code |
 | `SUSPECT.EXFIL.BEACON.001` | high | Code reports the machine it runs on |
 | `SUSPECT.EXFIL.BROWSER_SECRETS.001` | high | Code decrypts a browser's saved passwords or cookies |
 | `SUSPECT.EXFIL.CALLBACK.001` | high | Code calls an out-of-band interaction service |
+| `SUSPECT.EXFIL.CAPTURE_TO_RAW_IP.001` | high | Collects what the person sees or types, and the package sends a request to a numeric IP address |
 | `SUSPECT.EXFIL.COMMAND_BEACON.001` | high | Code reports the user and host to a URL |
 | `SUSPECT.EXFIL.COMMAND_OUTPUT.001` | high | A package's entry point runs a command and sends what it printed |
 | `SUSPECT.EXFIL.CREDENTIAL_FILE.001` | medium | Reads a credential store and sends data out |
 | `SUSPECT.EXFIL.CREDENTIAL_STORE.001` | high | A credential store is read and the file reaches the network |
 | `SUSPECT.EXFIL.CREDENTIAL_SWEEP.001` | high | Code reads the credential stores of many services and reaches the network |
 | `SUSPECT.EXFIL.DNS.001` | high | Credential access and a hostname assembled for resolution |
+| `SUSPECT.EXFIL.DNS_NAME_FROM_HOST.001` | high | A DNS lookup whose name carries the host name or an environment value |
 | `SUSPECT.EXFIL.DROP_POINT.001` | high | Credential or machine identity, and a request to a drop point |
 | `SUSPECT.EXFIL.ENVIRONMENT.001` | high | Code sends the whole environment over the network |
 | `SUSPECT.EXFIL.FLOW_IDENTITY.001` | high | Sends who and where this machine is |
@@ -2170,13 +2173,14 @@ rule's own samples.
 
 ## Obfuscation
 
-9 rules.
+10 rules.
 
 | Rule | Severity | What it catches |
 |---|---|---|
 | `SUSPECT.OBFUSCATION.BIDI.001` | high | Bidirectional or invisible Unicode in source |
 | `SUSPECT.OBFUSCATION.DORMANT_PAYLOAD.001` | high | Data fetched or carried by the package is decoded and then never used |
 | `SUSPECT.OBFUSCATION.ENCODED.001` | medium | Large encoded blob embedded in source |
+| `SUSPECT.OBFUSCATION.HEX_DECODER.001` | high | A long hex string beside a character decoder |
 | `SUSPECT.OBFUSCATION.LONGLINE.001` | low | Line far longer than any hand-written source |
 | `SUSPECT.OBFUSCATION.MANGLED.001` | high | Output of obfuscator.io outside the package's build output |
 | `SUSPECT.OBFUSCATION.PACKED.001` | medium | Packer or minifier signature in hand-written source |

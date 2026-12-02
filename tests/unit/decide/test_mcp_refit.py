@@ -27,8 +27,8 @@ SHARED_TREES = "f0b06e434b3dee7e1442d19bef62ae332fbc659ac3f48526386d769df3cd1eaf
 OTHER_AREA_LINES = "24a0837f36d51cb80f7201635a16d47a75a89651a2a8ece34cfee1b417a0a69f"
 #: The last two follow the policy lists: a rule admitted to `keep` (with its measured pair) changes the
 #: lists of both models, so it changes both digests here.
-POLICY_LISTS = "0206b9dba26d2e82672ed633c14f552649c9664a360386e2f1c43e2501ba8a06"
-PYPI_FILE = "fd9cf1d7534341f74834e116197bfda6188bdbe018446ccc46d7bda00d0901c7"
+POLICY_LISTS = "30a289bdc8f619dbc0564f88645ed5e7704337254d77b234fb6c34cafc7d349d"
+PYPI_FILE = "7f8feaf227fb20a46501022e8a0e0ac72e14bafd1b3657c654086d032b0b1119"
 #: The pre-registered operating point (doc 20, written before any sealed number): the line the
 #: legitimate MCP rows exceed at 0.05% out of fold.
 BAR = 0.0005

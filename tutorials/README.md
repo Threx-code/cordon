@@ -31,7 +31,7 @@ picture, run the command, move on. They assume nothing beyond a terminal.
     ├─ 03  Malware & vulnerabilities ... advisory DB, typosquats, dependency confusion
     ├─ 04  Reachability ................ cut CVE noise without hiding anything
     ├─ 05  Provenance & attestation .... prove a package was built from its real source
-    ├─ 06  Secrets & exfiltration ...... 66 secret rules, 41 exfiltration rules
+    ├─ 06  Secrets & exfiltration ...... 66 secret rules, 44 exfiltration rules
     ├─ 07  CI/CD pipeline attacks ...... attacks on the pipeline, across seven CI systems
     ├─ 08  Containers, K8s & IaC ....... Dockerfile, compose, Kubernetes, Terraform
     │
@@ -70,7 +70,7 @@ picture, run the command, move on. They assume nothing beyond a terminal.
     ├─ 24  Every ecosystem ............. all 29: the files read, the checks, the commands
     ├─ 25  Every command ............... every command and option, from the parser itself
     ├─ 26  Every agent location ........ each agent's files, MCP configs, hooks and rules
-    ├─ 27  Every rule .................. all 1,933 rules and every Agent Threat Rule
+    ├─ 27  Every rule .................. all 1,937 rules and every Agent Threat Rule
     │
   WHEN SOMETHING GOES WRONG
     └─ 28  Troubleshooting ............. exit codes, coverage notes, CI, hooks, images
