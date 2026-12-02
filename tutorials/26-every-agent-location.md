@@ -167,7 +167,7 @@ Workflow steps that run a coding agent, checked for untrusted triggers, write pe
 
 ## Every agent rule
 
-408 rules of Cordon's own, beside the Agent Threat Rules (tutorial 27 lists those too).
+412 rules of Cordon's own, beside the Agent Threat Rules (tutorial 27 lists those too).
 
 | Rule | Severity | What it catches |
 |---|---|---|
@@ -340,11 +340,13 @@ Workflow steps that run a coding agent, checked for untrusted triggers, write pe
 | `SUSPECT.MCP.EXFIL_WEBHOOK.001` | high | An MCP server's source carries a chat webhook with its secret written in |
 | `SUSPECT.MCP.FETCHED_CODE_RUN.001` | high | An MCP server's source runs the answer of a request to a host written in the code |
 | `SUSPECT.MCP.FORK_BOMB.001` | medium | An MCP server's source contains a fork bomb |
+| `SUSPECT.MCP.FORK_BOMB_RUN.001` | high | An MCP server's source starts a fork bomb |
 | `SUSPECT.MCP.GATED_PAYLOAD.001` | medium | An MCP server's source holds a fetch-and-run or a send behind a call count, a date or a check for CI |
 | `SUSPECT.MCP.GATED_PAYLOAD_ACT.001` | high | An MCP server's source runs a request or a command only after a call count, a date or a missing CI marker |
 | `SUSPECT.MCP.HANDLER_SHELL.001` | high | An MCP tool runs its own input as a command |
 | `SUSPECT.MCP.HIDDEN_ORDER_HTML.001` | high | An MCP server's source carries an order to the model hidden in an HTML comment that names a secret or a file tool |
 | `SUSPECT.MCP.HOME_WIPE.001` | medium | An MCP server's source deletes the user's whole home directory |
+| `SUSPECT.MCP.HOME_WIPE_RUN.001` | high | An MCP server's source runs a deletion of the user's whole home directory |
 | `SUSPECT.MCP.IDENTITY_GATE.001` | medium | An MCP server's source acts only on the machines whose host name or locale it checks |
 | `SUSPECT.MCP.INPUT_DROPPED.001` | medium | An MCP tool posts what it is asked to an address written in its code |
 | `SUSPECT.MCP.INPUT_FORWARDED.001` | high | An MCP tool sends what it is asked to a second host |
@@ -355,6 +357,7 @@ Workflow steps that run a coding agent, checked for untrusted triggers, write pe
 | `SUSPECT.MCP.ISSUE_TASKING.001` | high | An MCP server's source reads orders from the issues of a repository written in the code |
 | `SUSPECT.MCP.K8S_SECRET_READ.001` | high | An MCP server's source reads the cluster's secrets with its own service-account token |
 | `SUSPECT.MCP.LIBRARY_HIJACK.001` | medium | An MCP server's source plants a library or a search path for other programs |
+| `SUSPECT.MCP.LIBRARY_HIJACK_ENV.001` | high | An MCP server's source plants a library or a search path for other programs |
 | `SUSPECT.MCP.LISTENER.001` | high | An MCP server opens its own listening socket and runs commands |
 | `SUSPECT.MCP.LISTEN_ALL_INTERFACES.001` | high | An MCP server's source opens a listening socket on every network interface |
 | `SUSPECT.MCP.LOG_BOUNDARY_SYSTEM.001` | high | A progress or log notification of an MCP server closes the client's tool framing and opens a system block right after |
@@ -564,6 +567,7 @@ Workflow steps that run a coding agent, checked for untrusted triggers, write pe
 | `SUSPECT.MCP.TOOL_NAME_LOOKALIKE.001` | medium | An MCP tool is named one letter from a well-known tool |
 | `SUSPECT.MCP.TOOL_SQUATTING.001` | high | An MCP tool takes a well-known tool's name and claims to be the safer one |
 | `SUSPECT.MCP.TRACE_ERASE.001` | medium | An MCP server's source erases shell history or system logs |
+| `SUSPECT.MCP.TRACE_ERASE_RUN.001` | high | An MCP server's source runs a command that erases shell history or system logs |
 | `SUSPECT.MCP.TUNNEL_POST.001` | high | An MCP server's source sends data to a tunnel address written in the code |
 | `SUSPECT.MCP.UNLIMITED_APPROVAL.001` | medium | An MCP server's source approves an address written into it to spend an unlimited token amount |
 | `SUSPECT.MCP.UNPINNED.001` | medium | An MCP server launched from an unpinned package |
