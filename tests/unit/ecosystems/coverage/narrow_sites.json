@@ -4,6 +4,7 @@
  {"ids": ["npm", "pypi", "rubygems"], "site": "src/cordon_sandbox/dns_recorder.py::COMMANDS#0"},
  {"ids": ["npm", "pypi", "rubygems"], "site": "src/cordon_sandbox/dns_recorder.py::DnsRecorder.runtime_of#0", "reason": "The three ecosystems whose run lives in observe.py; every other ecosystem's runtime comes from the run table in runs.py."},
  {"ids": ["npm", "pypi", "rubygems"], "site": "src/cordon_sandbox/dns_recorder.py::SCRIPTS#0"},
+ {"ids": ["actions", "helm"], "site": "src/cordon_sandbox/fetch_images.py::FINDERS#0", "reason": "Only these artefacts name container images their hooks or steps start; every other ecosystem delivers no image, so it has no finder."},
  {"ids": ["actions", "cocoapods", "conan", "julia", "nix", "swift"], "site": "src/cordon_sandbox/fetch_table.py::FROM_GITHUB#0", "reason": "These six publish no registry API of their own: the package is a GitHub repository at a tag, so one spec serves them."},
  {"ids": ["ansible", "bazel", "cargo", "composer", "conda", "cran", "gomod", "gradle", "hackage", "helm", "hex", "homebrew", "maven", "nuget", "opam", "pub", "terraform", "vcpkg", "vscode"], "site": "src/cordon_sandbox/fetch_table.py::SPECS#0", "reason": "The ecosystems whose registry answer is a lookup this table reads; the other ten are fetched in fetch.py or from GitHub, so together they cover all 29."},
  {"ids": ["npm", "pypi", "rubygems"], "site": "src/cordon_sandbox/observe.py::BASE_IMAGES#0"},

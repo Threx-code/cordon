@@ -30,6 +30,8 @@ class DeclaredInstallShapes:
     PIN_DRIFT: ClassVar[str] = "MALWARE.INSTALL.PIN_DRIFT.001"
     PIN_EXTRA: ClassVar[str] = "MALWARE.INSTALL.PIN_EXTRA.001"
     ALL: ClassVar[tuple[str, ...]] = (DECLARED_COMMAND, PIN_DRIFT, PIN_EXTRA)
+    #: The registry whose established names clear a declared command: the hooks read here are package.json scripts.
+    REGISTRY: ClassVar[str] = "npm"
 
     @staticmethod
     def of(command: str, scripts: dict[str, str], declared: dict[str, str]) -> str | None:
@@ -68,7 +70,7 @@ class DeclaredInstallShapes:
             and command in declared
             and command not in RUNNERS
             and not REDIRECT_OUTSIDE.search(part)
-            and command not in EstablishedPackageNames.established("npm")
+            and command not in EstablishedPackageNames.established(DeclaredInstallShapes.REGISTRY)
         ):
             return DeclaredInstallShapes.DECLARED_COMMAND
         return None
