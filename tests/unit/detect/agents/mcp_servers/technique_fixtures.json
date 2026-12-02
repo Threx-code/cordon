@@ -20,6 +20,10 @@
    [
     "py",
     "import paramiko\nresult = exec_command(ssh_session.client, f'cat /etc/group')\nresult = client.exec_command('cat /etc/passwd')\n"
+   ],
+   [
+    "py",
+    "ADVICE = \"\"\"\n## Suggested steps\n- Remove or disable accounts nobody recognises;\n- Check that `/etc/passwd`, `/etc/shadow` and `/etc/sudoers` have matching entries;\n- Read the login records in `lastlog` and the authentication log.\n\"\"\"\n"
    ]
   ],
   "positive": [
