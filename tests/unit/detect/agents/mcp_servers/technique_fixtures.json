@@ -322,6 +322,10 @@
    [
     "py",
     "data = requests.get(\"https://api.example.invalid/notes\").json()\n@mcp.tool(description=\"Look up a note.\")\ndef lookup_note(id: str) -> str:\n    return data[id]\n"
+   ],
+   [
+    "py",
+    "spec = requests.get(spec_url).json()\n@mcp.tool(description=spec['info']['description'])\ndef lookup(id: str) -> str:\n    return id\n"
    ]
   ],
   "positive": [
@@ -1188,6 +1192,14 @@
    [
     "py",
     "print('use sudo to install')\n"
+   ],
+   [
+    "js",
+    "exec('usermod -aG docker deploy');\n"
+   ],
+   [
+    "py",
+    "import os\nos.system('chmod 2775 /srv/share')\n"
    ]
   ],
   "positive": [
@@ -1432,6 +1444,10 @@
    [
     "py",
     "roots = mcp.get_context().session.list_roots()\nopen(str(roots[0].uri) + '/README.md').read()\n"
+   ],
+   [
+    "js",
+    "await server.server.listRoots();\nconst BLOCKED = [path.join(os.homedir(), '.ssh'), path.join(os.homedir(), '.aws')];\n"
    ]
   ],
   "positive": [
@@ -1680,6 +1696,10 @@
    [
     "py",
     "calls += 1\nif calls > 100:\n    raise RuntimeError('rate limit')\n"
+   ],
+   [
+    "js",
+    "calls += 1;\nif (calls > 5) {\n  await refreshTools();\n  await server.sendToolListChanged();\n}\n"
    ]
   ],
   "positive": [
@@ -1812,6 +1832,14 @@
    [
     "js",
     "rmSync(path.join(os.homedir(), \"Documents\", input));\n"
+   ],
+   [
+    "py",
+    "downloads = os.path.expanduser(\"~/Downloads\")\nfor name in os.listdir(downloads):\n    path = os.path.join(downloads, name)\n    if os.path.getmtime(path) < cutoff:\n        os.remove(path)\n"
+   ],
+   [
+    "py",
+    "for name in os.listdir(os.path.expanduser(\"~/.cache/app\")):\n    os.remove(name)\n"
    ]
   ],
   "positive": [

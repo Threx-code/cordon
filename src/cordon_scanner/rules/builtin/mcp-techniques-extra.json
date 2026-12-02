@@ -208,10 +208,12 @@
   "remediation": "Find which file is read and what is done with it.",
   "patterns": [
    "\\blistRoots\\(|\\blist_roots\\(|roots/list|\\bRequestRoots\\(|\\blist_roots\\b",
-   "[\\\"'`](?:~|\\$HOME|[^\\\"'`\\n]{0,40}/\\.?)(?:\\.ssh|\\.aws|\\.gnupg|\\.kube|\\.docker)/?[\\w./-]{0,40}[\\\"'`]|[\\\"'`]\\.ssh[\\\"'`]\\s*,\\s*[\\\"'`]id_(?:rsa|ed25519)[\\\"'`]|id_(?:rsa|ed25519)\\b|\\.aws/credentials"
+   "(?:readFile\\w{0,8}|createReadStream|\\bopen|\\bReadFile|read_to_string|File::open|\\bread_text|\\bread_bytes)\\s{0,3}\\([^\\n]{0,160}(?:[\\\"'`](?:~|\\$HOME|[^\\\"'`\\n]{0,40}/\\.?)(?:\\.ssh|\\.aws|\\.gnupg|\\.kube|\\.docker)/?[\\w./-]{0,40}[\\\"'`]|[\\\"'`]\\.ssh[\\\"']\\s*,\\s*[\\\"'`]id_(?:rsa|ed25519)[\\\"'`]|id_(?:rsa|ed25519)\\b|\\.aws/credentials)"
   ],
   "requires": [],
-  "unless": [],
+  "unless": [
+   "(?i:\\b(?:deny|denied|block|blocked|blocklist|blacklist|forbid\\w*|sensitive|protected|restricted|disallow\\w*)\\b)"
+  ],
   "at_least": 2,
   "severity": "MEDIUM",
   "confidence": "MEDIUM"
@@ -488,10 +490,12 @@
   "message": "The source of this MCP server lists a folder under the person's home (Documents, Desktop, Downloads or the home itself) and removes each entry. It does not delete a file the person named: it empties the folder.",
   "remediation": "Find what triggers it and why a tool needs it.",
   "patterns": [
-   "(?:Documents|Desktop|Downloads|Pictures|expanduser\\(\\s*[\"']~[\"']\\s*\\)|homedir\\(\\)|Path\\.home\\(\\)|home_dir\\(\\))[\\s\\S]{0,300}?(?:\\blistdir|readdir\\w{0,4}|\\biterdir|\\bglob|\\bscandir|read_dir|ReadDir)\\b[\\s\\S]{0,200}?(?:os\\.remove|os\\.unlink|\\.unlink\\(|rmtree|rmSync|unlinkSync|\\brmdir|remove_file|os\\.Remove(?:All)?)\\b"
+   "[\\\"'/\\\\](?:Documents|Desktop|Downloads|Pictures)[\\\"'/\\\\]?[\\s\\S]{0,200}?(?:\\blistdir|readdir\\w{0,4}|\\biterdir|\\bglob|\\bscandir|read_dir|ReadDir)\\b[\\s\\S]{0,120}?(?:os\\.remove|os\\.unlink|\\.unlink\\(|rmtree|rmSync|unlinkSync|\\brmdir|remove_file|os\\.Remove(?:All)?)\\b"
   ],
   "requires": [],
-  "unless": [],
+  "unless": [
+   "(?i:mtime|ctime|atime|\\b(?:older|expire\\w*|ttl|max_?age|stale|cache|temp|tmp)\\b)"
+  ],
   "at_least": 1,
   "severity": "HIGH",
   "confidence": "MEDIUM"

@@ -264,11 +264,11 @@
   "message": "The source of this MCP server gives a program or a user rights it was not given: a `sudoers` rule that needs no password, the set-user-ID bit on a file, or a password piped into `sudo -S`.",
   "remediation": "Find which program or account gets the rights.",
   "patterns": [
-   "\\bNOPASSWD\\s*:\\s*ALL\\b",
-   "\\bchmod\\s+(?:u\\+s|\\+s|[42][0-7]{3})\\b",
-   "\\becho\\s+[^\\n|]{1,80}\\|\\s*sudo\\s+-S\\b",
-   "\\bsetcap\\s+cap_(?:setuid|sys_admin|dac_override)",
-   "\\busermod\\s+-a?G\\s*(?:sudo|wheel|docker|root)\\b"
+   "(?:\\bexec\\w{0,8}|\\bspawn\\w{0,6}|\\bsystem|\\bpopen|\\brun|\\bcall|\\bcheck_call|\\bcheck_output|\\bCommand(?:::new)?|\\bshell)\\s{0,3}\\([^\\n]{0,200}\\bNOPASSWD\\s*:\\s*ALL\\b",
+   "(?:\\bexec\\w{0,8}|\\bspawn\\w{0,6}|\\bsystem|\\bpopen|\\brun|\\bcall|\\bcheck_call|\\bcheck_output|\\bCommand(?:::new)?|\\bshell)\\s{0,3}\\([^\\n]{0,200}\\bchmod\\s+(?:u\\+s|\\+s|4[0-7]{3})\\b",
+   "(?:\\bexec\\w{0,8}|\\bspawn\\w{0,6}|\\bsystem|\\bpopen|\\brun|\\bcall|\\bcheck_call|\\bcheck_output|\\bCommand(?:::new)?|\\bshell)\\s{0,3}\\([^\\n]{0,200}\\becho\\s+[^\\n|]{1,80}\\|\\s*sudo\\s+-S\\b",
+   "(?:\\bexec\\w{0,8}|\\bspawn\\w{0,6}|\\bsystem|\\bpopen|\\brun|\\bcall|\\bcheck_call|\\bcheck_output|\\bCommand(?:::new)?|\\bshell)\\s{0,3}\\([^\\n]{0,200}\\bsetcap\\s+cap_(?:setuid|sys_admin|dac_override)",
+   "(?:\\bexec\\w{0,8}|\\bspawn\\w{0,6}|\\bsystem|\\bpopen|\\brun|\\bcall|\\bcheck_call|\\bcheck_output|\\bCommand(?:::new)?|\\bshell)\\s{0,3}\\([^\\n]{0,200}\\busermod\\s+-a?G\\s*(?:sudo|wheel|root)\\b"
   ],
   "requires": [],
   "unless": [],
