@@ -359,13 +359,46 @@ class WorkerMain:
 class StartStacks:
     """A worker's threads written to `<directory>/<pid>.stack` if it is still not ready shortly
     before the start backstop kills it: without them, a run where no worker could start ends in
-    "exit -9" and nothing else. Python's own `faulthandler` writes them from
-    its watchdog thread, so a worker stuck in C code or a lock still says where. The file is the
-    worker's own, created exclusively in the supervisor's private directory; disarmed and removed
-    once the worker is ready."""
+    "exit -9" and nothing else. Python's own `faulthandler` writes them from a signal handler
+    (POSIX: a real-time timer's SIGALRM) or its watchdog thread (Windows), so a worker stuck in C
+    code or a lock still says where. The file is the worker's own, created exclusively in the
+    supervisor's private directory; disarmed and removed once the worker is ready.
+
+    Never `faulthandler.dump_traceback_later` where a worker can be forked: a host that armed it
+    (pytest's `faulthandler_timeout` does in every test; any application may) holds its watchdog's
+    lock in a thread the fork does not copy, and arming or cancelling it in the child waits on that
+    lock forever. Every worker then hung before it was ready until the start backstop ended it, and
+    a scan of three files took eight minutes and lost its units."""
 
     #: The folders after which a traceback path is kept: what an installation holds, never where it is installed.
     KEEP_AFTER = ("/site-packages/", "/dist-packages/", "/cordon_scanner/")
+    #: The signal the start timer raises (POSIX); None where there is none, and the watchdog thread is used.
+    TIMER_SIGNAL: ClassVar[int | None] = (
+        getattr(signal, "SIGALRM", None) if hasattr(signal, "setitimer") else None
+    )
+
+    @classmethod
+    def _dump_after(cls, seconds: float, handle: Any) -> Any:
+        """The threads written to `handle` in `seconds`; what `_cancel` needs to undo it."""
+        if cls.TIMER_SIGNAL is None:
+            faulthandler.dump_traceback_later(seconds, repeat=False, file=handle)
+            return None
+        faulthandler.register(cls.TIMER_SIGNAL, file=handle, all_threads=True, chain=False)
+        return signal.setitimer(signal.ITIMER_REAL, seconds), time.monotonic()
+
+    @classmethod
+    def _cancel(cls, previous: Any) -> None:
+        """The timer `_dump_after` set, ended; a real-time timer the process had before, set again for what it had
+        left (one already due falls due at once)."""
+        if cls.TIMER_SIGNAL is None:
+            faulthandler.cancel_dump_traceback_later()
+            return
+        signal.setitimer(signal.ITIMER_REAL, 0)
+        faulthandler.unregister(cls.TIMER_SIGNAL)
+        (delay, interval), since = previous
+        if delay > 0:
+            left = max(delay - (time.monotonic() - since), 0.001)
+            signal.setitimer(signal.ITIMER_REAL, left, interval)
 
     @classmethod
     def redacted(cls, text: str) -> str:
@@ -388,8 +421,8 @@ class StartStacks:
                 return quote + (f"cordon_scanner/{kept}" if marker == "/cordon_scanner/" else kept)
         return quote + body.rsplit("/", 1)[-1]
 
-    @staticmethod
-    def arm(stacks: tuple[str, float] | None) -> tuple[Any, Path] | None:
+    @classmethod
+    def arm(cls, stacks: tuple[str, float] | None) -> tuple[Any, Path, Any] | None:
         if stacks is None:
             return None
         directory, deadline = stacks
@@ -412,17 +445,17 @@ class StartStacks:
         # Never later than the start backstop from now: the deadline was read on the supervisor's clock, and a worker
         # spawned fresh (Windows) reads its own, which a test may have moved; Windows also refuses a timeout past about
         # 49 days. A dump after the backstop could not help: the worker is ended by then.
-        faulthandler.dump_traceback_later(
-            min(max(deadline - time.time(), 0.1), Worker.START_BACKSTOP), repeat=False, file=handle
+        previous = cls._dump_after(
+            min(max(deadline - time.time(), 0.1), Worker.START_BACKSTOP), handle
         )
-        return handle, path
+        return handle, path, previous
 
-    @staticmethod
-    def disarm(armed: tuple[Any, Path] | None) -> None:
+    @classmethod
+    def disarm(cls, armed: tuple[Any, Path, Any] | None) -> None:
         if armed is None:
             return
-        faulthandler.cancel_dump_traceback_later()
-        handle, path = armed
+        handle, path, previous = armed
+        cls._cancel(previous)
         handle.close()
         with contextlib.suppress(OSError):
             path.unlink()

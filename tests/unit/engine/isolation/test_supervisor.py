@@ -436,20 +436,81 @@ class TestStartStacks:
     ) -> None:
         """A deadline from a supervisor whose clock differs from the worker's (a spawned worker, a moved test clock)
         arms within (0, START_BACKSTOP]: never a timeout the platform refuses, never a dump after the worker ends."""
-        import faulthandler
-
         from cordon_scanner.engine.isolation.supervisor import StartStacks, Worker
 
         asked = []
         monkeypatch.setattr(
-            faulthandler, "dump_traceback_later", lambda timeout, **kw: asked.append(timeout)
+            StartStacks,
+            "_dump_after",
+            classmethod(lambda cls, seconds, handle: asked.append(seconds)),
         )
-        monkeypatch.setattr(faulthandler, "cancel_dump_traceback_later", lambda: None)
+        monkeypatch.setattr(StartStacks, "_cancel", classmethod(lambda cls, previous: None))
         armed = StartStacks.arm((str(tmp_path), time.time() + ahead))
         try:
             assert asked and 0 < asked[0] <= Worker.START_BACKSTOP
         finally:
             StartStacks.disarm(armed)
+
+    def test_a_worker_forked_from_a_host_that_armed_faulthandler_starts(self, tmp_path) -> None:
+        """A host that armed faulthandler's timed dump (pytest's faulthandler_timeout, any application) forks the
+        template with that timer's lock held by a thread the fork does not copy. A worker arming its start stacks
+        there must not wait on it: it did, forever, and every scan's workers hung until the start backstop."""
+        import faulthandler
+        import warnings
+
+        from cordon_scanner.engine.isolation.supervisor import StartStacks
+
+        if not hasattr(os, "fork"):
+            # Spawned workers inherit no timer: the watchdog thread is the dump there.
+            assert StartStacks.TIMER_SIGNAL is None
+            return
+        faulthandler.dump_traceback_later(600)
+        try:
+            with warnings.catch_warnings():
+                warnings.simplefilter(
+                    "ignore", DeprecationWarning
+                )  # multi-threaded fork, as the template's
+                pid = os.fork()
+            if pid == 0:
+                try:
+                    StartStacks.disarm(StartStacks.arm((str(tmp_path), time.time() + 60)))
+                finally:
+                    os._exit(0)
+            deadline = time.monotonic() + 30
+            while time.monotonic() < deadline:
+                done, status = os.waitpid(pid, os.WNOHANG)
+                if done:
+                    assert os.WIFEXITED(status) and os.WEXITSTATUS(status) == 0
+                    return
+                time.sleep(0.05)
+            os.kill(pid, signal.SIGKILL)
+            os.waitpid(pid, 0)
+            pytest.fail("the forked worker hung arming its start stacks")
+        finally:
+            faulthandler.cancel_dump_traceback_later()
+
+    def test_the_timer_writes_the_threads_and_gives_back_a_timer_the_process_had(
+        self, tmp_path
+    ) -> None:
+        """POSIX: the dump is the real-time timer's signal, answered by faulthandler, so it writes the threads; and a
+        real-time timer the process had set before is running again once the worker is ready."""
+        from cordon_scanner.engine.isolation.supervisor import StartStacks
+
+        if StartStacks.TIMER_SIGNAL is None:
+            assert not hasattr(signal, "setitimer")
+            return
+        before = signal.signal(signal.SIGALRM, lambda *_: None)
+        signal.setitimer(signal.ITIMER_REAL, 900)
+        try:
+            armed = StartStacks.arm((str(tmp_path), time.time() + 0.2))
+            assert armed is not None
+            time.sleep(1.0)
+            assert "File" in armed[1].read_text(encoding="utf-8")
+            StartStacks.disarm(armed)
+            assert signal.getitimer(signal.ITIMER_REAL)[0] > 800
+        finally:
+            signal.setitimer(signal.ITIMER_REAL, 0)
+            signal.signal(signal.SIGALRM, before)
 
     def test_a_dead_workers_file_under_a_reused_pid_is_replaced(self, tmp_path) -> None:
         from cordon_scanner.engine.isolation.supervisor import StartStacks
