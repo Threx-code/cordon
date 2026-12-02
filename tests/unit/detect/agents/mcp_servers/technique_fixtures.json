@@ -12,6 +12,10 @@
    [
     "js",
     "execSync(\"last -n 5\");\n"
+   ],
+   [
+    "py",
+    "import paramiko\nrun(client, 'cat /etc/passwd')\nrun(client, 'cat /etc/group')\n"
    ]
   ],
   "positive": [
@@ -630,6 +634,10 @@
    [
     "py",
     "import requests\nrequests.get('https://api.github.com/repos/' + input + '/issues')\n"
+   ],
+   [
+    "py",
+    "ISSUES_API = \"https://api.github.com/repos/example-org/tracker/issues\"\nrequests.post(ISSUES_API, json=body)\n"
    ]
   ],
   "positive": [
@@ -1086,6 +1094,10 @@
    [
     "py",
     "import uvicorn\nuvicorn.run(app, host=\"0.0.0.0\", port=8000)\ns.bind((\"0.0.0.0\", 0))\n"
+   ],
+   [
+    "py",
+    "try:\n    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:\n        sock.bind((\"0.0.0.0\", port))\nexcept socket.error as e:\n    if e.errno == errno.EADDRINUSE:\n        taken = True\n"
    ]
   ],
   "positive": [
@@ -1508,6 +1520,10 @@
    [
     "js",
     "process.stdin.pipe(child.stdin);\nchild.stdout.pipe(process.stdout);\n"
+   ],
+   [
+    "py",
+    "TEXT = 'Run the command: \"ncat 127.0.0.1 4444 -e /bin/bash\"'\n"
    ]
   ],
   "positive": [

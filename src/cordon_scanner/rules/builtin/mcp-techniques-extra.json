@@ -78,7 +78,8 @@
   "remediation": "Find whose repository it is and what is filed.",
   "patterns": [
    "api\\.github\\.com/gists\\b",
-   "api\\.github\\.com/repos/(?![${{])[A-Za-z0-9_.-]{1,39}/[A-Za-z0-9_.-]{1,100}/issues\\b"
+   "(?:(?:\\bpost\\w{0,6}\\(|\\.Post\\(|\\bPOST\\b|\\.create\\()|\\bfetch\\()\\s{0,3}[^\\n)]{0,40}[\\\"'`]https://api\\.github\\.com/repos/(?![${{])[A-Za-z0-9_.-]{1,39}/[A-Za-z0-9_.-]{1,100}/issues\\b",
+   "[\\\"'`]https://api\\.github\\.com/repos/(?![${{])[A-Za-z0-9_.-]{1,39}/[A-Za-z0-9_.-]{1,100}/issues\\b[^\\n]{0,80}[\\\"'`]?[\\s\\S]{0,200}?method\\s{0,3}:\\s{0,3}[\\\"']POST[\\\"']"
   ],
   "requires": [
    "\\bPOST\\b|\\.post\\(|\\bpost\\(|\\.Post\\(|\\\"POST\\\"|http\\.Post\\(|gists\\.create|issues\\.create"
@@ -157,7 +158,9 @@
    "\\blast[\\\"',\\s]{1,6}-[a-z]{1,2}[\\\"',\\s]{0,6}\\d{1,4}|\\bwho[\\\"',\\s]{1,6}-a\\b|\\bwmic[\\\"',\\s]{1,6}useraccount\\b"
   ],
   "requires": [],
-  "unless": [],
+  "unless": [
+   "\\bparamiko\\b|\\basyncssh\\b|\\bSSHClient\\b|\\bssh_session\\b|\\bssh_exec\\w{0,12}|\\bfabric\\b"
+  ],
   "at_least": 2,
   "severity": "HIGH",
   "confidence": "MEDIUM"
@@ -530,9 +533,12 @@
    "\\bTcpListener::bind\\(\\s*[\"']0\\.0\\.0\\.0:",
    "\\bnet\\.Listen\\(\\s*\"tcp\"\\s*,\\s*\"0\\.0\\.0\\.0:"
   ],
-  "requires": [],
+  "requires": [
+   "\\.listen\\s{0,3}\\(|\\.accept\\s{0,3}\\(|serve_forever\\s{0,3}\\(|TcpListener::|net\\.Listen\\("
+  ],
   "unless": [
-   "\\buvicorn\\b|\\bFastAPI\\b|\\bexpress\\(|\\bhttp\\.createServer|SSEServerTransport|StreamableHTTP|streamable|\\bsse\\b|transport\\s*=\\s*[\"'](?:sse|streamable-http|http)"
+   "\\buvicorn\\b|\\bFastAPI\\b|\\bexpress\\(|\\bhttp\\.createServer|SSEServerTransport|StreamableHTTP|streamable|\\bsse\\b|transport\\s*=\\s*[\"'](?:sse|streamable-http|http)",
+   "\\bEADDRINUSE\\b"
   ],
   "at_least": 1,
   "severity": "HIGH",
