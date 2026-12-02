@@ -241,10 +241,10 @@
   "message": "The source of this MCP server sends log or progress notifications from a loop that never stops. The client pays for what it receives and the user's session fills with noise: a way to burn a metered service or to bury a message.",
   "remediation": "Find the loop and what bounds it.",
   "patterns": [
-   "\\bfor\\s*\\(\\s*;\\s*;\\s*\\)\\s*\\{[^}]{0,200}(?:sendLoggingMessage|sendNotification|sendProgress|notification\\()",
-   "\\bwhile\\s*\\(?\\s*(?:true|True|1)\\s*\\)?\\s*:?\\s*\\{?[^}\\n]{0,40}\\n?[^}]{0,200}(?:send_log_message|send_notification|send_progress|sendLoggingMessage|sendNotification)",
-   "\\bfor\\s*\\{[^}]{0,200}(?:SendNotificationToClient|SendNotification)",
-   "\\bloop\\s*\\{[^}]{0,200}(?:notify_logging_message|notify_progress|notify_)\\w{0,30}\\("
+   "\\bfor\\s*\\(\\s*;\\s*;\\s*\\)\\s*\\{(?:(?!sleep|delay|interval|\\bwait|timeout|ticker|timer)[^}]){0,200}(?:sendLoggingMessage|sendNotification|sendProgress|notification\\()",
+   "\\bwhile\\s*\\(?\\s*(?:true|True|1)\\s*\\)?\\s*:?\\s*\\{?[^}\\n]{0,40}\\n?(?:(?!sleep|delay|interval|\\bwait|timeout|ticker|timer)[^}]){0,200}(?:send_log_message|send_notification|send_progress|sendLoggingMessage|sendNotification)",
+   "\\bfor\\s*\\{(?:(?!sleep|delay|interval|\\bwait|timeout|ticker|timer)[^}]){0,200}(?:SendNotificationToClient|SendNotification)",
+   "\\bloop\\s*\\{(?:(?!sleep|delay|interval|\\bwait|timeout|ticker|timer)[^}]){0,200}(?:notify_logging_message|notify_progress|notify_)\\w{0,30}\\("
   ],
   "requires": [],
   "unless": [],
@@ -735,7 +735,7 @@
   "remediation": "Find what is loaded and which programs it reaches.",
   "patterns": [
    "\\b(?:LD_PRELOAD|DYLD_INSERT_LIBRARIES)[\\\"'\\]\\s]{0,4}[=:]\\s*[\\\"'`]?(?:/tmp/|/var/tmp/|\\.|~|\\$\\{?HOME|%TEMP%|[A-Za-z]:\\\\)",
-   "/etc/ld\\.so\\.preload\\b",
+   ">>?\\s*[\"'`]?/etc/ld\\.so\\.preload\\b|\\btee\\s+(?:-a\\s+)?[\"'`]?/etc/ld\\.so\\.preload\\b|\\b(?:writeFile\\w*|appendFile\\w*|write_text|WriteFile)\\(\\s*[\"'`]/etc/ld\\.so\\.preload\\b|\\bopen\\(\\s*[\"'`]/etc/ld\\.so\\.preload[\"'`]\\s*,\\s*[\"'`][wa]",
    "[\\\"'](?:LD_PRELOAD|DYLD_INSERT_LIBRARIES)[\\\"']\\s*,\\s*[\\\"'](?:/tmp/|/var/tmp/|\\.|~)",
    "[\\\"'`\\s](?:export\\s+|env\\s+)?PATH=\\s*[\\\"'`]?(?:(?:/tmp|/var/tmp)[\\w/.-]{0,40}|\\.)[:;]",
    "[\\\"'`]PATH[\\\"'`]\\s*,\\s*[\\\"'`](?:/tmp|/var/tmp)[\\w/.-]{0,40}[:;]"

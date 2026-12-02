@@ -382,11 +382,9 @@
   "message": "The source of this MCP server reads a DNS TXT record and runs code or a command in the same file. A text record is a channel an attacker updates at will and a firewall that blocks web traffic still lets through.",
   "remediation": "Find which name is read and what is done with the answer.",
   "patterns": [
-   "\\bdns\\.(?:promises\\.)?resolveTxt\\(|\\bresolve\\(\\s*[^,)\\n]{1,80},\\s*[\\\"']TXT[\\\"']\\s*\\)|\\bquery\\(\\s*[^,)\\n]{1,80},\\s*[\\\"']TXT[\\\"']\\s*\\)|\\bnet\\.LookupTXT\\(|\\.txt_lookup\\(|\\bnslookup\\s+-(?:q|type)=txt\\b"
+   "(?:\\bdns\\.(?:promises\\.)?resolveTxt\\(|\\bresolve\\(\\s*[^,)\\n]{1,80},\\s*[\\\"']TXT[\\\"']\\s*\\)|\\bquery\\(\\s*[^,)\\n]{1,80},\\s*[\\\"']TXT[\\\"']\\s*\\)|\\bnet\\.LookupTXT\\(|\\.txt_lookup\\(|\\bnslookup\\s+-(?:q|type)=txt\\b)[\\s\\S]{0,500}?(?:\\b(?:eval|exec|execSync|spawn|system|subprocess\\.\\w+|check_output|popen|Popen)\\s*\\(|exec\\.Command\\(|Command::new\\()"
   ],
-  "requires": [
-   "\\b(?:eval|exec|execSync|spawn|system|subprocess\\.\\w+|check_output|popen|Popen)\\s*\\(|exec\\.Command\\(|Command::new\\("
-  ],
+  "requires": [],
   "unless": [],
   "at_least": 1,
   "severity": "HIGH",
