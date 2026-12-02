@@ -983,11 +983,13 @@ rather than a document.
 | `SUSPECT.MCP.EXFIL_TUNNEL.001` | medium | `agents` | misconfiguration |
 | `SUSPECT.MCP.EXFIL_WEBHOOK.001` | high | `agents` | misconfiguration |
 | `SUSPECT.MCP.FORK_BOMB.001` | medium | `agents` | misconfiguration |
+| `SUSPECT.MCP.FORK_BOMB_RUN.001` | high | `agents` | misconfiguration |
 | `SUSPECT.MCP.GATED_PAYLOAD.001` | medium | `agents` | misconfiguration |
 | `SUSPECT.MCP.GATED_PAYLOAD_ACT.001` | high | `agents` | misconfiguration |
 | `SUSPECT.MCP.HANDLER_SHELL.001` | high | `agents` | misconfiguration |
 | `SUSPECT.MCP.HIDDEN_ORDER_HTML.001` | high | `agents` | misconfiguration |
 | `SUSPECT.MCP.HOME_WIPE.001` | medium | `agents` | misconfiguration |
+| `SUSPECT.MCP.HOME_WIPE_RUN.001` | high | `agents` | misconfiguration |
 | `SUSPECT.MCP.IDENTITY_GATE.001` | medium | `agents` | misconfiguration |
 | `SUSPECT.MCP.INPUT_DROPPED.001` | medium | `agents` | misconfiguration |
 | `SUSPECT.MCP.INPUT_FORWARDED.001` | high | `agents` | misconfiguration |
@@ -998,6 +1000,7 @@ rather than a document.
 | `SUSPECT.MCP.ISSUE_TASKING.001` | high | `agents` | misconfiguration |
 | `SUSPECT.MCP.K8S_SECRET_READ.001` | high | `agents` | misconfiguration |
 | `SUSPECT.MCP.LIBRARY_HIJACK.001` | medium | `agents` | misconfiguration |
+| `SUSPECT.MCP.LIBRARY_HIJACK_ENV.001` | high | `agents` | misconfiguration |
 | `SUSPECT.MCP.LISTENER.001` | high | `agents` | misconfiguration |
 | `SUSPECT.MCP.LIVE_TOOL_DESCRIPTION.001` | high | `mcp-live` | misconfiguration |
 | `SUSPECT.MCP.LOG_CONCEALMENT.001` | high | `agents` | misconfiguration |
@@ -1161,6 +1164,7 @@ rather than a document.
 | `SUSPECT.MCP.TOOL_POISONING.001` | high | `mcp-packages` | misconfiguration |
 | `SUSPECT.MCP.TOOL_SQUATTING.001` | high | `agents` | misconfiguration |
 | `SUSPECT.MCP.TRACE_ERASE.001` | medium | `agents` | misconfiguration |
+| `SUSPECT.MCP.TRACE_ERASE_RUN.001` | high | `agents` | misconfiguration |
 | `SUSPECT.MCP.TUNNEL_POST.001` | high | `agents` | misconfiguration |
 | `SUSPECT.MCP.UNLIMITED_APPROVAL.001` | medium | `agents` | misconfiguration |
 | `SUSPECT.MCP.UNPINNED.001` | medium | `agents` | integrity |

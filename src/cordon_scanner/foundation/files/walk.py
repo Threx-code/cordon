@@ -562,7 +562,7 @@ class Walker:
 
     #: Install hooks a package runs when it is installed, and what a script may name as the file it runs.
     _HOOKS: ClassVar[tuple[str, ...]] = ("preinstall", "install", "postinstall")
-    _SCRIPT_FILE = re.compile(r"(?:^|[\s;&|])(?:node|sh|bash|python3?)\s+(?:--?\S+\s+)*(\.?/?[\w@./-]{1,120}\.(?:c?js|mjs|sh|py))\b")
+    _SCRIPT_FILE = re.compile(r"(?:^|[\s;&|])(?:node|sh|bash|python3?)(?:[ \t]+-[\w=.-]{1,60}){0,3}[ \t]+(\.?/?[\w@./-]{1,120}\.(?:c?js|mjs|sh|py))\b")
     MAX_VENDORED_PACKAGES = 20_000
     MAX_VENDORED_MANIFEST = 262_144
 

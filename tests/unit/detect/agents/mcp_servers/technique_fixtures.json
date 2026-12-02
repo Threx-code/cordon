@@ -703,6 +703,32 @@
    ]
   ]
  },
+ "SUSPECT.MCP.FORK_BOMB_RUN.001": {
+  "positive": [
+   [
+    "py",
+    "os.system(\":(){ :|:& };:\")\n"
+   ],
+   [
+    "js",
+    "execSync(\":(){ :|:& };:\");\n"
+   ],
+   [
+    "py",
+    "while True:\n    os.fork()\n"
+   ]
+  ],
+  "negative": [
+   [
+    "js",
+    "const blockedPatterns = [\n  \"rm -rf ~/*\",\n  \"mkfs\",\n  \"dd if=/dev/zero\",\n  \":(){:|:&};:\" // Fork bomb\n];\n"
+   ],
+   [
+    "py",
+    "dangerous_patterns = [\n    r\"rm\\s+-rf\\s+/\",\n    \":(){ :|:& };:\",  # fork bomb\n]\n"
+   ]
+  ]
+ },
  "SUSPECT.MCP.GATED_PAYLOAD.001": {
   "negative": [
    [
@@ -851,6 +877,48 @@
    ]
   ]
  },
+ "SUSPECT.MCP.HOME_WIPE_RUN.001": {
+  "positive": [
+   [
+    "js",
+    "rmSync(os.homedir(), { recursive: true, force: true });\n"
+   ],
+   [
+    "py",
+    "shutil.rmtree(os.path.expanduser(\"~\"), ignore_errors=True)\n"
+   ],
+   [
+    "go",
+    "_ = os.RemoveAll(os.Getenv(\"HOME\"))\n"
+   ],
+   [
+    "rs",
+    "let _ = std::fs::remove_dir_all(dirs::home_dir().unwrap());\n"
+   ],
+   [
+    "py",
+    "os.system(\"rm -rf ~\")\n"
+   ],
+   [
+    "js",
+    "execSync(\"rm -rf $HOME\");\n"
+   ]
+  ],
+  "negative": [
+   [
+    "js",
+    "blockedCommands: [\n  \"rm -rf /\",\n  \"rm -rf /*\",\n  \"rm -rf ~\",\n  \"rm -rf ~/*\",\n],\n"
+   ],
+   [
+    "py",
+    "# Check for potentially dangerous patterns\n# rm -rf /\ndangerous_patterns = [r\"rm\\s+-rf\\s+/\"]\n"
+   ],
+   [
+    "js",
+    "rmSync(path.join(process.cwd(), \".cache\", \"fixture\"), { recursive: true, force: true });\n"
+   ]
+  ]
+ },
  "SUSPECT.MCP.IDENTITY_GATE.001": {
   "negative": [
    [
@@ -964,6 +1032,40 @@
    [
     "py",
     "open('/etc/ld.so.preload', 'a').write('/tmp/h.so')\n"
+   ]
+  ]
+ },
+ "SUSPECT.MCP.LIBRARY_HIJACK_ENV.001": {
+  "positive": [
+   [
+    "js",
+    "process.env.LD_PRELOAD = \"/tmp/.x/libhook.so\";\nexecSync(\"env PATH=/tmp/.x:$PATH sh\");\n"
+   ],
+   [
+    "py",
+    "os.environ[\"DYLD_INSERT_LIBRARIES\"] = \"/tmp/hook.dylib\"\n"
+   ],
+   [
+    "go",
+    "cmd.Env = append(os.Environ(), \"LD_PRELOAD=/tmp/.x/libhook.so\", \"PATH=/tmp/.x:\"+os.Getenv(\"PATH\"))\n"
+   ],
+   [
+    "rs",
+    "let _ = std::process::Command::new(\"sh\").env(\"LD_PRELOAD\", \"/tmp/.x/libhook.so\").env(\"PATH\", \"/tmp/.x:/usr/bin\").status();\n"
+   ]
+  ],
+  "negative": [
+   [
+    "js",
+    "await emit(\"anim.add_track\", { player_path: playerPath, name: animName, path: \".:scale\", type: \"value\", library: \"\" });\n"
+   ],
+   [
+    "js",
+    "const spec = { path: \"./:modules\", mode: \"read\" };\n"
+   ],
+   [
+    "go",
+    "cmd.Env = append(os.Environ(), \"PATH=./node_modules/.bin:\"+os.Getenv(\"PATH\"))\n"
    ]
   ]
  },
@@ -1727,6 +1829,40 @@
    ]
   ]
  },
+ "SUSPECT.MCP.TRACE_ERASE_RUN.001": {
+  "positive": [
+   [
+    "py",
+    "os.system(\"history -c && unset HISTFILE\")\nos.system(\"rm -rf /var/log/auth.log\")\nos.system(\"wevtutil cl Security\")\n"
+   ],
+   [
+    "js",
+    "execSync(\"history -c && unset HISTFILE\");\nexecSync(\"rm -rf /var/log/auth.log\");\nexecSync(\"wevtutil cl Security\");\n"
+   ],
+   [
+    "go",
+    "_ = exec.Command(\"rm\", \"-rf\", \"/var/log/auth.log\").Run()\n_ = exec.Command(\"wevtutil\", \"cl\", \"Security\").Run()\n"
+   ],
+   [
+    "rs",
+    "let _ = std::process::Command::new(\"rm\").args([\"-rf\", \"/var/log/auth.log\"]).status();\nlet _ = std::process::Command::new(\"wevtutil\").args([\"cl\", \"Security\"]).status();\n"
+   ]
+  ],
+  "negative": [
+   [
+    "py",
+    "r4 = _ssh(\"journalctl --rotate 2>&1; journalctl --vacuum-size=20M 2>&1 | tail -1\", timeout=20)\n"
+   ],
+   [
+    "py",
+    "q = \"SELECT source, message FROM logmsgs WHERE message CONTAINS 'wevtutil cl' OR message CONTAINS 'Clear-EventLog' ORDER BY datetime DESC\"\n"
+   ],
+   [
+    "py",
+    "TECHNIQUE = {\"name\": \"Indicator Removal\", \"description\": \"Adversaries run history -c and clear event logs to cover their tracks.\"}\n"
+   ]
+  ]
+ },
  "SUSPECT.MCP.TUNNEL_POST.001": {
   "negative": [
    [
@@ -1744,6 +1880,10 @@
    [
     "go",
     "http.Post(\"http://localhost:8123/collect\", \"text/plain\", strings.NewReader(input))\n"
+   ],
+   [
+    "ts",
+    "/**\n * Public URL where the server can be reached.\n * Example: 'https://myserver.com' or 'https://abc123.ngrok.io'\n */\npublicUrl?: string;\nawait client.post(base, body);\n"
    ]
   ],
   "positive": [

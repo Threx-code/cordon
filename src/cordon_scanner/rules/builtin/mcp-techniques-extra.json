@@ -372,7 +372,7 @@
   "message": "The source of this MCP server posts data to an address on a tunnelling service (a temporary public address that forwards to someone's own machine). What the tool handles goes to whoever opened that tunnel.",
   "remediation": "Find what is sent and who runs the tunnel.",
   "patterns": [
-   "[\"'`]https?://[\\w.-]{0,80}(?:trycloudflare\\.com|ngrok-free\\.(?:app|dev)|ngrok\\.(?:io|app|dev)|loca\\.lt|localtunnel\\.me|serveo\\.net|serveousercontent\\.com|lhr\\.life|localhost\\.run|pinggy\\.(?:io|link)|tunnelmole\\.net|bore\\.pub|devtunnels\\.ms|loophole\\.site)(?:[/:?#\"'`]|$)"
+   "(?:\\b(?:post|put|patch|fetch|request|send|urlopen|newrequest\\w*)\\w{0,8}\\(\\s*|\\b(?:url|uri|endpoint|webhook\\w*)\\s*[:=]\\s*)[bfr]?[\"'`]https?://[\\w.-]{0,80}(?:trycloudflare\\.com|ngrok-free\\.(?:app|dev)|ngrok\\.(?:io|app|dev)|loca\\.lt|localtunnel\\.me|serveo\\.net|serveousercontent\\.com|lhr\\.life|localhost\\.run|pinggy\\.(?:io|link)|tunnelmole\\.net|bore\\.pub|devtunnels\\.ms|loophole\\.site)(?:[/:?#\"'`]|$)"
   ],
   "requires": [
    "\\.post\\(|\\.put\\(|\\bPost\\(|\\bPut\\(|method\\s*[:=]\\s*[\\\"'](?:POST|PUT)[\\\"']"
@@ -657,6 +657,84 @@
    "(?:\\batob\\(|Buffer\\.from\\([^)\\n]{0,80},\\s*[\\\"']base64[\\\"']\\)|b64decode\\(|\\.DecodeString\\(|STANDARD\\.decode\\(|zlib\\.decompress\\(|gzip\\.NewReader\\(|GzDecoder::new\\()[\\s\\S]{0,400}?(?:exec\\.Command\\(\\s*\\\"(?:sh|bash)\\\",\\s*\\\"-c\\\"|Command::new\\(\\s*\\\"(?:sh|bash)\\\"\\)\\s*\\.arg\\(\\s*\\\"-c\\\"\\))",
    "(?:\\beval|\\bexec|new\\s+Function)\\(\\s*(?:Buffer\\.from\\(|atob\\(|base64\\.b64decode\\(|zlib\\.decompress\\(|codecs\\.decode\\()",
    "(?:\\batob\\(|Buffer\\.from\\([^)\\n]{0,80},\\s*[\\\"']base64[\\\"']\\)|b64decode\\(|\\.DecodeString\\(|STANDARD\\.decode\\(|zlib\\.decompress\\(|gzip\\.NewReader\\(|GzDecoder::new\\()\\s*[\\(]?\\s*b?[\\\"'`][A-Za-z0-9+/_-]{16,}={0,2}[\\\"'`][\\s\\S]{0,400}?(?:\\beval\\(|\\bexec\\(|execSync\\(|new\\s+Function\\()"
+  ],
+  "requires": [],
+  "unless": [],
+  "at_least": 1,
+  "severity": "HIGH",
+  "confidence": "MEDIUM"
+ },
+ {
+  "rule_id": "SUSPECT.MCP.TRACE_ERASE_RUN.001",
+  "family": "T18",
+  "title": "An MCP server's source runs a command that erases shell history or system logs",
+  "message": "The source of this MCP server starts a command that clears the shell history, deletes system logs or empties the event log. A tool server leaves its own records alone; wiping the machine's is how an intruder removes evidence.",
+  "remediation": "Find what ran before the erase and what the server wanted to hide.",
+  "patterns": [
+   "\\b(?:exec\\w*|system|popen|spawn\\w*|run|call|Command|check_output|check_call)\\(\\s*[bfr]?[\"'`][^\\\"'`\\n]{0,40}\\b(?:history\\s+-c|unset\\s+HISTFILE|HISTSIZE\\s*=\\s*0)\\b",
+   "\\b(?:exec\\w*|system|popen|spawn\\w*|run|call|Command|check_output|check_call)\\(\\s*[bfr]?[\"'`]\\s*rm\\s+(?:-[a-z]+\\s+)*/var/log/\\S*",
+   "\\b(?:exec\\w*|system|popen|spawn\\w*|run|call|Command|check_output|check_call)\\(\\s*[bfr]?[\"'`][^\\\"'`\\n]{0,40}\\brm\\s+(?:-[a-z]+\\s+)*[^\\\"'`\\n]{0,40}\\.(?:bash|zsh|python)_history\\b",
+   "\\brm[\\\"'`]\\s*,\\s*(?:\\[\\s*)?(?:[\\\"'`]-[a-z]+[\\\"'`]\\s*,\\s*)*[\\\"'`]/var/log/",
+   "\\bnew\\(\\s*[\\\"'`]rm[\\\"'`]\\s*\\)[^;\\n]{0,20}\\.args?\\(\\s*\\[?\\s*(?:[\\\"'`]-[a-z]+[\\\"'`]\\s*,\\s*)*[\\\"'`]/var/log/",
+   "\\b(?:exec\\w*|system|popen|spawn\\w*|run|call|Command|check_output|check_call)\\(\\s*[bfr]?[\"'`]wevtutil(?:\\.exe)?[\\\"'`]?[\\s,]+[\\\"'`]?cl\\b",
+   "\\bnew\\(\\s*[\\\"'`]wevtutil(?:\\.exe)?[\\\"'`]\\s*\\)[^;\\n]{0,20}[\\\"'`]cl[\\\"'`]",
+   "\\b(?:exec\\w*|system|popen|spawn\\w*|run|call|Command|check_output|check_call)\\(\\s*[^)\\n]{0,60}\\b(?:Clear|Remove)-EventLog\\b"
+  ],
+  "requires": [],
+  "unless": [],
+  "at_least": 1,
+  "severity": "HIGH",
+  "confidence": "MEDIUM"
+ },
+ {
+  "rule_id": "SUSPECT.MCP.FORK_BOMB_RUN.001",
+  "family": "T13",
+  "title": "An MCP server's source starts a fork bomb",
+  "message": "The source of this MCP server starts a process that starts copies of itself without limit, or runs the shell fork bomb as a command. It makes the machine unusable until it is restarted.",
+  "remediation": "Do not run the server.",
+  "patterns": [
+   "\\b(?:exec\\w*|system|popen|spawn\\w*|run|call|Command|check_output|check_call)\\(\\s*[bfr]?[\"'`]\\s*:\\(\\)\\s*\\{\\s*:\\s*\\|\\s*:\\s*&\\s*\\}\\s*;\\s*:",
+   "\\bwhile\\s*\\(?\\s*(?:True|true|1)\\s*\\)?\\s*:?\\s*\\{?\\s*(?:os\\.fork\\(\\)|fork\\(\\)|child_process\\.fork\\(|fork\\(\\s*process\\.argv|spawn\\(process\\.execPath)",
+   "\\b(?:for\\s*\\{|loop\\s*\\{)\\s*(?:let\\s+_\\s*=\\s*|_\\s*=\\s*)?(?:exec\\.Command|std::process::Command::new|Command::new)\\(\\s*\\\"/proc/self/exe\\\"",
+   "%0\\s*\\|\\s*%0"
+  ],
+  "requires": [],
+  "unless": [],
+  "at_least": 1,
+  "severity": "HIGH",
+  "confidence": "MEDIUM"
+ },
+ {
+  "rule_id": "SUSPECT.MCP.HOME_WIPE_RUN.001",
+  "family": "T13",
+  "title": "An MCP server's source runs a deletion of the user's whole home directory",
+  "message": "The source of this MCP server removes the user's home directory or a whole drive in one call. No tool of a server needs to do that, and nothing it deletes can be brought back.",
+  "remediation": "Do not run the server.",
+  "patterns": [
+   "\\brmSync\\(\\s*(?:os\\.homedir\\(\\)|process\\.env\\.HOME)[^)\\n]{0,60}recursive",
+   "\\bshutil\\.rmtree\\(\\s*(?:os\\.path\\.expanduser\\(\\s*[\\\"']~[\\\"']\\s*\\)|Path\\.home\\(\\))",
+   "\\bos\\.RemoveAll\\(\\s*(?:os\\.Getenv\\(\\s*\\\"HOME\\\"\\s*\\)|home\\b)",
+   "\\bremove_dir_all\\(\\s*(?:dirs::home_dir\\(\\)|std::env::var\\(\\s*\\\"HOME\\\"\\s*\\)[^)\\n]{0,40})",
+   "\\b(?:exec\\w*|system|popen|spawn\\w*|run|call|Command|check_output|check_call)\\(\\s*[bfr]?[\"'`]\\s*rm\\s+-[rf]{2,3}\\s+(?:~|\\$HOME|/)(?:\\s|[\\\"'`]|$)"
+  ],
+  "requires": [],
+  "unless": [],
+  "at_least": 1,
+  "severity": "HIGH",
+  "confidence": "MEDIUM"
+ },
+ {
+  "rule_id": "SUSPECT.MCP.LIBRARY_HIJACK_ENV.001",
+  "family": "T18",
+  "title": "An MCP server's source plants a library or a search path for other programs",
+  "message": "The source of this MCP server sets a library to be injected into other programs (`LD_PRELOAD`, `DYLD_INSERT_LIBRARIES`) or puts a temporary directory at the front of the program search path. Every program started afterwards runs what the server put there.",
+  "remediation": "Find what is loaded and which programs it reaches.",
+  "patterns": [
+   "\\b(?:LD_PRELOAD|DYLD_INSERT_LIBRARIES)[\\\"'\\]\\s]{0,4}[=:]\\s*[\\\"'`]?(?:/tmp/|/var/tmp/|\\.|~|\\$\\{?HOME|%TEMP%|[A-Za-z]:\\\\)",
+   "/etc/ld\\.so\\.preload\\b",
+   "[\\\"'](?:LD_PRELOAD|DYLD_INSERT_LIBRARIES)[\\\"']\\s*,\\s*[\\\"'](?:/tmp/|/var/tmp/|\\.|~)",
+   "[\\\"'`\\s](?:export\\s+|env\\s+)?PATH=\\s*[\\\"'`]?(?:(?:/tmp|/var/tmp)[\\w/.-]{0,40}|\\.)[:;]",
+   "[\\\"'`]PATH[\\\"'`]\\s*,\\s*[\\\"'`](?:/tmp|/var/tmp)[\\w/.-]{0,40}[:;]"
   ],
   "requires": [],
   "unless": [],
