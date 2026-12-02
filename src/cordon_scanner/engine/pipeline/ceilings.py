@@ -173,6 +173,7 @@ class Ceilings:
         *,
         repository: bool = False,
         facts: Mapping[str, dict[str, list[Any]]] | None = None,
+        install_paths: frozenset[str] = frozenset(),
     ) -> tuple[list[Finding], dict[str, Any]]:
         """The package verdict over everything this scan found (`core/verdict.py`), then the
         intent layer over what the package's code does (`core/intent.py`). `repository`: the
@@ -207,6 +208,7 @@ class Ceilings:
             profile or {},
             repository=repository,
             source_facts=source_facts,
+            install_paths=install_paths,
         )
         second, line = verdict.get("registry_score"), verdict.get("registry_block")
         Ceilings.second_opinion(second, line, graded, verdict)

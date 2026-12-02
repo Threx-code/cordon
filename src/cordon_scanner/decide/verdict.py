@@ -391,6 +391,10 @@ class Verdict:
     #: publisher changed or it lost provenance is read from the registry's history, and a hijacked
     #: release of a well-known package is exactly one whose content looks ordinary.
     STANDS: ClassVar[frozenset[str]] = frozenset({"SUSPECT.RELEASE.TAKEOVER_HOLD.001"})
+    #: Findings the verdict never lowers where the file they are in runs at install time: a credential sent out by
+    #: an install hook is the attack itself, and nothing else in the package can excuse it. Elsewhere in a package the
+    #: rule is graded by the model as before (it fires on units the benign corpus holds, none of them in an install hook).
+    STANDS_AT_INSTALL: ClassVar[frozenset[str]] = frozenset({"MALWARE.EXFIL.001"})
 
     @staticmethod
     def _lowers(
@@ -405,6 +409,7 @@ class Verdict:
         floor: frozenset[str],
         keep: frozenset[str],
         repository: bool = False,
+        installed: bool = False,
     ) -> bool:
         """Whether the package verdict lowers this finding below the gate. The one lowering
         decision the scanner (`decide`) and the trainer (`bench/model/verdict_train.py`) both make,
@@ -418,6 +423,8 @@ class Verdict:
         if repository and category is Category.MALICIOUS:
             return False
         if rule_id in keep or rule_id in Verdict.STANDS or not VerdictFeatures.is_code(rule_id):
+            return False
+        if installed and rule_id in Verdict.STANDS_AT_INSTALL:
             return False
         if rule_id in floor and confidence in Verdict.FLOOR_CONFIDENCE:
             return False
@@ -433,6 +440,7 @@ class Verdict:
         *,
         repository: bool = False,
         source_facts: Sequence[tuple[str, frozenset[str], frozenset[str]]] | None = None,
+        install_paths: frozenset[str] = frozenset(),
     ) -> tuple[list[Finding], dict[str, Any]]:
         """Findings re-graded by the package verdict, and the verdict to report.
 
@@ -506,13 +514,11 @@ class Verdict:
         # `mcp`). Every other area -- `skill`, `package` and the fallback included -- is add-only: it
         # may add a block, never lift one (review 98, the G7 actions regression came from lifting an
         # untrained `package` row). An older model without the allowlist keeps the former denylist.
-        liftable = Verdict.liftable(model, area)
-        floor = frozenset(model["floor"])
-        keep = frozenset(model.get("keep", ()))
         out: list[Finding] = []
         Verdict._graded_findings(
-            findings, score, block, liftable, floor, keep, area, out, repository=repository
-        )
+            findings, score, block, Verdict.liftable(model, area), frozenset(model["floor"]),
+            frozenset(model.get("keep", ())), area, out, repository=repository, install_paths=install_paths,
+        )  # fmt: skip
         return out, summary
 
     @staticmethod
@@ -626,6 +632,7 @@ class Verdict:
         out: list[Finding],
         *,
         repository: bool = False,
+        install_paths: frozenset[str] = frozenset(),
     ) -> None:
         """The findings that decide the verdict, each with what it contributes."""
         for finding in findings:
@@ -640,6 +647,7 @@ class Verdict:
                 floor=floor,
                 keep=keep,
                 repository=repository,
+                installed=finding.location.path in install_paths,
             ):
                 finding = replace(
                     finding,

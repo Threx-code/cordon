@@ -100,12 +100,9 @@ class TestWalletSecretThroughHelper:
 
 
 class TestCaseVariantHook:
-    @pytest.mark.xfail(
-        strict=True, reason="held as a warning by the package verdict (measured 2 Nov)"
-    )
     def test_a_postinstall_spelled_in_another_case_as_the_user_sees_it(self, tmp_path) -> None:
-        """With the verdict on: a token sent out by a `postInstall` on this minimal fixture ends below
-        HIGH (measured 2 Nov). Strict, so lifting it fails here and the mark comes off."""
+        """With the verdict on: a token sent out by a `postInstall` still blocks, because the credential send
+        that an install hook runs is never held as a warning by the package verdict."""
         self.test_a_postinstall_spelled_in_another_case_is_install_code(tmp_path, None)
 
     def test_a_postinstall_spelled_in_another_case_is_install_code(

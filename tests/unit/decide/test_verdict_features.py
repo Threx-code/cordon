@@ -491,6 +491,42 @@ class TestLowers:
             keep=frozenset(),
         )
 
+    #: What the call takes besides the rule: a trained area below the line, no floor, nothing kept.
+    BELOW_THE_LINE = {"score": 0.1, "block": 0.9, "liftable": True, "floor": frozenset(), "keep": frozenset()}
+
+    def test_a_credential_send_in_an_install_hook_is_not_lowered(self) -> None:
+        assert not Verdict._lowers(
+            "MALWARE.EXFIL.001",
+            Severity.CRITICAL,
+            Confidence.HIGH,
+            Category.MALICIOUS,
+            installed=True,
+            **self.BELOW_THE_LINE,
+        )
+
+    def test_the_same_rule_anywhere_else_in_a_package_is_lowered_as_before(self) -> None:
+        assert Verdict._lowers(
+            "MALWARE.EXFIL.001",
+            Severity.CRITICAL,
+            Confidence.HIGH,
+            Category.MALICIOUS,
+            installed=False,
+            **self.BELOW_THE_LINE,
+        )
+
+    def test_install_time_alone_protects_no_other_rule(self) -> None:
+        assert Verdict._lowers(
+            "SUSPECT.DROPPER.001",
+            Severity.HIGH,
+            Confidence.HIGH,
+            Category.SUSPICIOUS,
+            installed=True,
+            **self.BELOW_THE_LINE,
+        )
+
+    def test_the_rules_protected_at_install_are_exactly_these(self) -> None:
+        assert Verdict.STANDS_AT_INSTALL == frozenset({"MALWARE.EXFIL.001"})
+
 
 class TestTheVerdictModelShips:
     """The verdict model ships with the scanner: without it every verdict line is silently off,
