@@ -904,7 +904,7 @@ The source Cordon reads inside any of those projects: 39 languages, each identif
 | Groovy | `Jenkinsfile`, `build.gradle` | 12 |
 | Haskell | `*.hs`, `*.lhs` | 8 |
 | Java | `*.java` | 13 |
-| JavaScript | `*.cjs`, `*.js`, `*.jsx`, `*.mjs` | 36 |
+| JavaScript | `*.cjs`, `*.js`, `*.jsx`, `*.mjs` | 34 |
 | JSON | `*.json` | 0 |
 | Julia | `*.jl` | 8 |
 | Kotlin | `*.kt`, `*.kts`, `build.gradle.kts` | 21 |
@@ -926,7 +926,7 @@ The source Cordon reads inside any of those projects: 39 languages, each identif
 | SQL | `*.sql` | 0 |
 | Swift | `*.swift`, `Package.swift` | 9 |
 | TOML | `*.toml` | 0 |
-| TypeScript | `*.cts`, `*.mts`, `*.ts`, `*.tsx` | 36 |
+| TypeScript | `*.cts`, `*.mts`, `*.ts`, `*.tsx` | 34 |
 | XML | `*.csproj`, `*.fsproj`, `*.props`, `*.targets`, `*.vbproj`, `*.xml` | 11 |
 | YAML | `*.yaml`, `*.yml` | 0 |
 | Zig | `*.zig`, `build.zig` | 7 |
