@@ -1302,6 +1302,10 @@
    [
     "py",
     "import os\nos.system('chmod 2775 /srv/share')\n"
+   ],
+   [
+    "py",
+    "\"\"\"Without a way to push bytes into the job's stdin the caller would have to\npre-bake the input into the command (``echo pw | sudo -S ...``), which leaks it.\n\"\"\"\n"
    ]
   ],
   "positive": [
