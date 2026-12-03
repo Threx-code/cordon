@@ -22,6 +22,7 @@ import re
 from collections.abc import Sequence
 from typing import TYPE_CHECKING, Any, ClassVar
 
+from cordon_scanner.ecosystems.archive_shapes import SwiftArchive
 from cordon_scanner.ecosystems.base import (
     BaseEcosystem,
     DeclaredDependency,
@@ -29,6 +30,9 @@ from cordon_scanner.ecosystems.base import (
     LockGraph,
     Manifest,
 )
+from cordon_scanner.ecosystems.install_marks import NoConsumerHooks, NoPrivateMark
+from cordon_scanner.ecosystems.launchers import Launcher
+from cordon_scanner.ecosystems.own_names import OwnName
 from cordon_scanner.foundation.models import Hook, Scope
 
 if TYPE_CHECKING:
@@ -134,10 +138,19 @@ class SwiftManifest:
             return found.group(1)
         return "*"
 
+    #: The tools version SwiftPM assumes for a manifest with no `// swift-tools-version:` line.
+    LEGACY_TOOLS: ClassVar[str] = "3.1"
+
     @staticmethod
     def parse(content: FileContent, ecosystem: str) -> Manifest:
-        tools = re.match(r"\s*//\s*swift-tools-version\s*:\s*([\d.]+)", content.text)
-        if tools is None:
+        found = re.match(r"\s*//\s*swift-tools-version\s*:\s*([\d.]+)", content.text)
+        if found is not None:
+            tools = found.group(1)
+        elif re.search(r"(?m)^\s*import\s+PackageDescription\b", content.text):
+            # A manifest from before Swift 4 has no tools-version line; SwiftPM reads it as tools
+            # version 3.1 (its documented default), so it is a Package.swift, read as one.
+            tools = SwiftManifest.LEGACY_TOOLS
+        else:
             return BaseEcosystem._err(
                 content, ecosystem, "no `// swift-tools-version:` line: not a Package.swift"
             )
@@ -194,7 +207,7 @@ class SwiftManifest:
         declared.append(
             DeclaredDependency(
                 name="swift",
-                spec=f">= {tools.group(1)}",
+                spec=f">= {tools}",
                 scope=Scope.PLATFORM,
                 field_name="swift-tools-version",
             )
@@ -337,11 +350,28 @@ class SwiftResolved:
 
 class SwiftEcosystem(BaseEcosystem):
     id = "swift"
+    consumer_hooks = NoConsumerHooks(
+        "Package.swift is Swift code and plugins are targets, not command strings in a manifest field"
+    )
+    private_mark = NoPrivateMark(
+        "a Swift package is published by pushing a git tag; Package.swift has no field that marks it unpublishable"
+    )
+    own_name = OwnName(("Package.swift",))
+
+    def release_unnamed(self) -> str:
+        """Why no member of this ecosystem's published archive names the release it is."""
+        return "A Swift package is a git repository at a tag: `Package.swift` names the package and states no version, and the tag the dependency pins is the only version there is."
 
     def namespace(self, name: str, alias: str | None = None) -> str | None:
         return name.rsplit("/", 1)[0] if "/" in name else None
 
     purl_type = "swift"
+    published_archive = (SwiftArchive(),)
+    mcp_launch = (
+        Launcher(
+            (("mint", "run"),), "swift", "https://github.com/yonaskolb/Mint#running-a-package"
+        ),
+    )
     manifest_globs: tuple[str, ...] = ("**/Package.swift",)
     lockfile_globs: tuple[str, ...] = ("**/Package.resolved",)
     registry_hosts: frozenset[str] = frozenset({"github.com", "gitlab.com", "bitbucket.org"})

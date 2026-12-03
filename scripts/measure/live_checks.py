@@ -277,7 +277,7 @@ class LiveChecks:
                 "**/detect/data/**",
                 # The rule packs: detection patterns, shaped like what they detect. Missing here
                 # while checks.yml excluded them, a fromCharCode pattern blocked 0.7.0 after CI was
-                # green (5 Nov); a repository test now holds the two lists equal.
+                # green; a repository test now holds the two lists equal.
                 "--exclude",
                 "src/cordon_scanner/rules/builtin/**",
                 "--exclude",

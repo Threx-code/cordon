@@ -22,6 +22,8 @@ from cordon_scanner.intel.advisories.upstream.base import (
 )
 from cordon_scanner.intel.advisories.upstream.fetch import Fetch
 from cordon_scanner.intel.advisories.upstream.inference import Inference
+from cordon_scanner.intel.registries.registry_request import RegistryError
+from cordon_scanner.version import USER_AGENT
 
 if TYPE_CHECKING:
     from cordon_scanner.foundation.results import Dependency
@@ -43,7 +45,7 @@ class HomebrewBottles:
     def _ghcr(path: str, accept: str, token: str | None) -> bytes:
         import urllib.request
 
-        headers = {"User-Agent": "cordon-scanner", "Accept": accept}
+        headers = {"User-Agent": USER_AGENT, "Accept": accept}
         if token:
             headers["Authorization"] = f"Bearer {token}"
         request = urllib.request.Request(f"https://ghcr.io{path}", headers=headers)
@@ -144,7 +146,7 @@ class HomebrewBottles:
                     )
                 )
                 key = "id"
-        except (OSError, ValueError, http.client.HTTPException) as exc:
+        except (RegistryError, OSError, ValueError, http.client.HTTPException) as exc:
             return Unnamed(
                 f"a HEAD build ({installed}): {host} could not resolve {short} ({NetworkFailure.reason(exc)})"
             )
@@ -168,7 +170,7 @@ class HomebrewBottles:
                     f"https://formulae.brew.sh/api/cask/{urllib.parse.quote(token, safe='@+')}.json"
                 )
             )
-        except (OSError, ValueError, http.client.HTTPException):
+        except (RegistryError, OSError, ValueError, http.client.HTTPException):
             return Unnamed(reason)
         if not isinstance(data, dict):
             return Unnamed(reason)
@@ -210,7 +212,7 @@ class HomebrewBottles:
             try:
                 text = Fetch.get(f"{base}/{path}").decode("utf-8", "replace")
                 break
-            except (OSError, ValueError, http.client.HTTPException):
+            except (RegistryError, OSError, ValueError, http.client.HTTPException):
                 continue
         if not text:
             return Unnamed(f"the tap {tap} holds no formula {formula}")
@@ -277,7 +279,7 @@ class HomebrewBottles:
         request = urllib.request.Request(
             f"https://ghcr.io/v2/{repository}/blobs/{digest}",
             headers={
-                "User-Agent": "cordon-scanner",
+                "User-Agent": USER_AGENT,
                 **({"Authorization": f"Bearer {bearer}"} if bearer else {}),
             },
         )
@@ -298,7 +300,7 @@ class HomebrewBottles:
         """The stable source a formula pins: its URL, its mirrors (brew checks each against the
         same digest) and its sha256."""
         found = re.search(
-            r'^([ \t]*)url\s+"([^"]+)"[^\n]*\n((?:\1(?:mirror|version)\s+"[^"]*"[^\n]*\n)*)\1sha256\s+"([0-9a-f]{64})"',
+            r'^([ \t]*)url\s+"([^"]+)"[^\n]*\n((?:\1(?:mirror|version)\s++"[^"]*+"[^\n]*+\n)*+)\1sha256\s+"([0-9a-f]{64})"',
             text,
             re.MULTILINE,
         )
@@ -453,7 +455,7 @@ class HomebrewHistory:
             return otherwise
         try:
             found = HomebrewHistory.formula(dependency.name, installed, digest)
-        except (OSError, ValueError, http.client.HTTPException) as exc:
+        except (RegistryError, OSError, ValueError, http.client.HTTPException) as exc:
             return Unnamed(
                 f"{otherwise.reason}; homebrew-core's history could not be read ({NetworkFailure.reason(exc)})",
                 homes=otherwise.homes,

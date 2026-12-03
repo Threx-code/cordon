@@ -49,6 +49,7 @@
       "enum": [
         "https://cordonscan.com/scan/v1",
         "https://cordonscan.com/decision/v1",
+        "https://cordonscan.com/decision/v2",
         "https://cordonscan.com/intel-match/v1",
         "https://cordonscan.com/review/v1",
         "https://cordonscan.com/approval/v1",

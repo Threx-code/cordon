@@ -13,9 +13,11 @@ from cordon_scanner.analysis.shared.destinations import Destinations
 from cordon_scanner.analysis.shared.inline_programs import InlinePrograms
 from cordon_scanner.analysis.shared.source_paths import SourcePaths
 from cordon_scanner.detect.base import FileUnit, ScanContext
+from cordon_scanner.detect.supply.manifests.declared_install_shapes import DeclaredInstallShapes
 from cordon_scanner.detect.supply.manifests.findings import ManifestFinding
 from cordon_scanner.detect.supply.manifests.install_hook_shapes import InstallHookShapes
 from cordon_scanner.detect.supply.manifests.scripts import ManifestScripts
+from cordon_scanner.ecosystems.registry import EcosystemRegistry
 from cordon_scanner.foundation.capabilities import Capability
 from cordon_scanner.foundation.dependencies import EcosystemFactsProvider, HookKinds
 from cordon_scanner.foundation.models import (
@@ -107,8 +109,6 @@ class LifecycleFindings:
     #: Ecosystems whose manifest hooks are the project's own build steps (a Dockerfile's RUN),
     #: judged by the rules that read them in context, not as a dependency's install script.
     BUILD_STEP_HOOKS: ClassVar[frozenset[str]] = frozenset({"image"})
-    #: Ecosystems whose manifest can mark a package unpublishable (npm's `"private": true`).
-    PRIVATE_FLAG: ClassVar[frozenset[str]] = frozenset({"npm"})
 
     @classmethod
     def lifecycle_findings(
@@ -152,7 +152,13 @@ class LifecycleFindings:
     ) -> Iterator[Finding]:
         """The findings for one lifecycle hook: what its command runs, and whether that is install-time payload."""
         command = hook.command
-        if not command or HookKinds.action_step(hook):
+        if command and HookKinds.action_step(hook):
+            # A composite action's `run:` is graded as CI, not as install-time code (review 98); the install-hook shapes
+            # are read off it all the same, where the ecosystem declares those steps as consumer-time hooks.
+            programs = InlinePrograms.found(unit.path, hook.name, command)
+            yield from InstallHookShapes.findings(hook, command, programs, manifest, unit, ctx)
+            return
+        if not command:
             return
         loader = _REQUIRE_ONLY.match(command.strip())
         if loader:
@@ -212,8 +218,9 @@ class LifecycleFindings:
             in_tree, readable, talks, vendored = LifecycleFindings._script_standing(
                 command, ctx, declared, hook, manifest, scripts, talks, tree_command, unit
             )
+            shape = DeclaredInstallShapes.of(command, scripts, declared)
             yield from LifecycleFindings._unrecognised_script_finding(
-                command, ctx, hook, in_tree, readable, talks, unit, vendored
+                command, ctx, hook, in_tree, readable, talks, unit, vendored, shape
             )
             return
 
@@ -364,9 +371,8 @@ class LifecycleFindings:
         # separate question the file detectors answer -- and cannot
         # answer at all if nothing points at it.
         first_party = ManifestScripts._is_first_party(unit.path, ctx) or (
-            manifest.ecosystem in LifecycleFindings.PRIVATE_FLAG
-            and not ManifestScripts._is_vendored(unit.path)
-            and ManifestScripts.unpublishable(unit)
+            not ManifestScripts._is_vendored(unit.path)
+            and EcosystemRegistry.unpublishable(manifest.ecosystem, unit.path, unit.content)
         )
         vendored = not first_party
         in_tree = (
@@ -401,6 +407,20 @@ class LifecycleFindings:
         return in_tree, readable, talks, vendored
 
     @staticmethod
+    def _unrecognised_grade(
+        hook: Hook, in_tree: tuple[str, ...], readable: bool, talks: bool, vendored: bool
+    ) -> Severity:
+        """What an unrecognised install-time command is graded by its place: see the comment in `_unrecognised_script_finding`."""
+        return min(
+            (Severity.LOW if readable else Severity.HIGH)
+            if vendored
+            else Severity.LOW
+            if in_tree
+            else Severity.MEDIUM,
+            Severity.LOW if talks or hook.name.lower() in AUTHOR_TIME_HOOKS else Severity.CRITICAL,
+        )
+
+    @staticmethod
     def _unrecognised_script_finding(
         command: str,
         ctx: ScanContext,
@@ -410,11 +430,17 @@ class LifecycleFindings:
         talks: bool,
         unit: FileUnit,
         vendored: bool,
+        shape: str | None = None,
     ) -> Iterator[Finding]:
-        """The finding for an install-time script that is not a recognised build step, graded by what its place says about it."""
+        """The finding for an install-time script that is not a recognised build step, graded by what its place says about it.
+
+        `shape` is the rule of a declared-package shape (`DeclaredInstallShapes`) the command is: it is reported under that rule where the
+        place grades the hook HIGH, and under the general rule otherwise."""
+        graded = LifecycleFindings._unrecognised_grade(hook, in_tree, readable, talks, vendored)
+        named = shape if shape is not None and graded >= Severity.HIGH else None
         yield ManifestFinding.finding(
-            rule_id="SUSPECT.INSTALL.SCRIPT.001",
-            category=Category.SUSPICIOUS,
+            rule_id=named or "SUSPECT.INSTALL.SCRIPT.001",
+            category=Category.MALICIOUS if named else Category.SUSPICIOUS,
             # Graded by whose manifest it is and what the command reaches.
             # A dependency's install script is the attack; the project's
             # own, pointing at a file in the same repository that this scan
@@ -430,16 +456,7 @@ class LifecycleFindings:
             # install, and the git-dependency case is `SUSPECT.DEPENDENCY.SOURCE.001`'s.
             # At MEDIUM, `prepare: tsdx build` and `prepublish: npm run build` were most of
             # what remained of this warning in the long tail (review 98).
-            severity=min(
-                (Severity.LOW if readable else Severity.HIGH)
-                if vendored
-                else Severity.LOW
-                if in_tree
-                else Severity.MEDIUM,
-                Severity.LOW
-                if talks or hook.name.lower() in AUTHOR_TIME_HOOKS
-                else Severity.CRITICAL,
-            ),
+            severity=graded,
             confidence=Confidence.MEDIUM,
             title=(
                 "Install script in code this project did not write"

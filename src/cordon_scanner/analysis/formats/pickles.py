@@ -328,19 +328,18 @@ class PickleReader:
             return False
         stream = io.BytesIO(raw)
         end = 0  # where the opcode being read starts
+        opcodes = pickletools.genops(stream)  # it ends at a STOP, or raises: never runs out quietly
         try:
-            for opcode, _arg, _pos in pickletools.genops(stream):
-                if opcode.name in PickleReader.ACTS:
-                    return False
-                if opcode.name == "STOP":
-                    return False  # a pickle of data alone, which the reader reads as it is
+            while True:
+                opcode, _arg, _pos = next(opcodes)
+                if opcode.name in PickleReader.ACTS or opcode.name == "STOP":
+                    return False  # a STOP first is a pickle of data alone, which the reader reads as it is
                 end = stream.tell()
         except (ValueError, EOFError, struct.error, UnicodeDecodeError, IndexError):
             # Broken while reading the argument of an import or call (a GLOBAL whose name has no
             # closing newline): pickle.load does not need it, and imports the module before it
             # fails, which runs the module's code. That stream reached one: a pickle.
             return chr(raw[end]) not in ACT_CODES if end < len(raw) else True
-        return False
 
     @staticmethod
     def looks_like_pickle(raw: bytes) -> bool:
@@ -464,8 +463,6 @@ class PickleReader:
                         _MARK if item is pickletools.markobject else None
                         for item in opcode.stack_after
                     )
-        except FormatError:
-            raise
         except (ValueError, EOFError, struct.error, UnicodeDecodeError, IndexError):
             # A stream that ends early is expected when only the start of a file was read; anything
             # found before the break is still reported. `count == 0` means the position was not a
@@ -523,7 +520,7 @@ class PickleReader:
                         with archive.open(info) as handle:
                             found.append((info.filename, handle.read(64 << 20), False))
             return found
-        except zipfile.BadZipFile:
+        except (zipfile.BadZipFile, ValueError):
             pass
         # Read in part: the central directory at the end is missing, so walk the local headers.
         offset = 0

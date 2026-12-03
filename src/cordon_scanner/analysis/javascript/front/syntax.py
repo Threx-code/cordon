@@ -50,6 +50,20 @@ class Syntax:
     """Reading a tree."""
 
     @staticmethod
+    def callee(call: Node) -> Node | None:
+        """What a call calls, read through brackets and a comma: compiled TypeScript calls an imported
+        function as `(0, child_process_1.exec)(cmd)`, which calls `child_process_1.exec`."""
+        callee: Node | None = call["callee"]
+        while callee is not None:
+            if callee.type == "ParenthesizedExpression":
+                callee = callee["expression"]
+            elif callee.type == "SequenceExpression" and callee["expressions"]:
+                callee = callee["expressions"][-1]
+            else:
+                break
+        return callee
+
+    @staticmethod
     def children(node: Node) -> Iterator[Node]:
         for value in node._values:
             if isinstance(value, Node):

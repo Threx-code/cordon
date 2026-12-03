@@ -556,6 +556,7 @@ class ArchiveStages:
         acc.add(ReleaseChecks.native_code_in_a_pure_wheel(units, ctx))
         acc.add(ReleaseChecks.native_program_in_a_pure_wheel(units, ctx))
         acc.add(ReleaseChecks.known_malicious_release(units, ctx))
+        acc.add(ReleaseChecks.extension_not_as_signed(units, ctx))
         acc.add(ReleaseChecks.known_vulnerable_release(units, ctx))
         acc.add(ReleaseChecks.placeholder_release(units, ctx))
         acc.add(ReleaseChecks.borrowed_server_name(units, ctx))
@@ -654,7 +655,7 @@ class ArchiveStages:
                     and d.scope in (Scope.RUNTIME, Scope.UNKNOWN)
                     and not (honoured and honoured.search(d.declared_in or ""))
                 ):
-                    return replace(d, scope=Scope.DEV)
+                    return replace(d, scope=Scope.DEV, unhonoured_lock=True)
                 return d
 
             dependencies = tuple(demoted(d) for d in dependencies)
@@ -663,10 +664,10 @@ class ArchiveStages:
         elif image is None:
             # A source tree read from an archive: graded as a repository (`_person_run_ceiling`).
             acc.findings[:] = Ceilings.person_run_ceiling(acc.findings, units, ctx)
-            if History.history_distribution(units) == "openvsx":
+            if History.history_distribution(units) == History.EXTENSION:
                 # An editor extension against its own established release (`intel/openvsx.py`).
                 acc.findings[:] = History.established_release_ceiling(
-                    acc.findings, units, "openvsx", hook_paths=ctx.install_hook_paths
+                    acc.findings, units, History.EXTENSION, hook_paths=ctx.install_hook_paths
                 )
         return dependencies, target_kind, ctx
 
@@ -761,6 +762,7 @@ class ArchiveStages:
                 self.engine._intent_observation(units, ctx, acc.facts),
                 repository=not ctx.package_distribution,
                 facts=acc.facts,
+                install_paths=ctx.install_hook_paths,
             )
         acc.findings.extend(code_model)
         acc.findings.extend(remote_control)

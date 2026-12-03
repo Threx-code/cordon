@@ -26,7 +26,6 @@ from cordon_scanner.foundation.config.settings import Config
 from cordon_scanner.foundation.files.windows import BytesWindows
 from cordon_scanner.foundation.limits import DEFAULT_LIMITS
 from kits.formatkit import FormatKit, Reduces
-from support import requires_forked_workers
 
 
 class FormatsHelpers:
@@ -176,9 +175,10 @@ class TestPickles:
         assert report.partial and report.refusal and "memo exceeds" in report.refusal
         assert report.imports and report.imports[0].module == "<unresolved>"
 
-    @requires_forked_workers
-    def test_the_memo_overflow_is_an_operational_finding(self, tmp_path, monkeypatch) -> None:
-        monkeypatch.setattr(pickles, "MAX_MEMO_BYTES", 8)
+    def test_the_memo_overflow_is_an_operational_finding(
+        self, tmp_path, monkeypatch, worker_patch, worker_start
+    ) -> None:
+        worker_patch(f"{pickles.__name__}:MAX_MEMO_BYTES", data=8)
         (tmp_path / "model.pkl").write_bytes(self.stack_global("a_module_of_some_length", "attr"))
         result = Scanner(Config.default().with_overrides(use_cache=False)).scan(tmp_path)
         rules = {f.rule_id for f in result.findings}
@@ -656,6 +656,91 @@ class TestZipAndOpaqueTrailers:
         )
         assert "SUSPECT.MEDIA.OPAQUE_TRAILER.001" in {f.rule_id for f in result.findings}
 
+    def test_an_image_with_trailing_data_under_test_material_is_reported_at_low(
+        self, tmp_path
+    ) -> None:
+        import random
+
+        noise = random.Random(7).randbytes(8192)  # noqa: S311 - test data, not a secret
+        result = FormatsHelpers._scan(tmp_path, {"tests/fixtures/banner.png": FormatKit.png(noise)})
+        found = FormatsHelpers._rules(result)["SUSPECT.MEDIA.OPAQUE_TRAILER.001"]
+        assert [f.severity.name for f in found] == ["LOW"]
+        assert "test material" in found[0].message
+
     def test_metadata_after_the_end_is_not_opaque(self) -> None:
         found = media.ImageTrailers.trailer(FormatKit.png(b"Software: an editor\n" * 300))
         assert found is not None and not found.opaque
+
+
+class TestDetectorEdges:
+    """The detector's edges: a unit that is not a file, a zip read from disk that holds more pickles
+    than it reads or changes while read, and a finding in test material."""
+
+    def test_a_unit_that_is_not_a_file_gives_nothing(self) -> None:
+        assert tuple(FormatDetector().inspect(object(), None)) == ()  # type: ignore[arg-type]
+
+    def test_a_zip_on_disk_holding_more_pickles_than_read_stops_at_the_bound(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(pickles, "MAX_PICKLES", 1)
+        buffer = io.BytesIO()
+        with zipfile.ZipFile(buffer, "w") as archive:
+            for name in ("a.pkl", "b.pkl", "c.txt"):
+                archive.writestr(name, pickle.dumps([1, 2], protocol=4))
+        report = FormatDetector._pickles_from_disk(BytesWindows(buffer.getvalue()), False)
+        assert report is not None
+
+    def test_a_zip_that_changes_while_read_gives_no_report(self) -> None:
+        import contextlib
+
+        from cordon_scanner.foundation.files.windows import WindowSource, WindowSourceChanged
+
+        class Changing(WindowSource):
+            size = 100
+
+            @contextlib.contextmanager
+            def reader(self):  # type: ignore[no-untyped-def]
+                raise WindowSourceChanged
+                yield
+
+        assert FormatDetector._pickles_from_disk(Changing(), False) is None
+
+
+class TestDetectorsOnUnitsTheyDoNotRead:
+    def test_a_unit_that_is_not_a_file_gives_no_finding(self) -> None:
+        from types import SimpleNamespace
+
+        from cordon_scanner.detect.binary.detector import BinaryDetector
+        from cordon_scanner.detect.binary.formats import FormatDetector
+
+        unit = SimpleNamespace(path="pkg")
+        assert list(FormatDetector().inspect(unit, None)) == []  # type: ignore[arg-type]
+        assert list(BinaryDetector().inspect(unit, None)) == []  # type: ignore[arg-type]
+
+    def test_a_later_strings_part_of_an_image_member_has_an_empty_head(self) -> None:
+        from types import SimpleNamespace
+
+        from cordon_scanner.detect.binary.detector import BinaryDetector
+
+        assert (
+            BinaryDetector.real_head("img!usr/bin/x!strings-2", SimpleNamespace(image=object()))
+            == b""
+        )  # type: ignore[arg-type]
+
+    def test_rules_that_fail_to_place_or_to_build_are_refused_with_the_reason(
+        self, monkeypatch
+    ) -> None:
+        from cordon_scanner.detect.binary.rule_engine import lang
+        from cordon_scanner.detect.binary.rule_engine.lang import RuleError, Rules
+
+        def broken(*args, **kwargs):
+            raise ValueError("broken")
+
+        with monkeypatch.context() as patch:
+            patch.setattr(lang.Builder, "build", broken)
+            with pytest.raises(RuleError, match="do not compile"):
+                Rules.compile('rule r { strings: $a = "abc" condition: $a }')
+        with monkeypatch.context() as patch:
+            patch.setattr(lang.Strings, "place", staticmethod(broken))
+            with pytest.raises(RuleError, match="do not parse"):
+                Rules.compile('rule r { strings: $a = "abc" condition: $a }')

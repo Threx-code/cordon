@@ -37,6 +37,7 @@ from pathlib import Path
 from typing import Any, ClassVar
 
 from cordon_scanner.foundation.files.ownership import Ownership
+from cordon_scanner.foundation.paths import StatePaths
 
 
 class PackCache:
@@ -46,12 +47,18 @@ class PackCache:
     _ENGINE: ClassVar[str] = ""
     _BUILD: ClassVar[str] = ""
 
-    KEY_NAME: ClassVar[str] = ".pack-key"
+    KEY_NAME: ClassVar[str] = ".cordon-pack-key"
 
-    def __init__(self, root: Path, made_by: str | None = None) -> None:
+    def __init__(self, root: Path, made_by: str | None = None, key_dir: Path | None = None) -> None:
         """`made_by` names what writes and reads the entries; by default this engine and build
-        (a test names another to see an entry refused across them)."""
+        (a test names another to see an entry refused across them).
+
+        The key is never kept beside the entries. `root` follows `CORDON_CACHE_DIR`, and a key in it let anything
+        that sets that variable plant a key and an entry signed with it, which `get` then unpickles: code run inside
+        the scan. The key lives where the scan cache's and the evidence key do (`StatePaths.key_dir`), which no
+        variable moves; `key_dir` is for a test's own folder."""
         self.root = root
+        self.key_dir = key_dir if key_dir is not None else StatePaths.key_dir()
         self.made_by = made_by or f"{PackCache.engine_digest()} {PackCache.build_kind()}"
         self.refused = 0
         self.loaded = 0
@@ -63,17 +70,18 @@ class PackCache:
         nor made, and then nothing is kept or loaded."""
         if self._key is not None:
             return self._key or None
-        path = self.root / PackCache.KEY_NAME
+        path = self.key_dir / PackCache.KEY_NAME
         try:
             st = path.stat()
-            if Ownership.private(st) and st.st_size >= 32:
+            if Ownership.private(st, path) and st.st_size >= 32:
                 self._key = path.read_bytes()
                 return self._key
             path.unlink()
         except OSError:
             pass
         try:
-            self.root.mkdir(parents=True, exist_ok=True, mode=0o700)
+            self.key_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
+            Ownership.make_private(self.key_dir)
             fd = os.open(
                 path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_BINARY", 0), 0o600
             )
@@ -160,7 +168,7 @@ class PackCache:
         path = self.root / key
         try:
             st = path.stat()
-            if not Ownership.others_cannot_write(st):
+            if not Ownership.others_cannot_write(st, path):
                 self.refused += 1
                 return None
             raw = path.read_bytes()
@@ -202,7 +210,10 @@ class PackCache:
         """Keep the pickled `body` under `key`, with the files it was read from; a failure keeps
         nothing."""
         try:
+            fresh = not self.root.exists()
             self.root.mkdir(parents=True, exist_ok=True, mode=0o700)
+            if fresh:
+                Ownership.make_private(self.root)
             header = {
                 "format": PackCache.FORMAT,
                 "key": key,

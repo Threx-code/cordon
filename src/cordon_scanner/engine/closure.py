@@ -329,7 +329,7 @@ class ImportClosure:
         hidden = cls.hidden_modules(sources)
         # Every file of the scan by its name: a path built with `os.path.join(here, "pkg",
         # "_version.py")` is read as its last literal, `_version.py`, and is the shipped file of
-        # that name (8 of 10 PyPI sdists whose literal was not at the root, 3 Nov).
+        # that name (8 of 10 PyPI sdists whose literal was not at the root).
         by_name: dict[str, list[str]] = {}
         for known in sorted({*sources, *shipped}):
             by_name.setdefault(PurePosixPath(known).name, []).append(known)
@@ -438,7 +438,7 @@ class ImportClosure:
     def unshipped_gaps(acc: Accumulator, unshipped: Sequence[tuple[str, str]]) -> None:
         """Each file install-time Python runs by its path that the package does not ship, as a
         blocking gap at the file that runs it: what would run is unknown, and an unknown at install
-        is not passed (fail closed). Measured on 42,000 PyPI sdists, 3 Nov: 2, both 0.0.0
+        is not passed (fail closed). Measured on 42,000 PyPI sdists: 2, both 0.0.0
         placeholders whose setup.py runs a file they do not carry."""
         from cordon_scanner.foundation.models import Severity
         from cordon_scanner.foundation.results import OperationalFinding

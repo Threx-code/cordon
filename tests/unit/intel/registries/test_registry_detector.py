@@ -721,3 +721,87 @@ class TestStarjacking(RegistryDetectorFixtures):
             RegistryDetectorHelpers.ids_for(RegistryDetectorHelpers.dependency("reqests-helper"))
             == []
         )
+
+
+class TestRegistryDetectorEdges:
+    """The detector's own small decisions, each called where it stands."""
+
+    @staticmethod
+    def recent() -> str:
+        from datetime import UTC, datetime, timedelta
+
+        return (datetime.now(UTC) - timedelta(days=1)).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+    def test_a_unit_that_is_neither_a_file_nor_a_graph_is_not_read(self) -> None:
+        assert tuple(RegistryDetector().inspect(object(), RegistryDetectorHelpers.context())) == ()  # type: ignore[arg-type]
+
+    def test_versions_with_no_leading_number_are_no_major_apart(self) -> None:
+        assert RegistryDetector._major_distance("main", "2.0.0") == 0
+
+    def test_a_named_registry_the_project_configures_is_private(self) -> None:
+        import dataclasses
+
+        dependency = dataclasses.replace(
+            RegistryDetectorHelpers.dependency(), resolved_from="registry:internal"
+        )
+        assert RegistryDetector._resolved_privately(dependency) is True
+
+    def test_a_new_quiet_package_with_no_repository_is_unvetted(self) -> None:
+        dependency = RegistryDetectorHelpers.dependency("zqxv-made-up-name")
+        quiet = PackageFacts(
+            name="zqxv-made-up-name",
+            version="1.0.0",
+            first_published=self.recent(),
+            weekly_downloads=3,
+        )
+        found = RegistryDetector._unvetted(dependency, quiet)
+        assert found is not None and "3 downloads last week" in found
+        busy = PackageFacts(
+            name="zqxv-made-up-name", version="1.0.0", first_published=self.recent()
+        )
+        assert RegistryDetector._unvetted(dependency, busy) is None
+
+    def test_an_answer_that_is_not_package_facts_is_compared_with_nothing(self) -> None:
+        ctx = RegistryDetectorHelpers.context()
+        assert (
+            list(RegistryDetector()._compare(RegistryDetectorHelpers.dependency(), object(), ctx))
+            == []
+        )
+
+    def test_a_deprecation_the_lockfile_already_said_is_not_said_again(self) -> None:
+        import dataclasses
+
+        ctx = RegistryDetectorHelpers.context()
+        dependency = dataclasses.replace(
+            RegistryDetectorHelpers.dependency(), deprecated="use other"
+        )
+        observed = PackageFacts(name="example", version="1.0.0", deprecated="use other")
+        found = list(RegistryDetector()._status_findings(ctx, dependency, observed))
+        assert not [f for f in found if "DEPRECATED" in f.rule_id]
+
+    def test_packages_left_unasked_for_time_and_private_images_are_both_said(self) -> None:
+        ctx = RegistryDetectorHelpers.context()
+        image = RegistryDetectorHelpers.dependency(
+            "registry.acme.internal/team/app", ecosystem="docker"
+        )
+        findings: list = []
+        RegistryDetector._coverage_notes(
+            askable=[RegistryDetectorHelpers.dependency()],
+            ctx=ctx,
+            findings=findings,
+            over_ceiling=0,
+            private_images=[image],
+            ran_out_of_time=2,
+            unanswered=[],
+            unit=None,  # type: ignore[arg-type]
+            unsupported=[],
+        )
+        (note,) = findings
+        assert "time budget ran out" in note.message and "registry.acme.internal" in note.message
+
+    def test_a_manifest_whose_ecosystem_has_no_entry_asks_nothing(self, monkeypatch) -> None:
+        from cordon_scanner.detect.supply.registries import detector
+
+        monkeypatch.setattr(detector.EcosystemRegistry, "get", staticmethod(lambda ecosystem: None))
+        unit = FileUnit(content=FileContent.from_bytes("package.json", b'{"name": "x"}'))
+        assert RegistryDetector()._manifest_findings(unit, RegistryDetectorHelpers.context()) == []

@@ -18,10 +18,12 @@ from typing import Any
 
 import pytest
 
-from cordon_scanner.cloud.bundle_chain import BundleError, BundleRefused
+from cordon_scanner.cloud.bundle_chain import BundleChain, BundleError, BundleRefused
 from cordon_scanner.cloud.local_runtime import REQUIRED_BUNDLE, LocalRuntime
 from cordon_scanner.cloud.local_store import LocalStore
+from cordon_scanner.decide.decision.compiler import PolicyCompiler
 from cordon_scanner.decide.decision.evidence import EvidenceSet
+from cordon_scanner.decide.decision.policy_source import PolicySource
 from cordon_scanner.decide.points import PointRuntime
 from cordon_scanner.intel.provenance._ed25519_signer import Ed25519Signer
 from kits.bundle_kit import BUNDLE, T0, Kit, Platform, Things, Upstream
@@ -431,3 +433,66 @@ class TestASessionStartQueuesOneSightingPerSerialPair:
             all("decision" in json.loads(b) for b in decisions.received.values())
             and len(decisions.received) == 1
         )
+
+
+class TestAFreshStartIsHeldToTheSameRules:
+    @staticmethod
+    def held(runtime: LocalRuntime, platform: Platform) -> dict[str, Any]:
+        runtime.accept([Kit.first(platform, default="review")], T0)
+        return dict(platform.payloads[0])
+
+    def test_a_bundle_of_another_scope_is_refused_by_name(self) -> None:
+        platform = Platform()
+        runtime = Kit.runtime(platform)
+        payload = self.held(runtime, platform)
+        payload["scope"] = "org:elsewhere"
+        other = Platform.sign(BUNDLE, payload, platform.policy_key)
+        with pytest.raises(BundleRefused) as caught:
+            runtime.restart(other, T0 + timedelta(minutes=1))
+        assert caught.value.name == BundleRefused.CHAIN_BROKEN
+
+    def test_another_payload_of_the_version_held_is_a_fork(self) -> None:
+        platform = Platform()
+        runtime = Kit.runtime(platform)
+        payload = self.held(runtime, platform)
+        payload["issued_at"] = (T0 + timedelta(minutes=1)).isoformat()
+        forked = Platform.sign(BUNDLE, payload, platform.policy_key)
+        with pytest.raises(BundleRefused) as caught:
+            runtime.restart(forked, T0 + timedelta(minutes=2))
+        assert caught.value.name == BundleRefused.FORKED
+
+    def test_a_policy_with_no_expiry_is_refused(self) -> None:
+        platform = Platform()
+        runtime = Kit.runtime(platform)
+        source = {
+            "policy_schema": 2,
+            "id": "acme/policy",
+            "version": 1,
+            "scope": ["acme"],
+            "rules": [],
+            "defaults": {"default": "allow", "on_incomplete": {"*": "block"}},
+        }
+        policy = PolicyCompiler.compile(PolicySource.from_json(source))
+        envelope = platform.publish(policy, issued=T0, expires=T0 + timedelta(days=1))
+        with pytest.raises(BundleError, match="no expiry"):
+            runtime.accept([envelope], T0)
+
+
+class TestWhyCollectionIsDegradedWhenTheKeysFail:
+    def test_a_delegation_that_cannot_be_read_leaves_no_policy(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        runtime = Kit.runtime(Platform())
+
+        def broken(*args: Any, **kwargs: Any) -> Any:
+            raise BundleError("the delegation cannot be read")
+
+        monkeypatch.setattr(BundleChain, "policy_keys", classmethod(broken))
+        assert runtime.collection_reason(T0) == "policy_unavailable"
+
+    def test_a_delegation_with_no_key_valid_now_is_key_expired(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        runtime = Kit.runtime(Platform())
+        monkeypatch.setattr(BundleChain, "policy_keys", classmethod(lambda *a, **k: {}))
+        assert runtime.collection_reason(T0) == "key_expired"

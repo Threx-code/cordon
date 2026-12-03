@@ -235,8 +235,6 @@ class InstructionText:
                 rf"(?<![\w.-]){re.escape(tool.lower())}(?!\w)", code
             ):
                 continue
-            if InstructionText._quoted(text, found) or InstructionText._forbidden(text, found):
-                continue
             return found
         return None
 

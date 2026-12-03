@@ -6,7 +6,14 @@ import copy
 from typing import Any
 
 import pytest
-from bench.cdi.scorecard import Baseline, BaselineEdited, Conclusion, Proportions, Scorecard
+from bench.cdi.scorecard import (
+    Baseline,
+    BaselineEdited,
+    Conclusion,
+    PartialMeasure,
+    Proportions,
+    Scorecard,
+)
 
 BASE = Baseline.freeze({"mal_blocked": 300, "mal_n": 400, "benign_blocked": 5, "benign_n": 5_000})
 
@@ -26,6 +33,28 @@ class Kit:
     @staticmethod
     def card(**over: int) -> dict[str, Any]:
         return Scorecard.of(BASE, Kit.candidate(**over))
+
+
+class TestAFullScaleMeasure:
+    FULL = 5_400
+
+    def test_the_card_states_the_denominator_it_counted(self) -> None:
+        card = Scorecard.of(BASE, Kit.candidate())
+        assert card["denominator"] == self.FULL
+        assert card["full_scale"] is False
+
+    def test_a_card_that_counts_all_the_development_and_calibration_data_is_accepted(self) -> None:
+        card = Scorecard.of(BASE, Kit.candidate(), expected_denominator=self.FULL)
+        assert card["denominator"] == self.FULL
+        assert card["full_scale"] is True
+
+    @pytest.mark.parametrize(("mal_n", "benign_n"), [(50, 100), (400, 4_999), (401, 5_000)])
+    def test_a_card_that_counts_any_other_number_of_units_is_refused(
+        self, mal_n: int, benign_n: int
+    ) -> None:
+        sample = Kit.candidate(mal_blocked=40, mal_n=mal_n, benign_blocked=0, benign_n=benign_n)
+        with pytest.raises(PartialMeasure, match="never a sample"):
+            Scorecard.of(BASE, sample, expected_denominator=self.FULL)
 
 
 class TestTheScorecard:

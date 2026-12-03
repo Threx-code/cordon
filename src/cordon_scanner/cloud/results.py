@@ -131,7 +131,13 @@ class SignedResults:
 
         if not root.is_dir():
             return []
-        return [copy.to_dict() for copy in VendoredCopies.of_directory(root, known)]
+        # Windows keeps no execute bit, so there the modes are git's record of the checkout.
+        recorded = None
+        if VendoredCopies.NO_EXEC_BIT:
+            from cordon_scanner.sources.git import GitRepository
+
+            recorded = GitRepository.recorded_modes(root)
+        return [copy.to_dict() for copy in VendoredCopies.of_directory(root, known, recorded)]
 
     @staticmethod
     def ai_inventory_bytes(document: dict[str, Any]) -> bytes:

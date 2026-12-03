@@ -163,3 +163,188 @@ class TestImportDetails:
         first, second = library["functions"][0], library["functions"][1]
         assert "rva" not in first and first["name"] == b"Sleep"
         assert second["rva"] == 4096
+
+
+class TestImportTablesUnderDamage:
+    @staticmethod
+    def tables(file: bytes) -> list[tuple[int, int]]:
+        """(file offset, size) of the import, export and delay-load directories."""
+        from cordon_scanner.detect.binary.modules.layout import Cursor, ImageMap
+
+        img = ImageMap.accept(Cursor(file))
+        assert img is not None
+        found = []
+        for index in (0, 1, 13):
+            directory = img.directory(index)
+            if directory and directory[0]:
+                offset = PeImports.to_offset(img, directory[0])
+                if offset is not None:
+                    found.append((offset, max(directory[1], 64)))
+        return found
+
+    def test_every_word_of_each_table_damaged_is_read_without_failing(self) -> None:
+        original = (DIR / "cpython-wmi.pyd").read_bytes()
+        tables = self.tables(original)
+        assert len(tables) == 3
+        for start, size in tables:
+            for at in range(start, min(start + size, len(original) - 4), 4):
+                for word in (0, 0xFFFFFFFF, 0x80000001, 0x00010000, 0x40):
+                    damaged = bytearray(original)
+                    damaged[at : at + 4] = word.to_bytes(4, "little")
+                    out = Pe.data(bytes(damaged))
+                    assert out["is_pe"] == 1
+                    assert isinstance(out["number_of_imports"], int)
+                    assert isinstance(out["number_of_delayed_imports"], int)
+                    assert isinstance(out["number_of_exports"], int)
+
+
+class TestHeadersAndTablesUnderDamage:
+    FIELDS = (
+        "resources",
+        "number_of_resources",
+        "pdb_path",
+        "sections",
+        "rich_signature",
+        "overlay",
+    )
+
+    @staticmethod
+    def regions(file: bytes) -> list[tuple[int, int]]:
+        """(file offset, size) of the resource and debug directories, the section table and the DOS stub."""
+        from cordon_scanner.detect.binary.modules.layout import Cursor, ImageMap
+
+        img = ImageMap.accept(Cursor(file))
+        assert img is not None
+        nt = int.from_bytes(file[0x3C:0x40], "little")
+        optional = int.from_bytes(file[nt + 20 : nt + 22], "little")
+        sections = int.from_bytes(file[nt + 6 : nt + 8], "little")
+        found = [(0x40, nt - 0x40), (nt + 24 + optional, 40 * sections)]
+        for index in (2, 6):
+            directory = img.directory(index)
+            if directory and directory[0]:
+                offset = img.to_offset(directory[0])
+                if offset >= 0:
+                    found.append((offset, min(max(directory[1], 64), 256)))
+        return found
+
+    @pytest.mark.parametrize("name", PE_FIXTURES)
+    def test_every_word_damaged_is_read_without_failing(self, name: str) -> None:
+        original = (DIR / name).read_bytes()
+        for start, size in self.regions(original):
+            for at in range(start, min(start + size, len(original) - 4), 4):
+                for word in (0, 0xFFFFFFFF, 0x80000010, 0x3031424E, 0x434F544D):
+                    damaged = bytearray(original)
+                    damaged[at : at + 4] = word.to_bytes(4, "little")
+                    out = Pe.data(bytes(damaged))
+                    for field in self.FIELDS:
+                        out.get(field)
+
+
+class TestLongSectionNames:
+    @staticmethod
+    def renamed(short: bytes, table: bytes) -> dict[str, Any]:
+        """The first PE fixture with its first section renamed to `short` and a COFF string table appended."""
+        file = bytearray((DIR / PE_FIXTURES[0]).read_bytes())
+        nt = int.from_bytes(file[0x3C:0x40], "little")
+        optional = int.from_bytes(file[nt + 20 : nt + 22], "little")
+        first = nt + 24 + optional
+        file[first : first + 8] = short.ljust(8, b"\x00")
+        file[nt + 12 : nt + 16] = len(file).to_bytes(4, "little")
+        file[nt + 16 : nt + 20] = (0).to_bytes(4, "little")
+        return Pe.data(bytes(file + table))["sections"][0]
+
+    def test_a_slash_name_is_read_from_the_string_table(self) -> None:
+        assert (
+            self.renamed(b"/4", b"\x00\x00\x00\x00.long_section\x00")["full_name"]
+            == b".long_section"
+        )
+
+    def test_digits_stop_at_the_first_other_character(self) -> None:
+        assert self.renamed(b"/4x", b"\x00\x00\x00\x00.long\x00")["full_name"] == b".long"
+
+    @pytest.mark.parametrize(
+        "table", [b"\x00\x00\x00\x00bad\x01name\x00", b"\x00\x00\x00\x00unterminated"]
+    )
+    def test_an_unprintable_or_unterminated_long_name_is_not_given(self, table: bytes) -> None:
+        assert "full_name" not in self.renamed(b"/4", table)
+
+
+class TestPeReadersOnStandIns:
+    """The PE readers' early exits, on stand-in images: no resource or debug directory, a full
+    resource list, a debug entry past the file, and a rich header with no PE behind it."""
+
+    class Img:
+        def __init__(self, directories: dict[int, tuple[int, int] | None], base: int = 0) -> None:
+            self.directories, self.base = directories, base
+
+        def directory(self, n: int) -> tuple[int, int] | None:
+            return self.directories.get(n)
+
+        def to_offset(self, rva: int) -> int:
+            return self.base
+
+    def test_no_resource_directory_reads_no_resources(self) -> None:
+        from cordon_scanner.detect.binary.modules.layout import Cursor
+        from cordon_scanner.detect.binary.modules.pe import Pe
+
+        out: dict[str, Any] = {"resources": {}}
+        Pe._read_resources(out, Cursor(b""), self.Img({2: None}))  # type: ignore[arg-type]
+        Pe._read_resources(out, Cursor(b""), self.Img({2: (0, 10)}))  # type: ignore[arg-type]
+        assert out == {"resources": {}}
+
+    def test_a_full_resource_list_takes_no_more(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        from cordon_scanner.detect.binary.modules.layout import Cursor
+        from cordon_scanner.detect.binary.modules.pe import Pe
+
+        monkeypatch.setattr(Pe, "MAX_RESOURCES", 1)
+        out: dict[str, Any] = {"resources": {0: {}}}
+        Pe._place(out, Cursor(b""), self.Img({}), 0, [None, None, None], {})  # type: ignore[arg-type]
+        assert out == {"resources": {0: {}}}
+
+    def test_a_debug_directory_that_is_absent_empty_or_past_the_file_gives_no_pdb(self) -> None:
+        from cordon_scanner.detect.binary.modules.layout import Cursor
+        from cordon_scanner.detect.binary.modules.pe import Pe
+
+        for directories in ({6: None}, {6: (0x1000, 0)}, {6: (0, 28)}, {6: (0x1000, 56)}):
+            out: dict[str, Any] = {}
+            Pe._read_pdb(out, Cursor(b"\x00" * 30), self.Img(directories, base=10))  # type: ignore[arg-type]
+            assert "pdb_path" not in out
+
+    @pytest.mark.parametrize(
+        "data",
+        [
+            b"MZ" + b"\x00" * 10,
+            b"XX" + b"\x00" * 62,
+            b"MZ" + b"\x00" * 58 + (2).to_bytes(4, "little"),
+        ],
+    )
+    def test_a_rich_header_needs_an_mz_file_and_a_pe_header_in_it(self, data: bytes) -> None:
+        from cordon_scanner.detect.binary.modules.layout import Cursor
+        from cordon_scanner.detect.binary.modules.pe import Pe
+
+        out: dict[str, Any] = {}
+        Pe._read_rich(out, Cursor(data))
+        assert out == {}
+
+    def test_a_library_whose_lookup_and_address_tables_do_not_map_is_passed_over(self) -> None:
+        import struct
+
+        from cordon_scanner.detect.binary.modules.layout import Cursor
+        from cordon_scanner.detect.binary.modules.pe_imports import PeImports
+
+        data = bytearray(80)
+        struct.pack_into(
+            "<IIIII", data, 0, 0x300, 0, 0, 0x200, 0x400
+        )  # a descriptor; the next is empty
+        data[40:52] = b"kernel32.dll"
+
+        class Img:
+            @staticmethod
+            def directory(n: int) -> tuple[int, int]:
+                return (0x100, 40)
+
+            @staticmethod
+            def to_offset(rva: int) -> int:
+                return {0x100: 0, 0x200: 40}.get(rva, -1)
+
+        assert list(PeImports._standard_imports(Cursor(bytes(data)), Img(), False) or []) == []  # type: ignore[arg-type]

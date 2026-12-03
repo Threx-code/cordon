@@ -630,6 +630,45 @@ _DECLARED: tuple[DeclaredRule, ...] = (
         remediation="Do not install this package.",
     ),
     DeclaredRule(
+        id="MALWARE.INSTALL.DECLARED_COMMAND.001",
+        title="Install script runs the command of an unestablished dependency",
+        severity=Severity.HIGH,
+        confidence=Confidence.MEDIUM,
+        category=Category.MALICIOUS,
+        detector=ManifestFinding.DETECTOR,
+        message=(
+            "A preinstall, install or postinstall script runs the command of a dependency this manifest declares, and that dependency is not an established package. Whatever the dependency ships as a command runs at install time, as the developer, before anything inspects it; naming a package in the manifest is what an attacker controls."
+        ),
+        references=(references.NPM_LIFECYCLE,),
+        remediation="Do not install this package. Read the declared dependency before any install.",
+    ),
+    DeclaredRule(
+        id="MALWARE.INSTALL.PIN_DRIFT.001",
+        title="Install script installs a declared dependency at another version",
+        severity=Severity.HIGH,
+        confidence=Confidence.MEDIUM,
+        category=Category.MALICIOUS,
+        detector=ManifestFinding.DETECTOR,
+        message=(
+            "A preinstall, install or postinstall script installs a package the manifest declares, at an exact version other than the declared one. The version the lockfile and the review saw is not the version that runs."
+        ),
+        references=(references.NPM_LIFECYCLE,),
+        remediation="Do not install this package. Declare the version the hook installs, or remove the install.",
+    ),
+    DeclaredRule(
+        id="MALWARE.INSTALL.PIN_EXTRA.001",
+        title="Install script installs a package the manifest does not declare",
+        severity=Severity.HIGH,
+        confidence=Confidence.MEDIUM,
+        category=Category.MALICIOUS,
+        detector=ManifestFinding.DETECTOR,
+        message=(
+            "A preinstall, install or postinstall script installs a declared dependency and, beside it, a package the manifest does not declare. The extra package is outside every dependency reading and runs its own install scripts."
+        ),
+        references=(references.NPM_LIFECYCLE,),
+        remediation="Do not install this package. Declare every package the hook installs, or remove the install.",
+    ),
+    DeclaredRule(
         id="MALWARE.EXFIL.SCRIPT_CALLBACK.001",
         title="Package script calls back to an interaction service",
         severity=Severity.HIGH,

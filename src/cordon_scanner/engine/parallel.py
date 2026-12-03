@@ -183,7 +183,7 @@ class ParallelScanner:
 
     #: What each worker may use (item 28). The memory limit is a constant, never a share of the
     #: machine (review 28), measured on the seven gate heavy units and the 13,551-member package
-    #: (note 80, 3 Nov): the largest worker's address-space peak was 1,691 MB (cdktn), then 1,108,
+    #: (note 80): the largest worker's address-space peak was 1,691 MB (cdktn), then 1,108,
     #: 726, 586, 490, 408, 319 and 214 MB; 4 GiB is 2.4 times the worst. A unit past it raises
     #: MemoryError in its own worker and ends as a named gap. The CPU budget is ten times the worst
     #: measured rate (106 us a byte, the chain matcher) with a floor: a backstop that a benign unit
@@ -326,13 +326,14 @@ class ParallelScanner:
 
     @staticmethod
     def _initialise(
-        engine_type: Callable[[Config], Any],
+        engine_type: Callable[..., Any],
         config_payload: dict[str, Any],
         root: str,
         detector_ids: tuple[str, ...],
         inventory: Any = None,
         operator: dict[str, Any] | None = None,
         facts: dict[str, Any] | None = None,
+        own: tuple[Any, ...] = (),
     ) -> None:
         """Build one worker's engine.
 
@@ -382,20 +383,11 @@ class ParallelScanner:
 
         Collector.relax()  # a worker only scans: its collector stays relaxed
 
-        from cordon_scanner.foundation.config.settings import Config as _Config
+        config = ParallelScanner._worker_config(config_payload, operator)
+        from cordon_scanner.rules.scan_rules import ScanRules
 
-        config = _Config.from_dict(config_payload, source="<worker>")
-        if operator:
-            # The operator-only settings (`--clamav`, `--rule-file`) are not in `to_dict()` on
-            # purpose: it is the repository schema, and a scan target must never choose where its
-            # own bytes are sent. So they cross to the workers separately. Without this every
-            # worker ran the ClamAV detector with no daemon address: above the parallel threshold
-            # a `--clamav` scan reported "clamd at  could not be reached" and came back
-            # incomplete, and `--rule-file` matched nothing.
-            from dataclasses import replace as _replace_operator
-
-            config = _replace_operator(config, **operator)
-        engine = engine_type(config)
+        # The operator's rule packs too, not only the built-in ones: the parent's engine has them.
+        engine = engine_type(config, rules=ScanRules.of(config))
         if inventory is None:
             # Only when the parent could not supply one. Each worker used to run
             # a complete inventory walk of the repository, so a 200,000-file
@@ -404,7 +396,7 @@ class ParallelScanner:
             # dataclass, so it crosses the process boundary as data.
             inventory = engine.inventory(ParallelScanner._to_path(root))
         wanted = set(detector_ids)
-        detectors = tuple(d for d in engine.detectors if getattr(d, "id", "") in wanted)
+        detectors = ParallelScanner._chosen_detectors(engine.detectors, wanted, own)
         missing = tuple(sorted(wanted - {getattr(d, "id", "") for d in detectors}))
 
         context = engine._context(inventory)
@@ -415,6 +407,80 @@ class ParallelScanner:
             detectors=detectors,
             missing=missing,
         )
+
+    @staticmethod
+    def _setup(
+        config: Config,
+        engine_type: Callable[..., Any],
+        root: str,
+        detector_ids: Sequence[str],
+        inventory: Any,
+        facts: dict[str, Any] | None,
+        template: Any,
+        own_detectors: Sequence[Any],
+    ) -> tuple[str, tuple[Any, ...]]:
+        """What each worker runs first: `_prepare` in a worker forked from the template, `_initialise` (which builds
+        the engine) in one spawned or forked from the fork server. The caller's own detectors are checked on every
+        platform, template or not: one that cannot cross to a worker fails the same way on Linux, where workers are
+        usually forked from the template, as on Windows, where they never are."""
+        module = f"{ParallelScanner.__module__}:ParallelScanner"
+        own = ParallelScanner.sendable(own_detectors)
+        if template is not None:
+            return (f"{module}._prepare", (tuple(detector_ids), inventory, dict(facts or {})))
+        operator = {key: getattr(config, key) for key in CARRIED_SETTINGS}
+        return (
+            f"{module}._initialise",
+            (engine_type, config.to_dict(), root, tuple(detector_ids), inventory, operator,
+             dict(facts or {}), own),
+        )  # fmt: skip
+
+    @staticmethod
+    def _worker_config(config_payload: dict[str, Any], operator: dict[str, Any] | None) -> Config:
+        """The parent's configuration, rebuilt in the worker. The operator-only settings (`--clamav`, `--rule-file`)
+        are not in `to_dict()` on purpose: it is the repository schema, and a scan target must never choose where its
+        own bytes are sent. So they cross separately. Without them every worker ran the ClamAV detector with no daemon
+        address, and above the parallel threshold a `--clamav` scan came back incomplete and `--rule-file` matched
+        nothing."""
+        from dataclasses import replace
+
+        from cordon_scanner.foundation.config.settings import Config as _Config
+
+        config = _Config.from_dict(config_payload, source="<worker>")
+        return replace(config, **operator) if operator else config
+
+    @staticmethod
+    def _chosen_detectors(
+        built: Sequence[Any], wanted: set[str], own: tuple[Any, ...]
+    ) -> tuple[Any, ...]:
+        """The detectors the parent chose, the caller's own instances in place of the ones of the same id this worker
+        built: a worker spawned or forked from the fork server builds the defaults, and ran them in place of a
+        configured instance with nothing said."""
+        mine = {getattr(d, "id", ""): d for d in own}
+        ids = {getattr(d, "id", "") for d in built}
+        chosen = tuple(
+            mine.get(getattr(d, "id", ""), d) for d in built if getattr(d, "id", "") in wanted
+        )
+        return chosen + tuple(d for i, d in mine.items() if i in wanted and i not in ids)
+
+    @staticmethod
+    def sendable(detectors: Sequence[Any]) -> tuple[Any, ...]:
+        """The caller's own detector instances, checked that they can cross to a worker process. One that cannot is a
+        configuration error named here, before any worker starts: running the default of that id instead would report
+        a scan the caller did not ask for as if it were theirs."""
+        import pickle
+
+        from cordon_scanner.foundation.errors import ConfigError
+
+        own = tuple(d for d in detectors if not getattr(d, "_cordon_registry_built", False))
+        for detector in own:
+            try:
+                pickle.dumps(detector, protocol=pickle.HIGHEST_PROTOCOL)
+            except Exception as exc:  # noqa: BLE001  # every pickling failure is the same answer
+                raise ConfigError(
+                    f"detector {getattr(detector, 'id', type(detector).__name__)!r} cannot be sent to a scan worker: {exc}",
+                    hint="A detector passed to Scanner(detectors=...) must be picklable: workers run it in their own process.",
+                ) from None
+        return own
 
     @staticmethod
     def worker_context(context: ScanContext, facts: dict[str, Any] | None) -> ScanContext:
@@ -556,7 +622,7 @@ class ParallelScanner:
         files: Sequence[WorkItem],
         workers: int,
         detector_ids: Sequence[str],
-        engine_type: Callable[[Config], Any],
+        engine_type: Callable[..., Any],
         inventory: Any = None,
         facts: dict[str, Any] | None = None,
         on_batch: Callable[[Sequence[int]], None] | None = None,
@@ -564,6 +630,7 @@ class ParallelScanner:
         unstarted: list[int] | None = None,
         template: Any = None,
         lost: dict[int, str] | None = None,
+        own_detectors: Sequence[Any] = (),
     ) -> list[tuple[int, list[Finding], bool, bool, Coverage, str]]:
         """Inspect files in supervised workers, returning results in input order (item 28).
 
@@ -591,17 +658,9 @@ class ParallelScanner:
 
         if not files:
             return []
-        module = f"{ParallelScanner.__module__}:ParallelScanner"
-        setup: tuple[str, tuple[Any, ...]]
-        if template is not None:
-            setup = (f"{module}._prepare", (tuple(detector_ids), inventory, dict(facts or {})))
-        else:
-            operator = {key: getattr(config, key) for key in CARRIED_SETTINGS}
-            setup = (
-                f"{module}._initialise",
-                (engine_type, config.to_dict(), root, tuple(detector_ids), inventory, operator,
-                 dict(facts or {})),
-            )  # fmt: skip
+        setup = ParallelScanner._setup(
+            config, engine_type, root, detector_ids, inventory, facts, template, own_detectors
+        )
         collected: list[tuple[int, list[Finding], bool, bool, Coverage, str]] = []
 
         def arrived(_unit: int, result: Any) -> None:
@@ -621,12 +680,12 @@ class ParallelScanner:
                 on_batch(done)
 
         supervisor = Supervisor(
-            ParallelScanner.start_context(), setup, f"{module}._inspect_one",
+            ParallelScanner.start_context(), setup, f"{ParallelScanner.__module__}:ParallelScanner._inspect_one",
             ParallelScanner.BOUNDS, workers, deadline=deadline, on_result=arrived,
         )  # fmt: skip
         supervisor.template = template
         timed = DetectorClock.enabled()
-        outcome = supervisor.run(
+        outcome = supervisor.run_or_lose(
             Unit(k, (item, root, deadline, timed), item[2]) for k, item in enumerate(files)
         )
         if unstarted is not None:
@@ -765,7 +824,9 @@ class ParallelScanner:
         # What the parent's profile, intent and reached-flow steps read of the file (item 56, sites
         # 9 and 10), with the engine's labelling detector as the parent picks it, enabled or not.
         from cordon_scanner.engine.isolation.analysis_facts import (
+            CampaignFacts,
             CapabilityNames,
+            ExecutableFacts,
             WorkerAnalysis,
             WorkerSummaries,
         )
@@ -773,6 +834,8 @@ class ParallelScanner:
         WorkerAnalysis.produce(unit, ctx, tuple(engine.detectors))
         WorkerSummaries.produce(unit)
         CapabilityNames.produce(unit)
+        CampaignFacts.produce(unit, ctx)
+        ExecutableFacts.produce(unit)
         return produced, windowed, intact, (acc.complete, tuple(acc.content_gaps))
 
     @staticmethod

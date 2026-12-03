@@ -19,7 +19,8 @@ comes back as one JSON document the parent checks before it believes any of it:
 
 A worker that dies, hangs, overruns, raises or answers with a refused document leaves the scan with
 only what the walk gives (`tree_paths`), and a blocking gap at the scan's scope: incomplete scans
-block. The parent never runs a step in-process. `IsolationUnavailable` is never caught.
+block. The parent never runs a step in-process. When no worker can start at all (`IsolationUnavailable`), the step is reported lost
+(`Supervisor.run_or_lose`), not run here: the scan ends incomplete and blocks.
 """
 
 from __future__ import annotations
@@ -314,7 +315,7 @@ class ContextRun:
                 FileUnit(content=content, language=language, project=project, opens=opens)
             )
         self.walked = len(self.units)
-        self.acc = Accumulator(finding_cap=self.engine.config.limits.max_findings)
+        self.acc = Accumulator.for_config(self.engine.config)
         self.dependencies: tuple[Dependency, ...] = ()
         self.ingested: tuple[Dependency, ...] = ()
         self.inventory_hooks: Any = None
@@ -484,7 +485,7 @@ class ContextFacts:
             # A hook names a path the walk found, which need not be a unit read (an excluded file):
             # the hook sets are believed for the paths the inventory's hooks give, as `_context` does.
             context, why = ContextFacts._context(
-                doc["context"], known | {h.path for h in hooks or ()}, before
+                doc["context"], known | {h.path for h in hooks or ()}, before, frozenset(known)
             )
             if context is None:
                 raise Refused(why)
@@ -681,8 +682,10 @@ class ContextFacts:
 
     @staticmethod
     def _context(
-        data: Any, known: set[str], before: ScanContext
+        data: Any, known: set[str], before: ScanContext, walked: frozenset[str]
     ) -> tuple[dict[str, Any] | None, str]:
+        """The fields, each checked. `known`: every path a field may name, hooks' files included.
+        `walked`: the units and derived units, which `tree_paths` must equal."""
         if not isinstance(data, dict) or not set(data) <= set(CONTEXT_FIELDS):
             return None, "a context field no context worker may set"
         out: dict[str, Any] = {}
@@ -747,7 +750,7 @@ class ContextFacts:
                 if name in PATH_SETS and not all(x in known or x in held for x in value):
                     return None, f"{name} names a path the scan does not hold"
                 out[name] = frozenset(value)
-        if "tree_paths" in out and out["tree_paths"] != frozenset(known):
+        if "tree_paths" in out and out["tree_paths"] != walked:
             return None, "tree_paths that are not the scan's units"
         return out, ""
 
@@ -867,7 +870,7 @@ class ContextStage:
         )  # fmt: skip
         supervisor.template = template
         size = sum(len(unit.content.raw) for unit in units)
-        outcome = supervisor.run([Unit(0, item, size)])
+        outcome = supervisor.run_or_lose([Unit(0, item, size)])
         if 0 in outcome.results:
             answer = outcome.results[0]
             if isinstance(answer, str):

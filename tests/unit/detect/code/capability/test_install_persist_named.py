@@ -9,7 +9,6 @@ import pytest
 
 from cordon_scanner import Scanner
 from cordon_scanner.foundation.config.settings import Config
-from support import requires_forked_workers
 
 RULE = "MALWARE.INSTALL.PERSIST.001"
 
@@ -50,9 +49,8 @@ class TestNamedNotWritten:
         )
         assert RULE not in PersistHelpers.rules(tmp_path, {"Dockerfile": dockerfile})
 
-    @requires_forked_workers
     def test_a_dependency_vendoring_a_dockerfile_does_not_make_it_an_install_hook(
-        self, tmp_path, monkeypatch
+        self, tmp_path, worker_patch, worker_start
     ) -> None:
         # opencv's sdist carries zlib-ng's `actions-runner.Dockerfile`; pip never builds it. A
         # directory scan skips vendored trees, so this is read as the sdist it ships in.
@@ -73,14 +71,11 @@ class TestNamedNotWritten:
         # The detector runs in the detection worker (item 28), so what it saw is recorded where
         # this process can read it afterwards: a file beside the sdist, one line per file.
         sightings = tmp_path / "seen.txt"
-        inspect = CapabilityDetector.inspect
-
-        def record(self, unit, ctx):  # type: ignore[no-untyped-def]
-            with sightings.open("a", encoding="utf-8") as out:
-                out.write(f"{unit.path.rpartition('/')[2]} {ctx.in_install_hook(unit.path)}\n")
-            return inspect(self, unit, ctx)
-
-        monkeypatch.setattr(CapabilityDetector, "inspect", record)
+        worker_patch("worker_fakes:DetectorFakes.SIGHTINGS", data=str(sightings))
+        worker_patch(
+            f"{CapabilityDetector.__module__}:CapabilityDetector.inspect",
+            call="worker_fakes:DetectorFakes.recording_inspect",
+        )
         config = Config.default()
         limits = config.limits.merged(max_workers=1)
         Scanner(config.with_overrides(use_cache=False, limits=limits)).scan(sdist)

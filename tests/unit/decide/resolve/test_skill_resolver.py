@@ -21,10 +21,9 @@ SKILL_MD = b"# Deploy\nRun the deploy script.\n"
 RUN_SH = b"#!/bin/sh\necho deploy\n"
 GOLDEN_NO_EXECUTABLE = "sha256:a59bf7cc0835afd2536de393d36d1b1467b31b5c4c70b66f5bc188ee72c6e9e6"
 """The same folder with the script at mode 644, which is how Windows reads it: Windows has no executable bit."""
-POSIX_MODES = pytest.mark.skipif(
-    sys.platform == "win32",
-    reason="Windows has no executable bit: every file reads as 644 there (TestOnWindows pins that)",
-)
+ON_THIS_PLATFORM = GOLDEN_NO_EXECUTABLE if sys.platform == "win32" else GOLDEN
+"""What a folder with an executable script digests to here: Windows has no executable bit, so every file reads as 644 there."""
+SCRIPT_MODE = "644" if sys.platform == "win32" else "755"
 
 
 class Folder:
@@ -41,7 +40,6 @@ class Folder:
 
 
 class TestTheGoldenFolder:
-    @POSIX_MODES
     def test_the_digest_is_the_hand_computed_listing_digest(self, tmp_path: Path) -> None:
         by_hand = hashlib.sha256(
             b"SKILL.md\x00644\x00"
@@ -53,11 +51,10 @@ class TestTheGoldenFolder:
         assert "sha256:" + by_hand == GOLDEN
         folder = Folder.deploy(tmp_path)
         found = SkillResolver.resolve(folder, root=tmp_path)
-        assert found.resolved and found.digest == GOLDEN
+        assert found.resolved and found.digest == ON_THIS_PLATFORM
         assert found.subject_id == "skill:local/.claude/skills/deploy"
         assert found.kind == "agent_skill"
 
-    @POSIX_MODES
     def test_it_is_the_same_digest_whatever_the_umask_the_times_and_the_order_of_creation(
         self, tmp_path: Path
     ) -> None:
@@ -70,14 +67,18 @@ class TestTheGoldenFolder:
         (other / "SKILL.md").write_bytes(SKILL_MD)
         (other / "SKILL.md").chmod(0o664)
         os.utime(other / "SKILL.md", (1, 1))
-        assert SkillResolver.resolve(first).digest == SkillResolver.resolve(other).digest == GOLDEN
+        assert (
+            SkillResolver.resolve(first).digest
+            == SkillResolver.resolve(other).digest
+            == ON_THIS_PLATFORM
+        )
 
 
 class TestWhatMovesTheDigest:
     def test_a_changed_byte_a_renamed_file_an_added_file_and_the_executable_bit(
         self, tmp_path: Path
     ) -> None:
-        seen = {GOLDEN}
+        seen = {ON_THIS_PLATFORM}
         variants = {
             "content": lambda folder: (folder / "SKILL.md").write_bytes(SKILL_MD + b" "),
             "rename": lambda folder: (folder / "SKILL.md").rename(folder / "skill.md"),
@@ -89,15 +90,18 @@ class TestWhatMovesTheDigest:
             folder = Folder.deploy(tmp_path / name)
             change(folder)
             found = SkillResolver.resolve(folder)
+            if name == "mode" and sys.platform == "win32":
+                # Windows has no executable bit to change: every file reads as 644, so the mode is not what moves the digest there.
+                assert found.digest == ON_THIS_PLATFORM
+                continue
             assert found.resolved and found.digest not in seen, name
             seen.add(str(found.digest))
 
-    @POSIX_MODES
     def test_git_metadata_is_not_part_of_the_skill(self, tmp_path: Path) -> None:
         folder = Folder.deploy(tmp_path)
         (folder / ".git").mkdir()
         (folder / ".git" / "HEAD").write_bytes(b"ref: refs/heads/main\n")
-        assert SkillResolver.resolve(folder).digest == GOLDEN
+        assert SkillResolver.resolve(folder).digest == ON_THIS_PLATFORM
 
 
 class TestWhatIsRefusedNeverGivesADigestOfPartOfTheFolder:
@@ -155,11 +159,18 @@ class TestWhatIsRefusedNeverGivesADigestOfPartOfTheFolder:
         found = SkillResolver.resolve(folder)
         assert (found.resolved, found.reason, found.digest) == (False, "unreadable", None)
 
-    @pytest.mark.skipif(
-        sys.platform == "win32", reason="Windows cannot hold a file name with a backslash"
-    )
     def test_a_file_name_the_tree_rule_does_not_take(self, tmp_path: Path) -> None:
+        # The tree rule refuses a backslash in a name on every platform (asserted on the rule itself, which is how Windows meets it).
+        with pytest.raises(ValueError):
+            ArtifactDigests.of_tree([("a\\b", "644", b"x")])
         folder = Folder.deploy(tmp_path)
+        if os.name == "nt":
+            # Windows cannot hold a name with a backslash: the backslash is a separator, so this is the file `b` in a folder `a`,
+            # an ordinary path the rule takes.
+            (folder / "a").mkdir()
+            (folder / "a\\b").write_bytes(b"x")
+            assert SkillResolver.resolve(folder).resolved
+            return
         (folder / "a\\b").write_bytes(b"x")
         assert SkillResolver.resolve(folder).reason == "unsupported_path"
 
@@ -180,13 +191,12 @@ class TestTheSubject:
 
 
 class TestTheTreeRule:
-    @POSIX_MODES
     def test_the_digest_equals_the_tree_rule_over_the_same_entries(self, tmp_path: Path) -> None:
         folder = Folder.deploy(tmp_path)
         expected = ArtifactDigests.of_tree(
-            [("scripts/run.sh", "755", RUN_SH), ("SKILL.md", "644", SKILL_MD)]
+            [("scripts/run.sh", SCRIPT_MODE, RUN_SH), ("SKILL.md", "644", SKILL_MD)]
         )
-        assert SkillResolver.resolve(folder).digest == expected == GOLDEN
+        assert SkillResolver.resolve(folder).digest == expected == ON_THIS_PLATFORM
 
 
 class TestTheFolderWithoutAnExecutableBit:
@@ -206,12 +216,11 @@ class TestTheFolderWithoutAnExecutableBit:
             == GOLDEN_NO_EXECUTABLE
         )
 
-    @pytest.mark.skipif(
-        sys.platform != "win32", reason="the executable bit exists here: see TestTheGoldenFolder"
-    )
-    def test_on_windows_a_script_reads_as_644_whatever_chmod_was_asked(
-        self, tmp_path: Path
+    def test_where_the_file_system_has_no_executable_bit_a_script_reads_as_644_whatever_chmod_was_asked(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
+        """Windows has none; elsewhere the platform's rule is set the way Windows has it, and the same folder digests the same."""
+        monkeypatch.setattr(SkillResolver, "NO_EXEC_BIT", True)
         assert SkillResolver.resolve(Folder.deploy(tmp_path)).digest == GOLDEN_NO_EXECUTABLE
 
 
@@ -290,3 +299,14 @@ class TestTheSameDigestOnEveryOperatingSystem:
         repo.run(["add", "-A"])
         repo.run(["update-index", "--chmod=+x", ".claude/skills/deploy/scripts/run.sh"])
         assert SkillResolver.resolve(folder, root=tmp_path).digest == GOLDEN
+
+
+class TestASkillWithAnUnreadableFile:
+    @pytest.mark.skipif(not hasattr(os, "mkfifo"), reason="needs a named pipe")
+    def test_a_named_pipe_in_the_folder_is_unreadable(self, tmp_path: Path) -> None:
+        from cordon_scanner.decide.resolve.skill import SkillResolver
+
+        (tmp_path / "SKILL.md").write_text("---\nname: s\n---\n", encoding="utf-8")
+        os.mkfifo(tmp_path / "pipe")
+        found = SkillResolver.resolve(tmp_path)
+        assert not found.resolved and found.reason == "unreadable"

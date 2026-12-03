@@ -275,8 +275,8 @@ class Pe:
         dd_at = opt + (112 if is64 else 96)
         directories: dict[int, Any] = {}
         for i in range(min(PeImports.as_count(header["number_of_rva_and_sizes"]), 16)):
-            if not cur.fits(dd_at + 8 * i, 8):
-                break
+            # `ImageMap.accept` took the file only with the whole optional header, all 16 entries in it
+            assert cur.fits(dd_at + 8 * i, 8)  # noqa: S101
             directories[i] = {
                 "virtual_address": cur.uint(dd_at + 8 * i, 4),
                 "size": cur.uint(dd_at + 8 * i + 4, 4),

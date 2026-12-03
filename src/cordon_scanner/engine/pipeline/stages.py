@@ -354,6 +354,7 @@ class ScanStages:
                 self.engine._intent_observation(units, ctx, acc.facts),
                 repository=not ctx.package_distribution,
                 facts=acc.facts,
+                install_paths=ctx.install_hook_paths,
             )
         findings = (*graded, *code_model, *remote_control)
         # Package-scope composites, over everything the rules and the verdict left (`package_rules.py`).
@@ -376,9 +377,12 @@ class ScanStages:
         # the target* is the one path where a link's destination is read, and it
         # is operator-directed rather than an attack. Reported so the absolute
         # guarantee stated elsewhere has its one exception visible.
+        from cordon_scanner.foundation.files.walk import Links
+
         named = Path(target)
         root = named.resolve()
-        if named.is_symlink():
+        # A Windows junction is not `is_symlink()` before Python 3.12, and is followed by `resolve()` all the same.
+        if Links.named(named):
             acc.append(
                 OperationalFinding.build(
                     path=str(named),

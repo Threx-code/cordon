@@ -72,4 +72,4 @@ hold is reported and the scan marked incomplete, never guessed.
 Useful in procurement: a supplier's SBOM checked before their software is installed,
 and again whenever the intel changes.
 
-Next: **[24 · Policy for every repository](24-policy-distribution.md)**.
+Next: **[24 · Every ecosystem](24-every-ecosystem.md)**.

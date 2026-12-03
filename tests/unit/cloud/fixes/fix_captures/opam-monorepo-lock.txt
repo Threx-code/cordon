@@ -1,0 +1,614 @@
+opam-version: "2.0"
+synopsis: "opam-monorepo generated lockfile"
+maintainer: "opam-monorepo"
+depends: [
+  "0install-solver" {= "2.18" & ?vendor}
+  "alcotest" {= "1.9.1" & ?vendor}
+  "angstrom" {= "0.16.1" & ?vendor}
+  "astring" {= "0.8.5+dune" & ?vendor}
+  "base-bigarray" {= "base"}
+  "base-bytes" {= "base+dune" & ?vendor}
+  "base-threads" {= "base"}
+  "base-unix" {= "base"}
+  "bigstringaf" {= "0.10.0" & ?vendor}
+  "bos" {= "0.3.0+dune" & ?vendor}
+  "checkseum" {= "0.5.3" & ?vendor}
+  "cmdliner" {= "1.3.0+dune" & ?vendor}
+  "cppo" {= "1.8.0" & ?vendor}
+  "csexp" {= "1.5.2" & ?vendor}
+  "decompress" {= "1.6.0" & ?vendor}
+  "dune" {= "3.24.2"}
+  "dune-build-info" {= "3.24.2" & ?vendor}
+  "dune-configurator" {= "3.24.2" & ?vendor}
+  "fmt" {= "0.11.0+dune" & ?vendor}
+  "fpath" {= "0.7.3+dune" & ?vendor}
+  "jsonm" {= "1.0.2+dune" & ?vendor}
+  "logs" {= "0.10.0+dune" & ?vendor}
+  "lwt" {= "6.1.2" & ?vendor}
+  "menhir" {= "20260209" & ?vendor}
+  "menhirCST" {= "20260209" & ?vendor}
+  "menhirGLR" {= "20260209" & ?vendor}
+  "menhirLib" {= "20260209" & ?vendor}
+  "menhirSdk" {= "20260209" & ?vendor}
+  "num" {= "1.4+dune2" & ?vendor}
+  "ocaml" {= "4.14.2"}
+  "ocaml-base-compiler" {= "4.14.2"}
+  "ocaml-config" {= "2"}
+  "ocaml-options-vanilla" {= "1"}
+  "ocaml-syntax-shims" {= "1.0.0" & ?vendor}
+  "ocaml-version" {= "4.1.4" & ?vendor}
+  "ocamlgraph" {= "2.2.0" & ?vendor}
+  "ocplib-endian" {= "1.2" & ?vendor}
+  "opam-0install" {= "0.5.1" & ?vendor}
+  "opam-core" {= "2.6.0" & ?vendor}
+  "opam-file-format" {= "2.2.0" & ?vendor}
+  "opam-format" {= "2.6.0" & ?vendor}
+  "opam-repository" {= "2.6.0" & ?vendor}
+  "opam-state" {= "2.6.0" & ?vendor}
+  "optint" {= "0.3.0" & ?vendor}
+  "parsexp" {= "v0.16.0" & ?vendor}
+  "patch" {= "3.1.2" & ?vendor}
+  "re" {= "1.14.0" & ?vendor}
+  "result" {= "1.5" & ?vendor}
+  "rresult" {= "0.7.0+dune" & ?vendor}
+  "sexplib" {= "v0.16.0" & ?vendor}
+  "sexplib0" {= "v0.16.0" & ?vendor}
+  "sha" {= "1.15.4" & ?vendor}
+  "spdx_licenses" {= "1.6.0" & ?vendor}
+  "stdlib-shims" {= "0.3.0" & ?vendor}
+  "stringext" {= "1.6.0" & ?vendor}
+  "swhid_core" {= "0.1" & ?vendor}
+  "tar" {= "3.5.0" & ?vendor}
+  "uri" {= "4.4.0" & ?vendor}
+  "uutf" {= "1.0.3+dune" & ?vendor}
+]
+pin-depends: [
+  [
+    "0install-solver.2.18"
+    "https://github.com/0install/0install/releases/download/v2.18/0install-2.18.tbz"
+  ]
+  [
+    "alcotest.1.9.1"
+    "https://github.com/mirage/alcotest/releases/download/1.9.1/alcotest-1.9.1.tbz"
+  ]
+  [
+    "angstrom.0.16.1"
+    "https://github.com/inhabitedtype/angstrom/archive/0.16.1.tar.gz"
+  ]
+  [
+    "astring.0.8.5+dune"
+    "https://github.com/dune-universe/astring/archive/v0.8.5+dune.tar.gz"
+  ]
+  [
+    "base-bytes.base+dune"
+    "https://github.com/kit-ty-kate/bytes/archive/v0.1.0.tar.gz"
+  ]
+  [
+    "bigstringaf.0.10.0"
+    "https://github.com/inhabitedtype/bigstringaf/archive/0.10.0.tar.gz"
+  ]
+  [
+    "bos.0.3.0+dune"
+    "https://github.com/dune-universe/bos/releases/download/v0.3.0%2Bdune/bos-0.3.0.dune.tbz"
+  ]
+  [
+    "checkseum.0.5.3"
+    "https://github.com/mirage/checkseum/releases/download/v0.5.3/checkseum-0.5.3.tbz"
+  ]
+  [
+    "cmdliner.1.3.0+dune"
+    "https://github.com/dune-universe/cmdliner/releases/download/v1.3.0%2Bdune/cmdliner-1.3.0.dune.tbz"
+  ]
+  [
+    "cppo.1.8.0"
+    "https://github.com/ocaml-community/cppo/archive/v1.8.0.tar.gz"
+  ]
+  [
+    "csexp.1.5.2"
+    "https://github.com/ocaml-dune/csexp/releases/download/1.5.2/csexp-1.5.2.tbz"
+  ]
+  [
+    "decompress.1.6.0"
+    "https://github.com/mirage/decompress/releases/download/v1.6.0/decompress-1.6.0.tbz"
+  ]
+  [
+    "dune-build-info.3.24.2"
+    "https://github.com/ocaml/dune/releases/download/3.24.2/dune-3.24.2.tbz"
+  ]
+  [
+    "dune-configurator.3.24.2"
+    "https://github.com/ocaml/dune/releases/download/3.24.2/dune-3.24.2.tbz"
+  ]
+  [
+    "fmt.0.11.0+dune"
+    "https://github.com/dune-universe/fmt/releases/download/v0.11.0%2Bdune/fmt-0.11.0.dune.tbz"
+  ]
+  [
+    "fpath.0.7.3+dune"
+    "https://github.com/dune-universe/fpath/archive/v0.7.3+dune.tar.gz"
+  ]
+  [
+    "jsonm.1.0.2+dune"
+    "https://github.com/dune-universe/jsonm/releases/download/v1.0.2%2Bdune/jsonm-1.0.2.dune.tbz"
+  ]
+  [
+    "logs.0.10.0+dune"
+    "https://github.com/dune-universe/logs/releases/download/v0.10.0%2Bdune/logs-0.10.0.dune.tbz"
+  ]
+  [
+    "lwt.6.1.2"
+    "https://github.com/ocsigen/lwt/archive/refs/tags/6.1.2.tar.gz"
+  ]
+  [
+    "menhir.20260209"
+    "https://gitlab.inria.fr/fpottier/menhir/-/archive/20260209/archive.tar.gz"
+  ]
+  [
+    "menhirCST.20260209"
+    "https://gitlab.inria.fr/fpottier/menhir/-/archive/20260209/archive.tar.gz"
+  ]
+  [
+    "menhirGLR.20260209"
+    "https://gitlab.inria.fr/fpottier/menhir/-/archive/20260209/archive.tar.gz"
+  ]
+  [
+    "menhirLib.20260209"
+    "https://gitlab.inria.fr/fpottier/menhir/-/archive/20260209/archive.tar.gz"
+  ]
+  [
+    "menhirSdk.20260209"
+    "https://gitlab.inria.fr/fpottier/menhir/-/archive/20260209/archive.tar.gz"
+  ]
+  [
+    "num.1.4+dune2"
+    "https://github.com/dune-universe/num/releases/download/v1.4%2Bdune2/num-v1.4.dune2.tbz"
+  ]
+  [
+    "ocaml-syntax-shims.1.0.0"
+    "https://github.com/ocaml-ppx/ocaml-syntax-shims/releases/download/1.0.0/ocaml-syntax-shims-1.0.0.tbz"
+  ]
+  [
+    "ocaml-version.4.1.4"
+    "https://github.com/ocurrent/ocaml-version/releases/download/v4.1.4/ocaml-version-4.1.4.tbz"
+  ]
+  [
+    "ocamlgraph.2.2.0"
+    "https://github.com/backtracking/ocamlgraph/releases/download/2.2.0/ocamlgraph-2.2.0.tbz"
+  ]
+  [
+    "ocplib-endian.1.2"
+    "https://github.com/OCamlPro/ocplib-endian/archive/refs/tags/1.2.tar.gz"
+  ]
+  [
+    "opam-0install.0.5.1"
+    "https://github.com/ocaml-opam/opam-0install-solver/releases/download/v0.5.1/opam-0install-0.5.1.tbz"
+  ]
+  [
+    "opam-core.2.6.0"
+    "https://github.com/ocaml/opam/archive/refs/tags/2.6.0.tar.gz"
+  ]
+  [
+    "opam-file-format.2.2.0"
+    "https://github.com/ocaml/opam-file-format/releases/download/2.2.0/opam-file-format-2.2.0.tar.gz"
+  ]
+  [
+    "opam-format.2.6.0"
+    "https://github.com/ocaml/opam/archive/refs/tags/2.6.0.tar.gz"
+  ]
+  [
+    "opam-repository.2.6.0"
+    "https://github.com/ocaml/opam/archive/refs/tags/2.6.0.tar.gz"
+  ]
+  [
+    "opam-state.2.6.0"
+    "https://github.com/ocaml/opam/archive/refs/tags/2.6.0.tar.gz"
+  ]
+  [
+    "optint.0.3.0"
+    "https://github.com/mirage/optint/releases/download/v0.3.0/optint-0.3.0.tbz"
+  ]
+  [
+    "parsexp.v0.16.0"
+    "https://ocaml.janestreet.com/ocaml-core/v0.16/files/parsexp-v0.16.0.tar.gz"
+  ]
+  [
+    "patch.3.1.2"
+    "https://github.com/hannesm/patch/releases/download/v3.1.2/patch-3.1.2.tbz"
+  ]
+  [
+    "re.1.14.0"
+    "https://github.com/ocaml/ocaml-re/archive/refs/tags/1.14.0.tar.gz"
+  ]
+  [
+    "result.1.5"
+    "https://github.com/janestreet/result/releases/download/1.5/result-1.5.tbz"
+  ]
+  [
+    "rresult.0.7.0+dune"
+    "https://github.com/dune-universe/rresult/releases/download/v0.7.0%2Bdune/rresult-0.7.0.dune.tbz"
+  ]
+  [
+    "sexplib.v0.16.0"
+    "https://ocaml.janestreet.com/ocaml-core/v0.16/files/sexplib-v0.16.0.tar.gz"
+  ]
+  [
+    "sexplib0.v0.16.0"
+    "https://ocaml.janestreet.com/ocaml-core/v0.16/files/sexplib0-v0.16.0.tar.gz"
+  ]
+  [
+    "sha.1.15.4"
+    "https://github.com/djs55/ocaml-sha/releases/download/v1.15.4/sha-1.15.4.tbz"
+  ]
+  [
+    "spdx_licenses.1.6.0"
+    "https://github.com/kit-ty-kate/spdx_licenses/releases/download/v1.6.0/spdx_licenses-1.6.0.tar.gz"
+  ]
+  [
+    "stdlib-shims.0.3.0"
+    "https://github.com/ocaml/stdlib-shims/releases/download/0.3.0/stdlib-shims-0.3.0.tbz"
+  ]
+  [
+    "stringext.1.6.0"
+    "https://github.com/rgrinberg/stringext/releases/download/1.6.0/stringext-1.6.0.tbz"
+  ]
+  [
+    "swhid_core.0.1"
+    "https://github.com/OCamlPro/swhid_core/archive/refs/tags/0.1.tar.gz"
+  ]
+  [
+    "tar.3.5.0"
+    "https://github.com/mirage/ocaml-tar/releases/download/v3.5.0/tar-3.5.0.tbz"
+  ]
+  [
+    "uri.4.4.0"
+    "https://github.com/mirage/ocaml-uri/releases/download/v4.4.0/uri-4.4.0.tbz"
+  ]
+  [
+    "uutf.1.0.3+dune"
+    "https://github.com/dune-universe/uutf/releases/download/v1.0.3%2Bdune/uutf-1.0.3.dune.tbz"
+  ]
+]
+x-opam-monorepo-cli-args: ["opam-monorepo.opam" "--ocaml-version=4.14.2"]
+x-opam-monorepo-duniverse-dirs: [
+  [
+    "https://github.com/0install/0install/releases/download/v2.18/0install-2.18.tbz"
+    "0install"
+    [
+      "sha256=648c4b318c1a26dfcb44065c226ab8ca723795924ad80a3bf39ae1ce0e9920c3"
+      "sha512=6d4734754951fad9caad5d876a1301e283bdd77a080d6601d57b21c540a30a616b18f664cbd4f86748c90de41cf3ef54f3a883fd75f638abbe3630a0320e4a7f"
+    ]
+  ]
+  [
+    "https://github.com/OCamlPro/ocplib-endian/archive/refs/tags/1.2.tar.gz"
+    "ocplib-endian"
+    [
+      "md5=8d5492eeb7c6815ade72a7415ea30949"
+      "sha512=2e70be5f3d6e377485c60664a0e235c3b9b24a8d6b6a03895d092c6e40d53810bfe1f292ee69e5181ce6daa8a582bfe3d59f3af889f417134f658812be5b8b85"
+    ]
+  ]
+  [
+    "https://github.com/OCamlPro/swhid_core/archive/refs/tags/0.1.tar.gz"
+    "swhid_core"
+    [
+      "sha256=8718b4eb97c9f0acd6d9162a9efa2f6af82474a0bd186f622fda3294f773bccf"
+      "sha512=ec72cc946c662dc8230f4ef8c85bb41df56c3f46bc49276feca434199cd482f11901be902fc5c243244866d4a167474f18245f83ad0b0cf46eb35406ad1f1b5c"
+    ]
+  ]
+  [
+    "https://github.com/backtracking/ocamlgraph/releases/download/2.2.0/ocamlgraph-2.2.0.tbz"
+    "ocamlgraph"
+    [
+      "sha256=b0956210863cc24f480203ba3c2ef06dfae5579536a05744364e7de58822b230"
+      "sha512=257cdd5fb90337b3e3682cade1269c1d181f3124e569a731909f49bbfbe581ab529ac401472fb9ef57166ac34d8ebadfa6a32c93665f38f5a335982d5e5dc0e1"
+    ]
+  ]
+  [
+    "https://github.com/djs55/ocaml-sha/releases/download/v1.15.4/sha-1.15.4.tbz"
+    "ocaml-sha"
+    [
+      "sha256=6de5b12139b1999ce9df4cc78a5a31886c2a547c9d448bf2853f8b53bcf1f1b1"
+      "sha512=dbb31b523ba0bace023bc1b0558a8f572a0ec20fb3f19f783935be755cd161e09aba352eda2bcf7c4e5ab838c7f874cfbfaed9debf0813df25d9dbe7b9314fdf"
+    ]
+  ]
+  [
+    "https://github.com/dune-universe/astring/archive/v0.8.5+dune.tar.gz"
+    "astring"
+    [
+      "sha256=11327c202fd0115f3a2bf7710c9c603b979a32ba9b16c1a64ba155857233acc8"
+    ]
+  ]
+  [
+    "https://github.com/dune-universe/bos/releases/download/v0.3.0%2Bdune/bos-0.3.0.dune.tbz"
+    "bos"
+    [
+      "sha256=21971c4dfc83a3d752b645da58525d4d2d4c7f94ad44be737a646194e1829a86"
+      "sha512=3a3b0e0b5896d46aafb9157cfd0384d39c6d5eeb8717baa718695ef787e744bbb375bc37755cf5daeb9549b8a7b3169b6c5feaf418ab6751c9fe4778dfb0a926"
+    ]
+  ]
+  [
+    "https://github.com/dune-universe/cmdliner/releases/download/v1.3.0%2Bdune/cmdliner-1.3.0.dune.tbz"
+    "cmdliner"
+    [
+      "sha256=0a27faaefde77c3954b4f0254105831df79cb9b2c930406aacae402b44796e53"
+      "sha512=e11d7341dc708318e04f3e9c69c680c24309a550170392c2105f9eefee2b448014145ace29bb0dc2df6fc31473a679e51fc86fe4f834f7db3e53da665233bfa5"
+    ]
+  ]
+  [
+    "https://github.com/dune-universe/fmt/releases/download/v0.11.0%2Bdune/fmt-0.11.0.dune.tbz"
+    "fmt"
+    [
+      "sha256=1df182f0851793f2a250ac6d957d188eb5c37d658a7bfd29a6498bce022fec30"
+      "sha512=d1a91b65752977f2492abf39f43d121559d50da822e6c1f3b641240e203db45dca6b1e2bc6c4adbf39d59e81ad80d61963ac7ce17ac7ba8317e433967a99d00f"
+    ]
+  ]
+  [
+    "https://github.com/dune-universe/fpath/archive/v0.7.3+dune.tar.gz"
+    "fpath"
+    [
+      "sha256=792ecf88d2a311596106e30775864629558ed0c2d0501590fda55f363dbb6ebc"
+    ]
+  ]
+  [
+    "https://github.com/dune-universe/jsonm/releases/download/v1.0.2%2Bdune/jsonm-1.0.2.dune.tbz"
+    "jsonm"
+    [
+      "sha256=43e70a4b10a3de38512c7e350d7f6508c806f9937a44c67ad9cdb1c97b28f479"
+      "sha512=432f7ad66045f285f337c91660fc04bec1773243cd22e108aa682ad7c960b340c35f6685818d2c39f6213fa475b4805272cdef1b3e62e88b4c4b534077ddf3b3"
+    ]
+  ]
+  [
+    "https://github.com/dune-universe/logs/releases/download/v0.10.0%2Bdune/logs-0.10.0.dune.tbz"
+    "logs"
+    [
+      "sha256=4b96a00c0f1f58972634d3f63e83c15de70cf5b6fbd2345b26059b20f093d97e"
+      "sha512=62d6c40317b0c33e566b0135b22c5ab2be3be0efd0163b1686a316795428e1c07378b46ef6d9f01c80d173f68d4b74a5a83766ff93f285cf2a95ddd644d7067d"
+    ]
+  ]
+  [
+    "https://github.com/dune-universe/num/releases/download/v1.4%2Bdune2/num-v1.4.dune2.tbz"
+    "num"
+    [
+      "sha256=ec52dcab09b6b638d1a2048e733ec402ee687e89383c3a62d7c0e12f8ed661ad"
+      "sha512=7d6035bd96a71d248c31662b877330656cd29040f45a143695bfa96765b91cea2f4c04b6ff78fdfa5876c1032c3baf4fd22c679b0ae09858d93cf46c1474b5cb"
+    ]
+  ]
+  [
+    "https://github.com/dune-universe/rresult/releases/download/v0.7.0%2Bdune/rresult-0.7.0.dune.tbz"
+    "rresult"
+    [
+      "sha256=3726c0ddf709e1886ef9adae83bf3696fa65466cc675d2494fa6ea9da9945a9f"
+      "sha512=e29d1a41fca85a301df370183740d89c6a23ceb7fa530e8ba3693917032d5784b7899b6f713fd5f66d49c3426811a65465f5709af23b3f9120017f94cd9a448e"
+    ]
+  ]
+  [
+    "https://github.com/dune-universe/uutf/releases/download/v1.0.3%2Bdune/uutf-1.0.3.dune.tbz"
+    "uutf"
+    [
+      "sha256=a207104302c6025b32377e6b4f046a037c56e3de12ce7eacd44c2f31ce71649d"
+      "sha512=7f8904668a37f39a0a61d63539c0afb55d5127e57e0b4ea7ce944216d8d299e44b0f13972ad55f973c93a659ee0f97cf0f1421a7012a15be4c719ee9f9cd857d"
+    ]
+  ]
+  [
+    "https://github.com/hannesm/patch/releases/download/v3.1.2/patch-3.1.2.tbz"
+    "patch"
+    [
+      "sha256=1eb66902d88403a4ca14f0fe9417c3f67258faf7919a8305a4c02bf95923b5e2"
+      "sha512=d175184e2203febc0afb0ee094ad105d9c8b2c62175afcec3db02b6d49ec22790733760cf3d18cb8c38366a6339b06b553b5aa385cac2b613cd9cc0b8ce330fd"
+    ]
+  ]
+  [
+    "https://github.com/inhabitedtype/angstrom/archive/0.16.1.tar.gz"
+    "angstrom"
+    [
+      "md5=a9e096b4b2b8e4e3bb17d472bbccaad0"
+      "sha256=143536fb4d049574c539b9990840615e078ed3dd94e1d24888293f68349a100b"
+    ]
+  ]
+  [
+    "https://github.com/inhabitedtype/bigstringaf/archive/0.10.0.tar.gz"
+    "bigstringaf"
+    [
+      "sha512=b51c756925d7016ffd7eac49e69393a1897391ca2685a8c30c7b6e3917b4d66c9400b49e8986d0f03329197b95ad52e096ff83dea5e03571cb5bc3d9a5170602"
+      "sha256=ed92f5b05fbc11b9defcec734d59b1068f3717a9ae4f9705c16c7f7ac3729f28"
+      "md5=be0a44416840852777651150757a0a3b"
+    ]
+  ]
+  [
+    "https://github.com/janestreet/result/releases/download/1.5/result-1.5.tbz"
+    "result"
+    [
+      "sha256=7c3a5e238558f4c1a4f5acca816bc705a0e12f68dc0005c61ddbf2e6cab8ee32"
+      "md5=1b82dec78849680b49ae9a8a365b831b"
+    ]
+  ]
+  [
+    "https://github.com/kit-ty-kate/bytes/archive/v0.1.0.tar.gz"
+    "bytes"
+    [
+      "sha256=795b9bf545841714aaf0e517b62834a589937f65ad815ed4589ea56fa614d238"
+    ]
+  ]
+  [
+    "https://github.com/kit-ty-kate/spdx_licenses/releases/download/v1.6.0/spdx_licenses-1.6.0.tar.gz"
+    "spdx_licenses"
+    [
+      "md5=05972e474a00db6cfc00a7b125663464"
+      "sha512=0ae6a00112fbe985aa3505be338b1ee27a1db448d9d08d3a39e033f65c737d242552ed4933aa544dd042f7db8ef4861119c5af408dfd3409b438411509dedd25"
+    ]
+  ]
+  [
+    "https://github.com/mirage/alcotest/releases/download/1.9.1/alcotest-1.9.1.tbz"
+    "alcotest"
+    [
+      "sha256=1e29c3b41d4329062105b723dfda3aff86b8cef5e7c7500d0e491fc5fd78e482"
+      "sha512=c49d402fa636dcf11f81917610dd1d2eca8606c8919aede4db23710d071f6046a8f93c78de9fbfee26637a53ca67f71fad500bfa2478b7f0f059608a492dd0a5"
+    ]
+  ]
+  [
+    "https://github.com/mirage/checkseum/releases/download/v0.5.3/checkseum-0.5.3.tbz"
+    "checkseum"
+    [
+      "sha256=b88c11994341213a35c23f34168bba7a74bf3f89051f77beb39d823adce1a531"
+      "sha512=e4a35bdb7956b8d30a317923e86c750c174a7804b115b823bf67f66cf6dde5e40f687693a2fa9fee78e0a5a426ee0d1deeea22a723114905d57a41fd473e8b0e"
+    ]
+  ]
+  [
+    "https://github.com/mirage/decompress/releases/download/v1.6.0/decompress-1.6.0.tbz"
+    "decompress"
+    [
+      "sha256=aa2e842dc009bcddcbb5c0791f5dbeee2bda5a104ecc7681aa37ac42537e3121"
+      "sha512=58e2529fa93f4f671ffd0a69c3542e835868f8c72db9c62b48d207c31f3585101d4d314f7e5922b273c86609b00c87343987b03b568d3e69749d2c7f7fa4089b"
+    ]
+  ]
+  [
+    "https://github.com/mirage/ocaml-tar/releases/download/v3.5.0/tar-3.5.0.tbz"
+    "ocaml-tar"
+    [
+      "sha256=85a2a61d30eef81e4bf81e0b429d213ceb5dd6eaedcd60c979e1cbb91149f90c"
+      "sha512=07949e3ed9d95744e8e9e1744863aa3b791cb0ac24bcee8b9cdb0b942eb56fe2a3dfc933f6e94ebc8c0274ee77cf16377e63150231985382a460b20469ef2c01"
+    ]
+  ]
+  [
+    "https://github.com/mirage/ocaml-uri/releases/download/v4.4.0/uri-4.4.0.tbz"
+    "ocaml-uri"
+    [
+      "sha256=cdabaf6ef5cd2161e59cc7b74c6e4a68ecb80a9f4e96002e338e1b6bf17adec4"
+      "sha512=88374143e0d8aaf6d40aa3cbd7593f9832e9c9727738c6e651498125150c83d5646e13b5737d5c3e81484dd041127f67f8acea13fdc0300ac4e46107559f8ae2"
+    ]
+  ]
+  [
+    "https://github.com/mirage/optint/releases/download/v0.3.0/optint-0.3.0.tbz"
+    "optint"
+    [
+      "sha256=295cff2c134b0385b13ba81d5005d9f841ba40d4a502aed10c997f239ef1147b"
+      "sha512=15ec97a076584e8ea28c589f1db3b9a0dd6fd5a7950528a1d136761cc13bca0e6e7bf6e0f87c73578a37393c213a7a0f3e7beaabd924e176459b29af52b8dd11"
+    ]
+  ]
+  [
+    "https://github.com/ocaml-community/cppo/archive/v1.8.0.tar.gz"
+    "cppo"
+    [
+      "md5=a197cb393b84f6b30e0ff55080ac429b"
+      "sha512=3840725b767a0300bdc48f11d26d798bdcae0a764ed6798df3a08dfc8cc76fe124b14a19d47c9b5ea8e229d68b0311510afce77c0e4d9131fbda5116dc2689a2"
+    ]
+  ]
+  [
+    "https://github.com/ocaml-dune/csexp/releases/download/1.5.2/csexp-1.5.2.tbz"
+    "csexp"
+    [
+      "sha256=1a14dd04bb4379a41990248550628c77913a9c07f3c35c1370b6960e697787ff"
+      "sha512=be281018bcfc20d4db14894ef51c4b836d6338d2fdfe22e63d46f405f8dea7349e16f1c0ecd65f73d4c85a2a80e618cdbb8c9dafcbb9f229f04f1adca5b1973c"
+    ]
+  ]
+  [
+    "https://github.com/ocaml-opam/opam-0install-solver/releases/download/v0.5.1/opam-0install-0.5.1.tbz"
+    "opam-0install-solver"
+    [
+      "sha256=1cf307f263623cb7884fba22fd6d250a3fd96477a65e3d56e6bfaa015a4cd2e0"
+      "sha512=f0815b86744cd46a7291b0a54942daed9e5756c22366386c5710e6fe158711bd0ab521de92897eae8380ddae2bad4b12f75ea37368f69f5e7314c07f65e7cd5b"
+    ]
+  ]
+  [
+    "https://github.com/ocaml-ppx/ocaml-syntax-shims/releases/download/1.0.0/ocaml-syntax-shims-1.0.0.tbz"
+    "ocaml-syntax-shims"
+    [
+      "sha256=89b2e193e90a0c168b6ec5ddf6fef09033681bdcb64e11913c97440a2722e8c8"
+      "sha512=75c4c6b0bfa1267a8a49a82ba494d08cf0823fc8350863d6d3d4971528cb09e5a2a29e2981d04c75e76ad0f49360b05a432c9efeff9a4fbc1ec6b28960399852"
+    ]
+  ]
+  [
+    "https://github.com/ocaml/dune/releases/download/3.24.2/dune-3.24.2.tbz"
+    "dune_"
+    [
+      "sha256=472798691b0216daf538709f0f4703b3617ef24ad0866c9096068baaba4d762a"
+      "sha512=13082a66a28e940d4b3c9f78b556f6c1455987cd522355ba4502e01e60a3d002d3101b51284726ae21aa87494efa2dc54d016173f05b616bbc5dad714d5714a3"
+    ]
+  ]
+  [
+    "https://github.com/ocaml/ocaml-re/archive/refs/tags/1.14.0.tar.gz"
+    "ocaml-re"
+    [
+      "md5=03f4a83100cb9229a796b85c698076e1"
+      "sha512=cd2cc39f951ca6b7be631bbb5531ed13bc040e629842671bf6fef3911b20ef1653fa9a1f0aa23b094d252cffc9a9efe7ffca69e50d362ab935bc0cc447548124"
+    ]
+  ]
+  [
+    "https://github.com/ocaml/opam-file-format/releases/download/2.2.0/opam-file-format-2.2.0.tar.gz"
+    "opam-file-format"
+    [
+      "md5=5b65ea84fa2e60e89c2c9f2ca3203e31"
+      "sha512=87e1ddae79c47f48090b5e3205e0d2598e22838e065d0ea8924494ba225a4f8a8b4985a7eb3563652e9a9a5419741af7327035a01d446ebc7fedab468a8edb98"
+    ]
+  ]
+  [
+    "https://github.com/ocaml/opam/archive/refs/tags/2.6.0.tar.gz"
+    "opam"
+    [
+      "md5=33de6843fe6e44bf715623fe5fa42d32"
+      "sha512=512fc80cf12d277c226bbeed14ce4aeef7ec4aeaa970e76dddf9fb763b310b0209284fd6c83773b3fa63e42c7f09ddf6e3c6b84a0db2de6cc9e58a933124f2b3"
+    ]
+  ]
+  [
+    "https://github.com/ocaml/stdlib-shims/releases/download/0.3.0/stdlib-shims-0.3.0.tbz"
+    "stdlib-shims"
+    [
+      "sha256=babf72d3917b86f707885f0c5528e36c63fccb698f4b46cf2bab5c7ccdd6d84a"
+      "sha512=1151d7edc8923516e9a36995a3f8938d323aaade759ad349ed15d6d8501db61ffbe63277e97c4d86149cf371306ac23df0f581ec7e02611f58335126e1870980"
+    ]
+  ]
+  [
+    "https://github.com/ocsigen/lwt/archive/refs/tags/6.1.2.tar.gz"
+    "lwt"
+    [
+      "md5=00bc7eb2772a28530f7365a7040f0c4f"
+      "sha512=a4737a2fc44aaeedca46ec6134c07013d5cf44039a988a6e79a40715a53e43601d4c91bbf11a8e89540528d912b8fa487e3068465c136c1156a872258eb3443b"
+    ]
+  ]
+  [
+    "https://github.com/ocurrent/ocaml-version/releases/download/v4.1.4/ocaml-version-4.1.4.tbz"
+    "ocaml-version"
+    [
+      "md5=16b2f5a111525588fc52655baf9c3d38"
+      "sha512=646b021765fb078e65b0f373de9f1f2ca076f60995b6d137ba61ae0828905f9ffd4a81fe331ace3bc63d20d6a433bbd5f55a4f87d6e324f0985924113c59274f"
+    ]
+  ]
+  [
+    "https://github.com/rgrinberg/stringext/releases/download/1.6.0/stringext-1.6.0.tbz"
+    "stringext"
+    [
+      "sha256=db41f5d52e9eab17615f110b899dfeb27dd7e7f89cd35ae43827c5119db206ea"
+      "sha512=d8ebe40f42b598a9bd99f1ef4b00ba93458385a4accd121af66a0bf3b3f8d7135f576740adf1a43081dd409977c2219fd4bdbb5b3d1308890d301d553ed49900"
+    ]
+  ]
+  [
+    "https://gitlab.inria.fr/fpottier/menhir/-/archive/20260209/archive.tar.gz"
+    "menhir"
+    [
+      "md5=e993231085db95ab011ffe0cd606d9dd"
+      "sha512=aafad186f328ae8dd4cc69af0f30c1a0b208cf5148a7a94c150099be03838503c5ec12918de26cd7f794b5a72f114bc1bae8d81058bd0ea10372a3b06818687e"
+    ]
+  ]
+  [
+    "https://ocaml.janestreet.com/ocaml-core/v0.16/files/parsexp-v0.16.0.tar.gz"
+    "parsexp"
+    [
+      "sha256=b6e2572c8e6191a85cb8f9c3276ed87fe00522c81ba7a268179fb08185e55e12"
+    ]
+  ]
+  [
+    "https://ocaml.janestreet.com/ocaml-core/v0.16/files/sexplib-v0.16.0.tar.gz"
+    "sexplib"
+    [
+      "sha256=e564d5d1ca157314ba5fd64b4e89fa12c6cba8efee3becf6d09d7d9dda21ac5b"
+    ]
+  ]
+  [
+    "https://ocaml.janestreet.com/ocaml-core/v0.16/files/sexplib0-v0.16.0.tar.gz"
+    "sexplib0"
+    [
+      "sha256=86dba26468194512f789f2fb709063515a9cb4e5c4461c021c239a369590701d"
+    ]
+  ]
+]
+x-opam-monorepo-root-packages: ["opam-monorepo"]
+x-opam-monorepo-version: "0.3"

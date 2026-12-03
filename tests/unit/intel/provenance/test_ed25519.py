@@ -113,3 +113,73 @@ class TestTheSigner:
         key = Ed25519Signer.generate()
         assert Ed25519.verify(key.public, b"m", key.sign(b"m"))
         assert not Ed25519.verify(key.public, b"n", key.sign(b"m"))
+
+
+class TestRefusals:
+    def test_a_seed_that_is_not_32_bytes_is_refused(self) -> None:
+        from cordon_scanner.intel.provenance._ed25519_signer import Ed25519Signer
+
+        with pytest.raises(ValueError, match="32 bytes"):
+            Ed25519Signer(b"short")
+
+    def test_a_signature_that_would_not_verify_is_never_returned(self, monkeypatch) -> None:
+        from cordon_scanner.intel.provenance._ed25519_signer import Ed25519Signer
+
+        signer = Ed25519Signer(bytes(32))
+        monkeypatch.setattr(Ed25519, "verify", staticmethod(lambda *a: False))
+        with pytest.raises(RuntimeError, match="does not verify"):
+            signer.sign(b"m")
+
+    def test_a_point_of_the_wrong_length_is_not_a_point(self) -> None:
+        assert Ed25519._point_decompress(b"\x00" * 31) is None
+
+
+class TestTheRepositorysCurrentName:
+    @staticmethod
+    def served(monkeypatch, body: bytes | Exception, sent: list) -> None:
+        import io
+        import urllib.request
+
+        class Opener:
+            def __init__(self, *handlers) -> None:
+                pass
+
+            def open(self, request, timeout):
+                sent.append(dict(request.header_items()))
+                if isinstance(body, Exception):
+                    raise body
+                return io.BytesIO(body)
+
+        monkeypatch.setattr(urllib.request, "build_opener", Opener)
+
+    def test_the_name_github_gives_now_is_read_with_the_token(self, monkeypatch) -> None:
+        from cordon_scanner.intel.provenance.github_repository import GitHubRepository
+
+        sent: list = []
+        monkeypatch.setenv("GITHUB_TOKEN", "t")
+        self.served(monkeypatch, b'{"full_name": "new/name"}', sent)
+        assert GitHubRepository.current("old", "name") == ("new", "name")
+        assert sent[0]["Authorization"] == "Bearer t"
+
+    @pytest.mark.parametrize("body", [b'{"full_name": "a/b/c"}', b"[]", OSError("down")])
+    def test_an_answer_that_names_no_repository_is_none(self, monkeypatch, body) -> None:
+        from cordon_scanner.intel.provenance.github_repository import GitHubRepository
+
+        monkeypatch.delenv("GITHUB_TOKEN", raising=False)
+        self.served(monkeypatch, body, [])
+        assert GitHubRepository.current("o", "n") is None
+
+    def test_a_redirect_off_githubs_api_is_not_followed(self) -> None:
+        import urllib.request
+
+        from cordon_scanner.intel.provenance.github_repository import _ApiRedirects
+
+        request = urllib.request.Request("https://api.github.com/repos/o/n")
+        handler = _ApiRedirects()
+        assert (
+            handler.redirect_request(request, None, 301, "moved", {}, "https://evil.test/x") is None
+        )
+        followed = handler.redirect_request(
+            request, None, 301, "moved", {}, "https://api.github.com/repositories/1"
+        )
+        assert followed is not None and followed.full_url == "https://api.github.com/repositories/1"

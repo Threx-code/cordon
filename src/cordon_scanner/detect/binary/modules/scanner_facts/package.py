@@ -9,6 +9,13 @@
     package.flow(place, source, sink, dest) a reached file's value from `source` reaches `sink`
                                             with a `dest` kind of destination; "" is any
     package.flows                           how many such flows the reached code has
+    package.engine_flow(place, source, effect)
+                                            the semantic engine (`analysis/flow_engine`), run over the
+                                            reached files together, finds a value from `source` reaching
+                                            a call with that `effect` in a file that runs at `place`
+    package.engine_flows / engine_complete  how many such flows; and whether every reached file was
+                                            read whole and the run finished (when false, no flow found
+                                            is not proof there is none)
     package.campaign.siblings / shared      condemned releases sharing two facets with this
                                             one, and the most facets one shares
     package.registry.known / age_days / ... the registry's record of this release
@@ -62,6 +69,9 @@ class Package:
             "can": Call(Sig(("text", "text"), BOOL)),
             "flow": Call(Sig(("text", "text", "text", "text"), BOOL)),
             "flows": INT,
+            "engine_flow": Call(Sig(("text", "text", "text"), BOOL)),
+            "engine_flows": INT,
+            "engine_complete": BOOL,
             "campaign": Record({"siblings": INT, "shared": INT}),
             "registry": Record(
                 {"known": BOOL, **{name: kind for name, (_, kind) in REGISTRY.items()}}
@@ -82,14 +92,21 @@ class Package:
         t = ScanFacts.text
         can = [tuple(c) for c in facts.get("can", [])]
         flows = [tuple(f) for f in facts.get("flows", [])]
+        engine_flows = [tuple(f) for f in facts.get("engine_flows", [])]
         out: dict[str, Any] = {
             "place": ScanFacts.place(path, ctx).encode(),
             "install_time": bool(ctx.install_hook_paths or ctx.install_entry_paths),
             "can": (lambda place, name: (t(place), t(name)) in can,),
             "flow": (lambda *wanted: any(ScanFacts.matches(map(t, wanted), f) for f in flows),),
             "flows": len(flows),
+            "engine_flow": (
+                lambda *wanted: any(ScanFacts.matches(map(t, wanted), f) for f in engine_flows),
+            ),
+            "engine_flows": len(engine_flows),
             "registry": Package.registry(facts.get("registry")),
         }
+        if "engine_complete" in facts:
+            out["engine_complete"] = bool(facts["engine_complete"])
         identity = facts.get("identity")
         if identity:
             names = ("ecosystem", "name", "version")

@@ -1,4 +1,4 @@
-"""The scan context kept between scans of the same tree (4 Nov).
+"""The scan context kept between scans of the same tree.
 
 The context worker re-reads every file of a scan to work out what runs at install and at import and
 the dependency graph; a warm 20,000-file scan spent 10 s of its 24.6 s doing it again for a tree that

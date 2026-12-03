@@ -381,8 +381,7 @@ class SecretValues:
 
         for match in _LITERAL.finditer(raw):
             piece = match.group(1) if match.group(1) is not None else match.group(2)
-            if piece is None:
-                continue
+            assert piece is not None  # noqa: S101 - one of the two quoted forms always matched
 
             if run and _JOINER.match(raw[end : match.start()]):
                 run.append(piece)

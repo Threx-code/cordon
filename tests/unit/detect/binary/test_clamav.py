@@ -87,11 +87,9 @@ class ClamavFixtures:
 
     @pytest.fixture
     def clamd(self):
-        if not hasattr(socket, "AF_UNIX"):
-            pytest.skip(
-                "the fake daemon listens on a Unix socket, which this platform does not have"
-            )
-        fake = FakeClamd()
+        # A Unix socket where the platform has one; loopback TCP where it does not (Windows), so
+        # every test runs on every platform.
+        fake = FakeClamd(tcp=not hasattr(socket, "AF_UNIX"))
         yield fake
         fake.close()
 
@@ -215,3 +213,95 @@ class TestWithWorkerProcesses(ClamavFixtures):
         assert "OPERATIONAL.CLAMAV.UNAVAILABLE" not in rules
         assert "MALWARE.CLAMAV.SIGNATURE.001" in rules
         assert result.complete
+
+
+class TestConnectionEdges:
+    def test_a_tcp_host_that_is_not_an_address_is_refused(self) -> None:
+        with pytest.raises(clamav.ClamdError, match="loopback address with a port"):
+            clamav.Clamd.connect("tcp://clamd.example:3310")
+
+    def test_a_closed_loopback_port_is_said_unreachable(self) -> None:
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
+            probe.bind(("127.0.0.1", 0))
+            port = probe.getsockname()[1]
+        with pytest.raises(clamav.ClamdError, match=f"127.0.0.1:{port} could not be reached"):
+            clamav.Clamd.connect(f"tcp://127.0.0.1:{port}")
+
+    def test_a_missing_unix_socket_is_said_unreachable_where_there_are_unix_sockets(
+        self, tmp_path
+    ) -> None:
+        """Where the platform has no Unix sockets (Windows) a socket path is refused with what to use instead."""
+        wanted = (
+            "could not be reached"
+            if hasattr(socket, "AF_UNIX")
+            else "Unix sockets are not available here"
+        )
+        with pytest.raises(clamav.ClamdError, match=wanted):
+            clamav.Clamd.connect(str(tmp_path / "absent.sock"))
+
+    def test_a_reply_past_its_bound_is_cut(self) -> None:
+        left, right = socket.socketpair()
+        with left, right:
+            sender = threading.Thread(target=lambda: right.sendall(b"x" * (1 << 17)))
+            sender.start()
+            reply = clamav.Clamd._reply(left)
+            sender.join()
+        assert (1 << 16) < len(reply) <= (1 << 16) + 4096
+
+    def test_a_reply_that_ends_without_its_terminator(self) -> None:
+        left, right = socket.socketpair()
+        with left:
+            right.sendall(b"stream: OK")
+            right.close()
+            assert clamav.Clamd._reply(left) == "stream: OK"
+
+
+class TestClamdEdges:
+    """An answer clamd gives that is neither a match nor clean is an error; with no Unix sockets
+    here, a socket path is refused with what to use instead."""
+
+    class Connection:
+        def __init__(self, answer: bytes) -> None:
+            self.answer = answer
+
+        def __enter__(self) -> TestClamdEdges.Connection:
+            return self
+
+        def __exit__(self, *exc: object) -> None:
+            return None
+
+        def sendall(self, data: bytes) -> None:
+            return None
+
+    def test_an_answer_that_is_neither_found_nor_ok_is_an_error(self, monkeypatch) -> None:
+        from cordon_scanner.detect.binary.clamav import Clamd, ClamdError
+
+        monkeypatch.setattr(Clamd, "connect", staticmethod(lambda address: self.Connection(b"")))
+        monkeypatch.setattr(
+            Clamd, "_reply", staticmethod(lambda connection: "stream: Size limit exceeded ERROR")
+        )
+        with pytest.raises(ClamdError, match="clamd answered: stream: Size limit exceeded ERROR"):
+            Clamd.scan_bytes("tcp://127.0.0.1:3310", b"data")
+        monkeypatch.setattr(Clamd, "_reply", staticmethod(lambda connection: "stream: OK"))
+        assert Clamd.scan_bytes("tcp://127.0.0.1:3310", b"data") is None
+
+    def test_without_unix_sockets_a_socket_path_is_refused(self, monkeypatch) -> None:
+        import socket
+
+        from cordon_scanner.detect.binary.clamav import Clamd, ClamdError
+
+        monkeypatch.delattr(socket, "AF_UNIX", raising=False)
+        with pytest.raises(ClamdError, match="Unix sockets are not available here"):
+            Clamd.connect("/run/clamd.sock")
+
+    def test_once_clamd_was_found_gone_the_repository_pass_reports_nothing_more(self) -> None:
+        from types import SimpleNamespace
+
+        from cordon_scanner.detect.base import RepositoryUnit
+        from cordon_scanner.detect.binary.clamav import ClamavDetector
+        from cordon_scanner.foundation.results import Repository
+
+        detector = ClamavDetector()
+        detector._failed = True
+        ctx = SimpleNamespace(config=SimpleNamespace(clamav="tcp://127.0.0.1:3310"))
+        assert tuple(detector.inspect(RepositoryUnit(Repository(root=".")), ctx)) == ()  # type: ignore[arg-type]

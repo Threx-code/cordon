@@ -1,6 +1,6 @@
 """The obligations a decision can carry (design spec 5.1): what the caller must do for an allow to hold.
 
-Registered like the reason codes: stable, documented, never reused (cordon-a0, 2026-11-17). A decision's
+Registered like the reason codes: stable, documented, never reused. A decision's
 `obligations` list holds these codes; a policy rule names the ones its outcome carries.
 
 ```

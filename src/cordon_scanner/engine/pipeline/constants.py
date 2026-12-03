@@ -12,6 +12,7 @@ import re
 from typing import Final
 
 from cordon_scanner.analysis.shared.source_paths import SourcePaths
+from cordon_scanner.ecosystems.registry import RegistryFacts
 from cordon_scanner.foundation.models import (
     Confidence,
     Severity,
@@ -217,8 +218,6 @@ TEST_IDENTITY: Final = re.compile(
 )
 """What a certificate made for tests calls itself; `Some-State` and `Internet Widgits Pty Ltd`
 are OpenSSL's defaults for a subject nobody filled in."""
-NPM_PLACEHOLDER_VERSION: Final = re.compile(r"0\.0\.\d{1,4}-security(?:\.\d{1,4})?")
-"""The version npm publishes in place of a malicious package it removed."""
 ARCHIVE_SLICE = 4000
 """Archive members handed to the worker pool at a time, between deadline checks."""
 ARCHIVE_ESCAPE_RULE = "SUSPECT.ARCHIVE.PATH_ESCAPE.001"
@@ -270,9 +269,12 @@ MAKE_AT_INSTALL = frozenset({"cran", "hex", "rubygems", "hackage"})
 package may declare `build-type: Make`. A Makefile there is install-time code, not the
 maintainers'."""
 
-HONOURED_PINS: dict[str, re.Pattern[str]] = SourcePaths.PUBLISHED_PINS
-"""Files inside a published package that its consumer's installer reads and obeys: what they pin
-is what installing the package brings in, so they keep their rating."""
+HONOURED_PINS: dict[str, re.Pattern[str]] = {
+    **SourcePaths.PUBLISHED_PINS,
+    **RegistryFacts.shipped_locks(),
+}
+"""Files inside a published package that its consumer's installer reads and obeys, or that run as shipped (an action's lock): what
+they pin is what installing the package brings in, so they keep their rating."""
 
 DROP_POINT_SECRETS = frozenset(
     {
@@ -439,7 +441,6 @@ __all__ = [
     "NATIVE_LOAD",
     "NATIVE_MAGIC",
     "NATIVE_PROGRAM_IN_PURE_WHEEL_RULE",
-    "NPM_PLACEHOLDER_VERSION",
     "PACKAGED_BUILD_FILENAMES",
     "POLYGLOT_CORPUS",
     "POLYGLOT_CORPUS_CEILING",

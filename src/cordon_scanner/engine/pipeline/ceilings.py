@@ -33,6 +33,7 @@ from cordon_scanner.engine.pipeline.constants import (
 )
 from cordon_scanner.engine.pipeline.hooks import Hooks
 from cordon_scanner.foundation.config.policy import Policy
+from cordon_scanner.foundation.formats.scanned_json import ScannedJson
 from cordon_scanner.foundation.models import (
     Category,
     Confidence,
@@ -46,6 +47,52 @@ if TYPE_CHECKING:
     from collections.abc import Collection, Mapping, Sequence
 
     from cordon_scanner.foundation.taxonomy import ThreatDomain
+
+
+class InstallRunsMake:
+    """Whether something a package's install runs starts `make`, beyond the formats whose
+    installer always can (`MAKE_AT_INSTALL`): an npm install hook (`"install": "make"`), a
+    `setup.py` or `build.rs` that calls it, or a node-gyp `binding.gyp` action. Then the
+    package's Makefile is install-time code, not its maintainers' tooling."""
+
+    #: Install hooks of `package.json` whose command line may start make.
+    HOOKS: ClassVar[tuple[str, ...]] = ("preinstall", "install", "postinstall", "prepare")
+    #: A shell command line that runs make: at the start, or after `;`, `&&`, `||` or `(`.
+    SHELL: ClassVar[re.Pattern[str]] = re.compile(r"(?:^|[;&|(])\s{0,4}make(?:\s|$)")
+    #: Code that starts make: `["make", ...]`, `("make")`, `system("make ...")`, `Command::new("make")`.
+    CODE: ClassVar[re.Pattern[str]] = re.compile(
+        r"""(?:[\[(,]\s{0,4}["']make["'])|(?:\b(?:system|call|check_call|check_output|run|Popen)"""
+        r"""\(\s{0,4}["']make(?:\s|["']))"""
+    )
+    #: Install-time code files that may call make, by name.
+    CODE_FILES: ClassVar[frozenset[str]] = frozenset({"setup.py", "build.rs", "binding.gyp"})
+
+    @classmethod
+    def runs_make(cls, units: Sequence[FileUnit]) -> bool:
+        for unit in units:
+            if unit.content.is_binary:
+                continue
+            name = ContainerPaths.basename(unit.path.rpartition("!")[2])
+            if name in cls.CODE_FILES and cls.CODE.search(unit.content.text[: 1 << 20]):
+                return True
+            if name == "package.json" and cls._hook_runs_make(unit.content.text):
+                return True
+        return False
+
+    @classmethod
+    def _hook_runs_make(cls, text: str) -> bool:
+        try:
+            # A manifest nested past the decoder's depth is read at any depth, and served by the context
+            # worker while the parent judges the package, as every other manifest read here is.
+            scripts = ScannedJson.loads(text).get("scripts")
+        except (ValueError, AttributeError):
+            return False
+        if not isinstance(scripts, dict):
+            return False
+        return any(
+            isinstance(scripts.get(hook), str) and cls.SHELL.search(scripts[hook])
+            for hook in cls.HOOKS
+        )
 
 
 class Ceilings:
@@ -126,6 +173,7 @@ class Ceilings:
         *,
         repository: bool = False,
         facts: Mapping[str, dict[str, list[Any]]] | None = None,
+        install_paths: frozenset[str] = frozenset(),
     ) -> tuple[list[Finding], dict[str, Any]]:
         """The package verdict over everything this scan found (`core/verdict.py`), then the
         intent layer over what the package's code does (`core/intent.py`). `repository`: the
@@ -160,6 +208,7 @@ class Ceilings:
             profile or {},
             repository=repository,
             source_facts=source_facts,
+            install_paths=install_paths,
         )
         second, line = verdict.get("registry_score"), verdict.get("registry_block")
         Ceilings.second_opinion(second, line, graded, verdict)
@@ -224,7 +273,12 @@ class Ceilings:
         """A package whose score reaches the block line: said, with what reached it."""
         from cordon_scanner.decide.verdict import Verdict
 
-        if score is not None and block is not None and score >= block:
+        if (
+            score is not None
+            and block is not None
+            and score >= block
+            and verdict.get("evidence", True)
+        ):
             # The package over its line blocks as a package, whether or not one finding would
             # alone: the combination is the evidence. MalSkillBench's malicious skills were
             # flagged 98.3% of the time and blocked 80.1%, because no one of their findings was
@@ -465,7 +519,7 @@ class Ceilings:
         findings: list[Finding], units: list[FileUnit], ctx: ScanContext
     ) -> list[Finding]:
         """Suspicious findings in a repository file nothing runs on its own, reported below the
-        gate (review 98, option A, 2026-10-17).
+        gate (review 98, option A).
 
         A repository is scanned before someone builds or opens it. What runs then, unasked, is
         the attack surface: the install hooks and what they import, the build definitions, the
@@ -590,7 +644,8 @@ class Ceilings:
         What counts depends on the format's installer. Compiled source is lowered only in
         Python and npm packages, whose install compiles an extension but does not run it: in a
         crate, a Go module or a jar that source IS the program the consumer runs. A Makefile
-        stays a finding where installing runs make (`MAKE_AT_INSTALL`).
+        stays a finding where installing runs make (`MAKE_AT_INSTALL`, or `InstallRunsMake`: a hook,
+        `setup.py`, `build.rs` or `binding.gyp` of the package's own that starts it).
 
         A shell, PowerShell or batch script runs only when something starts it. No installer
         starts one on its own: a hook that does is in `runs` (the install-hook paths), and code
@@ -602,7 +657,7 @@ class Ceilings:
         compiled_is_inert = RegistryFacts.compiled_is_inert(distribution)
         # Another ecosystem's install manifest is author-time here: npm's package.json in a wheel.
         foreign_manifests = RegistryFacts.foreign_install_manifests(distribution)
-        make_is_inert = distribution not in MAKE_AT_INSTALL
+        make_is_inert = distribution not in MAKE_AT_INSTALL and not InstallRunsMake.runs_make(units)
 
         def author_time(member: str) -> bool:
             name = ContainerPaths.basename(member)

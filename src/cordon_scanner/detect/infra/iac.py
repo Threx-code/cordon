@@ -88,9 +88,7 @@ class IacBlocks:
         the next resource.
         """
         for header in _TF_HEADER.finditer(text):
-            body_start = text.find("{", header.end() - 1)
-            if body_start == -1:
-                continue
+            body_start = header.end() - 1  # the header's pattern ends on the opening brace
             end = IacBlocks._balanced_end(text, body_start)
             if end is None:
                 continue
@@ -277,9 +275,7 @@ class IacBlocks:
             # segments. A quoted string with no slash in it is not one.
             if "/" not in header.group("type"):
                 continue
-            body_start = text.find("{", header.end() - 1)
-            if body_start == -1:
-                continue
+            body_start = header.end() - 1  # the header's pattern ends on the opening brace
             end = IacBlocks._balanced_end(text, body_start)
             if end is None:
                 continue

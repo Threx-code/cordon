@@ -435,7 +435,7 @@ class BinaryMetadata:
     def java(path: str, data: bytes, depth: int = 0) -> list[LanguagePackage]:
         try:
             archive = zipfile.ZipFile(io.BytesIO(data))
-        except (zipfile.BadZipFile, OSError):
+        except (zipfile.BadZipFile, OSError, ValueError):
             return []
         out: list[LanguagePackage] = []
         nested = 0

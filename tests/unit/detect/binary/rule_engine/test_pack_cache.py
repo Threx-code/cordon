@@ -12,6 +12,8 @@ import pytest
 from cordon_scanner.detect.binary.rule_engine.lang import RuleError, Rules
 from cordon_scanner.detect.binary.rule_engine.pack_cache import PackCache
 from cordon_scanner.detect.binary.rule_engine.tokens import Includes
+from cordon_scanner.foundation.files.ownership import Ownership
+from support import Private
 
 RULES = 'rule a { strings: $x = "EVIL" condition: $x } rule b { condition: filesize > 3 }'
 
@@ -43,13 +45,19 @@ class TestThePackCache:
         Rules.compile(RULES, externals={"x": 1}, cache=cache)
         assert cache.loaded == 0
 
-    @pytest.mark.skipif(
-        os.name == "nt", reason="POSIX mode bits; Windows guards the cache by its profile ACL"
-    )
-    def test_an_entry_others_could_write_is_refused(self, tmp_path: Path) -> None:
+    def test_an_entry_others_could_write_is_refused(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
         cache = PackCache(tmp_path)
         Rules.compile(RULES, cache=cache)
-        Kept.entry(tmp_path).chmod(0o666)
+        if os.name == "nt":
+            # Windows guards the cache by its profile's access list, which `chmod` does not change: the answer the product asks for
+            # (`Ownership.others_cannot_write`) is "no" for the entry, and the refusal is the same.
+            monkeypatch.setattr(
+                Ownership, "others_cannot_write", staticmethod(lambda st, path=None: False)
+            )
+        else:
+            Kept.entry(tmp_path).chmod(0o666)
         Rules.compile(RULES, cache=cache)
         assert (cache.loaded, cache.refused) == (0, 1)
 
@@ -157,18 +165,30 @@ class TestTheSignature:
         Rules.compile(RULES, cache=fresh)
         assert fresh.refused == 1
 
-    @pytest.mark.skipif(
-        os.name == "nt", reason="POSIX mode bits; Windows guards the cache by its profile ACL"
-    )
-    def test_a_key_others_can_read_is_replaced(self, tmp_path: Path) -> None:
+    def test_a_key_others_can_read_is_replaced(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
         cache = PackCache(tmp_path)
         Rules.compile(RULES, cache=cache)
-        key = tmp_path / PackCache.KEY_NAME
-        key.chmod(0o644)
+        key = cache.key_dir / PackCache.KEY_NAME
+        if os.name == "nt":
+            # The access list, not a mode bit, says who can read a key there: the product's own question answers "not private" once.
+            real = Ownership.private
+            loose = {"once": True}
+
+            def answer(st: os.stat_result, path: Path | None = None) -> bool:
+                if loose["once"] and path is not None and Path(path) == key:
+                    loose["once"] = False
+                    return False
+                return real(st, path)
+
+            monkeypatch.setattr(Ownership, "private", staticmethod(answer))
+        else:
+            key.chmod(0o644)
         fresh = PackCache(tmp_path)
         Rules.compile(RULES, cache=fresh)
         assert fresh.refused == 1
-        assert not key.stat().st_mode & 0o077
+        assert Private.holds(key)
 
 
 class TestAKeptSearch:
@@ -191,3 +211,108 @@ class TestAKeptSearch:
             back = pickle.loads(kept)  # noqa: S301 -- this test's own pickle, made one line up
             data = b"xx EVIL ev1l MZ\x01\x00 a\x00b\x00"
             assert back.find(data) == search.find(data)
+
+
+class TestThePackCacheWhenThingsGoWrong:
+    def test_with_no_place_for_its_key_nothing_is_signed_or_kept(self, tmp_path) -> None:
+        blocker = tmp_path / "a-file"
+        blocker.write_bytes(b"x")
+        cache = PackCache(blocker / "cache", key_dir=blocker / "keys")
+        assert cache.secret() is None and cache.sign(b"data") is None
+        cache.put("k", b"body", [])
+        assert cache.get("k") is None
+
+    def test_an_entry_whose_source_file_changed_is_not_read(self, tmp_path) -> None:
+        source = tmp_path / "rules.yar"
+        source.write_text("rule r { condition: true }", encoding="utf-8")
+        cache = PackCache(tmp_path / "cache")
+        cache.put("k", PackCache.dumps({"a": 1}) or b"", [source])
+        assert cache.get("k") == {"a": 1}
+        source.write_text("rule r { condition: false }", encoding="utf-8")
+        assert cache.get("k") is None
+
+    def test_a_signed_body_that_is_not_a_pickle_is_refused(self, tmp_path) -> None:
+        cache = PackCache(tmp_path / "cache")
+        cache.put("k", b"not a pickle", [])
+        assert cache.get("k") is None and cache.refused == 1
+
+    def test_what_cannot_be_pickled_is_not_kept(self) -> None:
+        assert PackCache.dumps(lambda: None) is None
+
+    def test_a_place_that_cannot_take_the_entry_keeps_nothing(self, tmp_path) -> None:
+        cache = PackCache(tmp_path / "cache")
+        (tmp_path / "cache" / "k").mkdir(parents=True)
+        cache.put("k", b"body", [])
+        assert (tmp_path / "cache" / "k").is_dir()
+
+    def test_a_compiled_engine_is_its_own_build(self, tmp_path, monkeypatch) -> None:
+        import sys
+        import types
+
+        built = tmp_path / "scan.cpython-313-x86_64-linux-gnu.so"
+        built.write_bytes(b"\x7fELF compiled")
+        module = types.ModuleType("cordon_scanner.detect.binary.rule_engine.compiled_probe")
+        module.__file__ = str(built)
+        monkeypatch.setitem(sys.modules, module.__name__, module)
+        monkeypatch.setattr(PackCache, "_BUILD", "")
+        assert PackCache.build_kind().startswith("compiled:")
+
+
+class TestWhoMadeAnEntry:
+    def test_an_entry_another_build_made_is_not_read(self, tmp_path) -> None:
+        Rules.compile(RULES, cache=PackCache(tmp_path, made_by="build-a"))
+        same, other = PackCache(tmp_path, made_by="build-a"), PackCache(tmp_path, made_by="build-b")
+        Rules.compile(RULES, cache=same)
+        Rules.compile(RULES, cache=other)
+        assert (same.loaded, other.loaded) == (1, 0)
+
+    def test_with_no_key_to_sign_with_nothing_is_written(self, tmp_path, monkeypatch) -> None:
+        cache = PackCache(tmp_path, made_by="build-a")
+        monkeypatch.setattr(PackCache, "_mac", lambda self, signed: None)
+        cache.put("k", b"body", [])
+        assert not (tmp_path / "k").exists()
+
+
+class TestAnEntryAnotherEngineMade:
+    def test_it_is_a_miss(self, tmp_path: Path) -> None:
+        PackCache(tmp_path, made_by="one").put("k", b"body", [])
+        assert PackCache(tmp_path, made_by="another").get("k") is None
+
+    def test_a_cache_that_cannot_sign_keeps_nothing(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        cache = PackCache(tmp_path)
+        monkeypatch.setattr(PackCache, "_mac", lambda self, data: None)
+        cache.put("k", b"body", [])
+        assert not (tmp_path / "k").exists()
+
+
+class TestAKeyPlantedBesideTheEntries:
+    """The cache folder follows `CORDON_CACHE_DIR`; the key does not. A key and an entry signed with it, planted in a
+    folder the variable points at, are refused: the entry is a pickle, and loading it would run what it says."""
+
+    def test_the_key_is_never_kept_in_the_cache_folder(self, tmp_path: Path) -> None:
+        cache = PackCache(tmp_path / "cache")
+        Rules.compile(RULES, cache=cache)
+        assert not (tmp_path / "cache" / PackCache.KEY_NAME).exists()
+        assert (cache.key_dir / PackCache.KEY_NAME).is_file()
+
+    def test_an_entry_signed_with_a_planted_key_is_refused(self, tmp_path: Path) -> None:
+        import hashlib
+        import hmac
+        import json
+
+        planted = tmp_path / "planted"
+        planted.mkdir()
+        attacker_key = b"k" * 32
+        (planted / PackCache.KEY_NAME).write_bytes(attacker_key)
+        cache = PackCache(planted)
+        header = json.dumps(
+            {"format": PackCache.FORMAT, "key": "entry", "made_by": cache.made_by, "files": []}
+        ).encode()
+        signed = header + b"\n" + b"not a pickle anyone should load"
+        mac = hmac.new(attacker_key, signed, hashlib.sha256).hexdigest().encode()
+        entry = planted / "entry"
+        entry.write_bytes(mac + b"\n" + signed)
+        entry.chmod(0o600)
+        assert cache.get("entry") is None and cache.refused == 1 and cache.loaded == 0

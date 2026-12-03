@@ -381,7 +381,7 @@ class Destinations:
         bytes before it, so the lookbehind decides as it did. The matcher ignores ASCII case
         (bytes), which `bytes.lower` keeps every offset of. The alternation opens with that
         lookbehind, which the regular expression engine cannot skip ahead to: a 4 MB API model
-        with no host in it took 1.3 s to search (measured 2026-10-31)."""
+        with no host in it took 1.3 s to search."""
         matcher = Destinations.destination_matcher()
         lowered = raw.lower()
         starts: set[int] = set()

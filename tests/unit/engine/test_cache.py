@@ -645,9 +645,6 @@ class TestWatch:
 
 
 class TestTheWatchNeverBreaksWhatItWatches:
-    @pytest.mark.skipif(
-        os.name == "nt", reason="Windows cannot remove the working directory a process is in"
-    )
     def test_a_path_it_cannot_resolve_is_counted_as_reached_not_raised(
         self, tmp_path, monkeypatch
     ) -> None:
@@ -655,10 +652,18 @@ class TestTheWatchNeverBreaksWhatItWatches:
         audit hook that raised there would fail the detector's own open with the hook's error."""
         from cordon_scanner.engine.cache import Watch
 
-        gone = tmp_path / "gone"
-        gone.mkdir()
-        monkeypatch.chdir(gone)
-        gone.rmdir()
+        if os.name == "nt":
+            # Windows will not remove the folder a process is working in, so the working directory cannot be taken away; what
+            # `os.getcwd` does when it is gone (it raises `FileNotFoundError`) is what the watch has to survive.
+            def gone_cwd() -> str:
+                raise FileNotFoundError(2, "The system cannot find the path specified")
+
+            monkeypatch.setattr(os, "getcwd", gone_cwd)
+        else:
+            gone = tmp_path / "gone"
+            gone.mkdir()
+            monkeypatch.chdir(gone)
+            gone.rmdir()
         with ScanCache.watch(str(tmp_path), "own.md") as watch:
             Watch._audit("open", ("relative.md", "r", 0))
         assert watch.reached == "open"

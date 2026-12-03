@@ -236,7 +236,7 @@ class Engine:
         from cordon_scanner.images.host import HostFilesystem
 
         started = time.monotonic()
-        acc = Accumulator(finding_cap=self.config.limits.max_findings)
+        acc = Accumulator.for_config(self.config)
         intel = self._intel_status(acc)
         if not root.is_dir():
             raise SourceError(f"--host needs a directory to read as a filesystem root: {root}")
@@ -292,7 +292,7 @@ class Engine:
 
     def _scan(self, target: str | Path) -> ScanResult:
         started = time.monotonic()
-        acc = Accumulator(finding_cap=self.config.limits.max_findings)
+        acc = Accumulator.for_config(self.config)
 
         root = ScanStages.resolve_target(target, acc)
         intel = self._intel_status(acc)
@@ -448,7 +448,7 @@ class Engine:
         unsorted or past its age is not used, and that is an advisory gap, as stale intel is. A build
         with none has no reuse check and nothing to say, as a build with no feed has no age check.
         Past its age in a build with no feed it is used, and its age is a low note, not a gap: there
-        is nothing newer to fetch (`ReuseIndex._load`, owner 2026-11-14)."""
+        is nothing newer to fetch (`ReuseIndex._load`)."""
         from cordon_scanner.intel.registry import ReuseIndex
 
         if self.config.max_intel_age == 0:
@@ -753,7 +753,13 @@ class Engine:
 
             hooks.extend(Hooks.hooks_for(entry.rel_path))
 
-            eco = EcosystemRegistry.manifest_ecosystem(entry.rel_path)
+            # A manifest inside `node_modules` is a dependency's, read for its install payload (the walker
+            # enters those packages for it): not a project of this repository and not its hooks.
+            eco = (
+                None
+                if "node_modules" in entry.rel_path.split("/")[:-1]
+                else EcosystemRegistry.manifest_ecosystem(entry.rel_path)
+            )
             if eco:
                 manifests.setdefault(eco, []).append(entry.rel_path)
                 if hasattr(EcosystemRegistry.get(eco), "hooks_from_tree"):

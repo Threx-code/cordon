@@ -1,5 +1,5 @@
-"""S6, the package verdict: where the trained model may lower a rule's block (lead's decision,
-2026-11-10, under the owner's strict rule; PyPI added 2026-11-13 with its own model).
+"""S6, the package verdict: where the trained model may lower a rule's block (a strict
+scanner; PyPI with its own model).
 
 ```
   area mcp, skill, package, ... ──► add-only: the model may add a block, never lift one
@@ -186,3 +186,67 @@ class TestABlockNamesWhatDroveIt:
         }
         verdict = self.scan(tmp_path, clean).verdict
         assert verdict is None or "drivers" not in verdict
+
+
+class TestTheRegistryReview:
+    """Where the registry's record of a release was read, its own trees score the package too."""
+
+    @staticmethod
+    def reviewing(monkeypatch, score: float) -> None:
+        from cordon_scanner.decide.verdict import Verdict, VerdictModel
+
+        model = {"registry": {"areas": {"npm": 0.5}}, "areas": {"npm": 0.9}, "version": "t"}
+        monkeypatch.setattr(Verdict, "model_for", staticmethod(lambda area: model))
+        monkeypatch.setattr(Verdict, "area", staticmethod(lambda *a: "npm"))
+        monkeypatch.setattr(VerdictModel, "inputs", staticmethod(lambda model, features: {}))
+        monkeypatch.setattr(VerdictModel, "score", staticmethod(lambda model, scored: score))
+
+    def test_a_known_release_with_no_findings_is_scored_by_the_registry_trees(
+        self, monkeypatch
+    ) -> None:
+        from cordon_scanner.decide.verdict import Verdict
+
+        TestTheRegistryReview.reviewing(monkeypatch, 0.75)
+        findings, summary = Verdict.decide(
+            [], [("package.json", 10)], {}, profile={"reg_known": 1.0}
+        )
+        assert findings == []
+        assert summary["registry_score"] == 0.75
+        assert summary["registry_block"] == 0.5
+
+
+class TestWhatIsNeverRegraded:
+    def test_a_finding_that_is_not_code_is_floored(self) -> None:
+        from cordon_scanner.decide.verdict import Verdict
+        from support import Support
+
+        intel = Support.a_finding(rule_id="MALWARE.DEPENDENCY.KNOWN.001")
+        assert Verdict.floored(intel, frozenset())
+
+    def test_a_code_finding_is_floored_only_when_the_model_ships_its_rule(self) -> None:
+        from cordon_scanner.decide.verdict import Verdict
+        from cordon_scanner.decide.verdict_features import VerdictFeatures
+        from cordon_scanner.foundation.models import Confidence
+        from support import Support
+
+        rule = next(
+            r
+            for r in ("SUSPECT.EXEC.SHELL.001", "MALWARE.INSTALL.PERSIST.001")
+            if VerdictFeatures.is_code(r)
+        )
+        code = Support.a_finding(rule_id=rule, confidence=Confidence.HIGH)
+        assert not Verdict.floored(code, frozenset())
+        assert Verdict.floored(code, frozenset({rule})) is (
+            Confidence.HIGH in Verdict.FLOOR_CONFIDENCE
+        )
+
+    def test_a_model_file_that_is_not_an_object_is_not_read(self, tmp_path) -> None:
+        import gzip
+        import json
+
+        from cordon_scanner.decide.verdict import VerdictModel
+
+        path = tmp_path / "model.json.gz"
+        with gzip.open(path, "wt", encoding="utf-8") as handle:
+            json.dump(["trees"], handle)
+        assert VerdictModel._read(path) is None

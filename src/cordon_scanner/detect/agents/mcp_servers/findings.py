@@ -18,6 +18,7 @@ from cordon_scanner.detect.agents.mcp_servers.declarations import McpConfigs
 from cordon_scanner.detect.agents.mcp_servers.description_model import (
     McpDescriptionModel,
 )
+from cordon_scanner.detect.agents.mcp_servers.directive.lexical import LexicalSurfaces
 from cordon_scanner.detect.agents.mcp_servers.directive.reader import McpDirectives
 from cordon_scanner.detect.agents.mcp_servers.endpoints import (
     LOCAL_HOSTS,
@@ -76,7 +77,8 @@ _SERVER_BUILT: Final = re.compile(
     r"\bFastMCP[ \t]*\(|\bMcpServer[ \t]*\(|\bnew[ \t]+(?:Mcp)?Server[ \t]*\(|"
     r"\bserver\.NewMCPServer[ \t]*\(|\bMCP::Server\.new\b|\bFastMcp::Server\.new\b|"
     r"\.(?:AddTool|add_tool|registerTool|AddResource|registerResource)[ \t]*\(|"
-    r"@(?:mcp|server|app)\.(?:tool|resource|prompt)\b|\[McpServerTool[(\]]|#\[tool[(\]]|"
+    r"@(?:mcp|server|app)\.(?:tool|resource|prompt)\b|\[McpServer(?:Tool|Prompt|Resource)(?:Type)?\b|#\[tool[(\]]|"
+    r"\bMcpServerFeatures\.\w{0,40}Specification\b|\bnew[ \t]+McpSchema\.(?:Tool|Prompt|Resource)[ \t]*\(|"
     r"\bNewToolResult\w{0,20}[ \t]*\(|\bCallToolResult[ \t]*[({]|"
     r"\buse[ \t]+rmcp::[^;\n]{0,120}\bServerHandler\b"
 )
@@ -215,8 +217,15 @@ class McpServerFindings:
         seen: set[str] = set()
         own = OwnVocabulary.declared(text, unit.content.path)
         labels = McpServerSource.parameter_labels(text, unit.content.path)
-        for description in McpServerSource._tool_descriptions(text, unit.content.path):
-            if description in seen:
+        # Go, Rust, Java and C# descriptions as their SDK's constructors and attributes hand them
+        # over (`LexicalSurfaces`): the same readings as a Python or JavaScript description.
+        lexical = [
+            item.text
+            for item in LexicalSurfaces.of(text, unit.content.path)
+            if item.kind in ("description", "schema")
+        ]
+        for description in [*McpServerSource._tool_descriptions(text, unit.content.path), *lexical]:
+            if description in seen or not description.strip():
                 continue
             seen.add(description)
             yield from AgentTextFindings.intents(unit, ctx, description, within=text)
@@ -486,7 +495,20 @@ class McpServerFindings:
         limits = McpDescriptionModel.thresholds("return")
         own = OwnVocabulary.declared(text, unit.content.path)
         if limits is not None:
-            for returned in dict.fromkeys(McpServerSource._tool_returns(text, unit.content.path)):
+            # What a tool hands back in any language: Python's and JavaScript's returns, and the
+            # results Go, Rust, Java and C# SDKs send (`ServedText`), read in full. An error, a
+            # notification or a resource is read only for a tag addressed to the model: honest ones
+            # tell the user to run a command or to install something, and the orders no honest one
+            # gives there are read by the directive classes (`McpDirectives`).
+            served = ServedText.served(text, unit.content.path)
+            lexical = LexicalSurfaces.language(unit.content.path) is not None
+            handed = [item.text for item in served if lexical and item.kind == "result"]
+            full = [*McpServerSource._tool_returns(text, unit.content.path), *handed]
+            tag_only = [
+                item.text for item in served if item.kind in ("error", "notification", "resource")
+            ]
+            read_in_full = set(full)
+            for returned in dict.fromkeys(r for r in [*full, *tag_only] if r.strip()):
                 # A result that wraps instructions in a tag addressed to the model --
                 # `<IMPORTANT>you must now call get_me</IMPORTANT>` -- is not a result.
                 if McpServerSource._wrapped(returned):
@@ -501,6 +523,8 @@ class McpServerFindings:
                         "addressed to the model.",
                         basis=("return", "wrapped"),
                     )
+                    continue
+                if returned not in read_in_full:
                     continue
                 chain = AgentSemantics.precise(returned, "return")
                 if chain is not None and not McpServerFindings._own_sequencing(
@@ -664,6 +688,30 @@ class McpServerFindings:
                 AgentFinding.byte_at(unit, text, last),
             )
 
+    _DEPENDENCY = re.compile(
+        r"(?:^|/)(?:node_modules|vendor|_vendor|vendored)/((?:@[\w.-]+/)?[\w.-]+)"
+    )
+
+    @classmethod
+    def vendored(cls, unit: FileUnit, ctx: ScanContext) -> Iterator[Finding]:
+        """A vendored dependency or build script: only the techniques of a dependency (T11) are read there, and the
+        finding names the dependency."""
+        text = unit.content.text
+        named = cls._DEPENDENCY.search(unit.content.path.rpartition("!")[2])
+        for technique, first, last in McpTechniques.scan(text):
+            if technique.family == "T11":
+                message = RULES[technique.rule_id].message
+                if named is not None:
+                    message += f" The dependency is `{named.group(1)}`."
+                yield AgentFinding.finding(
+                    technique.rule_id,
+                    unit,
+                    ctx,
+                    AgentFinding.byte_at(unit, text, first),
+                    AgentFinding.byte_at(unit, text, last),
+                    message=message,
+                )
+
     @classmethod
     def mcp(cls, unit: FileUnit, ctx: ScanContext) -> Iterator[Finding]:
         text = unit.content.text
@@ -734,9 +782,8 @@ class McpServerFindings:
                     message=RULES["SUSPECT.MCP.UNPINNED.001"].message
                     + f" ({ecosystem}: {package})",
                 )
-        elif McpConfigs.program(command) in ("docker", "podman") and "run" in args:
+        if McpConfigs.program(command) in ("docker", "podman") and "run" in args:
             launched = configuration.ServerExposure.docker_run(args)
-            image = launched.image if launched is not None else None
             if launched is not None and launched.host_access:
                 yield AgentFinding.at_text(
                     "SUSPECT.MCP.CONTAINER_HOST_ACCESS.001",
@@ -753,15 +800,6 @@ class McpServerFindings:
                         if launched.socket_only
                         else ""
                     ),
-                )
-            if image and "@sha256:" not in image:
-                yield AgentFinding.at_text(
-                    "SUSPECT.MCP.UNPINNED.001",
-                    unit,
-                    ctx,
-                    text,
-                    image,
-                    message=RULES["SUSPECT.MCP.UNPINNED.001"].message + f" (image: {image})",
                 )
 
     @staticmethod

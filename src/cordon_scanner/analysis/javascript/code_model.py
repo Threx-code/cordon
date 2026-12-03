@@ -230,8 +230,8 @@ class CodeFeatures:
         return cls._normalised(text)[: cls.MAX_TOKENS]
 
     #: A file is read in text chunks of this many characters, overlapping by CHUNK_OVERLAP, each cut
-    #: into windows of MAX_TOKENS tokens: no size is too large to score (the owner's no-caps rule;
-    #: cordon-47, 2 Nov). A file within one window is scored exactly as before.
+    #: into windows of MAX_TOKENS tokens: no size is too large to score (no
+    #: caps). A file within one window is scored exactly as before.
     CHUNK: ClassVar[int] = 2_000_000
     CHUNK_OVERLAP: ClassVar[int] = 65_536
 

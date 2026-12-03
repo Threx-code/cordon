@@ -82,6 +82,7 @@ class TestAnAreaWithTooLittleMalwareHasNoTreesOfItsOwn:
         assert "for x in own_areas}" in text and "for x in a.separate" not in text
 
 
+@pytest.mark.training
 class TestTheCapacitySearchOnAFixtureTable:
     """The trainer sets capacity on a table in which no family is split across folds, and the exported model carries the record."""
 

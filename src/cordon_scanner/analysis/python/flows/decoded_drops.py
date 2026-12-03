@@ -65,7 +65,7 @@ class DecodedDrops(ExecutionFlows):
         for node in PythonSyntax.of(tree, ast.Call):
             if self._dotted(node.func) == "open" and node.args:
                 mode = PythonFacts.constant(node.args[1]) if len(node.args) > 1 else None
-                key = self._file_key(node.args[0])
+                key = self._file_key(self._unwrapped(node.args[0]))
                 if key and mode and ("w" in mode or "a" in mode):
                     writers[f"{getattr(node, 'lineno', 0)}:{getattr(node, 'col_offset', 0)}"] = key
         dropped: set[str] = set()
@@ -75,6 +75,12 @@ class DecodedDrops(ExecutionFlows):
         self._compiled_from(tree, dropped)
         for node in PythonSyntax.of(tree, ast.Call):
             resolved = self._resolve_callee(node)
+            if (
+                resolved is None
+                and isinstance(node.func, ast.Attribute)
+                and node.func.attr == "chmod"
+            ):
+                resolved = ("Path.chmod", node)  # `p.absolute().chmod(...)`: a method of a path
             if resolved is None:
                 continue
             call = resolved[1]
@@ -82,7 +88,7 @@ class DecodedDrops(ExecutionFlows):
                 isinstance(node.func, ast.Attribute) and node.func.attr == "chmod"
             ):
                 path = call.args[0] if resolved[0] == "os.chmod" and call.args else node.func
-                path = path.value if isinstance(path, ast.Attribute) else path
+                path = self._unwrapped(path.value if isinstance(path, ast.Attribute) else path)
                 bits = (
                     call.args[1]
                     if resolved[0] == "os.chmod" and len(call.args) > 1
@@ -136,7 +142,7 @@ class DecodedDrops(ExecutionFlows):
         node id: what a caller hands in, not what the file carries. A parameter is received only
         when no call of the function in this file passes it a carried value (a literal, a module
         name or attribute, a decode of one, a file read): `def drop(blob): ...` called as
-        `drop(BLOB)` drops a carried payload (the lead, 11-11). A function nothing here calls (a
+        `drop(BLOB)` drops a carried payload. A function nothing here calls (a
         framework's handler) has none. Direct reads only, the innermost function's parameters."""
         found: set[int] = set()
         module_names = cls._module_bound_names(tree)

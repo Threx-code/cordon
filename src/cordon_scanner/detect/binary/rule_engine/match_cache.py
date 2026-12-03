@@ -79,7 +79,7 @@ class MatchCache:
         path = self._path(identity, data)
         try:
             st = path.stat()
-            if not Ownership.others_cannot_write(st):
+            if not Ownership.others_cannot_write(st, path):
                 self.refused += 1
                 return None
             mac_line, _, signed = path.read_bytes().partition(b"\n")
@@ -116,7 +116,10 @@ class MatchCache:
             mac = self.signer.sign(signed)
             if mac is None:
                 return
+            fresh = not self.root.exists()
             path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+            if fresh:
+                Ownership.make_private(self.root)
             fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=".match-")
             with os.fdopen(fd, "wb") as handle:
                 handle.write(mac.encode() + b"\n" + signed)

@@ -5,7 +5,7 @@ The core has no third-party runtime dependency (constraint C1), so the schemas s
 
 ```
   type  enum  const  pattern  minLength  maxLength  minimum  maximum  required  properties
-  additionalProperties  items  minItems  maxItems  uniqueItems  oneOf  anyOf  allOf  $ref (#/$defs/...)
+  additionalProperties  maxProperties  items  minItems  maxItems  uniqueItems  oneOf  anyOf  allOf  $ref (#/$defs/...)
 ```
 
 A keyword this checker does not know in a schema is an error, not a pass: a schema that says more than
@@ -25,7 +25,7 @@ _ANNOTATIONS: Final = frozenset(
 _VALIDATING: Final = frozenset(
     [
         "type", "enum", "const", "pattern", "minLength", "maxLength", "minimum", "maximum", "required",
-        "properties", "additionalProperties", "items", "minItems", "maxItems", "uniqueItems", "oneOf",
+        "properties", "additionalProperties", "maxProperties", "items", "minItems", "maxItems", "uniqueItems", "oneOf",
         "anyOf", "allOf", "$ref",
     ]
 )  # fmt: skip
@@ -98,6 +98,14 @@ class SchemaChecker:
             if key in schema:
                 cls._combined(key, schema[key], value, path, root, out)
 
+    @staticmethod
+    def _ecma(pattern: str) -> str:
+        """The pattern as JSON Schema (ECMA 262) reads it: a final `$` is the end of the text and not also the place before a
+        trailing line break, which is what it is in Python (`abc\\n` must not match `^abc$`)."""
+        if pattern.endswith("$") and not pattern.endswith("\\$"):
+            return pattern[:-1] + r"\Z"
+        return pattern
+
     @classmethod
     def _values(cls, schema: Mapping[str, Any], value: Any, path: str, out: list[str]) -> None:
         if "enum" in schema and value not in schema["enum"]:
@@ -105,7 +113,7 @@ class SchemaChecker:
         if "const" in schema and value != schema["const"]:
             out.append(f"{path}: expected {schema['const']!r}")
         if isinstance(value, str):
-            if "pattern" in schema and re.search(schema["pattern"], value) is None:
+            if "pattern" in schema and re.search(cls._ecma(schema["pattern"]), value) is None:
                 out.append(f"{path}: does not match {schema['pattern']}")
             if len(value) < schema.get("minLength", 0):
                 out.append(f"{path}: shorter than {schema['minLength']}")
@@ -129,6 +137,8 @@ class SchemaChecker:
         for name in schema.get("required", ()):
             if name not in value:
                 out.append(f"{path}: missing {name!r}")
+        if len(value) > schema.get("maxProperties", len(value)):
+            out.append(f"{path}: more than {schema['maxProperties']} properties")
         properties = schema.get("properties", {})
         for name, sub in properties.items():
             if name in value:

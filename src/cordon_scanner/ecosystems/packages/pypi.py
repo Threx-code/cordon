@@ -18,6 +18,7 @@ from typing import TYPE_CHECKING, Any, ClassVar
 
 from cordon_scanner.analysis.python.pysyntax import PythonSyntax
 from cordon_scanner.analysis.python.statements import PythonTwo
+from cordon_scanner.ecosystems.archive_shapes import PypiArchive
 from cordon_scanner.ecosystems.base import (
     BaseEcosystem,
     DeclaredDependency,
@@ -25,6 +26,9 @@ from cordon_scanner.ecosystems.base import (
     Manifest,
     ReleaseFile,
 )
+from cordon_scanner.ecosystems.install_marks import NoConsumerHooks, PrivateMark
+from cordon_scanner.ecosystems.launchers import Launcher
+from cordon_scanner.ecosystems.own_names import OwnName
 from cordon_scanner.ecosystems.packages.python.lockfiles import PypiLockfiles
 from cordon_scanner.ecosystems.packages.python.requirements import (
     _NORMALIZE,
@@ -54,7 +58,28 @@ class ImportableName:
         return bool(parts) and all(p.isidentifier() for p in [*parts[:-1], parts[-1][:-3]])
 
 
-class PypiEcosystem(PypiLockfiles, BaseEcosystem):
+class PypiRelease:
+    """The release a Python archive is: its sdist's PKG-INFO or its wheel's METADATA."""
+
+    def identity_in_metadata(self) -> bool:
+        """The release names itself in the metadata every published archive's checks read."""
+        return True
+
+    def release_manifest(self) -> re.Pattern[str] | None:
+        """An sdist's `<name>-<version>/PKG-INFO`, or a wheel's `<name>.dist-info/METADATA`."""
+        return re.compile(
+            r"(?:^|[!/])(?:[^/!]{0,255}-\d[^/!]{0,255}/PKG-INFO|[^/!]{1,255}\.dist-info/METADATA)$"
+        )
+
+    def release_identity(
+        self, path: str, text: str, found: re.Match[str]
+    ) -> tuple[str, str] | None:
+        name = re.search(r"(?m)^Name:\s*(\S+)", text)
+        version = re.search(r"(?m)^Version:\s*(\S+)", text)
+        return (name.group(1), version.group(1)) if name and version else None
+
+
+class PypiEcosystem(PypiLockfiles, PypiRelease, BaseEcosystem):
     @staticmethod
     def _poetry_spec(value: object) -> str:
         """Render a table-valued dependency spec as a string."""
@@ -110,6 +135,12 @@ class PypiEcosystem(PypiLockfiles, BaseEcosystem):
         return out
 
     id = "pypi"
+    consumer_hooks = NoConsumerHooks(
+        "setup.py is a file the build backend runs; no command string in the package's metadata is run at install"
+    )
+    private_mark = PrivateMark(("pyproject.toml", "setup.cfg", "setup.py"), "classifier")
+    bundle_keyword = "uv"
+    own_name = OwnName(("setup.py", "pyproject.toml", "setup.cfg"), blocks=True)
 
     _REQUIRES_DIST: ClassVar[re.Pattern[str]] = re.compile(
         r"(?m)^Requires-Dist:\s*([A-Za-z0-9][A-Za-z0-9._-]*)([^\n]*)$"
@@ -130,6 +161,13 @@ class PypiEcosystem(PypiLockfiles, BaseEcosystem):
         return frozenset()
 
     purl_type = "pypi"
+    published_archive = (PypiArchive(),)
+    mcp_launch = (
+        Launcher((("uvx",), ("pipx",)), "pypi", "https://docs.astral.sh/uv/guides/tools/"),
+        Launcher(
+            (("uv", "tool"),), "pypi", "https://docs.astral.sh/uv/guides/tools/", skip=("run",)
+        ),
+    )
     manifest_globs: tuple[str, ...] = (
         "**/pyproject.toml",
         "**/setup.py",
@@ -703,14 +741,43 @@ class PypiEcosystem(PypiLockfiles, BaseEcosystem):
             InstallTool(
                 frozenset({"pip", "pip3", "pipx", "uv", "poetry", "pdm", "rye", "uvx", "pipenv"}),
                 "python",
+                valued=frozenset(
+                    {
+                        "-c",
+                        "--constraint",
+                        "-t",
+                        "--target",
+                        "--prefix",
+                        "--root",
+                        "--python",
+                        "-p",
+                        "--platform",
+                        "--python-version",
+                        "--implementation",
+                        "--abi",
+                        "--src",
+                        "--upgrade-strategy",
+                        "--group",
+                        "--source",
+                        "--with",
+                        "--extras",
+                        "-E",
+                        "--optional",
+                        "--spec",
+                    }
+                ),
+                registry_flags=(
+                    ("-i", "index"),
+                    ("--index-url", "index"),
+                    ("--extra-index-url", "extra"),
+                    ("--trusted-host", "trusted"),
+                    ("-f", "links"),
+                    ("--find-links", "links"),
+                    ("--index", "index"),
+                    ("--default-index", "index"),
+                ),
             ),
         )
-
-    # -- the release a published archive is (EcosystemReleaseIdentity) -------------
-
-    def identity_in_metadata(self) -> bool:
-        """The release names itself in the metadata every published archive's checks read."""
-        return True
 
     # -- what a published archive of it runs at install (EcosystemArchiveTraits) ---------
 

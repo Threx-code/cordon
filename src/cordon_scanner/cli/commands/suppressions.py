@@ -107,7 +107,7 @@ class SuppressionRules:
             return f"no rule {suppression.rule!r} exists, so this suppresses nothing"
         if category in self.constraints.forbid_suppressing:
             return f"{suppression.rule} is a {category.value} rule, and organisation policy forbids suppressing those"
-        violation = PolicyComparisons._suppression_violation(suppression, self.constraints)
+        violation = PolicyComparisons._suppression_violation(suppression, self.constraints, today)
         if violation:
             return violation
         if date.fromisoformat(suppression.expires) <= today:

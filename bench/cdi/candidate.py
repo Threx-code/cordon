@@ -15,6 +15,7 @@ from __future__ import annotations
 from typing import Any
 
 from cordon_scanner.analysis.gates.env_gates import EnvGate
+from cordon_scanner.ecosystems.registry import EcosystemRegistry
 
 from . import schemas
 from .manifests import ManifestConflict, Manifests
@@ -193,6 +194,158 @@ class CandidateFactory:
             rollback_conditions="dev-benign FP > 0.5% on any eval benign set, or a confirmed FP incident",
             compatibility={"min_scanner_version": "0.8.0", "rule_schema_version": "1.0.0"},
             rule_pack=ENV_GATE_RULE_PACK,
+        )
+
+    @staticmethod
+    def _proposal(
+        kind: str,
+        lane: str,
+        candidate_id: str,
+        source_misses: list[dict[str, Any]],
+        manifests: Manifests,
+        train_dataset_digest: str,
+        what: str,
+        evidence: str,
+        *,
+        rule_pack: dict[str, Any] | None = None,
+        datasets: list[str] | None = None,
+        compatibility: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        """A shadow proposal of one kind: the fields every kind carries, worded from what it addresses and the evidence it has."""
+        return CandidateFactory.make_candidate(
+            candidate_id=candidate_id,
+            version="1.0.0",
+            kind=kind,
+            lane=lane,
+            source_misses=source_misses,
+            manifests=manifests,
+            mechanism_addressed=what,
+            evidence=evidence,
+            provenance="dev misses (train/dev split)",
+            expected_gain="to be measured by the pre-test on cached facts",
+            benign_lookalikes=["to be listed from the benign sets the pre-test names"],
+            scope=what,
+            cost="declared with the proposal; measured by the gate",
+            train_dataset_digest=train_dataset_digest,
+            limits="a proposal: the gate, the adversarial transforms and the shadow window decide it",
+            rollback_conditions="dev-benign FP > 0.5% on any eval benign set, or a confirmed FP incident",
+            compatibility=compatibility or {"min_scanner_version": "0.8.0"},
+            rule_pack=rule_pack,
+            datasets=datasets,
+        )
+
+    @staticmethod
+    def signal_combination_candidate(
+        source_misses: list[dict[str, Any]],
+        signals: tuple[str, ...],
+        emits: dict[str, str],
+        scope: dict[str, str],
+        train_dataset_digest: str,
+        manifests: Manifests,
+    ) -> dict[str, Any]:
+        """A shadow rule that fires when every one of `signals` does; refused with fewer than two distinct signals, which is
+        a rule and not a combination."""
+        distinct = sorted(set(signals))
+        if len(distinct) < 2:
+            raise FactoryRejection("a signal combination names at least two distinct signals")
+        pack = {
+            "rule_schema_version": "1.0.0",
+            "id": "cdi.combination." + ".".join(distinct),
+            "enforcement": "shadow",
+            "signal": " & ".join(distinct),
+            "emits": emits,
+            "scope": scope,
+        }
+        return CandidateFactory._proposal(
+            "signal_combination",
+            "rule_pack",
+            pack["id"],
+            source_misses,
+            manifests,
+            train_dataset_digest,
+            "signals that are each common and together are not: " + ", ".join(distinct),
+            f"{len(distinct)} signals read from the misses",
+            rule_pack=pack,
+        )
+
+    @staticmethod
+    def ecosystem_logic_candidate(
+        source_misses: list[dict[str, Any]],
+        ecosystem: str,
+        signal: str,
+        emits: dict[str, str],
+        train_dataset_digest: str,
+        manifests: Manifests,
+    ) -> dict[str, Any]:
+        """A shadow rule for one ecosystem's own shape; the ecosystem is read from the registry, and one it does not list is refused."""
+        known = {e.id for e in EcosystemRegistry.all_ecosystems()}
+        if ecosystem not in known:
+            raise FactoryRejection(f"{ecosystem!r} is not an ecosystem the registry lists")
+        pack = {
+            "rule_schema_version": "1.0.0",
+            "id": f"cdi.ecosystem.{ecosystem}.{signal}",
+            "enforcement": "shadow",
+            "signal": signal,
+            "emits": emits,
+            "scope": {"ecosystem": ecosystem},
+        }
+        return CandidateFactory._proposal(
+            "ecosystem_logic",
+            "rule_pack",
+            pack["id"],
+            source_misses,
+            manifests,
+            train_dataset_digest,
+            f"a shape only {ecosystem} packages have: {signal}",
+            f"the signal {signal} on {ecosystem} misses",
+            rule_pack=pack,
+        )
+
+    @staticmethod
+    def feature_candidate(
+        source_misses: list[dict[str, Any]],
+        name: str,
+        slot: str,
+        train_dataset_digest: str,
+        manifests: Manifests,
+    ) -> dict[str, Any]:
+        """A feature hypothesis for the model lane: a named value in a slot. Added to the model only by a retrain through its one entry point."""
+        if not name or any(c.isspace() for c in name) or not slot:
+            raise FactoryRejection("a feature names a value without spaces, and the slot it is read in")
+        return CandidateFactory._proposal(
+            "feature",
+            "model",
+            f"cdi.feature.{slot}.{name}",
+            source_misses,
+            manifests,
+            train_dataset_digest,
+            f"a value the model does not see: {name} in {slot}",
+            f"{name} differs between the misses and their nearest benign sets",
+            compatibility={"min_scanner_version": "0.8.0", "feature_schema": f"{slot}.{name}"},
+        )
+
+    @staticmethod
+    def model_update_candidate(
+        source_misses: list[dict[str, Any]],
+        base_model_digest: str,
+        datasets: list[str],
+        train_dataset_digest: str,
+        manifests: Manifests,
+    ) -> dict[str, Any]:
+        """A calibrated update of an existing model, fit on named datasets; refused with no base model or no datasets."""
+        if not base_model_digest or not datasets:
+            raise FactoryRejection("a model update names the model it updates and the datasets it is fit on")
+        return CandidateFactory._proposal(
+            "model_update",
+            "model",
+            f"cdi.model.{base_model_digest[:12]}",
+            source_misses,
+            manifests,
+            train_dataset_digest,
+            f"a recalibration of model {base_model_digest[:12]}",
+            f"fit on {len(datasets)} datasets",
+            datasets=datasets,
+            compatibility={"min_scanner_version": "0.8.0", "base_model": base_model_digest},
         )
 
     @staticmethod

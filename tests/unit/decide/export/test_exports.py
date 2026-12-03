@@ -190,3 +190,100 @@ class TestTheFactsDocument:
         case = next(item for item in Recorded.cases() if item["evidence"].get("findings"))
         finding = Recorded.facts(case)["findings"][0]
         assert {"severity_rank", "confidence_rank", "rule_id", "category", "domain"} <= set(finding)
+
+
+class TestCedarTerms:
+    def test_a_true_term_makes_a_disjunction_true(self) -> None:
+        assert CedarExporter._or(["x == 1", "true"]) == "true"
+        assert CedarExporter._or(["false"]) == "false"
+
+
+class TestExportEdges:
+    def test_an_unclosed_bracket_in_a_glob_is_a_literal_bracket(self) -> None:
+        from cordon_scanner.decide.export.rego import RegoExporter
+
+        assert RegoExporter._regex("a[b") == "(?s)^a\\[b$"
+
+    def test_an_unresolved_name_takes_the_policys_own_level(self) -> None:
+        from types import SimpleNamespace
+
+        from cordon_scanner.decide.export.table import ExportTable
+
+        table = SimpleNamespace(unresolved="review")
+        assert ExportTable.level_of(table, "unresolved", "ci") == "review"  # type: ignore[arg-type]
+
+
+class TestCedarEvaluationWithAStandInEngine:
+    """`CedarExporter.evaluate` asks an engine one question per part of each rule; the real engine runs only in the engines
+    container, so a stand-in that answers the match questions "yes" and the state questions "no" checks what is asked and how the
+    answers compose."""
+
+    @staticmethod
+    def run(
+        case: dict[str, Any],
+    ) -> tuple[
+        ExportTable, dict[str, Any], tuple[str, tuple[str, ...]], list[tuple[str, dict[str, Any]]]
+    ]:
+        table = ExportTable.of(ExportCases.policy())
+        facts = Recorded.facts(case)
+        asked: list[tuple[str, dict[str, Any]]] = []
+
+        def authorize(action: str, context: dict[str, Any]) -> bool:
+            asked.append((action, context))
+            return action.startswith("match:")
+
+        return table, facts, CedarExporter.evaluate(table, facts, authorize), asked
+
+    @staticmethod
+    def holds(conditions: tuple[Any, ...], findings: list[Any]) -> bool:
+        about_findings = any(ExportTable.is_finding(item) for item in conditions)
+        return bool(findings) if about_findings else True
+
+    def test_a_rule_with_a_require_part_that_holds_does_not_fire(self) -> None:
+        for case in Recorded.cases():
+            table, facts, (state, ids), _asked = self.run(case)
+            if facts["hard_stop"]:
+                assert ids == ()
+                continue
+            findings = facts["findings"]
+            fired = [
+                rule
+                for rule in table.rules
+                if (not rule.applies_to or self.holds(rule.applies_to, findings))
+                and (not rule.when or self.holds(rule.when, findings))
+                and not (rule.require and self.holds(rule.require, findings))
+            ]
+            asking = [rule.id for rule in fired if rule.asks_for_more]
+            allowing = [rule.id for rule in fired if not rule.asks_for_more]
+            assert state == "ALLOW"
+            assert ids == tuple(sorted(asking or allowing))
+
+    def test_each_part_a_rule_has_is_asked_for_by_its_own_action_name(self) -> None:
+        _table, _facts, _result, asked = self.run(Recorded.cases()[0])
+        match_actions = {action for action, _context in asked if action.startswith("match:")}
+        assert match_actions
+        assert all(
+            action.split(":")[2] in {"applies", "when", "require"} for action in match_actions
+        )
+
+    def test_a_part_about_findings_is_asked_once_per_finding_with_that_finding(self) -> None:
+        seen = 0
+        for case in Recorded.cases():
+            table, facts, _result, asked = self.run(case)
+            about = [
+                rule.id
+                for rule in table.rules
+                for part in (rule.applies_to, rule.when, rule.require)
+                if any(ExportTable.is_finding(item) for item in part)
+            ]
+            if not about or not facts["findings"]:
+                continue
+            per_finding = [context for _action, context in asked if "finding" in context]
+            assert per_finding, (
+                "a finding-part rule and findings, yet no question carried a finding"
+            )
+            assert {id(context["finding"]) for context in per_finding} <= {
+                id(finding) for finding in facts["findings"]
+            }
+            seen += 1
+        assert seen, "no recorded case has a finding and a rule about findings"

@@ -138,9 +138,11 @@ class DropPointLoot:
             starts = cls._line_starts(content, tree)
             out: list[TextRange] = []
             for node in PythonSyntax.of(tree, ast.Constant):
-                if not isinstance(node.value, str | bytes) or node.end_lineno is None:
-                    continue
-                if node.end_col_offset is None:
+                if (
+                    not isinstance(node.value, str | bytes)
+                    or node.end_lineno is None
+                    or node.end_col_offset is None
+                ):
                     continue
                 try:
                     first = starts[node.lineno - 1] + node.col_offset
@@ -543,7 +545,7 @@ class DropPointLoot:
         if any(h.rule_id in cls.SENT_FACTS for h in hits):
             return []
         if any(cls._is_an_address(content, h) for h in hits if h.rule_id == cls.LABEL_RULE):
-            return []  # a fixed public address is the rule's core shape (cordon-a0, 11-13)
+            return []  # a fixed public address is the rule's core shape
         egress = [
             h.line
             for h in hits

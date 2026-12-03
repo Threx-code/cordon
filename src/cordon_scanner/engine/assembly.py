@@ -34,26 +34,9 @@ class ScanAssembly:
     ) -> Engine:
         from cordon_scanner.engine.engine import Engine
         from cordon_scanner.engine.registry import Registry
-        from cordon_scanner.rules.loader import RuleLoader, RuleSet
+        from cordon_scanner.rules.scan_rules import ScanRules
 
-        packs = list(RuleLoader.load_builtin())
-        if config.extra_rule_paths:
-            from cordon_scanner.foundation.errors import RulePackError
-            from cordon_scanner.rules.tester import RuleTester
-
-            loader = RuleLoader()
-            for path in config.extra_rule_paths:
-                pack = loader.load_file(path)
-                # The samples run here too, not only under `cordon-scanner rules test`: a pack whose own
-                # samples fail would load and report nothing while the scan looks healthy.
-                failures = RuleTester.run(pack)
-                if failures:
-                    first = failures[0]
-                    raise RulePackError(
-                        f"{path}: {first.rule_id} fails its own {first.kind} sample: {first.detail}",
-                        hint="Run `cordon-scanner rules test` on the pack to see every failing sample.",
-                    )
-                packs.append(pack)
+        rules = ScanRules.of(config)
 
         shadowed: list[tuple[str, str, str]] = []
         if detectors is None:
@@ -66,7 +49,7 @@ class ScanAssembly:
 
         return Engine(
             config,
-            rules=RuleSet(packs),
+            rules=rules,
             detectors=detectors,
             source=source,
             progress=progress,

@@ -283,3 +283,12 @@ class TestDatabaseMetadataAfterAPartialBuild:
         )
         meta = json.loads((tmp_path / "advisories-meta.json").read_text(encoding="utf-8"))
         assert meta["record_count"] == 1 and meta["sources"] == ["osv:cargo"]
+
+
+class TestAGoModuleMajorVersion:
+    def test_a_major_version_suffix_is_not_the_package_name(self) -> None:
+        from cordon_scanner.intel.advisories.advisory_text import AdvisoryTextSymbols
+
+        with_suffix = AdvisoryTextSymbols.heads_of("last-segment", "github.com/acme/widget/v2")
+        without = AdvisoryTextSymbols.heads_of("last-segment", "github.com/acme/widget")
+        assert with_suffix == without

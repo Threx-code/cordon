@@ -141,3 +141,78 @@ class TestTheTwoShapesThroughTheCompiler:
             [],
         )
         assert self.run("dex.number_of_methods == 1 and dex.is_dex") == (True, [])
+
+
+class TestTwoShapesAsArguments:
+    """A value with two shapes passed to a function: the function's own signatures decide which shape is read,
+    and where both shapes fit, the first is read and the rule notes it."""
+
+    @staticmethod
+    def run(condition: str) -> tuple[bool, list[tuple[str, str]]]:
+        head = 'import "dex" import "math" import "string" import "console" '
+        rules = Rules.compile(head + "rule r { condition: " + condition + " }")
+        return bool(rules.match(Build.dex())), rules.notes
+
+    def test_a_function_that_takes_only_the_first_shape_reads_it(self) -> None:
+        assert self.run("string.length(dex.header.magic) == 8") == (True, [])
+
+    def test_a_function_that_takes_only_the_second_shape_reads_it(self) -> None:
+        assert self.run('math.to_string(dex.header.magic) == "1684371466"') == (True, [])
+
+    def test_a_function_that_takes_either_reads_the_first_and_notes_it(self) -> None:
+        held, notes = self.run("console.log(dex.header.magic)")
+        assert held
+        assert len(notes) == 1 and notes[0][0] == "r"
+        assert notes[0][1].startswith(
+            "dex.header.magic has two shapes and the function takes either"
+        )
+
+    def test_a_function_of_a_module_that_did_not_read_the_file_is_undefined(self) -> None:
+        rules = Rules.compile('import "dex" rule r { condition: not defined dex.checksum() }')
+        assert rules.match(b"not a dex file")
+
+
+class TestSecondShapeReaders:
+    """The second shape's string and type-list readers on a stand-in file: offsets inside the header,
+    lengths that run on or past the file, and a parameter list over its bound."""
+
+    class Dex:
+        def __init__(self, data: bytes, strings: dict[int, int] | None = None) -> None:
+            from cordon_scanner.detect.binary.modules.layout import Cursor
+
+            self.cur, self.n = Cursor(data), len(data)
+            self.raw = {"string_ids": {i: {"offset": at} for i, at in (strings or {}).items()}}
+
+        def within(self, at: int, size: int) -> bool:
+            return at >= 0 and at + size <= self.n
+
+    def test_strings_inside_the_header_or_with_a_bad_length_are_left_out(self) -> None:
+        from cordon_scanner.detect.binary.modules.formats.dex_x import DexX
+
+        data = bytearray(0x80)
+        data[0x70:0x74] = b"\x02hi\x00"  # a good string
+        data[0x74] = 0xFF  # a length that never ends
+        data[0x78:0x7A] = b"\x7f\x00"  # a length past the file
+        data[0x7E:0x80] = b"\x80\x80"  # a length cut off by the end of the file
+        dex = self.Dex(bytes(data), {0: 0x10, 1: 0x70, 2: 0x74, 3: 0x78, 4: 0x7E})
+        assert DexX._strings(dex, bytes(data)) == {1: b"hi"}  # type: ignore[arg-type]
+
+    def test_a_varint_running_off_the_file_or_past_ten_bytes_is_none(self) -> None:
+        from cordon_scanner.detect.binary.modules.formats.dex_x import DexX
+
+        assert DexX.varint(self.Dex(b"\x80\x80"), 0) is None  # type: ignore[arg-type]
+        assert DexX.varint(self.Dex(b"\x80" * 12), 0) is None  # type: ignore[arg-type]
+
+    def test_a_parameter_list_over_its_bound_is_empty(self) -> None:
+        from cordon_scanner.detect.binary.modules.formats.dex_x import DexX
+
+        data = (1000).to_bytes(4, "little") + b"\x00" * 8
+        assert DexX._type_list(self.Dex(data), 0, {0: b"I"}) == []  # type: ignore[arg-type]
+        assert DexX._type_list(self.Dex(data * 2), 12, {0: b"I"}) == []  # type: ignore[arg-type]
+
+
+class TestAVersion41Container:
+    def test_a_version_41_file_reads_its_container_fields(self) -> None:
+        newer = Dex.data(b"dex\n041\x00" + Build.dex()[8:])
+        assert newer["is_dex"] is True and newer["header"]["version"] == 41
+        assert "container_size" in newer["header"] and "header_offset" in newer["header"]

@@ -136,6 +136,23 @@ class TestTheBoundsThemselves:
         )
         assert Bounds.reasons(reasons[:100]) == reasons[:100]
 
+    def test_the_cut_drops_only_repeats_so_a_code_that_comes_last_is_still_listed(self) -> None:
+        reasons = (*(Reason("R600", f"reason {n}") for n in range(150)), Reason("R101", "revoked"))
+        bounded = Bounds.reasons(reasons)
+        assert len(bounded) == 101 and bounded[-1].text == "and 51 more reasons, not listed"
+        listed = list(bounded[:-1])
+        assert len(listed) == 100 and {item.code for item in listed} == {"R600", "R101"}
+        assert listed[-1].code == "R101"  # in its own place: the reasons keep their order
+        assert [item.text for item in listed if item.code == "R600"] == [
+            f"reason {n}" for n in range(99)
+        ]
+
+    def test_every_code_is_listed_when_there_are_many_codes_and_many_repeats(self) -> None:
+        codes = ("R100", "R101", "R102", "R103", "R200", "R201", "R202", "R203", "R204", "R205")
+        reasons = tuple(Reason(codes[n % 10], f"reason {n}") for n in range(400))
+        bounded = Bounds.reasons(reasons)
+        assert {item.code for item in bounded[:-1]} == set(codes) and len(bounded) == 101
+
 
 class TestTheDeciderNeverSaysMoreThanItsBounds:
     def test_a_gap_with_a_path_of_five_thousand_characters_and_a_newline_in_it(self) -> None:

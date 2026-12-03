@@ -14,7 +14,6 @@ from cordon_scanner.detect.base import DetectorRequirements, ScanContext
 from cordon_scanner.engine.isolation import facts as channel
 from cordon_scanner.engine.isolation.facts import FILE_BYTES, FILE_COUNT, Facts, WorkerFacts
 from cordon_scanner.foundation.models import Category
-from support import requires_forked_workers
 
 
 class Sends:
@@ -135,10 +134,9 @@ class TestThePlainDataRule:
         assert WorkerFacts.end() == ""
 
 
-@requires_forked_workers
 class TestThroughTheWorkers:
     def test_a_worker_s_facts_reach_the_parent_and_bad_ones_are_gaps(
-        self, tmp_path, monkeypatch
+        self, tmp_path, monkeypatch, worker_start
     ) -> None:
         result, handed = FactsKit.scan(
             tmp_path, ["good.py", "shape.py", "object.py", "many.py", "none.py"], monkeypatch
@@ -149,7 +147,7 @@ class TestThroughTheWorkers:
         # the inflated set crossed as a marker: the parent never held FILE_COUNT facts
         assert handed and max(handed) < 256, handed
 
-    def test_a_scan_with_none_is_unchanged(self, tmp_path, monkeypatch) -> None:
+    def test_a_scan_with_none_is_unchanged(self, tmp_path, monkeypatch, worker_start) -> None:
         result, handed = FactsKit.scan(tmp_path, ["none.py", "other.py"], monkeypatch)
         assert handed == [] and not FactsKit.refused(result)
         assert result.content_complete
@@ -180,12 +178,13 @@ class TestADeepPayloadIsRefusedNotRaised:
         assert results[0].location.path == "deep.py" and not acc.facts
 
 
-@requires_forked_workers
 class TestACachedFileKeepsItsFacts:
     """A warm scan joins the same closure as a cold one: a file served from the scan cache brings
     back the facts its worker sent, kept beside its findings and re-checked as a worker's are."""
 
-    def test_warm_and_cold_hand_the_parent_the_same_facts(self, tmp_path, monkeypatch) -> None:
+    def test_warm_and_cold_hand_the_parent_the_same_facts(
+        self, tmp_path, monkeypatch, worker_start
+    ) -> None:
         from cordon_scanner.engine.registry import Registry
 
         root = tmp_path / "tree"
@@ -211,7 +210,9 @@ class TestACachedFileKeepsItsFacts:
         assert cold_facts and accepted == cold_facts
         assert sorted(f.rule_id for f in cold.findings) == sorted(f.rule_id for f in warm.findings)
 
-    def test_an_entry_s_facts_are_part_of_what_it_authenticates(self, tmp_path) -> None:
+    def test_an_entry_s_facts_are_part_of_what_it_authenticates(
+        self, tmp_path, worker_start
+    ) -> None:
         from cordon_scanner.engine.cache import ScanCache
 
         body = [{"rule_id": "X"}]

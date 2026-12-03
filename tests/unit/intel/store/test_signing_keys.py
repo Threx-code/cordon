@@ -214,3 +214,34 @@ class TestPinnedAdvisoryKey:
     def test_the_constant_wins_over_the_file(self, monkeypatch) -> None:
         monkeypatch.setattr(dbsync, "PUBLIC_KEY_HEX", "ab" * 32)
         assert AdvisoryBundle.pinned_key_hex() == "ab" * 32
+
+
+class TestSyncingABundle:
+    def test_an_address_is_fetched_then_installed(self, monkeypatch, tmp_path) -> None:
+        from cordon_scanner.intel.store.dbsync import AdvisoryBundle
+
+        fetched: list[str] = []
+        installed: list[tuple] = []
+        monkeypatch.setattr(
+            AdvisoryBundle, "_fetch", staticmethod(lambda url: fetched.append(url) or url.encode())
+        )
+        monkeypatch.setattr(
+            AdvisoryBundle,
+            "install_bundle",
+            staticmethod(lambda a, s, d, public_key=None: installed.append((a, s, d))),
+        )
+        AdvisoryBundle.sync_from("https://mirror.test/db/", tmp_path)
+        assert (
+            len(fetched) == 2
+            and fetched[0].startswith("https://mirror.test/db/")
+            and installed[0][2] == tmp_path
+        )
+
+    def test_a_bundle_that_does_not_unpack_is_refused(self, monkeypatch, tmp_path) -> None:
+        from cordon_scanner.intel.store.dbsync import AdvisoryBundle, BundleError
+
+        monkeypatch.setattr(
+            AdvisoryBundle, "verify_bundle", staticmethod(lambda a, s, public_key=None: True)
+        )
+        with pytest.raises(BundleError, match="could not be unpacked"):
+            AdvisoryBundle.install_bundle(b"not gzip", b"sig", tmp_path / "db")

@@ -123,3 +123,45 @@ class TestInTheReaders:
             assert whole.data is unit.content.raw and "copy budget" in whole.gap
         else:
             assert whole.gap == "" and len(whole.data) == unit.content.size
+
+
+class TestWaitingForTheBudget:
+    @staticmethod
+    def locked(budget: CopyBudget, name: str) -> int:
+        from cordon_scanner.foundation.files.locks import FileLocks
+
+        fd = budget._open(name)
+        assert FileLocks.take(fd)
+        return fd
+
+    def test_a_gate_held_past_the_deadline_is_refused(self, tmp_path) -> None:
+        import os
+
+        budget = CopyBudget(str(tmp_path))
+        gate = self.locked(budget, CopyBudget.GATE)
+        try:
+            with budget.hold(MIB, deadline=time.monotonic() - 1) as late:
+                assert not late and "waiting to take slots" in late.reason
+        finally:
+            os.close(gate)
+
+    def test_a_gate_and_a_slot_freed_while_waiting_are_taken(self, tmp_path, monkeypatch) -> None:
+        import os
+
+        from cordon_scanner.detect.binary import copy_budget
+        from cordon_scanner.foundation.files.locks import FileLocks
+
+        budget = CopyBudget(str(tmp_path))
+        holders = [self.locked(budget, CopyBudget.GATE), self.locked(budget, "slot-001")]
+        waits: list[float] = []
+
+        def wait(seconds: float) -> None:
+            waits.append(seconds)
+            fd = holders.pop(0)
+            FileLocks.release(fd)
+            os.close(fd)
+
+        monkeypatch.setattr(copy_budget.time, "sleep", wait)
+        with budget.hold(CopyBudget.BYTES, deadline=None) as held:
+            assert held and len(held.fds) == budget.slots
+        assert len(waits) == 2 and holders == []

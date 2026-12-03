@@ -4,7 +4,10 @@ from __future__ import annotations
 
 import gzip
 import json
+from typing import Any, ClassVar
 from unittest import mock
+
+import pytest
 
 from cordon_scanner.decide.verdict import MODEL_PATH, Verdict, VerdictFeatures, VerdictModel
 from cordon_scanner.foundation.models import (
@@ -488,6 +491,48 @@ class TestLowers:
             keep=frozenset(),
         )
 
+    #: What the call takes besides the rule: a trained area below the line, no floor, nothing kept.
+    BELOW_THE_LINE: ClassVar[dict[str, Any]] = {
+        "score": 0.1,
+        "block": 0.9,
+        "liftable": True,
+        "floor": frozenset(),
+        "keep": frozenset(),
+    }
+
+    def test_a_credential_send_in_an_install_hook_is_not_lowered(self) -> None:
+        assert not Verdict._lowers(
+            "MALWARE.EXFIL.001",
+            Severity.CRITICAL,
+            Confidence.HIGH,
+            Category.MALICIOUS,
+            installed=True,
+            **self.BELOW_THE_LINE,
+        )
+
+    def test_the_same_rule_anywhere_else_in_a_package_is_lowered_as_before(self) -> None:
+        assert Verdict._lowers(
+            "MALWARE.EXFIL.001",
+            Severity.CRITICAL,
+            Confidence.HIGH,
+            Category.MALICIOUS,
+            installed=False,
+            **self.BELOW_THE_LINE,
+        )
+
+    def test_install_time_alone_protects_no_other_rule(self) -> None:
+        assert Verdict._lowers(
+            "SUSPECT.DROPPER.001",
+            Severity.HIGH,
+            Confidence.HIGH,
+            Category.SUSPICIOUS,
+            installed=True,
+            **self.BELOW_THE_LINE,
+        )
+
+    def test_the_rules_protected_at_install_are_exactly_these(self) -> None:
+        assert frozenset({"MALWARE.EXFIL.001"}) == Verdict.STANDS_AT_INSTALL
+
 
 class TestTheVerdictModelShips:
     """The verdict model ships with the scanner: without it every verdict line is silently off,
@@ -539,8 +584,11 @@ class TestVerdictHoldsMinimalPackages:
         path.write_bytes(buffer.getvalue())
         return path
 
-    def test_a_minimal_install_hook_package_is_held_as_a_warning(self, tmp_path) -> None:
+    def test_a_minimal_install_hook_package_blocks_as_a_declared_shape(self, tmp_path) -> None:
         from cordon_scanner import Scanner
+        from cordon_scanner.detect.supply.manifests.declared_install_shapes import (
+            DeclaredInstallShapes,
+        )
         from cordon_scanner.foundation.config.settings import Config
 
         tgz = self._npm_tarball(
@@ -554,13 +602,18 @@ class TestVerdictHoldsMinimalPackages:
             {},
         )
         result = Scanner(Config.default().with_overrides(use_cache=False)).scan(tgz)
-        hook = [f for f in result.findings if f.rule_id == "SUSPECT.INSTALL.SCRIPT.001"]
+        hook = [
+            f
+            for f in result.findings
+            if f.rule_id in ("SUSPECT.INSTALL.SCRIPT.001", *DeclaredInstallShapes.ALL)
+        ]
         assert hook, "expected an install-script finding on the hook"
-        # The rule grades the hook HIGH (asserted with the verdict off elsewhere); the package
-        # verdict holds it as a warning, because the combination is not what training-half malware
-        # looked like.
-        assert all(f.severity <= Severity.MEDIUM for f in hook), [f.severity for f in hook]
-        assert any("Held as a warning by the package verdict" in f.message for f in result.findings)
+        # The declared-package shapes are kept by the verdict (their measured count: 0 blocks on 8,056 benign
+        # npm units), so a hook the rule grades HIGH stays HIGH whatever the package's score says.
+        assert any(f.severity >= Severity.HIGH for f in hook), [f.severity for f in hook]
+        assert not any(
+            "Held as a warning by the package verdict" in f.message for f in result.findings
+        )
 
 
 class TestTheShippedScorerImportsOnlyTheStandardLibrary:
@@ -590,3 +643,50 @@ class TestTheShippedScorerImportsOnlyTheStandardLibrary:
                     not in sys.stdlib_module_names | {"cordon_scanner", "__future__"}
                 ]
         assert found == []
+
+
+class TestEveryEcosystemHasAVerdictArea:
+    """Each registered ecosystem answers to a verdict line of its own, from one table keyed by ecosystem id, and the
+    shipped model holds that line. Real published archives (the member lists in
+    `tests/unit/intel/advisories/package_format_captures/members.json`) land in their ecosystem's area."""
+
+    #: Member-list key -> the ecosystem whose real published archive it is.
+    REAL: ClassVar[dict[str, str]] = {
+        "actions": "actions", "ansible": "ansible", "composer": "composer", "conan": "conan", "helm": "helm",
+        "image": "image", "julia": "julia", "opam": "opam", "pub": "pub", "swift": "swift", "vsix": "vscode",
+    }  # fmt: skip
+    #: Real archives no area's line was fitted on: they answer to the strictest line until one is, so a release of
+    #: a kind no line was measured on can only be judged more cautiously, never less.
+    STRICTEST: ClassVar[tuple[str, ...]] = ("bottle", "terraform_provider")
+
+    @staticmethod
+    def members(key: str) -> list[str]:
+        from support import ROOT as REPO
+
+        table = json.loads(
+            (REPO / "tests/unit/intel/advisories/package_format_captures/members.json").read_text(
+                encoding="utf-8"
+            )
+        )
+        return [f"target.ext!{m}" for m in table[key]["members"]]
+
+    def test_the_table_is_the_registry(self) -> None:
+        from cordon_scanner.ecosystems.registry import EcosystemRegistry
+
+        assert set(Verdict.ECOSYSTEM_AREAS) == set(EcosystemRegistry.BY_ID)
+
+    def test_every_area_has_a_line_in_the_shipped_model(self) -> None:
+        areas = json.loads(gzip.decompress(MODEL_PATH.read_bytes()))["areas"]
+        assert set(Verdict.ECOSYSTEM_AREAS.values()) <= set(areas)
+
+    def test_every_layout_is_an_ecosystem_of_the_table(self) -> None:
+        assert {e for e, _ in Verdict._ECOSYSTEMS} <= set(Verdict.ECOSYSTEM_AREAS)
+
+    @pytest.mark.parametrize("key", sorted(REAL))
+    def test_a_real_published_archive_lands_in_its_area(self, key: str) -> None:
+        expected = Verdict.ECOSYSTEM_AREAS[self.REAL[key]]
+        assert Verdict.area(self.members(key), {}, {}, {}) == expected
+
+    @pytest.mark.parametrize("key", STRICTEST)
+    def test_a_release_no_line_was_fitted_on_answers_to_the_strictest(self, key: str) -> None:
+        assert Verdict.area(self.members(key), {}, {}, {}) == Verdict.FALLBACK

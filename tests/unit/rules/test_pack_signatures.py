@@ -171,12 +171,12 @@ class TestTheScanSaysDeliveredPacksAreOff:
         assert "no pack-signer key" in PackSignatures.delivered_status()
 
     def test_a_scan_result_carries_it_in_its_intel_status(
-        self, tmp_path, monkeypatch: pytest.MonkeyPatch
+        self, tmp_path, worker_patch, worker_start
     ) -> None:
         from cordon_scanner import Scanner
         from cordon_scanner.foundation.config.settings import Config
 
-        monkeypatch.setattr(FeedFloor, "REQUIRE_PACK_SIGNATURES", True)
+        worker_patch(f"{FeedFloor.__module__}:FeedFloor.REQUIRE_PACK_SIGNATURES", data=True)
         (tmp_path / "package.json").write_text('{"name":"p","version":"1.0.0"}', encoding="utf-8")
         result = Scanner(Config.default().with_overrides(use_cache=False, offline=True)).scan(
             tmp_path

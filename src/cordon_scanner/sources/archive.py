@@ -218,7 +218,9 @@ class ArchiveReader:
         tar_at_start = head.startswith(_COMPRESSED_MAGIC) or head[257:262] == b"ustar"
         # A zip only where an extractor finds an entry in it (`ZipEntries.present`, item 76).
         ends_as_zip = (
-            not zip_at_start and zipfile.is_zipfile(_BytesReader(data)) and ZipEntries.present(data)
+            not zip_at_start
+            and ZipEntries.has_directory(_BytesReader(data))
+            and ZipEntries.present(data)
         )
         if ArReader.is_ar(head):
             # A static library or a Debian package (item 53): members behind fixed headers.
@@ -647,8 +649,7 @@ class ArchiveReader:
 
         try:
             handle = archive.extractfile(member)
-            if handle is None:
-                return
+            assert handle is not None  # noqa: S101 - a regular file always has a handle
             payload = ArchiveReader._read_bounded(handle, limits, 0, result, safe)
         except (tarfile.TarError, OSError, ValueError, EOFError) as exc:
             result.rejected.append(RejectedMember(safe, Rejection.UNREADABLE, str(exc)))

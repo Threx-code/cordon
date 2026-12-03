@@ -72,7 +72,7 @@ class TestDeclaredBaselines:
         assert len(ALL_RULES) > 20
 
     def test_every_pattern_rule_is_a_capability_primitive(self) -> None:
-        """Which is why the zero-baseline claim is not asserted here.
+        """Which is why the zero-baseline claim is asserted only for the few that are not.
 
         There used to be a test running over these rules asserting that a
         high-confidence rule matches nothing in the benign corpus. It skipped
@@ -86,15 +86,15 @@ class TestDeclaredBaselines:
         found inapplicable. Selecting at collection instead of skipping turned
         it into "empty parameter set", which is what it had always been.
 
-        This asserts the property that made it vacuous, so a non-capability
-        pattern rule added to a pack fails here and is told where the claim is
-        measured, rather than going unmeasured.
+        A pattern rule that is not a primitive does carry the claim, so each is
+        measured here against the benign corpus and fails if it matches a file.
         """
-        stray = [c.rule.id for c in ALL_RULES if c.rule.capability is None]
-        assert not stray, (
-            f"{stray} are pattern rules that are not capability primitives, so they "
-            f"carry the zero-baseline claim and nothing measures it. Measure it here, "
-            f"or in tests/integration/test_corpus.py where the composites are."
+        stray = [c for c in ALL_RULES if c.rule.capability is None]
+        measured = {c.rule.id: RuleBaselinesHelpers.measure(c) for c in stray}
+        hit = sorted(rule_id for rule_id, hits in measured.items() if hits)
+        assert not hit, (
+            f"{hit} are pattern rules that are not capability primitives and match the benign corpus, "
+            f"so the zero-baseline claim they carry is false"
         )
 
     def test_the_zero_baseline_claim_is_measured_somewhere(self) -> None:

@@ -18,6 +18,7 @@ import pytest
 from cordon_scanner import Scanner
 from cordon_scanner.analysis.javascript.code_model import (
     CodeFeatures,
+    CodeModelUnavailable,
     CodeModelWeights,
     FileScoreRecord,
 )
@@ -28,7 +29,6 @@ from cordon_scanner.foundation.config.settings import Config
 from cordon_scanner.foundation.content import FileContent
 from cordon_scanner.report.base import ReportOptions
 from cordon_scanner.report.sarif import SarifReporter
-from support import requires_forked_workers
 
 FIXTURE = (
     "const os = require('os');\n"
@@ -54,6 +54,9 @@ class CodeModelKit:
         with gzip.open(path, "wt", encoding="utf-8") as fh:
             json.dump(data, fh)
         return path
+
+    #: Where a worker's own code-model detector reads its weights: set for every process with `worker_patch`.
+    PATH = "cordon_scanner.detect.code.code_model_scores:WEIGHTS_PATH"
 
     @staticmethod
     def scanner(weights: Path | None) -> Scanner:
@@ -91,11 +94,12 @@ class CodeModelKit:
 
 
 class TestReachedCodeIsScored:
-    @requires_forked_workers
-    def test_a_reached_file_with_the_learned_shape_is_reported_at_that_file(self, tmp_path) -> None:
-        result = CodeModelKit.scanner(CodeModelKit.weights(tmp_path)).scan(
-            CodeModelKit.package(tmp_path / "p")
-        )
+    def test_a_reached_file_with_the_learned_shape_is_reported_at_that_file(
+        self, tmp_path, worker_patch, worker_start
+    ) -> None:
+        weights = CodeModelKit.weights(tmp_path)
+        worker_patch(CodeModelKit.PATH, path=weights)
+        result = CodeModelKit.scanner(weights).scan(CodeModelKit.package(tmp_path / "p"))
         found = [f for f in result.findings if f.rule_id == MODEL_RULE]
         assert len(found) == 1, CodeModelKit.rules(result)
         assert found[0].location.path.endswith("index.js")
@@ -107,9 +111,12 @@ class TestReachedCodeIsScored:
 
 
 class TestTheOperatingPoint:
-    @requires_forked_workers
-    def test_block_at_raises_the_finding_to_high(self, tmp_path) -> None:
-        base = CodeModelKit.scanner(CodeModelKit.weights(tmp_path))
+    def test_block_at_raises_the_finding_to_high(
+        self, tmp_path, worker_patch, worker_start
+    ) -> None:
+        weights = CodeModelKit.weights(tmp_path)
+        worker_patch(CodeModelKit.PATH, path=weights)
+        base = CodeModelKit.scanner(weights)
         config = Config.default().with_overrides(use_cache=False, code_model_block_at=0.5)
         scanner = Scanner(config, detectors=list(base._engine.detectors))
         found = [
@@ -146,9 +153,10 @@ class TestWeights:
         )
         assert not {MODEL_RULE, UNAVAILABLE} & set(CodeModelKit.rules(result))
 
-    @requires_forked_workers  # a spawned worker builds its own detector, not this test's
     @pytest.mark.parametrize("damage", ["not gzip", "other features", "other format"])
-    def test_damaged_or_mismatched_weights_give_one_note(self, tmp_path, damage: str) -> None:
+    def test_damaged_or_mismatched_weights_give_one_note(
+        self, tmp_path, damage: str, worker_patch, worker_start
+    ) -> None:
         if damage == "not gzip":
             path = tmp_path / "w.json.gz"
             path.write_bytes(b"not a model")
@@ -156,6 +164,7 @@ class TestWeights:
             path = CodeModelKit.weights(tmp_path, features="0000000000000000")
         else:
             path = CodeModelKit.weights(tmp_path, fmt=99)
+        worker_patch(CodeModelKit.PATH, path=path)
         result = CodeModelKit.scanner(path).scan(CodeModelKit.package(tmp_path / "p"))
         assert CodeModelKit.rules(result).count(UNAVAILABLE) == 1
         assert MODEL_RULE not in CodeModelKit.rules(result)
@@ -206,9 +215,12 @@ class TestWeights:
         result = CodeModelKit.scanner(path).scan(root)
         assert UNAVAILABLE not in CodeModelKit.rules(result)
 
-    @requires_forked_workers
-    def test_a_long_running_scanner_reads_them_once_before_its_next_scan(self, tmp_path) -> None:
-        scanner = CodeModelKit.scanner(CodeModelKit.weights(tmp_path))
+    def test_a_long_running_scanner_reads_them_once_before_its_next_scan(
+        self, tmp_path, worker_patch, worker_start
+    ) -> None:
+        weights = CodeModelKit.weights(tmp_path)
+        worker_patch(CodeModelKit.PATH, path=weights)
+        scanner = CodeModelKit.scanner(weights)
         detector = next(d for d in scanner._engine.detectors if d.id == "code-model")
         target = CodeModelKit.package(tmp_path / "p")
         first = scanner.scan(target)
@@ -218,10 +230,14 @@ class TestWeights:
         assert MODEL_RULE in CodeModelKit.rules(first)
         assert MODEL_RULE in CodeModelKit.rules(second)
 
-    @requires_forked_workers
-    def test_one_scan_with_weights_then_one_without_shares_nothing(self, tmp_path) -> None:
+    def test_one_scan_with_weights_then_one_without_shares_nothing(
+        self, tmp_path, worker_patch, worker_start
+    ) -> None:
         target = CodeModelKit.package(tmp_path / "p")
-        first = CodeModelKit.scanner(CodeModelKit.weights(tmp_path)).scan(target)
+        weights = CodeModelKit.weights(tmp_path)
+        worker_patch(CodeModelKit.PATH, path=weights)
+        first = CodeModelKit.scanner(weights).scan(target)
+        worker_patch(CodeModelKit.PATH, path=tmp_path / "absent.json.gz")
         second = CodeModelKit.scanner(tmp_path / "absent.json.gz").scan(target)
         assert MODEL_RULE in CodeModelKit.rules(first)
         assert MODEL_RULE not in CodeModelKit.rules(second)
@@ -290,7 +306,7 @@ class TestTheRecordFormat:
 
 
 class TestNoSizeEscapesTheModel:
-    """No cap a file's size can defeat (the owner's no-caps rule; cordon-47, 2 Nov): a file is scored
+    """No cap a file's size can defeat (no caps): a file is scored
     window by window, and its score is its highest window's."""
 
     @staticmethod
@@ -318,3 +334,72 @@ class TestNoSizeEscapesTheModel:
         weights = CodeModelWeights.load(path)
         assert weights is not None
         assert self.best(path, FIXTURE) == weights.score(CodeFeatures.buckets(FIXTURE))
+
+
+class TestLoadingInProcess:
+    def test_absent_weights_are_no_model(self, tmp_path) -> None:
+        assert CodeModelWeights.load(tmp_path / "absent.json.gz") is None
+
+    @pytest.mark.parametrize(
+        ("body", "reason"),
+        [
+            ("not json", "could not be read"),
+            ({"format": 99}, "other features"),
+            ({"weights": {"1": "heavy"}, "bias": 0.0}, "damaged"),
+            ({"weights": {"1": 1.0}}, "damaged"),
+        ],
+    )
+    def test_weights_that_cannot_be_used_are_refused(
+        self, tmp_path, body: object, reason: str
+    ) -> None:
+        path = tmp_path / "w.json.gz"
+        if isinstance(body, dict):
+            body = json.dumps(
+                {
+                    "format": CodeModelWeights.FORMAT,
+                    "features": CodeFeatures.vocabulary_hash(),
+                    **body,
+                }
+            )
+        with gzip.open(path, "wt", encoding="utf-8") as fh:
+            fh.write(str(body))
+        with pytest.raises(CodeModelUnavailable, match=reason):
+            CodeModelWeights.load(path)
+
+
+class TestFeaturesAtTheEdges:
+    def test_an_address_is_its_own_literal_class(self) -> None:
+        assert CodeFeatures.literal_class("10.0.0.1") == "S:IP"
+
+    def test_the_platform_ngrams_name_their_calls(self) -> None:
+        grams = CodeFeatures.ngrams(
+            "const cp = require('child_process'); cp.exec(Buffer.from(x, 'base64').toString());"
+        )
+        assert grams and all(">" in name for name in grams.values())
+
+
+class TestACallersOwnDetectorReachesEveryWorker:
+    """`Scanner(detectors=[...])` with a configured instance: every worker runs that instance, however it was started.
+    A worker spawned (Windows) or forked from the fork server built the default of the same id instead, and ran it
+    with nothing said."""
+
+    def test_its_configuration_is_what_the_workers_run(self, tmp_path, worker_start) -> None:
+        result = CodeModelKit.scanner(CodeModelKit.weights(tmp_path)).scan(
+            CodeModelKit.package(tmp_path / "p")
+        )
+        assert MODEL_RULE in CodeModelKit.rules(result)
+
+    def test_one_that_cannot_cross_to_a_worker_is_refused_by_name_everywhere(
+        self, tmp_path, worker_start
+    ) -> None:
+        import threading
+
+        from cordon_scanner.foundation.errors import ConfigError
+
+        detector = CodeModelScores(weights_path=CodeModelKit.weights(tmp_path))
+        detector.lock = threading.Lock()  # a lock cannot be pickled
+        base = Scanner(Config.default().with_overrides(use_cache=False))
+        detectors = [d if d.id != "code-model" else detector for d in base._engine.detectors]
+        scanner = Scanner(Config.default().with_overrides(use_cache=False), detectors=detectors)
+        with pytest.raises(ConfigError, match="code-model"):
+            scanner.scan(CodeModelKit.package(tmp_path / "p"))

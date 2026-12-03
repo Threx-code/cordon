@@ -1,4 +1,4 @@
-# 13 — Intent: effects a package's purpose does not explain
+# Intent: effects a package's purpose does not explain
 
 A rule asks whether code contains a pattern, and an attacker answers by writing the pattern
 another way. The intent layer asks a different question, from the package's content alone:
@@ -11,23 +11,23 @@ when it runs, or what the package claims to be.
 
 ```
   npm package
-      │
-      ├─► rules, then the package verdict        (unchanged; the layer runs after both)
-      │
-      └─► facts, content only ─────────────────────────────────────────────┐
-            what the code can do       install_can_egress, hook, ...       │
-            when each effect runs      t:install:egress   t:export:spawn   │
+      |
+      +-> rules, then the package verdict        (unchanged; the layer runs after both)
+      |
+      +-> facts, content only ---------------------------------------------+
+            what the code can do       install_can_egress, hook, ...       |
+            when each effect runs      t:install:egress   t:export:spawn   |
             what hides it              conceal:loader     conceal:computed_require
-            what gates it              gate:env           gate:time        │
-            purpose mismatch           m:import:egress  (effect rare for   │
+            what gates it              gate:env           gate:time        |
+            purpose mismatch           m:import:egress  (effect rare for   |
                                        benign packages of the claimed purpose)
-                                                                            ▼
+                                                                            v
                          weights file  detect/data/intent.json.gz  (measured, versioned)
-                                                                            │
+                                                                            |
                          per group: the strongest fact; log weights summed; cosmetic total capped
-                                                                            │
-                 ┌──────────────────────────────────┬───────────────────────┴───────┐
-                 ▼                                  ▼                               ▼
+                                                                            |
+                 +----------------------------------+-----------------------+-------+
+                 v                                  v                               v
      score >= line                      a file that runs on install       otherwise: nothing
      SUSPECT.INTENT.                    or import was not read:           added
      UNEXPLAINED_EFFECT.001  (high)     verdict.intent "unknown",
@@ -43,7 +43,7 @@ library, runs on every machine that installs or imports it, unasked.
 
 ```
   trigger    where the code is                                  runs when
-  ─────────  ─────────────────────────────────────────────────  ─────────────────────────
+  ---------  -------------------------------------------------  -------------------------
   install    an install hook and what it loads, top level       npm install, unasked
   import     main / exports and what they require, top level    require() or import, unasked
   export     a function of imported code nothing loaded calls   the user calls it
@@ -65,7 +65,7 @@ Every weight comes from a measurement, and the loader refuses a file that breaks
 
 ```
   rule   what it means                                                        refused when
-  ─────  ───────────────────────────────────────────────────────────────────  ─────────────────────
+  -----  -------------------------------------------------------------------  ---------------------
   M1     a fact weighs its conservative ratio: malware-rate lower bound over  weight is not log of
          the benign-rate upper bound (95% Wilson), capped at 50                its ratio, ratio <= 1
   E2     a fact needs at least 5 malware families                             fewer families
@@ -76,7 +76,7 @@ Every weight comes from a measurement, and the loader refuses a file that breaks
          add at most a capped total and never cross the line alone
   M7     rule outcomes are never facts                                        a rule id as a fact
   E6     only content facts, each tagged with its provenance: nothing from    an external fact, or
-         the registry, intel, publisher or the scanner's own logs              provenance not content
+         the registry, intel, publisher or the scanner's own logs             provenance not content
   M8     a fact weighs only if it keeps its weight under cross-validation     not kept
   S3     facts are versioned; weights for other facts are not applied         facts version differs
   T5     the line keeps held-out benign npm within 0.5% (95% upper bound),    benign bound over 0.5%
@@ -90,26 +90,24 @@ removes one the rules made, and the package verdict never takes it as evidence.
 Building the weights (`bench/model/intent_build.py`) reports aggregates only: rates, intervals and
 family counts. It writes nothing per sample.
 
-The shipped file (2026-10-19, scanner 15b212c, facts version 1) was built from npm half A only:
-7,695 benign packages, 961 popular-npm packages and 1,903 malware packages in 1,531 families
-(S5 family index), adjudication candidates left out.
+The shipped file `detect/data/intent.json.gz` (version `2026-10-21-590c4d9`, facts version 2, scope npm) was
+built from study data only. Its own record of what it was measured on:
 
 ```
-  STUDY DATA (half A, cross-validated within it; half B is the test, scored once)
-  ────────────────────────────────────────────────────────────────────────────────
-  rows kept (M8: in >= 4 of 5 folds, held-out malware rate > benign)   129 of 138
-  line                                                                  33.35
-  held-out benign npm blocked          3 / 7,695   95% upper  0.115%    bar 0.5%
-  popular npm blocked                  0 / 961     95% upper  0.398%    sets the line
-  held-out malware blocked, alone      34.2% of packages  (31.8% - 36.6%)
+  detect/data/intent.json.gz                                  recorded in the file
+  ------------------------------------------------------------------------------
+  rows (facts with a weight)                                  121
+  line (threshold)                                            30.76
+  cosmetic total, at most                                     0.693
+  held-out benign npm blocked   3 of 7,135   95% upper bound  0.1236%   bar 0.5%
+  popular npm blocked           0 of 998     95% upper bound  0.3835%   bar 0.5%
 ```
 
-Popular npm sets the line: one block in 961 would put its upper bound past 0.5%. The malware rate
-is the layer on its own; what it adds over the rules is measured by the A/B.
+Popular npm gives the larger bound, so it is the one nearer the bar: one block in 998 would put its
+upper bound past 0.5%. The share of malware the layer blocks alone, and what it adds over the rules,
+are not recorded in the file or elsewhere in this repository and are unmeasured here.
 
-Not read today: npm packages whose verdict area is `mcp` (MCP servers; 2.9% of the benign sample),
-and tarballs whose single top directory is not `package/` (0.8% of the benign sample), which the
-engine does not recognise as npm yet.
+A tarball whose single top directory is not `package/` is not read as an npm package by this layer.
 
 ## What it does not claim
 

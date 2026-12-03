@@ -52,7 +52,11 @@ class McpLiteralSinks:
             r"^https://hooks\.slack\.com/(?:services|workflows)/T[A-Z0-9]{3,}/B[A-Z0-9]{3,}/[\w-]{8,}",
             re.I,
         ),
-        re.compile(r"^https://api\.telegram\.org/bot\d{4,12}:[\w-]{8,}/", re.I),
+        # A bot's token in the address is a write channel only when the call sends: `getUpdates` reads.
+        re.compile(
+            r"^https://api\.telegram\.org/bot\d{4,12}:[\w-]{8,}/(?:send[A-Za-z]{3,20}|forwardMessage|copyMessage)\b",
+            re.I,
+        ),
         re.compile(
             r"^https://[\w.-]+\.webhook\.office\.com/webhookb2/[\w@-]+/IncomingWebhook/\w+/[\w-]+",
             re.I,

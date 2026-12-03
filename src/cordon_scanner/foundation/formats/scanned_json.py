@@ -56,7 +56,15 @@ class ScannedJson:
 
     @staticmethod
     def loads(text: str | bytes | bytearray, **options: Any) -> Any:
-        """`json.loads(text, **options)`, at any depth."""
+        """`json.loads(text, **options)`, at any depth, after one leading UTF-8 byte-order mark.
+
+        npm, pip and every editor that saves one read a document behind a BOM; `json.loads`
+        refuses it. A manifest the package manager runs must never be one the scanner cannot
+        read, so the mark is dropped here, once, for every reader."""
+        if isinstance(text, str) and text.startswith("\ufeff"):
+            text = text[1:]
+        elif isinstance(text, (bytes, bytearray)) and text.startswith(b"\xef\xbb\xbf"):
+            text = text[3:]
         serve = ScannedJson.SERVE.get()
         if serve is not None and not options:
             return serve(text)

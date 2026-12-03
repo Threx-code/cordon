@@ -24,14 +24,20 @@ import dataclasses
 import json
 import posixpath
 import re
+from collections.abc import Sequence
 from typing import TYPE_CHECKING, Any
 
+from cordon_scanner.ecosystems.archive_shapes import NoArchive
 from cordon_scanner.ecosystems.base import (
     BaseEcosystem,
     DeclaredDependency,
     LockGraph,
     Manifest,
 )
+from cordon_scanner.ecosystems.install_marks import NoConsumerHooks, NoPrivateMark
+from cordon_scanner.ecosystems.launchers import NoLauncher
+from cordon_scanner.ecosystems.own_names import OwnName
+from cordon_scanner.foundation.formats.scanned_json import ScannedJson
 from cordon_scanner.foundation.models import Hook, Scope
 
 if TYPE_CHECKING:
@@ -351,7 +357,46 @@ class VcpkgEcosystem(BaseEcosystem):
     """C and C++ ports through vcpkg's manifest mode."""
 
     id = "vcpkg"
+    consumer_hooks = NoConsumerHooks(
+        "portfile.cmake is a file of the port, not a command string in vcpkg.json"
+    )
+    private_mark = NoPrivateMark(
+        "a port is published by a pull request to a registry; vcpkg.json has no field that marks it unpublishable"
+    )
+    own_name = OwnName(("vcpkg.json",))
+
+    def identity_in_metadata(self) -> bool:
+        """The release names itself in the metadata every published archive's checks read."""
+        return True
+
+    def release_manifest(self) -> re.Pattern[str] | None:
+        """A port's own `vcpkg.json`."""
+        return re.compile(r"!(?:[^/!]+/)?vcpkg\.json$")
+
+    def release_identity(
+        self, path: str, text: str, found: re.Match[str]
+    ) -> tuple[str, str] | None:
+        document = ScannedJson.loads(text)
+        if not isinstance(document, dict):
+            return None
+        name = document.get("name")
+        version = next(
+            (
+                document[k]
+                for k in ("version", "version-semver", "version-date", "version-string")
+                if isinstance(document.get(k), str)
+            ),
+            None,
+        )
+        return (name, version) if isinstance(name, str) and name and version else None
+
     purl_type = "vcpkg"
+    published_archive = NoArchive(
+        "the vcpkg registry is a git repository of ports (a portfile.cmake and a vcpkg.json each) whose sources are the upstream project's own archive, named by the REF and SHA512 in the portfile (captured: vcpkg/portfile.cmake)"
+    )
+    mcp_launch = NoLauncher(
+        "`vcpkg install` builds ports into an install tree and has no command that runs one (https://learn.microsoft.com/en-us/vcpkg/commands/install)"
+    )
     manifest_globs: tuple[str, ...] = (
         "**/vcpkg.json",
         "**/vcpkg-configuration.json",
@@ -362,6 +407,26 @@ class VcpkgEcosystem(BaseEcosystem):
     records_integrity = False
     """No vcpkg file records a port's hash: each version is pinned by git-tree in the registry's
     version database, at the baseline commit."""
+
+    # -- the projects mcp writes for a package check (EcosystemProjects) ------------
+
+    def pinned_project(self, pins: Sequence[tuple[str, str]]) -> dict[str, str] | None:
+        """A manifest depending on these ports, each overridden to this version: `{path: content}`."""
+        manifest = {
+            "name": "check",
+            "version": "0.0.0",
+            "dependencies": [name for name, _ in pins],
+            "overrides": [{"name": name, "version": version} for name, version in pins],
+        }
+        return {"vcpkg.json": json.dumps(manifest)}
+
+    def loose_project(self, names: Sequence[str]) -> dict[str, str] | None:
+        """A manifest depending on these ports with no version: `{path: content}`."""
+        return {
+            "vcpkg.json": json.dumps(
+                {"name": "check", "version": "0.0.0", "dependencies": list(names)}
+            )
+        }
 
     def normalize_name(self, name: str) -> str:
         return name.strip().lower()

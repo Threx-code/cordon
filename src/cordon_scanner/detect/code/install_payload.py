@@ -40,7 +40,7 @@ class InstallPayload:
     #: fetch-and-run, which is a payload.
     GATED: ClassVar[frozenset[str]] = frozenset({"MALWARE.INSTALL.CONSUMER_CODE.001"})
 
-    #: Capabilities that make install-reachable code a payload on their own (cordon-f6, census A).
+    #: Capabilities that make install-reachable code a payload on their own.
     _ALWAYS: ClassVar[frozenset[Capability]] = frozenset(
         {
             Capability.EGRESS,

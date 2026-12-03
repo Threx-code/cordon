@@ -13,6 +13,7 @@ The structured fields of a reason (`rule_id`, `path`, `line`, `evidence_hash`) a
 
 from __future__ import annotations
 
+import re
 import unicodedata
 from dataclasses import replace
 from typing import ClassVar
@@ -62,17 +63,40 @@ class Bounds:
 
     @classmethod
     def reasons(cls, reasons: tuple[Reason, ...]) -> tuple[Reason, ...]:
-        """At most `REASONS` reasons with their text bounded, and one more counting the rest when there were more."""
-        bounded = tuple(
-            replace(item, text=cls.cut(item.text, cls.TEXT))
-            if len(item.text) > cls.TEXT or not item.text.isprintable()
-            else item
-            for item in reasons[: cls.REASONS]
-        )
-        rest = reasons[cls.REASONS :]
-        if not rest:
-            return bounded
-        return (*bounded, Reason(rest[0].code, f"and {len(rest)} more reasons, not listed"))
+        """At most `REASONS` reasons with their text bounded, and one more counting the rest when there were more.
+
+        When there are more than the limit, the cut drops only repeats: the first reason of every code is always kept (a code is
+        a distinct fact, and there are far fewer codes than the limit), then the earliest of the others fill what is left, and
+        the reasons stay in their order. So no code a decision carries is lost from what it lists, whatever the order in which
+        the reasons were made."""
+        if len(reasons) <= cls.REASONS:
+            return tuple(cls._bound(item) for item in reasons)
+        kept: set[int] = set()
+        seen: set[str] = set()
+        for index, item in enumerate(reasons):
+            if item.code not in seen:
+                seen.add(item.code)
+                kept.add(index)
+        for index in range(len(reasons)):
+            if len(kept) >= cls.REASONS:
+                break
+            kept.add(index)
+        listed = tuple(cls._bound(item) for index, item in enumerate(reasons) if index in kept)
+        rest = tuple(item for index, item in enumerate(reasons) if index not in kept)
+        return (*listed, Reason(rest[0].code, f"and {len(rest)} more reasons, not listed"))
+
+    @classmethod
+    def _bound(cls, item: Reason) -> Reason:
+        if len(item.text) > cls.TEXT or not item.text.isprintable():
+            return replace(item, text=cls.cut(item.text, cls.TEXT))
+        return item
+
+    MARKER: ClassVar[re.Pattern[str]] = re.compile(r"and [0-9]+ more reasons, not listed")
+
+    @classmethod
+    def is_marker(cls, reason: Reason) -> bool:
+        """The one reason that counts the ones cut past the limit; it has no parameters and says nothing a template does."""
+        return reason.params is None and cls.MARKER.fullmatch(reason.text) is not None
 
 
 __all__ = ["Bounds"]

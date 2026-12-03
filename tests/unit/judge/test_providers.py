@@ -436,3 +436,121 @@ class TestProviders:
         nothing about the tool that ships."""
         unknown = sorted(set(SAMPLES) - set(BY_ID))
         assert not unknown, f"samples for rules that do not exist: {unknown}"
+
+
+class TestWhatTheJudgeAnswers:
+    URL = "https://judge.example/v1/chat"
+
+    @staticmethod
+    def answering(monkeypatch, answer: object) -> None:
+        import io
+
+        from cordon_scanner.judge import providers
+
+        class Opener:
+            def open(self, request, timeout: float = 0):
+                if isinstance(answer, BaseException):
+                    raise answer
+                return io.BytesIO(answer)
+
+        monkeypatch.setattr(providers.urllib.request, "build_opener", lambda *handlers: Opener())
+
+    def test_an_object_is_the_answer(self, monkeypatch) -> None:
+        from cordon_scanner.judge.providers import HttpTransport
+
+        TestWhatTheJudgeAnswers.answering(monkeypatch, b'{"choices": []}')
+        assert HttpTransport.send(self.URL, {}, {}) == {"choices": []}
+
+    @pytest.mark.parametrize(
+        ("answer", "reason"),
+        [
+            (b"not json", "did not answer with JSON"),
+            (b"[1, 2]", "did not answer with an object"),
+        ],
+    )
+    def test_anything_else_is_unavailable(self, monkeypatch, answer: bytes, reason: str) -> None:
+        from cordon_scanner.judge.providers import HttpTransport, ProviderUnavailable
+
+        TestWhatTheJudgeAnswers.answering(monkeypatch, answer)
+        with pytest.raises(ProviderUnavailable, match=reason):
+            HttpTransport.send(self.URL, {}, {})
+
+    def test_an_http_error_and_an_oversized_answer_are_unavailable(self, monkeypatch) -> None:
+        import urllib.error
+
+        from cordon_scanner.judge import providers
+        from cordon_scanner.judge.providers import HttpTransport, ProviderUnavailable
+
+        TestWhatTheJudgeAnswers.answering(
+            monkeypatch,
+            urllib.error.HTTPError(self.URL, 503, "busy", {}, None),  # type: ignore[arg-type]
+        )
+        with pytest.raises(ProviderUnavailable, match="answered 503"):
+            HttpTransport.send(self.URL, {}, {})
+        TestWhatTheJudgeAnswers.answering(monkeypatch, b"{}" * 10)
+        monkeypatch.setattr(providers, "MAX_RESPONSE_BYTES", 4)
+        with pytest.raises(ProviderUnavailable, match="too much"):
+            HttpTransport.send(self.URL, {}, {})
+
+
+class TestProviderEdges:
+    @staticmethod
+    def answering(reply: dict) -> tuple[list, object]:
+        sent: list = []
+
+        def transport(url, body, headers, timeout=0.0):
+            sent.append(body)
+            return reply
+
+        return sent, transport
+
+    def test_a_models_family_is_read_from_its_name(self) -> None:
+        from cordon_scanner.judge import providers
+
+        assert providers.OpenAIProvider("no-family-here", "https://x.test").family == "unknown"
+
+    def test_the_wire_shape_sends_no_extra_headers_and_asks_for_reasoning_where_told(self) -> None:
+        from cordon_scanner.judge import providers
+
+        sent, transport = self.answering({"choices": []})
+        provider = providers.ChatCompletionsProvider(
+            "m", "https://x.test", environ={}, transport=transport
+        )
+        provider.think = True
+        assert provider._headers() == {}
+        with pytest.raises(providers.JudgeError, match="without a choice"):
+            provider._exchange("s", "u")
+        assert sent[0]["chat_template_kwargs"] == {"enable_thinking": True}
+
+    def test_a_claude_model_that_takes_sampling_is_asked_at_temperature_zero(self) -> None:
+        from cordon_scanner.judge import providers
+
+        sent, transport = self.answering(
+            {"content": [{"type": "text", "text": "ok"}, {"type": "other"}]}
+        )
+        model = sorted(providers.ClaudeModels.ACCEPTS_SAMPLING)[0]
+        provider = providers.AnthropicProvider(
+            model, "https://x.test", environ={"ANTHROPIC_API_KEY": "k"}, transport=transport
+        )
+        assert provider._exchange("s", "u") == "ok" and sent[0]["temperature"] == 0
+
+    def test_the_cloud_judge_without_a_sign_in_is_unavailable(self, monkeypatch) -> None:
+        from cordon_scanner.cloud import CloudError, auth
+        from cordon_scanner.judge import providers
+
+        def signed_out(url):
+            raise CloudError("not signed in")
+
+        monkeypatch.setattr(auth.CloudAuth, "current", staticmethod(signed_out))
+        with pytest.raises(providers.ProviderUnavailable, match="not signed in"):
+            providers.CordonCloudProvider("", "https://cloud.test", environ={})._exchange("s", "u")
+
+    def test_a_spec_without_its_model_or_with_a_bad_cloud_address_is_unavailable(self) -> None:
+        from cordon_scanner.judge import providers
+
+        with pytest.raises(providers.ProviderUnavailable, match="name the model"):
+            providers.ProviderFactory.from_spec("ollama", environ={})
+        with pytest.raises(providers.ProviderUnavailable):
+            providers.ProviderFactory.from_spec(
+                "cordon-cloud", environ={"CORDON_CLOUD_URL": "ftp://cloud.test"}
+            )

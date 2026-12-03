@@ -59,6 +59,16 @@ DEFAULT_POLICY: dict[str, Any] = {
     "min_benign_n_for_bar": 740,
 }
 Z = 1.96
+#: The five slices a candidate is run on, and the kind of set each takes (None: either).
+SLICES: dict[str, str | None] = {
+    "dev": None,
+    "validation": None,
+    "held_benign": "benign",
+    "held_malicious": "malware",
+    "adversarial": "malware",
+}
+#: The share of its dev recall a candidate must keep on the adversarial set.
+ADVERSARIAL_RETAINED_MIN = 0.8
 
 
 class Gate:
@@ -98,8 +108,8 @@ class Gate:
 
     @staticmethod
     def malware_class_block(row: dict[str, Any] | None) -> bool:
-        """A benign unit blocked for malware, not only for a leaked secret or a policy finding (the
-        owner's ruling: SECRET.* and policy-only blocks are reported apart)."""
+        """A benign unit blocked for malware, not only for a leaked secret or a policy finding (SECRET.*
+        and policy-only blocks are reported apart)."""
         if not Gate.blocked(row):
             return False
         findings = row.get("findings") or []
@@ -304,6 +314,8 @@ class Gate:
                 gates["claim"] = ("pass", short or "held-out split meets the plan sizes")
             except ClaimRefused as refused:
                 gates["claim"] = ("fail", "; ".join(refused.reasons))
+        if spec.get("slices"):
+            gates["slices"] = Gate.slices(spec, metrics)
         outcome = "reject" if any(v[0] == "fail" for v in gates.values()) else "shadow"
         run = {
             "schema_version": SCHEMA_VERSION,
@@ -325,13 +337,59 @@ class Gate:
             "policy_id": policy["policy_id"],
             "gates": {k: {"result": v[0], "reason": v[1]} for k, v in gates.items()},
             # A pass earns SHADOW, never blocking: promotion to blocking needs the shadow period and a
-            # team approval (owner decision, 2026-10-22).
+            # team approval.
             "outcome": outcome,
             "approver": policy["policy_id"],
             # Binds the decision to the exact evaluation it was drawn from.
             "evaluation_run_sha256": hashlib.sha256(Gate.canonical(run)).hexdigest(),
         }
         return run, decision
+
+    @staticmethod
+    def slices(spec: dict[str, Any], metrics: dict[str, Any]) -> tuple[str, str]:
+        """The slice run: the candidate is judged on dev, validation, held-out benign, held-out malicious and the adversarial
+        set (its malware rewritten by the transforms, scanned like any other set), each named in the spec as the set's
+        `slice`. A slice with no set is insufficient evidence, never a pass; a set in the wrong kind of slice is a failure;
+        and the adversarial set must keep `ADVERSARIAL_RETAINED_MIN` of the recall the dev sets show."""
+        found: dict[str, dict[str, int]] = {}
+        wrong: list[str] = []
+        for s in spec["sets"]:
+            name = s.get("slice")
+            if name is None:
+                continue
+            if name not in SLICES:
+                wrong.append(f"{s['name']}: unknown slice {name!r}")
+                continue
+            needs = SLICES[name]
+            if needs is not None and s["kind"] != needs:
+                wrong.append(f"{s['name']}: slice {name} takes {needs} sets, not {s['kind']}")
+            entry = metrics["sets"][s["name"]]
+            slot = found.setdefault(name, {"sets": 0, "n": 0, "blocked_on": 0})
+            slot["sets"] += 1
+            slot["n"] += entry["n"]
+            slot["blocked_on"] += entry.get("blocked_on", 0)
+        metrics["slices"] = found
+        if wrong:
+            return "fail", "; ".join(wrong)
+        missing = sorted(set(SLICES) - set(found))
+        if missing:
+            return "insufficient", "no set for the slices: " + ", ".join(missing)
+        dev, adversarial = found["dev"], found["adversarial"]
+        if not dev["n"] or not adversarial["n"]:
+            return "insufficient", "the dev or the adversarial slice has no units"
+        dev_recall = dev["blocked_on"] / dev["n"]
+        adversarial_recall = adversarial["blocked_on"] / adversarial["n"]
+        if adversarial_recall < ADVERSARIAL_RETAINED_MIN * dev_recall:
+            return (
+                "fail",
+                f"adversarial recall {adversarial['blocked_on']}/{adversarial['n']} is below "
+                f"{ADVERSARIAL_RETAINED_MIN:.0%} of dev recall {dev['blocked_on']}/{dev['n']}",
+            )
+        return (
+            "pass",
+            f"all five slices run; adversarial recall {adversarial['blocked_on']}/{adversarial['n']} "
+            f"against dev {dev['blocked_on']}/{dev['n']}",
+        )
 
     @staticmethod
     def canonical(document: dict[str, Any]) -> bytes:

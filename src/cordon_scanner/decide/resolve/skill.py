@@ -84,25 +84,10 @@ class SkillResolver:
 
     @staticmethod
     def recorded_modes(folder: Path) -> dict[str, str]:
-        """`path relative to the folder -> 755 or 644` from git's index, for a folder inside a git working tree; empty when it is not one or git cannot say.
-
-        git records `100755` for an executable file and `100644` otherwise: the same two values as the execute bit gives on a POSIX file system, so a
-        checkout on Windows and one on Linux give the same digest."""
+        """git's record of each file's mode under `folder` (`GitRepository.recorded_modes`)."""
         from cordon_scanner.sources.git import GitRepository
 
-        try:
-            listing = GitRepository(folder).run(
-                ["ls-files", "--stage", "-z", "--", "."], check=False
-            )
-        except Exception:  # noqa: BLE001  # S2: no record is the 644 of an archive entry with no execute bit, never a failure of the resolver
-            return {}
-        modes: dict[str, str] = {}
-        for entry in filter(None, listing.split("\0")):
-            meta, _, path = entry.partition("\t")
-            fields = meta.split()
-            if len(fields) == 3 and path:
-                modes[path] = "755" if fields[0] == "100755" else "644"
-        return modes
+        return GitRepository.recorded_modes(folder)
 
 
 __all__ = ["SkillResolver"]

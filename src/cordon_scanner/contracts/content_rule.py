@@ -1,7 +1,7 @@
 """Which findings measure the scanned content, and which come from knowledge outside it.
 
 The bench, the scanner and the measurement service share this one definition of what "blocked" means
-(design spec M0, cordon-a0 2026-11-17). It was `bench/tools/content.py`; that file now imports it from here.
+(design spec M0). It was `bench/tools/content.py`; that file now imports it from here.
 
 Content recall -- "would Cordon have caught this from the package alone?" -- counts only findings
 a detector derived from the package's own bytes. Everything that reads something else (an advisory
@@ -141,7 +141,7 @@ class Content:
         """Whether a scan row was blocked as unreadable or incomplete by the package's own bytes: its
         content is incomplete and one of `CONTENT_GAPS` says why. A harness or infrastructure
         failure (an error, a timeout, a memory limit, a detector crash) never counts. Reported as its
-        own line beside "caught by a content finding", never folded into it (cordon-47, 2026-11-07)."""
+        own line beside "caught by a content finding", never folded into it."""
         if row.get("error") or str(row.get("exit")) in ("timeout", "None"):
             return False
         if row.get("content_complete") is not False:

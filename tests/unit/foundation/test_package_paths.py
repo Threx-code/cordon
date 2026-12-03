@@ -100,3 +100,58 @@ class TestPackagePaths:
         assert real.DATA_DIR == PACKAGE / "intel" / "data"
         assert advisories.DATA_DIR == PACKAGE / "intel" / "data"
         assert generated_policies.DATA_DIR == PACKAGE / "detect" / "data"
+
+
+class TestTheKeyFolderIsNotMovedByTheEnvironment:
+    """The cache keys sign every cached result and pickled rule pack; a variable that moved them let a build
+    plant its own key. POSIX asks the account store, Windows the process token: each platform proves its own."""
+
+    def test_home_variables_do_not_move_it(self, monkeypatch, tmp_path) -> None:
+        import os
+
+        from cordon_scanner.foundation.paths import StatePaths, WindowsProfile
+
+        def account_store_answers() -> bool:
+            if os.name == "nt":
+                return WindowsProfile.directory() is not None
+            try:
+                import pwd
+
+                pwd.getpwuid(os.getuid())
+                return True
+            except KeyError:
+                return False
+
+        before = StatePaths._home()
+        for name in ("HOME", "USERPROFILE", "HOMEDRIVE", "HOMEPATH"):
+            monkeypatch.setenv(name, str(tmp_path / "planted"))
+        after = StatePaths._home()
+        if account_store_answers():
+            assert after == before and tmp_path not in after.parents
+        else:
+            # A uid with no account entry (a minimal container): the variable is all there is, and the key's
+            # binding to its resolved path is what refuses a key from elsewhere (`ScanCache._mac`).
+            assert after == tmp_path / "planted"
+
+    def test_the_token_calls_are_declared_with_their_prototypes(self) -> None:
+        import ctypes
+        from ctypes import wintypes
+        from types import SimpleNamespace
+
+        from cordon_scanner.foundation.paths import WindowsProfile
+
+        def call() -> SimpleNamespace:
+            return SimpleNamespace(restype=None, argtypes=None)
+
+        kernel = SimpleNamespace(GetCurrentProcess=call(), CloseHandle=call())
+        advapi = SimpleNamespace(OpenProcessToken=call())
+        userenv = SimpleNamespace(GetUserProfileDirectoryW=call())
+        assert WindowsProfile.declared(kernel, advapi, userenv) == (kernel, advapi, userenv)
+        assert kernel.GetCurrentProcess.restype is wintypes.HANDLE
+        assert advapi.OpenProcessToken.argtypes == [
+            wintypes.HANDLE,
+            wintypes.DWORD,
+            ctypes.POINTER(wintypes.HANDLE),
+        ]
+        assert userenv.GetUserProfileDirectoryW.argtypes[1] is wintypes.LPWSTR
+        assert kernel.CloseHandle.argtypes == [wintypes.HANDLE]

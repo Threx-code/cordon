@@ -70,8 +70,9 @@ hides findings exactly when there are some:
 Templates live in [`ci/`](https://github.com/Threx-code/cordon/tree/v0.7.0/ci).
 The advisory database ships inside the wheel (malicious entries + high/critical
 vulns, to bound size); `cordon-scanner advisories sync` fetches the full,
-unfiltered set (OSV, plus rubysec for RubyGems) into a local cache a scan then prefers — still no network at scan
-time, only at the moment you ask for a refresh. A supplied `--advisories` file
+unfiltered set (OSV, plus rubysec for RubyGems) into a local cache a scan then prefers. A default scan
+also asks OSV which advisories changed since the database was built, and `--offline` stops that too
+([15-DATA-AND-NETWORK.md](15-DATA-AND-NETWORK.md)). A supplied `--advisories` file
 *replaces* the bundled one rather than merging, so what you act on is what you chose.
 
 ```
@@ -241,7 +242,7 @@ repository's text to a model; only the organisation can agree to it.
 
 `cordon-scanner mcp` serves Cordon's checks to coding agents over the Model Context Protocol
 (stdio), so an agent asks before it installs a package, runs an install command, loads a skill,
-follows an instruction file or adds an MCP server (tutorial 30). It ships inside the package; there
+follows an instruction file or adds an MCP server (tutorial 18). It ships inside the package; there
 is nothing else to install.
 
 ```

@@ -20,10 +20,12 @@ from multiprocessing import Pool
 from pathlib import Path
 
 import numpy as np
-from features import FeatureJob
 
 from cordon_scanner.model.features import FILE_DENSE
 from cordon_scanner.model.features import FileFeatures as ProductFileFeatures
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from features import FeatureJob  # the sibling module, found from this script's own folder
 
 
 class FileFeatures:

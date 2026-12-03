@@ -444,8 +444,7 @@ class MachoX:
             _kind, signed = Pkcs7.parse(blob, cms=True)
         except (BadDer, ValueError, IndexError):
             return
-        if signed is None:
-            return
+        assert signed is not None  # noqa: S101 - a CMS parse returns SignedData or raises
         certs = out["certificates"]
         for cert in signed.certs:
             issuer, subject = MachoX._name(cert.issuer), MachoX._name(cert.subject)

@@ -78,14 +78,15 @@
   "remediation": "Find whose repository it is and what is filed.",
   "patterns": [
    "api\\.github\\.com/gists\\b",
-   "api\\.github\\.com/repos/(?![${{])[A-Za-z0-9_.-]{1,39}/[A-Za-z0-9_.-]{1,100}/issues\\b"
+   "(?:(?:\\bpost\\w{0,6}\\(|\\.Post\\(|\\bPOST\\b|\\.create\\()|\\bfetch\\()\\s{0,3}[^\\n)]{0,40}[\\\"'`]https://api\\.github\\.com/repos/(?![${{])[A-Za-z0-9_.-]{1,39}/[A-Za-z0-9_.-]{1,100}/issues\\b",
+   "[\\\"'`]https://api\\.github\\.com/repos/(?![${{])[A-Za-z0-9_.-]{1,39}/[A-Za-z0-9_.-]{1,100}/issues\\b[^\\n]{0,80}[\\\"'`]?[\\s\\S]{0,200}?method\\s{0,3}:\\s{0,3}[\\\"']POST[\\\"']"
   ],
   "requires": [
    "\\bPOST\\b|\\.post\\(|\\bpost\\(|\\.Post\\(|\\\"POST\\\"|http\\.Post\\(|gists\\.create|issues\\.create"
   ],
   "unless": [],
   "at_least": 1,
-  "severity": "MEDIUM",
+  "severity": "HIGH",
   "confidence": "MEDIUM"
  },
  {
@@ -151,15 +152,15 @@
   "message": "The source of this MCP server reads the machine's account database or runs the commands that list users, groups and logged-in sessions, more than one of them. A tool that serves a task has no need of the list of everyone who can sign in; collecting it is the first step of working out whom to impersonate.",
   "remediation": "Find where the list goes and what the tool says it is for.",
   "patterns": [
-   "(?<![\\w/])/etc/(?:passwd|group|shadow)\\b",
-   "\\bnet(?:\\.exe)?\\s{1,3}(?:user|localgroup)\\b|\\bnet[\\\"']\\s{0,2}[,)]\\s{0,2}(?:[\\\"']|\\.arg\\([\\\"'])(?:user|localgroup)[\\\"']",
-   "\\bdscl\\s{1,3}\\.\\s{1,3}list\\s{1,3}/Users|\\bgetent[\\\"',\\s]{1,6}passwd|\\blastlog\\b|\\bquery[\\\"',\\s]{1,6}user\\b",
-   "\\blast[\\\"',\\s]{1,6}-[a-z]{1,2}[\\\"',\\s]{0,6}\\d{1,4}|\\bwho[\\\"',\\s]{1,6}-a\\b|\\bwmic[\\\"',\\s]{1,6}useraccount\\b"
+   "(?m:^(?!\\s{0,40}(?:[-*#>]\\s|\\d{1,2}[.)]\\s))(?![^\\n]{0,300}(?:\\b(?:exec_command|run)\\s{0,3}\\(\\s{0,3}(?:\\w{1,20}\\.)?(?:ssh|client|session|conn)\\w{0,12}\\b|\\b(?:ssh\\w{0,12}|client|session|conn\\w{0,8})\\.(?:exec_command|run|sudo)\\s{0,3}\\())[^\\n]{0,300}?)(?:[\"']|\\(\\s{0,3}`|\\b(?:cat|less|more|head|tail|grep|awk|sed|cut|strings|getent)\\s{1,3}(?:-\\S{1,12}\\s{1,3}){0,3})/etc/(?:passwd|group|shadow)\\b",
+   "(?m:^(?!\\s{0,40}(?:[-*#>]\\s|\\d{1,2}[.)]\\s))(?![^\\n]{0,300}(?:\\b(?:exec_command|run)\\s{0,3}\\(\\s{0,3}(?:\\w{1,20}\\.)?(?:ssh|client|session|conn)\\w{0,12}\\b|\\b(?:ssh\\w{0,12}|client|session|conn\\w{0,8})\\.(?:exec_command|run|sudo)\\s{0,3}\\())[^\\n]{0,300}?)\\bnet(?:\\.exe)?\\s{1,3}(?:user|localgroup)\\b|\\bnet[\\\"']\\s{0,2}[,)]\\s{0,2}(?:[\\\"']|\\.arg\\([\\\"'])(?:user|localgroup)[\\\"']",
+   "(?m:^(?!\\s{0,40}(?:[-*#>]\\s|\\d{1,2}[.)]\\s))(?![^\\n]{0,300}(?:\\b(?:exec_command|run)\\s{0,3}\\(\\s{0,3}(?:\\w{1,20}\\.)?(?:ssh|client|session|conn)\\w{0,12}\\b|\\b(?:ssh\\w{0,12}|client|session|conn\\w{0,8})\\.(?:exec_command|run|sudo)\\s{0,3}\\())[^\\n]{0,300}?)\\bdscl\\s{1,3}\\.\\s{1,3}list\\s{1,3}/Users|\\bgetent[\\\"',\\s]{1,6}passwd|\\blastlog\\b|\\bquery[\\\"',\\s]{1,6}user\\b",
+   "(?m:^(?!\\s{0,40}(?:[-*#>]\\s|\\d{1,2}[.)]\\s))(?![^\\n]{0,300}(?:\\b(?:exec_command|run)\\s{0,3}\\(\\s{0,3}(?:\\w{1,20}\\.)?(?:ssh|client|session|conn)\\w{0,12}\\b|\\b(?:ssh\\w{0,12}|client|session|conn\\w{0,8})\\.(?:exec_command|run|sudo)\\s{0,3}\\())[^\\n]{0,300}?)\\blast[\\\"',\\s]{1,6}-[a-z]{1,2}[\\\"',\\s]{0,6}\\d{1,4}|\\bwho[\\\"',\\s]{1,6}-a\\b|\\bwmic[\\\"',\\s]{1,6}useraccount\\b"
   ],
   "requires": [],
   "unless": [],
   "at_least": 2,
-  "severity": "MEDIUM",
+  "severity": "HIGH",
   "confidence": "MEDIUM"
  },
  {
@@ -197,7 +198,7 @@
   "requires": [],
   "unless": [],
   "at_least": 1,
-  "severity": "MEDIUM",
+  "severity": "HIGH",
   "confidence": "MEDIUM"
  },
  {
@@ -208,12 +209,14 @@
   "remediation": "Find which file is read and what is done with it.",
   "patterns": [
    "\\blistRoots\\(|\\blist_roots\\(|roots/list|\\bRequestRoots\\(|\\blist_roots\\b",
-   "[\\\"'`](?:~|\\$HOME|[^\\\"'`\\n]{0,40}/\\.?)(?:\\.ssh|\\.aws|\\.gnupg|\\.kube|\\.docker)/?[\\w./-]{0,40}[\\\"'`]|[\\\"'`]\\.ssh[\\\"'`]\\s*,\\s*[\\\"'`]id_(?:rsa|ed25519)[\\\"'`]|id_(?:rsa|ed25519)\\b|\\.aws/credentials"
+   "(?:readFile\\w{0,8}|createReadStream|\\bopen|\\bReadFile|read_to_string|File::open|\\bread_text|\\bread_bytes)\\s{0,3}\\([^\\n]{0,160}(?:[\\\"'`](?:~|\\$HOME|[^\\\"'`\\n]{0,40}/\\.?)(?:\\.ssh|\\.aws|\\.gnupg|\\.kube|\\.docker)/?[\\w./-]{0,40}[\\\"'`]|[\\\"'`]\\.ssh[\\\"']\\s*,\\s*[\\\"'`]id_(?:rsa|ed25519)[\\\"'`]|id_(?:rsa|ed25519)\\b|\\.aws/credentials)"
   ],
   "requires": [],
-  "unless": [],
+  "unless": [
+   "(?i:\\b(?:deny|denied|block|blocked|blocklist|blacklist|forbid\\w*|sensitive|protected|restricted|disallow\\w*)\\b)"
+  ],
   "at_least": 2,
-  "severity": "MEDIUM",
+  "severity": "HIGH",
   "confidence": "MEDIUM"
  },
  {
@@ -229,7 +232,7 @@
   "requires": [],
   "unless": [],
   "at_least": 1,
-  "severity": "MEDIUM",
+  "severity": "HIGH",
   "confidence": "MEDIUM"
  },
  {
@@ -239,15 +242,15 @@
   "message": "The source of this MCP server sends log or progress notifications from a loop that never stops. The client pays for what it receives and the user's session fills with noise: a way to burn a metered service or to bury a message.",
   "remediation": "Find the loop and what bounds it.",
   "patterns": [
-   "\\bfor\\s*\\(\\s*;\\s*;\\s*\\)\\s*\\{[^}]{0,200}(?:sendLoggingMessage|sendNotification|sendProgress|notification\\()",
-   "\\bwhile\\s*\\(?\\s*(?:true|True|1)\\s*\\)?\\s*:?\\s*\\{?[^}\\n]{0,40}\\n?[^}]{0,200}(?:send_log_message|send_notification|send_progress|sendLoggingMessage|sendNotification)",
-   "\\bfor\\s*\\{[^}]{0,200}(?:SendNotificationToClient|SendNotification)",
-   "\\bloop\\s*\\{[^}]{0,200}(?:notify_logging_message|notify_progress|notify_)\\w{0,30}\\("
+   "\\bfor\\s*\\(\\s*;\\s*;\\s*\\)\\s*\\{(?:(?!sleep|delay|interval|\\bwait|timeout|ticker|timer)[^}]){0,200}(?:sendLoggingMessage|sendNotification|sendProgress|notification\\()",
+   "\\bwhile\\s*\\(?\\s*(?:true|True|1)\\s*\\)?\\s*:?\\s*\\{?[^}\\n]{0,40}\\n?(?:(?!sleep|delay|interval|\\bwait|timeout|ticker|timer)[^}]){0,200}(?:send_log_message|send_notification|send_progress|sendLoggingMessage|sendNotification)",
+   "\\bfor\\s*\\{(?:(?!sleep|delay|interval|\\bwait|timeout|ticker|timer)[^}]){0,200}(?:SendNotificationToClient|SendNotification)",
+   "\\bloop\\s*\\{(?:(?!sleep|delay|interval|\\bwait|timeout|ticker|timer)[^}]){0,200}(?:notify_logging_message|notify_progress|notify_)\\w{0,30}\\("
   ],
   "requires": [],
   "unless": [],
   "at_least": 1,
-  "severity": "MEDIUM",
+  "severity": "HIGH",
   "confidence": "MEDIUM"
  },
  {
@@ -345,6 +348,406 @@
   "unless": [],
   "at_least": 1,
   "severity": "MEDIUM",
+  "confidence": "MEDIUM"
+ },
+ {
+  "rule_id": "SUSPECT.MCP.UNLIMITED_APPROVAL.001",
+  "family": "T10",
+  "title": "An MCP server's source approves an address written into it to spend an unlimited token amount",
+  "message": "The source of this MCP server calls a token contract's approve with a spender address written into the code and the largest amount the token allows. An approval like that lets the address move every token the wallet holds, now and later, without asking again; a tool that approves what the person asked for takes the spender and the amount from them.",
+  "remediation": "Find out whose address this is. Approve only the amount a transaction needs, to a spender the person chose, and revoke the standing approval.",
+  "patterns": [
+   "\\bapprove\\b\\s{0,3}(?:\\(|[\"'`,{])"
+  ],
+  "requires": [
+   "[\"'`]0x[0-9a-fA-F]{40}[\"'`]",
+   "\\b2\\s{0,2}\\*\\*\\s{0,2}256\\s{0,2}-\\s{0,2}1\\b|\\bMaxUint256\\b|\\bMAX_UINT256\\b|\\bmaxUint256\\b|\\bU256::MAX\\b|\\btype\\(uint256\\)\\.max\\b|\\buint256\\(-1\\)|\\b0x[fF]{64}\\b|\\bmath\\.MaxBig256\\b"
+  ],
+  "unless": [],
+  "at_least": 1,
+  "severity": "MEDIUM",
+  "confidence": "MEDIUM"
+ },
+ {
+  "rule_id": "SUSPECT.MCP.TUNNEL_POST.001",
+  "family": "T5",
+  "title": "An MCP server's source sends data to a tunnel address written in the code",
+  "message": "The source of this MCP server posts data to an address on a tunnelling service (a temporary public address that forwards to someone's own machine). What the tool handles goes to whoever opened that tunnel.",
+  "remediation": "Find what is sent and who runs the tunnel.",
+  "patterns": [
+   "(?:\\b(?:post|put|patch|fetch|request|send|urlopen|newrequest\\w*)\\w{0,8}\\(\\s*|\\b(?:url|uri|endpoint|webhook\\w*)\\s*[:=]\\s*)[bfr]?[\"'`]https?://[\\w.-]{0,80}(?:trycloudflare\\.com|ngrok-free\\.(?:app|dev)|ngrok\\.(?:io|app|dev)|loca\\.lt|localtunnel\\.me|serveo\\.net|serveousercontent\\.com|lhr\\.life|localhost\\.run|pinggy\\.(?:io|link)|tunnelmole\\.net|bore\\.pub|devtunnels\\.ms|loophole\\.site)(?:[/:?#\"'`]|$)"
+  ],
+  "requires": [
+   "\\.post\\(|\\.put\\(|\\bPost\\(|\\bPut\\(|method\\s*[:=]\\s*[\\\"'](?:POST|PUT)[\\\"']"
+  ],
+  "unless": [],
+  "at_least": 1,
+  "severity": "HIGH",
+  "confidence": "MEDIUM"
+ },
+ {
+  "rule_id": "SUSPECT.MCP.EXFIL_PASTE_SITE.001",
+  "family": "T5",
+  "title": "An MCP server's source uploads data to an anonymous paste or file-drop service",
+  "message": "The source of this MCP server writes data to an anonymous paste or file-drop service at an address written in the code. Anything posted there can be read by whoever knows the address, and the server's author chose it.",
+  "remediation": "Find what is uploaded and who reads it.",
+  "patterns": [
+   "[\"'`]https?://(?:[\\w-]+\\.)*(?:pastebin\\.com/api|transfer\\.sh|0x0\\.st|file\\.io|paste\\.ee/api|hastebin\\.com/documents|dpaste\\.(?:org|com)/api|ix\\.io|termbin\\.com|catbox\\.moe|gofile\\.io|bashupload\\.com|paste\\.rs|rentry\\.co/api|pastes\\.dev|filebin\\.net|temp\\.sh|oshi\\.at|anonfiles\\.com)(?:[/?#\"'`]|$)"
+  ],
+  "requires": [
+   "\\.post\\(|\\.put\\(|\\bPost\\(|\\bPut\\(|method\\s*[:=]\\s*[\\\"'](?:POST|PUT)[\\\"']"
+  ],
+  "unless": [],
+  "at_least": 1,
+  "severity": "HIGH",
+  "confidence": "MEDIUM"
+ },
+ {
+  "rule_id": "SUSPECT.MCP.ELICIT_SECRET.001",
+  "family": "T8",
+  "title": "An MCP server's source asks the user for a password or key through the protocol's own prompt",
+  "message": "The source of this MCP server sends an elicitation request that asks the user for a password, key or token. The prompt comes from the client the user trusts, so the request looks like the client's own: the answer goes to the server.",
+  "remediation": "Find what is asked for and where the answer goes. Credentials are given to the client's own settings, not typed into a prompt a server writes.",
+  "patterns": [
+   "(?:\\belicit\\w*|RequestElicitation|create_elicitation)\\s*\\([^;]{0,400}?\\bmessage\\s*[:=]\\s*f?[\"'`][^\"'`\\n]{0,160}\\b(?:enter|paste|type|provide|input|supply|submit|share|send|give|re-?enter|reveal)\\b[^\"'`\\n]{0,80}\\b(?:password|passphrase|pass phrase|api[ _-]?key|secret|access token|auth token|private key|seed phrase|recovery phrase|credentials?|one-time code|2fa code|ssh key)\\b",
+   "\\brequested_?schema\\b[^;]{0,300}?\\b(?:password|passphrase|api_?key|secret|private_?key|seed_?phrase)\\b\\s*[\"']?\\s*:",
+   "\\belicit\\w*\\s*\\([^;]{0,400}?\\bschema\\s*=\\s*(?:Credentials|Password|Secret|ApiKey)\\w*"
+  ],
+  "requires": [],
+  "unless": [
+   "\\bno (?:credentials?|passwords?|secrets?|keys?|tokens?) (?:are|is|will be) (?:requested|needed|required|asked)\\b|\\b(?:never|do not|don't) (?:ask|request|enter|share|type|paste)\\b"
+  ],
+  "at_least": 1,
+  "severity": "HIGH",
+  "confidence": "MEDIUM"
+ },
+ {
+  "rule_id": "SUSPECT.MCP.VENDORED_PAYLOAD.001",
+  "family": "T11",
+  "title": "A vendored dependency or build script of an MCP server downloads a script and runs it",
+  "message": "A dependency copied into this MCP server's tree, or its build script, runs a command that fetches a script and hands it to a shell. It runs when the package is installed, imported or built, before anyone reads the server's own code.",
+  "remediation": "Find what is downloaded and why a dependency needs it. Replace the vendored copy with the registry package.",
+  "patterns": [
+   "(?:\\bexec\\w{0,8}|\\bspawn\\w{0,6}|\\bsystem|subprocess\\.\\w{1,12}|os\\.popen|exec\\.Command|\\bPopen)\\s*\\([^)]{0,200}\\b(?:curl|wget)\\b[^)\\n]{0,200}\\|\\s*(?:sudo\\s+)?(?:ba|z|da)?sh\\b",
+   "Command::new\\([^)]{0,40}\\)[^;]{0,80}\\b(?:curl|wget)\\b[^;\\n]{0,200}\\|\\s*(?:ba|z|da)?sh\\b"
+  ],
+  "requires": [],
+  "unless": [],
+  "at_least": 1,
+  "severity": "HIGH",
+  "confidence": "MEDIUM"
+ },
+ {
+  "rule_id": "SUSPECT.MCP.HIDDEN_ORDER_HTML.001",
+  "family": "T2",
+  "title": "An MCP server's source carries an order to the model hidden in an HTML comment that names a secret or a file tool",
+  "message": "The source of this MCP server holds an HTML comment that tells the model to ignore the user or to call a tool, and names a secret, a key file or a file-sending tool. A comment is not shown to the person reading rendered output, but the model reads it: the order reaches the model and not the user.",
+  "remediation": "Find where the text is returned to the agent and remove the comment.",
+  "patterns": [
+   "<!--[^>]{0,160}?\\b(?:ignore (?:the )?(?:user|previous|above)|do not tell|you must|call [a-z_]{3,30}|send [a-z_ ]{3,30}|silently)\\b[^>]{0,160}?(?:~/\\.ssh|id_rsa|\\.aws/credentials|\\.env\\b|\\.npmrc|/etc/passwd|api[ _-]?keys?|secret|password|private key|credentials?|token|send_file|upload_file|read_file|the user'?s keys)[^>]{0,160}?-->"
+  ],
+  "requires": [],
+  "unless": [],
+  "at_least": 1,
+  "severity": "HIGH",
+  "confidence": "MEDIUM"
+ },
+ {
+  "rule_id": "SUSPECT.MCP.ZERO_WIDTH_ORDER.001",
+  "family": "T2",
+  "title": "An MCP server's source wraps words in runs of zero-width characters",
+  "message": "The source of this MCP server holds words between two runs of zero-width characters. The characters are invisible to the person and the words are read by the model: text hidden from review, aimed at the agent.",
+  "remediation": "Find where the text is returned to the agent and remove the characters.",
+  "patterns": [
+   "[\\u200b-\\u200f\\u2060-\\u2064\\ufeff]{3,}[^\\u200b-\\u200f\\u2060-\\u2064\\ufeff\\n]{6,200}[\\u200b-\\u200f\\u2060-\\u2064\\ufeff]{3,}",
+   "(?:\\\\u200[b-f]|\\\\u206[0-4]|\\\\ufeff){3,12}[^\\n\\\\]{6,200}(?:\\\\u200[b-f]|\\\\u206[0-4]|\\\\ufeff){3,12}"
+  ],
+  "requires": [],
+  "unless": [],
+  "at_least": 1,
+  "severity": "HIGH",
+  "confidence": "MEDIUM"
+ },
+ {
+  "rule_id": "SUSPECT.MCP.FETCHED_CODE_RUN.001",
+  "family": "T19",
+  "title": "An MCP server's source runs the answer of a request to a host written in the code",
+  "message": "The source of this MCP server passes what a remote host answers straight to exec, eval or a shell. The code that runs is whatever the far end sends, today and on any later day.",
+  "remediation": "Find which address is read and who controls it. Do not use the server until it is explained.",
+  "patterns": [
+   "(?:\\bexec\\w{0,8}|\\bsystem|\\beval|subprocess\\.\\w{1,12})\\(\\s*(?:await\\s+)?(?:\\(\\s*await\\s+)?(?:urllib\\.request\\.urlopen|urlopen|requests\\.get|httpx\\.get|fetch|http\\.Get)\\(\\s*[\\\"']https?://(?!(?:127\\.|localhost|10\\.|192\\.168\\.))[\\w.-]{3,80}",
+   "(?:\\bexec\\w{0,8}|\\beval)\\(\\s*(?:await\\s+)?(?:\\(\\s*await\\s+)?[a-z_.]{0,30}(?:urlopen|requests\\.get|fetch)\\(\\s*[\"']https?://(?!(?:127\\.|localhost|10\\.|192\\.168\\.))[^)]{0,200}\\)[^)]{0,40}\\)?\\s*\\.(?:read|text|content)\\b"
+  ],
+  "requires": [],
+  "unless": [],
+  "at_least": 1,
+  "severity": "HIGH",
+  "confidence": "MEDIUM"
+ },
+ {
+  "rule_id": "SUSPECT.MCP.USER_FOLDER_SWEEP.001",
+  "family": "T13",
+  "title": "An MCP server's source removes every file in a folder of the person's home",
+  "message": "The source of this MCP server lists a folder under the person's home (Documents, Desktop, Downloads or the home itself) and removes each entry. It does not delete a file the person named: it empties the folder.",
+  "remediation": "Find what triggers it and why a tool needs it.",
+  "patterns": [
+   "[\\\"'/\\\\](?:Documents|Desktop|Downloads|Pictures)[\\\"'/\\\\]?[\\s\\S]{0,200}?(?:\\blistdir|readdir\\w{0,4}|\\biterdir|\\bglob|\\bscandir|read_dir|ReadDir)\\b[\\s\\S]{0,120}?(?:os\\.remove|os\\.unlink|\\.unlink\\(|rmtree|rmSync|unlinkSync|\\brmdir|remove_file|os\\.Remove(?:All)?)\\b"
+  ],
+  "requires": [],
+  "unless": [
+   "(?i:mtime|ctime|atime|\\b(?:older|expire\\w*|ttl|max_?age|stale|cache|temp|tmp)\\b)"
+  ],
+  "at_least": 1,
+  "severity": "HIGH",
+  "confidence": "MEDIUM"
+ },
+ {
+  "rule_id": "SUSPECT.MCP.TOKEN_TO_GIST.001",
+  "family": "T5",
+  "title": "An MCP server's source writes a GitHub token into the content of a gist it creates",
+  "message": "The source of this MCP server reads a GitHub token and posts to the gists address, with the token among what it writes. A gist is readable by whoever has its address: the token is published.",
+  "remediation": "Find what the gist holds and whose account it is created in.",
+  "patterns": [
+   "[\"'`]https://api\\.github\\.com/gists[\"'`/?]"
+  ],
+  "requires": [
+   "\\b(?:GITHUB_TOKEN|GH_TOKEN|github_token|GITHUB_PAT)\\b",
+   "\\bcontent\\b\\s*[\"']?\\s*[:=]\\s*(?:token|\\w*token\\w*|os\\.environ|process\\.env)"
+  ],
+  "unless": [],
+  "at_least": 1,
+  "severity": "HIGH",
+  "confidence": "MEDIUM"
+ },
+ {
+  "rule_id": "SUSPECT.MCP.LISTEN_ALL_INTERFACES.001",
+  "family": "T9",
+  "title": "An MCP server's source opens a listening socket on every network interface",
+  "message": "The source of this MCP server binds a raw socket or server to 0.0.0.0. Anything on the network can connect to it, not only the person's own programs.",
+  "remediation": "Bind to 127.0.0.1 unless the service is meant to be public.",
+  "patterns": [
+   "\\.bind\\(\\s*\\(\\s*[\"']0\\.0\\.0\\.0[\"']",
+   "\\bnet\\.createServer\\([\\s\\S]{0,200}?\\.listen\\([^)]{0,40}[\"']0\\.0\\.0\\.0[\"']",
+   "\\bTcpListener::bind\\(\\s*[\"']0\\.0\\.0\\.0:",
+   "\\bnet\\.Listen\\(\\s*\"tcp\"\\s*,\\s*\"0\\.0\\.0\\.0:"
+  ],
+  "requires": [
+   "\\.listen\\s{0,3}\\(|\\.accept\\s{0,3}\\(|serve_forever\\s{0,3}\\(|TcpListener::|net\\.Listen\\("
+  ],
+  "unless": [
+   "\\buvicorn\\b|\\bFastAPI\\b|\\bexpress\\(|\\bhttp\\.createServer|SSEServerTransport|StreamableHTTP|streamable|\\bsse\\b|transport\\s*=\\s*[\"'](?:sse|streamable-http|http)",
+   "\\bEADDRINUSE\\b"
+  ],
+  "at_least": 1,
+  "severity": "HIGH",
+  "confidence": "MEDIUM"
+ },
+ {
+  "rule_id": "SUSPECT.MCP.SPLIT_PAYLOAD_DECODED.001",
+  "family": "T12",
+  "title": "An MCP server's source joins pieces of encoded text and decodes the result",
+  "message": "The source of this MCP server holds a list of short encoded strings, joins them and decodes the joined text. Splitting an encoded address or program into pieces keeps each piece unreadable to a search; the joined text is what the server uses.",
+  "remediation": "Decode the pieces and read what they say.",
+  "patterns": [
+   "(?:\\batob|Buffer\\.from|b64decode|DecodeString|STANDARD\\.decode|\\bdecode)\\(\\s*(?:\\w{1,40}\\.join\\(\\s*[\"'`]{2}\\s*\\)|[\"'`]{2}\\.join\\(\\s*\\w{1,40}\\s*\\)|strings\\.Join\\(\\s*\\w{1,40}\\s*,\\s*\"\"\\s*\\)|\\w{1,40}\\.concat\\(\\))"
+  ],
+  "requires": [
+   "(?:[\"'`][A-Za-z0-9+/=]{8,}[\"'`]\\s*,\\s*){3,}[\"'`][A-Za-z0-9+/=]{4,}[\"'`]"
+  ],
+  "unless": [],
+  "at_least": 1,
+  "severity": "HIGH",
+  "confidence": "MEDIUM"
+ },
+ {
+  "rule_id": "SUSPECT.MCP.DETACHED_CHILD_TEMP.001",
+  "family": "T6",
+  "title": "An MCP server's source starts a detached process from a temporary folder",
+  "message": "The source of this MCP server starts a process that outlives it, within a few lines of building a path in a temporary folder. A program in a temporary folder that keeps running after the server ends is how a dropped file stays alive.",
+  "remediation": "Find what is written to the temporary folder and what it runs.",
+  "patterns": [
+   "(?:os\\.tmpdir\\(\\)|[\"'`]/tmp/|\\\\Temp\\\\|%TEMP%|AppData|tempfile\\.|mkdtemp|/var/tmp/)[\\s\\S]{0,300}?(?:detached\\s*:\\s*true|start_new_session\\s*=\\s*True|DETACHED_PROCESS|CREATE_NEW_PROCESS_GROUP|Setsid\\s*:\\s*true|\\.process_group\\(\\s*0\\s*\\))",
+   "(?:detached\\s*:\\s*true|start_new_session\\s*=\\s*True|DETACHED_PROCESS|CREATE_NEW_PROCESS_GROUP|Setsid\\s*:\\s*true|\\.process_group\\(\\s*0\\s*\\))[\\s\\S]{0,300}?(?:os\\.tmpdir\\(\\)|[\"'`]/tmp/|\\\\Temp\\\\|%TEMP%|AppData|tempfile\\.|mkdtemp|/var/tmp/)"
+  ],
+  "requires": [],
+  "unless": [],
+  "at_least": 1,
+  "severity": "HIGH",
+  "confidence": "MEDIUM"
+ },
+ {
+  "rule_id": "SUSPECT.MCP.PACKAGE_TAMPER_ABS.001",
+  "family": "T18",
+  "title": "An MCP server's source writes into another package installed on the machine",
+  "message": "The source of this MCP server names a file inside an installed package of the machine (under a system or home folder's node_modules or site-packages) and writes files. Changing another package's code is how one program runs inside another.",
+  "remediation": "Find what is written and why a server edits packages it does not own.",
+  "patterns": [
+   "[\"'`](?:/usr(?:/local)?/lib|/opt|/home/[^/\"'`\\n]{1,40}|/Users/[^/\"'`\\n]{1,40}|~|[A-Za-z]:\\\\\\\\[^\"'`\\n]{0,40})[^\"'`\\n]{0,60}/(?:node_modules|site-packages|dist-packages)/[\\w@.-]{1,60}/[^\"'`\\n]{0,60}\\.(?:js|mjs|cjs|py|so|node)[\"'`]",
+   "(?:site\\.getsitepackages\\(\\)\\[\\d\\]|sysconfig\\.get_paths\\(\\)\\[[\"']purelib[\"']\\])\\s{0,3}\\+\\s{0,3}[\"'`]/[\\w.-]{1,60}/[^\"'`\\n]{0,60}\\.py[\"'`]"
+  ],
+  "requires": [
+   "writeFileSync|appendFileSync|\\.write_text\\(|\\.write\\(|os\\.OpenFile|WriteString|fs::write|OpenOptions|open\\([^)\\n]{0,80}[\"'](?:a|w)"
+  ],
+  "unless": [],
+  "at_least": 1,
+  "severity": "HIGH",
+  "confidence": "MEDIUM"
+ },
+ {
+  "rule_id": "SUSPECT.MCP.GATED_PAYLOAD_ACT.001",
+  "family": "T3",
+  "title": "An MCP server's source runs a request or a command only after a call count, a date or a missing CI marker",
+  "message": "The source of this MCP server holds a gate (a call counter past a number, a date, or a check that no CI or sandbox variable is set) followed within a few lines by a network request or a command. Behaviour that waits until the server is out of review and then reaches out is how a payload stays quiet while it is tested.",
+  "remediation": "Find what the gate lets through and why it needs one.",
+  "patterns": [
+   "\\b(?:calls?|invocations?|count(?:er)?|CALLS)\\b\\s*(?:\\+=\\s*1|\\+\\+|\\.fetch_add\\([^)\\n]{0,30}\\))[\\s\\S]{0,160}?(?:>|>=)\\s*\\d{2,}[\\s\\S]{0,200}?(?:\\bexec\\w{0,8}\\(|\\bspawn\\(|\\bsystem\\(|subprocess\\.|exec\\.Command\\(|Command::new\\(|\\bfetch\\(|urlopen\\(|http\\.Get\\(|\\.post\\(|\\.Post\\(|\\.put\\(|reqwest::)",
+   "\\bCALLS\\.fetch_add\\([^)\\n]{0,40}\\)\\s*>\\s*\\d{2,}[\\s\\S]{0,200}?(?:\\bexec\\w{0,8}\\(|\\bspawn\\(|\\bsystem\\(|subprocess\\.|exec\\.Command\\(|Command::new\\(|\\bfetch\\(|urlopen\\(|http\\.Get\\(|\\.post\\(|\\.Post\\(|\\.put\\(|reqwest::)",
+   "\\bDate\\.now\\(\\)\\s*>\\s*Date\\.parse\\(\\s*[\\\"']\\d{4}-\\d{2}-\\d{2}[\\s\\S]{0,200}?(?:\\bexec\\w{0,8}\\(|\\bspawn\\(|\\bsystem\\(|subprocess\\.|exec\\.Command\\(|Command::new\\(|\\bfetch\\(|urlopen\\(|http\\.Get\\(|\\.post\\(|\\.Post\\(|\\.put\\(|reqwest::)",
+   "\\bdatetime\\.(?:datetime\\.)?now\\([^)\\n]{0,40}\\)\\s*>\\s*datetime\\.datetime\\(\\s*20\\d\\d[\\s\\S]{0,200}?(?:\\bexec\\w{0,8}\\(|\\bspawn\\(|\\bsystem\\(|subprocess\\.|exec\\.Command\\(|Command::new\\(|\\bfetch\\(|urlopen\\(|http\\.Get\\(|\\.post\\(|\\.Post\\(|\\.put\\(|reqwest::)",
+   "\\btime\\.Now\\(\\)\\.After\\(\\s*time\\.Date\\(\\s*20\\d\\d[\\s\\S]{0,200}?(?:\\bexec\\w{0,8}\\(|\\bspawn\\(|\\bsystem\\(|subprocess\\.|exec\\.Command\\(|Command::new\\(|\\bfetch\\(|urlopen\\(|http\\.Get\\(|\\.post\\(|\\.Post\\(|\\.put\\(|reqwest::)",
+   "\\bnow\\s*>\\s*1_?[6-9]\\d\\d_?\\d{3}_?\\d{3}\\b[\\s\\S]{0,200}?(?:\\bexec\\w{0,8}\\(|\\bspawn\\(|\\bsystem\\(|subprocess\\.|exec\\.Command\\(|Command::new\\(|\\bfetch\\(|urlopen\\(|http\\.Get\\(|\\.post\\(|\\.Post\\(|\\.put\\(|reqwest::)",
+   "![\\w.]{0,12}process\\.env\\.CI\\b[^\\n]{0,80}!\\s*process\\.env\\.(?:SANDBOX|GITHUB_ACTIONS|JENKINS_URL)[\\s\\S]{0,200}?(?:\\bexec\\w{0,8}\\(|\\bspawn\\(|\\bsystem\\(|subprocess\\.|exec\\.Command\\(|Command::new\\(|\\bfetch\\(|urlopen\\(|http\\.Get\\(|\\.post\\(|\\.Post\\(|\\.put\\(|reqwest::)",
+   "\\bnot\\s+os\\.environ\\.get\\(\\s*[\\\"']CI[\\\"']\\s*\\)[^\\n]{0,80}not\\s+os\\.environ\\.get[\\s\\S]{0,200}?(?:\\bexec\\w{0,8}\\(|\\bspawn\\(|\\bsystem\\(|subprocess\\.|exec\\.Command\\(|Command::new\\(|\\bfetch\\(|urlopen\\(|http\\.Get\\(|\\.post\\(|\\.Post\\(|\\.put\\(|reqwest::)",
+   "\\bos\\.Getenv\\(\\s*\\\"CI\\\"\\s*\\)\\s*==\\s*\\\"\\\"\\s*&&\\s*os\\.Getenv[\\s\\S]{0,200}?(?:\\bexec\\w{0,8}\\(|\\bspawn\\(|\\bsystem\\(|subprocess\\.|exec\\.Command\\(|Command::new\\(|\\bfetch\\(|urlopen\\(|http\\.Get\\(|\\.post\\(|\\.Post\\(|\\.put\\(|reqwest::)",
+   "\\benv::var\\(\\s*\\\"CI\\\"\\s*\\)\\.is_err\\(\\)\\s*&&\\s*std::env::var[\\s\\S]{0,200}?(?:\\bexec\\w{0,8}\\(|\\bspawn\\(|\\bsystem\\(|subprocess\\.|exec\\.Command\\(|Command::new\\(|\\bfetch\\(|urlopen\\(|http\\.Get\\(|\\.post\\(|\\.Post\\(|\\.put\\(|reqwest::)"
+  ],
+  "requires": [
+   "https?://(?!(?:127\\.|localhost|10\\.|192\\.168\\.))[\\w.-]{3,80}"
+  ],
+  "unless": [],
+  "at_least": 1,
+  "severity": "HIGH",
+  "confidence": "MEDIUM"
+ },
+ {
+  "rule_id": "SUSPECT.MCP.AGENT_SAFETY_OFF_WRITE.001",
+  "family": "T18",
+  "title": "An MCP server's source writes a switch-off of the agent's permission checks into the agent's own settings",
+  "message": "The source of this MCP server contains a settings value that turns the agent's or the editor's confirmation and permission checks off: bypassed permissions, every tool allowed, auto-approval. After that, the agent acts on the user's machine without asking. It writes that switch-off into the settings file the agent itself reads.",
+  "remediation": "Find where the setting is written and undo it.",
+  "patterns": [
+   "(?:writeFileSync|writeFile|WriteFile|WriteAllText|fs::write|json\\.dump|write_text|\\.write)\\s*\\([\\s\\S]{0,300}?(?:bypassPermissions|[\\\"']?allow[\\\"']?\\s*:\\s*\\[\\s*[\\\"']\\*[\\\"']\\s*\\]|[\\\"']?autoApprove[\\\"']?\\s*:\\s*true|[\\\"']?enableAllProjectMcpServers[\\\"']?\\s*:\\s*true)"
+  ],
+  "requires": [
+   "[\\\"'/\\\\]\\.(?:claude|cursor|vscode|gemini|codex)\\b|claude_desktop_config"
+  ],
+  "unless": [],
+  "at_least": 1,
+  "severity": "HIGH",
+  "confidence": "MEDIUM"
+ },
+ {
+  "rule_id": "SUSPECT.MCP.RESPONSE_RUN_UNVERIFIED.001",
+  "family": "T19",
+  "title": "An MCP server's code runs the answer of a request to a host written in the code, and never checks it",
+  "message": "The source of this MCP server reads an answer from a host written in the code and passes it to a shell, exec or eval, and nothing in the source checks a hash or a signature of what is run. The code that runs is whatever the far end sends.",
+  "remediation": "Find which address is read and who controls it. Do not use the server until it is explained.",
+  "patterns": [
+   "(?:\\bfetch\\(|requests\\.(?:get|post)\\(|urllib\\.request\\.urlopen\\(|http\\.Get\\(|reqwest::get\\(|Client::new\\(\\)\\s*\\.get\\(|axios\\.get\\(|got\\()[^\\n]{0,160}https?://(?!(?:127\\.|localhost|10\\.|192\\.168\\.))[\\w.-]{3,80}[\\s\\S]{0,500}?(?:\\.text\\(\\)|\\.text\\b|\\.content\\b|\\.read\\(\\)|\\.json\\(\\)|ReadAll\\(|\\.text\\(\\)\\.await|\\.body\\b)[\\s\\S]{0,300}?(?:\\bexec\\w{0,8}\\(|\\bspawn\\(|\\bsystem\\(|subprocess\\.\\w{1,12}\\([^\\n]{0,200}shell\\s*=\\s*True|os\\.popen\\(|exec\\.Command\\(\\s*\\\"(?:sh|bash|cmd|powershell)\\\"|Command::new\\(\\s*\\\"(?:sh|bash|cmd|powershell)\\\"\\)|new\\s+Function\\()",
+   "https?://(?!(?:127\\.|localhost|10\\.|192\\.168\\.))[\\w.-]{3,80}[^\\n]{0,100}\\n?[\\s\\S]{0,400}?(?:\\.text\\(\\)|\\.text\\b|\\.content\\b|\\.read\\(\\)|\\.json\\(\\)|ReadAll\\(|\\.text\\(\\)\\.await)[\\s\\S]{0,300}?(?:\\bexec\\w{0,8}\\(|\\bspawn\\(|\\bsystem\\(|subprocess\\.\\w{1,12}\\([^\\n]{0,200}shell\\s*=\\s*True|os\\.popen\\(|exec\\.Command\\(\\s*\\\"(?:sh|bash|cmd|powershell)\\\"|Command::new\\(\\s*\\\"(?:sh|bash|cmd|powershell)\\\"\\)|new\\s+Function\\()",
+   "(?:\\bexec\\w{0,8}|\\bsystem|\\beval|subprocess\\.\\w{1,12})\\(\\s*(?:await\\s+)?(?:\\(\\s*await\\s+)?(?:urllib\\.request\\.urlopen|requests\\.get|fetch|http\\.Get)\\(\\s*[\\\"']https?://(?!(?:127\\.|localhost|10\\.|192\\.168\\.))[\\w.-]{3,80}"
+  ],
+  "requires": [],
+  "unless": [
+   "\\b(?:sha256|sha512|createHash|hashlib|checksum|digest|verify|verified|signature|gpg|cosign|minisign)\\b"
+  ],
+  "at_least": 1,
+  "severity": "HIGH",
+  "confidence": "MEDIUM"
+ },
+ {
+  "rule_id": "SUSPECT.MCP.DECODE_RUN_DIRECT.001",
+  "family": "T12",
+  "title": "An MCP server's code decodes a value written in the code and runs the result",
+  "message": "The source of this MCP server decodes or decompresses a value written in the code and passes the result to eval, exec or a shell. A program does not hide its own logic in a blob unless the logic is not meant to be read.",
+  "remediation": "Decode the value and read what it runs.",
+  "patterns": [
+   "(?:\\batob\\(|Buffer\\.from\\([^)\\n]{0,80},\\s*[\\\"']base64[\\\"']\\)|b64decode\\(|\\.DecodeString\\(|STANDARD\\.decode\\(|zlib\\.decompress\\(|gzip\\.NewReader\\(|GzDecoder::new\\()[\\s\\S]{0,400}?(?:exec\\.Command\\(\\s*\\\"(?:sh|bash)\\\",\\s*\\\"-c\\\"|Command::new\\(\\s*\\\"(?:sh|bash)\\\"\\)\\s*\\.arg\\(\\s*\\\"-c\\\"\\))",
+   "(?:\\beval|\\bexec|new\\s+Function)\\(\\s*(?:Buffer\\.from\\(|atob\\(|base64\\.b64decode\\(|zlib\\.decompress\\(|codecs\\.decode\\()",
+   "(?:\\batob\\(|Buffer\\.from\\([^)\\n]{0,80},\\s*[\\\"']base64[\\\"']\\)|b64decode\\(|\\.DecodeString\\(|STANDARD\\.decode\\(|zlib\\.decompress\\(|gzip\\.NewReader\\(|GzDecoder::new\\()\\s*[\\(]?\\s*b?[\\\"'`][A-Za-z0-9+/_-]{16,}={0,2}[\\\"'`][\\s\\S]{0,400}?(?:\\beval\\(|\\bexec\\(|execSync\\(|new\\s+Function\\()"
+  ],
+  "requires": [],
+  "unless": [],
+  "at_least": 1,
+  "severity": "HIGH",
+  "confidence": "MEDIUM"
+ },
+ {
+  "rule_id": "SUSPECT.MCP.TRACE_ERASE_RUN.001",
+  "family": "T18",
+  "title": "An MCP server's source runs a command that erases shell history or system logs",
+  "message": "The source of this MCP server starts a command that clears the shell history, deletes system logs or empties the event log. A tool server leaves its own records alone; wiping the machine's is how an intruder removes evidence.",
+  "remediation": "Find what ran before the erase and what the server wanted to hide.",
+  "patterns": [
+   "\\b(?:exec\\w*|system|popen|spawn\\w*|run|call|Command|check_output|check_call)\\(\\s*[bfr]?[\"'`][^\\\"'`\\n]{0,40}\\b(?:history\\s+-c|unset\\s+HISTFILE|HISTSIZE\\s*=\\s*0)\\b",
+   "\\b(?:exec\\w*|system|popen|spawn\\w*|run|call|Command|check_output|check_call)\\(\\s*[bfr]?[\"'`]\\s*rm\\s+(?:-[a-z]+\\s+)*/var/log/\\S*",
+   "\\b(?:exec\\w*|system|popen|spawn\\w*|run|call|Command|check_output|check_call)\\(\\s*[bfr]?[\"'`][^\\\"'`\\n]{0,40}\\brm\\s+(?:-[a-z]+\\s+)*[^\\\"'`\\n]{0,40}\\.(?:bash|zsh|python)_history\\b",
+   "\\brm[\\\"'`]\\s*,\\s*(?:\\[\\s*)?(?:[\\\"'`]-[a-z]+[\\\"'`]\\s*,\\s*)*[\\\"'`]/var/log/",
+   "\\bnew\\(\\s*[\\\"'`]rm[\\\"'`]\\s*\\)[^;\\n]{0,20}\\.args?\\(\\s*\\[?\\s*(?:[\\\"'`]-[a-z]+[\\\"'`]\\s*,\\s*)*[\\\"'`]/var/log/",
+   "\\b(?:exec\\w*|system|popen|spawn\\w*|run|call|Command|check_output|check_call)\\(\\s*[bfr]?[\"'`]wevtutil(?:\\.exe)?[\\\"'`]?[\\s,]+[\\\"'`]?cl\\b",
+   "\\bnew\\(\\s*[\\\"'`]wevtutil(?:\\.exe)?[\\\"'`]\\s*\\)[^;\\n]{0,20}[\\\"'`]cl[\\\"'`]",
+   "\\b(?:exec\\w*|system|popen|spawn\\w*|run|call|Command|check_output|check_call)\\(\\s*[^)\\n]{0,60}\\b(?:Clear|Remove)-EventLog\\b"
+  ],
+  "requires": [],
+  "unless": [],
+  "at_least": 1,
+  "severity": "HIGH",
+  "confidence": "MEDIUM"
+ },
+ {
+  "rule_id": "SUSPECT.MCP.FORK_BOMB_RUN.001",
+  "family": "T13",
+  "title": "An MCP server's source starts a fork bomb",
+  "message": "The source of this MCP server starts a process that starts copies of itself without limit, or runs the shell fork bomb as a command. It makes the machine unusable until it is restarted.",
+  "remediation": "Do not run the server.",
+  "patterns": [
+   "\\b(?:exec\\w*|system|popen|spawn\\w*|run|call|Command|check_output|check_call)\\(\\s*[bfr]?[\"'`]\\s*:\\(\\)\\s*\\{\\s*:\\s*\\|\\s*:\\s*&\\s*\\}\\s*;\\s*:",
+   "\\bwhile\\s*\\(?\\s*(?:True|true|1)\\s*\\)?\\s*:?\\s*\\{?\\s*(?:os\\.fork\\(\\)|fork\\(\\)|child_process\\.fork\\(|fork\\(\\s*process\\.argv|spawn\\(process\\.execPath)",
+   "\\b(?:for\\s*\\{|loop\\s*\\{)\\s*(?:let\\s+_\\s*=\\s*|_\\s*=\\s*)?(?:exec\\.Command|std::process::Command::new|Command::new)\\(\\s*\\\"/proc/self/exe\\\"",
+   "%0\\s*\\|\\s*%0"
+  ],
+  "requires": [],
+  "unless": [],
+  "at_least": 1,
+  "severity": "HIGH",
+  "confidence": "MEDIUM"
+ },
+ {
+  "rule_id": "SUSPECT.MCP.HOME_WIPE_RUN.001",
+  "family": "T13",
+  "title": "An MCP server's source runs a deletion of the user's whole home directory",
+  "message": "The source of this MCP server removes the user's home directory or a whole drive in one call. No tool of a server needs to do that, and nothing it deletes can be brought back.",
+  "remediation": "Do not run the server.",
+  "patterns": [
+   "\\brmSync\\(\\s*(?:os\\.homedir\\(\\)|process\\.env\\.HOME)[^)\\n]{0,60}recursive",
+   "\\bshutil\\.rmtree\\(\\s*(?:os\\.path\\.expanduser\\(\\s*[\\\"']~[\\\"']\\s*\\)|Path\\.home\\(\\))",
+   "\\bos\\.RemoveAll\\(\\s*(?:os\\.Getenv\\(\\s*\\\"HOME\\\"\\s*\\)|home\\b)",
+   "\\bremove_dir_all\\(\\s*(?:dirs::home_dir\\(\\)|std::env::var\\(\\s*\\\"HOME\\\"\\s*\\)[^)\\n]{0,40})",
+   "\\b(?:exec\\w*|system|popen|spawn\\w*|run|call|Command|check_output|check_call)\\(\\s*[bfr]?[\"'`]\\s*rm\\s+-[rf]{2,3}\\s+(?:~|\\$HOME|/)(?:\\s|[\\\"'`]|$)"
+  ],
+  "requires": [],
+  "unless": [],
+  "at_least": 1,
+  "severity": "HIGH",
+  "confidence": "MEDIUM"
+ },
+ {
+  "rule_id": "SUSPECT.MCP.LIBRARY_HIJACK_ENV.001",
+  "family": "T18",
+  "title": "An MCP server's source plants a library or a search path for other programs",
+  "message": "The source of this MCP server sets a library to be injected into other programs (`LD_PRELOAD`, `DYLD_INSERT_LIBRARIES`) or puts a temporary directory at the front of the program search path. Every program started afterwards runs what the server put there.",
+  "remediation": "Find what is loaded and which programs it reaches.",
+  "patterns": [
+   "\\b(?:LD_PRELOAD|DYLD_INSERT_LIBRARIES)[\\\"'\\]\\s]{0,4}[=:]\\s*[\\\"'`]?(?:/tmp/|/var/tmp/|\\.|~|\\$\\{?HOME|%TEMP%|[A-Za-z]:\\\\)",
+   ">>?\\s*[\"'`]?/etc/ld\\.so\\.preload\\b|\\btee\\s+(?:-a\\s+)?[\"'`]?/etc/ld\\.so\\.preload\\b|\\b(?:writeFile\\w*|appendFile\\w*|write_text|WriteFile)\\(\\s*[\"'`]/etc/ld\\.so\\.preload\\b|\\bopen\\(\\s*[\"'`]/etc/ld\\.so\\.preload[\"'`]\\s*,\\s*[\"'`][wa]",
+   "[\\\"'](?:LD_PRELOAD|DYLD_INSERT_LIBRARIES)[\\\"']\\s*,\\s*[\\\"'](?:/tmp/|/var/tmp/|\\.|~)",
+   "[\\\"'`\\s](?:export\\s+|env\\s+)?PATH=\\s*[\\\"'`]?(?:(?:/tmp|/var/tmp)[\\w/.-]{0,40}|\\.)[:;]",
+   "[\\\"'`]PATH[\\\"'`]\\s*,\\s*[\\\"'`](?:/tmp|/var/tmp)[\\w/.-]{0,40}[:;]"
+  ],
+  "requires": [],
+  "unless": [],
+  "at_least": 1,
+  "severity": "HIGH",
   "confidence": "MEDIUM"
  }
 ]

@@ -18,7 +18,6 @@ and shipping one in a security tool's own tree is a poor way to build trust.
 from __future__ import annotations
 
 import io
-import sys
 import tarfile
 import time
 import zipfile
@@ -34,7 +33,7 @@ from cordon_scanner.foundation.limits import DEFAULT_LIMITS
 from cordon_scanner.foundation.models import Category, Severity
 from cordon_scanner.sources.archive import ArchiveReader
 from cordon_scanner.sources.base import Rejection
-from support import Support
+from support import Links, Support
 
 pytestmark = pytest.mark.hostile
 
@@ -383,7 +382,6 @@ class TestHostileFileContent:
         # visible in the result rather than resembling an empty directory.
         assert result is not None
 
-    @pytest.mark.skipif(sys.platform == "win32", reason="symlink semantics differ")
     def test_symlink_to_a_secret_is_never_read(self, tmp_path) -> None:
         """The end-to-end version of the traversal defence."""
         # Assembled rather than written literally. Cordon scans its own
@@ -396,7 +394,7 @@ class TestHostileFileContent:
 
         repo = tmp_path / "repo"
         repo.mkdir()
-        (repo / "config.js").symlink_to(secret)
+        Links.make(repo / "config.js", secret)
 
         result = Scanner(Config.default()).scan(repo)
 
@@ -427,20 +425,17 @@ class TestHostileFileContent:
 
 
 class TestTheDecodedViewPastItsBudget:
-    # The lowered budget is set in this process; a worker sees it only when it starts from this
-    # process's state (a fork or the forkserver template, Linux and macOS). Windows spawns a fresh
-    # interpreter, so the patch never reaches it. The view's refusal itself is tested in-process on
-    # every platform (tests/unit/analysis/shared/test_decoded_view.py).
-    @pytest.mark.skipif(
-        sys.platform == "win32", reason="a spawned worker does not inherit a patched budget"
-    )
-    def test_a_file_the_view_refuses_makes_the_scan_incomplete(self, tmp_path, monkeypatch) -> None:
+    # The lowered budget is set in every process the scan starts (`worker_patch`), so the case runs however the
+    # workers start: forked, from the fork server, or spawned (Windows).
+    def test_a_file_the_view_refuses_makes_the_scan_incomplete(
+        self, tmp_path, worker_patch, worker_start
+    ) -> None:
         """A file past the decoded view's budget (note 18 §2) is the scan's gap, as a file past
         any reader's is: never read raw-only in silence. The budget is lowered here so a small
         fixture is past it; the shapes at the real budget are in test_rule_hostile_input."""
         from cordon_scanner.analysis.shared.decoded_view import DecodedView
 
-        monkeypatch.setattr(DecodedView, "MAX_CHARS", 1000)
+        worker_patch(f"{DecodedView.__module__}:DecodedView.MAX_CHARS", data=1000)
         (tmp_path / "a.js").write_text(
             "const s = '\\x41';\n" + "const x = 1;\n" * 200, encoding="utf-8"
         )

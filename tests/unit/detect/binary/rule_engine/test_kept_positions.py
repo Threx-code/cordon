@@ -15,7 +15,10 @@ from cordon_scanner.detect.binary.rule_engine.anchoring.automaton import Automat
 from cordon_scanner.detect.binary.rule_engine.anchoring.places import Places
 from cordon_scanner.detect.binary.rule_engine.lang import Rules
 
-pytestmark = pytest.mark.skipif(not Automaton.NATIVE, reason="the one pass is the native one")
+pytestmark = [
+    pytest.mark.native_matcher,
+    pytest.mark.skipif(not Automaton.NATIVE, reason="the one pass is the native one"),
+]
 
 
 class Probe:

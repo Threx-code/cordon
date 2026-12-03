@@ -2,8 +2,8 @@
 
 The block decision says *whether* a scan fails. This says *what the failure means*, so a reader can
 tell a package that steals credentials from one that runs a downloader at install, and both from a
-committed key. Both are blocked by default (owner, 2026-11-09: "yes I approve the label, blocking
-unchanged"); only the name differs. Design: `reviews/pypi-98/16-HAZARD-LABEL.md`.
+committed key. Both are blocked by default; only the name
+differs. Design: `reviews/pypi-98/16-HAZARD-LABEL.md`.
 
 **Report-only**, and so it lives with the reporters. Nothing that decides a block reads this module:
 not the policy gate, the baseline, the verdict model or its features, the configuration, nor the
@@ -107,7 +107,7 @@ _POLICY_PREFIXES: tuple[str, ...] = (
     "SUSPECT.DOCKERFILE.",
     "SUSPECT.CI.",
     "SUSPECT.CONTAINER.",
-    # D3 (lead, 2026-11-09): provenance and integrity.
+    # D3: provenance and integrity.
     "SUSPECT.PACKAGE.NAME_RISK.",
     "SUSPECT.PACKAGE.PLACEHOLDER_RELEASE.",
     "SUSPECT.PACKAGE.PROVENANCE.",
@@ -134,12 +134,15 @@ _POLICY_PREFIXES: tuple[str, ...] = (
     "SUSPECT.MCP.UNPINNED.",
     "SUSPECT.MCP.UNTRUSTED_REMOTE.",
     "SUSPECT.MCP.TOOLS_CHANGED.",
+    # A code file an installed extension carries that its signed file list does not name: an integrity
+    # fact like the provenance findings above, claiming neither malware nor behaviour.
+    "SUSPECT.EXTENSION.ADDED_CODE.",
     "SUSPECT.AGENT.PLUGIN_SOURCE.",
     "SUSPECT.AGENT.ATR.MODEL_SECURITY.",
     # A file that stopped the rule engine before an answer: a fail-closed incomplete scan, which
-    # claims neither malware nor behaviour (lead, 2026-11-09).
+    # claims neither malware nor behaviour.
     "SUSPECT.RULEFILE.UNMATCHED.",
-    # D3 boundary (lead, 2026-11-09): name similarity alone is not proof of deception.
+    # D3 boundary: name similarity alone is not proof of deception.
     "SUSPECT.TYPOSQUAT.",
     "SUSPECT.DEPENDENCY.TYPOSQUAT.",
     "SUSPECT.DEPENDENCY.HALLUCINATED.",
@@ -216,6 +219,7 @@ _SIGNALS_BY_PREFIX: tuple[tuple[str, frozenset[Signal]], ...] = tuple(
         ("MALWARE.DECODE_EXEC.", {_S.CONCEAL}),
         ("SUSPECT.DECODE_EXEC.", {_S.CONCEAL}),
         ("SUSPECT.EXECUTE.DECODED_BYTES.", {_S.CONCEAL}),
+        ("SUSPECT.EXECUTE.DECODED_INLINE.", {_S.CONCEAL}),
         ("SUSPECT.SOURCE.UNPARSED_RUNNING.", {_S.CONCEAL}),
         ("SUSPECT.DECODE_CHAIN.", {_S.CONCEAL}),
         ("MALWARE.DYNAMIC_DISPATCH.", {_S.CONCEAL}),
@@ -246,7 +250,7 @@ _SIGNALS_BY_PREFIX: tuple[tuple[str, frozenset[Signal]], ...] = tuple(
         ("SUSPECT.MCP.TOOL_SQUATTING.", {_S.CONCEAL}),
         ("SUSPECT.PACKAGE.STARJACKING.", {_S.CONCEAL}),
         ("SUSPECT.PACKAGE.MANIFEST_CONFUSION.", {_S.CONCEAL}),
-        # Agent text and skills (package-37's mapping, §9).
+        # Agent text and skills (§9).
         ("SUSPECT.AGENT.HIDDEN_TEXT.", {_S.CONCEAL}),
         ("SUSPECT.AGENT.HIDDEN_INSTRUCTION.", {_S.CONCEAL}),
         ("SUSPECT.AGENT.HIDDEN_DIRECTIVE.", {_S.CONCEAL}),

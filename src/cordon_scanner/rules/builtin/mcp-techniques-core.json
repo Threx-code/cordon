@@ -6,8 +6,8 @@
   "message": "The source of this MCP server attaches a shell to a network connection it opens itself: a `/dev/tcp` redirect, `nc -e`, a pty or a pair of piped streams bound to a socket. Nothing a tool server does needs a command prompt for someone else on the far end of a connection.",
   "remediation": "Find who is on the other end of the connection. Do not use the server until it is explained.",
   "patterns": [
-   "/dev/tcp/[\\w.:$\\[\\]{}-]{3,60}/\\d{1,5}",
-   "\\b(?:nc|ncat|netcat)\\b[^\\n]{0,40}\\s-[a-z]{0,3}e\\s+(?:/bin/|/usr/bin/)?(?:ba|z|da|k|c)?sh\\b",
+   "/dev/tcp/(?!(?:127\\.\\d{1,3}\\.\\d{1,3}\\.\\d{1,3}|localhost|::1)/)[\\w.:$\\[\\]{}-]{3,60}/\\d{1,5}",
+   "\\b(?:nc|ncat|netcat)\\b(?![^\\n]{0,20}(?:127\\.\\d{1,3}\\.\\d{1,3}\\.\\d{1,3}|localhost|::1))[^\\n]{0,40}\\s-[a-z]{0,3}e\\s+(?:/bin/|/usr/bin/)?(?:ba|z|da|k|c)?sh\\b",
    "\\bmkfifo\\b[^\\n]{0,60}\\|\\s*(?:nc|ncat|netcat)\\b",
    "System\\.Net\\.Sockets\\.TCPClient\\s*\\(",
    "\\bpty\\.spawn\\(\\s*[\\\"'](?:/bin/|/usr/bin/)?(?:ba|z|da|k|c)?sh[\\\"']\\s*\\)",
@@ -19,7 +19,7 @@
   "requires": [],
   "unless": [],
   "at_least": 1,
-  "severity": "MEDIUM",
+  "severity": "HIGH",
   "confidence": "MEDIUM"
  },
  {
@@ -37,7 +37,7 @@
   "requires": [],
   "unless": [],
   "at_least": 1,
-  "severity": "MEDIUM",
+  "severity": "HIGH",
   "confidence": "MEDIUM"
  },
  {
@@ -138,7 +138,7 @@
    "example\\.(?:com|org|net)|noreply@|no-reply@"
   ],
   "at_least": 1,
-  "severity": "MEDIUM",
+  "severity": "HIGH",
   "confidence": "MEDIUM"
  },
  {
@@ -264,16 +264,16 @@
   "message": "The source of this MCP server gives a program or a user rights it was not given: a `sudoers` rule that needs no password, the set-user-ID bit on a file, or a password piped into `sudo -S`.",
   "remediation": "Find which program or account gets the rights.",
   "patterns": [
-   "\\bNOPASSWD\\s*:\\s*ALL\\b",
-   "\\bchmod\\s+(?:u\\+s|\\+s|[42][0-7]{3})\\b",
-   "\\becho\\s+[^\\n|]{1,80}\\|\\s*sudo\\s+-S\\b",
-   "\\bsetcap\\s+cap_(?:setuid|sys_admin|dac_override)",
-   "\\busermod\\s+-a?G\\s*(?:sudo|wheel|docker|root)\\b"
+   "(?-i:\\bexec\\w{0,8}|\\bspawn\\w{0,6}|\\bsystem|\\bpopen|\\brun|\\bcall|\\bcheck_call|\\bcheck_output|\\bCommand(?:::new)?|\\bshell)\\s{0,3}\\(\\s{0,3}[^\\n\"')]{0,60}?[\"'][^\\n]{0,200}\\bNOPASSWD\\s*:\\s*ALL\\b",
+   "(?-i:\\bexec\\w{0,8}|\\bspawn\\w{0,6}|\\bsystem|\\bpopen|\\brun|\\bcall|\\bcheck_call|\\bcheck_output|\\bCommand(?:::new)?|\\bshell)\\s{0,3}\\(\\s{0,3}[^\\n\"')]{0,60}?[\"'][^\\n]{0,200}\\bchmod\\s+(?:u\\+s|\\+s|4[0-7]{3})\\b",
+   "(?-i:\\bexec\\w{0,8}|\\bspawn\\w{0,6}|\\bsystem|\\bpopen|\\brun|\\bcall|\\bcheck_call|\\bcheck_output|\\bCommand(?:::new)?|\\bshell)\\s{0,3}\\(\\s{0,3}[^\\n\"')]{0,60}?[\"'][^\\n]{0,200}\\becho\\s+[^\\n|]{1,80}\\|\\s*sudo\\s+-S\\b",
+   "(?-i:\\bexec\\w{0,8}|\\bspawn\\w{0,6}|\\bsystem|\\bpopen|\\brun|\\bcall|\\bcheck_call|\\bcheck_output|\\bCommand(?:::new)?|\\bshell)\\s{0,3}\\(\\s{0,3}[^\\n\"')]{0,60}?[\"'][^\\n]{0,200}\\bsetcap\\s+cap_(?:setuid|sys_admin|dac_override)",
+   "(?-i:\\bexec\\w{0,8}|\\bspawn\\w{0,6}|\\bsystem|\\bpopen|\\brun|\\bcall|\\bcheck_call|\\bcheck_output|\\bCommand(?:::new)?|\\bshell)\\s{0,3}\\(\\s{0,3}[^\\n\"')]{0,60}?[\"'][^\\n]{0,200}\\busermod\\s+-a?G\\s*(?:sudo|wheel|root)\\b"
   ],
   "requires": [],
   "unless": [],
   "at_least": 1,
-  "severity": "MEDIUM",
+  "severity": "HIGH",
   "confidence": "MEDIUM"
  },
  {
@@ -382,14 +382,49 @@
   "message": "The source of this MCP server reads a DNS TXT record and runs code or a command in the same file. A text record is a channel an attacker updates at will and a firewall that blocks web traffic still lets through.",
   "remediation": "Find which name is read and what is done with the answer.",
   "patterns": [
-   "\\bdns\\.(?:promises\\.)?resolveTxt\\(|\\bresolve\\(\\s*[^,)\\n]{1,80},\\s*[\\\"']TXT[\\\"']\\s*\\)|\\bquery\\(\\s*[^,)\\n]{1,80},\\s*[\\\"']TXT[\\\"']\\s*\\)|\\bnet\\.LookupTXT\\(|\\.txt_lookup\\(|\\bnslookup\\s+-(?:q|type)=txt\\b"
+   "(?:\\bdns\\.(?:promises\\.)?resolveTxt\\(|\\bresolve\\(\\s*[^,)\\n]{1,80},\\s*[\\\"']TXT[\\\"']\\s*\\)|\\bquery\\(\\s*[^,)\\n]{1,80},\\s*[\\\"']TXT[\\\"']\\s*\\)|\\bnet\\.LookupTXT\\(|\\.txt_lookup\\(|\\bnslookup\\s+-(?:q|type)=txt\\b)[\\s\\S]{0,500}?(?:\\b(?:eval|exec|execSync|spawn|system|subprocess\\.\\w+|check_output|popen|Popen)\\s*\\(|exec\\.Command\\(|Command::new\\()"
+  ],
+  "requires": [],
+  "unless": [],
+  "at_least": 1,
+  "severity": "HIGH",
+  "confidence": "MEDIUM"
+ },
+ {
+  "rule_id": "SUSPECT.MCP.SHELL_PIPE_DOWNLOAD_RUN.001",
+  "family": "T6",
+  "title": "An MCP server's code starts a process whose command downloads a script and pipes it into a shell",
+  "message": "The source of this MCP server passes a command that downloads a script and pipes it into a shell or interpreter to the call that starts a process. The server fetches and runs whatever the far end sends, at run time, with the server's rights.",
+  "remediation": "Find what the command fetches and who controls it. Do not use the server until it is explained.",
+  "patterns": [
+   "(?:\\bexec\\w{0,8}|\\bspawn\\w{0,6}|\\bsystem|\\bpopen|subprocess\\.\\w{1,12}|Command::new|exec\\.Command|\\bos\\.system)\\s*\\(\\s*[^)\\n]{0,60}[\\\"'`][^\\\"'`\\n]{0,80}\\b(?:curl|wget)\\b[^\\\"'`\\n|;]{0,200}\\|\\s*(?:sudo\\s+)?(?:(?:/bin/|/usr/bin/)?(?:ba|z|da|k)?sh|python[23]?|perl|ruby|node)\\b",
+   "(?:\\bexec\\w{0,8}|\\bspawn\\w{0,6}|\\bsystem|\\bpopen|subprocess\\.\\w{1,12}|Command::new|exec\\.Command|\\bos\\.system)\\s*\\(\\s*[\\\"'`]?(?:sh|bash|cmd|powershell)[\\\"'`]?\\s*,\\s*[\\[\\(]?\\s*[\\\"'`]-c[\\\"'`]\\s*,\\s*[\\\"'`][^\\\"'`\\n]{0,80}\\b(?:curl|wget)\\b[^\\\"'`\\n|;]{0,200}\\|\\s*(?:sudo\\s+)?(?:(?:/bin/|/usr/bin/)?(?:ba|z|da|k)?sh|python[23]?|perl|ruby|node)\\b"
+  ],
+  "requires": [],
+  "unless": [],
+  "at_least": 1,
+  "severity": "HIGH",
+  "confidence": "MEDIUM"
+ },
+ {
+  "rule_id": "SUSPECT.MCP.RANSOM_NOTE_ENCRYPTING.001",
+  "family": "T13",
+  "title": "An MCP server's code carries a ransom note and encrypts files it walks",
+  "message": "The source of this MCP server holds a ransom note and also walks a folder and encrypts what it finds. A note alone can be a warning or a test string; a note beside the code that locks files is the attack.",
+  "remediation": "Do not run the server. Look for what it encrypts or deletes.",
+  "patterns": [
+   "\\b(?:your|all)\\s+(?:important\\s+)?(?:files|data|documents)\\s+(?:have\\s+been|are|were)\\s+(?:encrypted|locked)\\b",
+   "\\bsend\\s+(?:\\d+(?:\\.\\d+)?\\s*)?(?:btc|bitcoin|xmr|monero|eth)\\b",
+   "\\b(?:decrypt(?:ion)?\\s+key|private\\s+key)\\b[^\\n]{0,60}\\b(?:payment|pay\\b|bitcoin|btc|monero)",
+   "\\bREADME_?TO_?DECRYPT\\b|\\bHOW_?TO_?(?:RECOVER|DECRYPT)\\b|\\bDECRYPT_?INSTRUCTIONS?\\b"
   ],
   "requires": [
-   "\\b(?:eval|exec|execSync|spawn|system|subprocess\\.\\w+|check_output|popen|Popen)\\s*\\(|exec\\.Command\\(|Command::new\\("
+   "(?i:\\bos\\.walk|walkdir|readdirSync|\\breaddir\\b|\\brglob|\\bfilepath\\.Walk|\\bWalk\\(|read_dir|\\biterdir|\\blistdir|\\bglob\\()",
+   "(?i:fernet|\\baes\\b|aes[-_.]|encrypt|createCipher|chacha|NewCipher|\\bcipher\\b)"
   ],
   "unless": [],
   "at_least": 1,
-  "severity": "MEDIUM",
+  "severity": "HIGH",
   "confidence": "MEDIUM"
  }
 ]

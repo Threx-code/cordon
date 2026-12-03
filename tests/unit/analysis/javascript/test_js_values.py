@@ -93,3 +93,52 @@ class TestUndecided:
         lines = [f'const {n} = a ? "{n}a" : b ? "{n}b" : c ? "{n}c" : "{n}d";' for n in names]
         source = "\n".join(lines) + "\nuse(" + " + ".join(names) + ");\n"
         assert values(source) is None  # 4 ** 4 = 256 strings, past the limit
+
+
+class TestShapes:
+    def test_nested_ternaries_and_brackets_around_a_value(self) -> None:
+        got = values('use(a ? (b ? "x" : "y") : c ? "z" : (("w")));')
+        assert got == {"x", "y", "z", "w"}
+
+    def test_empty_brackets_decide_nothing(self) -> None:
+        assert values("use(());") is None
+
+    def test_a_field_written_shorthand_or_after_a_trailing_comma(self) -> None:
+        got = values(
+            'const url = "https://h.example/a";\nconst o = ({ url, n: 1, });\nuse(o.url);\n'
+        )
+        assert got == {"https://h.example/a"}
+
+    def test_a_field_that_is_a_method_is_not_decided(self) -> None:
+        assert values('const o = { url() { return "a"; } };\nuse(o.url);\n') is None
+
+    def test_a_field_of_what_an_outside_call_returns_is_not_decided(self) -> None:
+        assert values("const o = make();\nuse(o.url);\n") is None
+
+    def test_a_field_of_a_function_that_may_return_null_reads_only_the_object(self) -> None:
+        got = values(
+            'function f(p) { if (p) return (null); return { url: "https://h.example/b" }; }\n'
+            "const o = f(1);\nuse(o.url);\n"
+        )
+        assert got == {"https://h.example/b"}
+
+    def test_a_ternary_nested_without_brackets(self) -> None:
+        assert values('use(a ? b ? "x" : "y" : "z");') == {"x", "y", "z"}
+
+    def test_a_name_followed_past_the_depth_is_not_decided(self) -> None:
+        chain = 'const n0 = "a";\n' + "".join(f"const n{k} = n{k - 1};\n" for k in range(1, 12))
+        assert values(chain + "use(n11);\n") is None
+        assert values(chain + "use(n3);\n") == {"a"}
+
+    def test_an_object_followed_past_the_depth_is_not_decided(self) -> None:
+        fns = 'function f0() { return { url: "u" }; }\n' + "".join(
+            f"function f{k}() {{ return f{k - 1}(); }}\n" for k in range(1, 12)
+        )
+        assert values(fns + "const o = f11();\nuse(o.url);\n") is None
+        assert values(fns + "const o = f2();\nuse(o.url);\n") == {"u"}
+
+    def test_two_sides_that_together_pass_the_limit_are_not_decided(self) -> None:
+        bits = "".join(f'${{c{k} ? "0" : "1"}}' for k in range(6))
+        source = f"const x = `x{bits}`;\nconst y = `y{bits}`;\n"
+        assert values(source + "use(x);\n") is not None
+        assert values(source + "use(p ? x : y);\n") is None

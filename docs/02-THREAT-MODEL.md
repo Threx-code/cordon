@@ -17,21 +17,35 @@ The governing assumption is stated once and never relaxed:
 ## 1. Trust boundaries
 
 ```
-┌─────────────────────────────────────────────────────────────────────┐
-│ TRUSTED                                                             │
-│   Cordon's own code and bundled rule packs (signed, hash-verified)  │
-│   Organisation policy supplied via --policy or CORDON_POLICY        │
-│   CLI flags typed by the operator                                   │
-├─────────────────────────────────────────────────────────────────────┤
-│ SEMI-TRUSTED — validated, then clamped by org policy                │
-│   Repository cordon.yaml                                            │
-│   Third-party rule packs (signature-verified, sandbox-compiled)     │
-├─────────────────────────────────────────────────────────────────────┤
-│ UNTRUSTED — never executed, never trusted for control decisions     │
-│   Every byte of the scan target                                     │
-│   Archive members                                                   │
-│   A fetched --policy document (verified against its digest)         │
-└─────────────────────────────────────────────────────────────────────┘
+  MACHINE RUNNING THE SCAN (assumed intact)
+  +------------------------------------------------------------------------------+
+  |  TRUSTED                                                                     |
+  |  +-----------------------+  +----------------------+  +-------------------+  |
+  |  | Cordon code and       |  | organisation policy  |  | CLI flags and     |  |
+  |  | bundled rule packs    |  | --policy / CORDON_   |  | environment typed |  |
+  |  | (content-hashed)      |  | POLICY               |  | by the operator   |  |
+  |  +-----------+-----------+  +----------+-----------+  +---------+---------+  |
+  |              |                         | ceiling                |            |
+  |              |                         v                        |            |
+  |  SEMI-TRUSTED: validated against the ceiling (a breach: exit 3) |            |
+  |  +------------------------------+   +---------------------------------+     |
+  |  | cordon.yaml in the repository|   | third-party rule packs          |     |
+  |  | (may narrow, never widen)    |   | (patterns validated at load;    |     |
+  |  +--------------+---------------+   |  delivered ones also need two   |     |
+  |                 |                   |  signatures)                    |     |
+  |                 |                   +----------------+----------------+     |
+  |                 | settings                            | rules                 |
+  |                 v                                     v                       |
+  |  +----------------------------------------------------------------------+    |
+  |  |  scanner: parses, never executes                                     |<---+
+  |  +----------------------------------+-----------------------------------+    |
+  |                 ^ bytes only (no control decisions)                           |
+  |  UNTRUSTED      |                                                             |
+  |  +--------------+-------------------------------------------------------+     |
+  |  | every byte of the scan target, archive members, a fetched --policy   |     |
+  |  | document (accepted only if it matches its #sha256= digest)           |     |
+  |  +----------------------------------------------------------------------+     |
+  +------------------------------------------------------------------------------+
 ```
 
 The middle tier is where most scanners get this wrong. A repository's own config
@@ -55,14 +69,14 @@ a rule pack committed to the target.
   code to analyse*, never as a module to import; its metadata is recovered by AST
   inspection of literal assignments only.
 - Plugins load **only** from Python entry points in the Cordon environment, never
-  from the target, and are disabled unless `--allow-plugins` or an org-policy
-  allowlist names them.
-- `subprocess` appears in exactly one module (`sources/git.py`), wrapped so that
-  every invocation uses a fixed argv list, `--` separators before any
-  target-derived value, `-z` output parsing, and a timeout. No shell.
-- CI enforcement: a test asserts that no module outside `sources/git.py` imports
-  `subprocess`, `os.system`, `os.popen`, `pty`, or `importlib` with a
-  target-derived path.
+  from the target, and third-party ones only when the `allow_plugins` setting is
+  true (default false; an organisation policy can forbid it with `enforce.allow_plugins`).
+- No shell anywhere: nothing in `src/cordon_scanner` uses `shell=True`, `os.system`
+  or `os.popen`. Git is the one tool run against a target, and it runs through
+  `sources/git.py` (and `sources/history.py` for history), with a fixed argument
+  list and a `--` separator before any value derived from the target. Other
+  modules start processes for their own work (the hooks, installs, the MCP and
+  cloud runners), never to run code from a target.
 
 > Reading metadata by invoking the ecosystem's own tooling is the tempting
 > shortcut. The parse itself may be safe, but it establishes "run the ecosystem's
@@ -74,16 +88,39 @@ a rule pack committed to the target.
 **Realised by:** a 42 KB zip expanding to 4.5 PB; a nested archive 20 levels deep;
 a tar with a billion 1-byte entries.
 
-**Controls** — all in `sources/archive.py`, the only code that expands an archive into files a scan reads (format readers that open their own container in memory read a bounded number of members, each to a byte limit):
-- `max_archive_ratio` (default 200:1) checked **incrementally during the stream**,
-  not after extraction. Extraction aborts the moment the running ratio is exceeded.
-- `max_archive_entries` (default 50,000).
-- `max_archive_depth` (default 8). A nested archive beyond the limit is a finding,
-  not a silent skip.
-- `max_uncompressed_bytes` per archive and per scan, enforced by a counting
-  wrapper around the stream, never by trusting the header's declared size.
-- Extraction is streamed to a bounded scratch directory; entries are never read
-  fully into memory.
+**Controls** -- in `sources/archive.py` (reader) and `sources/budget.py` (byte budget), the only
+code that expands an archive for a scan:
+
+```
+  archive bytes (untrusted)
+        |
+        v
+  +--------------------------------------------------------------------------+
+  | ArchiveReader (sources/archive.py), in memory                            |
+  |   counting wrapper (sources/budget.py): header sizes are never trusted   |
+  |                                                                          |
+  |   running ratio > max_archive_ratio ........ stop at once, finding       |
+  |   entries > max_archive_entries ............ stop, finding               |
+  |   nesting > max_archive_depth .............. finding, not a silent skip  |
+  |   bytes > max_uncompressed_bytes ........... stop, finding               |
+  |   member > max_file_bytes .................. kept on disk (private 0700  |
+  |                                              dir, 0600 files), prefix in |
+  |                                              memory                      |
+  +------------------------------+-------------------------------------------+
+                                 | members as bytes, never extracted by name
+                                 v
+                          detectors read them
+```
+
+- `max_archive_ratio` (default 200:1) is checked **incrementally during the stream**,
+  not after extraction.
+- `max_archive_entries` (default 50,000), `max_archive_depth` (default 8) and
+  `max_uncompressed_bytes` (default 768 MiB) per archive. Past a limit the archive is
+  refused with a finding; a refused archive never looks like a clean one.
+- Members are held in memory, never written under their own name. A member over
+  `max_file_bytes` is spilled to a private directory (`foundation/files/spill.py`).
+- Runs of identical filler blocks are metered separately (`max_elided_member_bytes`,
+  `max_elided_bytes`), so padding cannot push a payload past the budget unread.
 
 ### T3 — Path traversal and link attacks
 
@@ -92,11 +129,11 @@ symlink in the target pointing at `~/.ssh/id_rsa`, so the scanner reads it and
 prints it as evidence; a symlink loop; a hardlink to a file outside the root.
 
 **Controls.**
-- Every extracted member path is normalised and must resolve *inside* the
-  destination root after `os.path.realpath`. Absolute paths and any `..` segment
-  are rejected outright.
-- Symlink and hardlink archive members are **never materialised**. Their existence
-  is recorded as a finding.
+- Every archive member path is normalised; absolute paths and any `..` segment are
+  rejected outright, and members are read in memory, not written under their own name.
+- Symlink and hardlink archive members are **never materialised**. A link that points
+  outside the archive is rejected with a finding naming it; one that stays inside is
+  recorded, not followed.
 - During directory traversal, symlinks are not followed. A symlink is inventoried
   as a symlink; its target is scanned only if the target is independently inside
   the scan root.
@@ -112,38 +149,58 @@ prints it as evidence; a symlink loop; a hardlink to a file outside the root.
 **Realised by:** a file crafted to trigger catastrophic backtracking in a rule's
 regex. Especially dangerous because organisations write their own rules.
 
+```
+  rule pack (untrusted pattern) --> PatternCompiler (rules/patterns.py) --+--> accepted
+                                                                          |
+                                                                          +--> refused at load:
+                                                                               backreference,
+                                                                               unbounded lookbehind,
+                                                                               nested quantifier
+
+  scanner's own patterns (detect/, analysis/) --> tests/unit/repository/test_regex_scaling.py
+        reads each parse tree for superlinear shapes --+--> linear: passes
+                                                       +--> flagged: must be listed (open, bounded,
+                                                            specification, linear by timing ladder)
+  a file that still stalls a pattern --> total_timeout --> incomplete scan (exit 4 with
+                                                          --fail-on-incomplete), never clean
+```
+
 **Controls.**
-- Rule patterns are validated at **pack load time**, not match time. Rejected:
-  backreferences, lookbehind of unbounded width, and nested unbounded quantifiers
-  (`(a+)+`, `(a*)*`, `(a|aa)+`). The validator walks the parsed pattern rather
-  than pattern-matching the source string.
+- Rule-pack patterns are validated at **pack load time**, not match time
+  (`PatternCompiler`). Rejected: backreferences, lookbehind of unbounded width, and
+  nested unbounded quantifiers (`(a+)+`, `(a*)*`, `(a|aa)+`). The validator walks the
+  parsed pattern rather than pattern-matching the source string.
+- The scanner's own patterns are covered by a repository test
+  (`tests/unit/repository/test_regex_scaling.py`) that reads every compiled pattern in
+  `detect/` and `analysis/` for superlinear shapes, with a timing ladder
+  (`tests/perf/test_regex_ladder.py`) that checks each listed pattern. A flagged
+  pattern that is not listed fails the suite.
 - No per-file cut: every detector runs on every file, in a directory as on every member of a
   package. A cut on the wall clock made a scan's findings, its complete flag and its exit code
   depend on the machine's load, and a package and its unpacked directory decided differently.
-  `total_timeout` bounds the scan as a whole, the same in both; a scan that reaches it is
-  incomplete (`OPERATIONAL.SCAN.TIMEOUT`). `per_file_timeout` is deprecated for a scan's files.
-- A worker that exceeds `max_memory` is killed and restarted; its unit is reported
-  as unscanned.
-- Regex matching runs against **bytes**, with input length capped at
-  `max_file_bytes` (default 10 MiB). Larger files get a targeted subset of rules
-  (literal and entropy only) plus an `OPERATIONAL` note.
+  `total_timeout` (default 900 s) bounds the scan as a whole, the same in both; a scan that
+  reaches it is incomplete (`OPERATIONAL.SCAN.TIMEOUT`). `per_file_timeout` is deprecated
+  and nothing is cut on it.
+- A worker that dies (for example, killed for memory) is reported and its unit is not
+  scanned (`engine/isolation/supervisor.py`).
+- Regex matching runs against **bytes**. A file over `max_file_bytes` (default 10 MiB)
+  gets every rule on its first `max_file_bytes`, then the rules that judge text on each
+  following window, up to `max_stream_bytes` (4 GiB); a file read only to that point makes
+  the scan incomplete.
 
-**Known gap (2026-10-29): the scanner's own patterns.** The load-time validator covers rule
-packs, not the regular expressions in the scanner's own detectors and analysers, and no per-file
-budget interrupts a detector (none ever could interrupt a regex already running). A measured probe found patterns there that
-grow superlinearly on long crafted lines (one, in the config detector, with two adjacent
-`[ \t]*` runs). A file built for one stalls the scan until `total_timeout`, which ends it
-incomplete rather than clean (exit code 4 with `--fail-on-incomplete`). The fix in progress: a
-repository test that times every compiled pattern in `detect/` and `analysis/` the way its caller
-calls it, against a linear reference, and an output-identical rewrite of each pattern it flags.
+**Remaining gap.** Python's `re` cannot be interrupted mid-match, so a pattern that grows
+superlinearly on a long crafted line stalls the scan until `total_timeout`. The test above
+keeps the list of such patterns; one remains open (`_FRONT_FIELD` in `decide/verdict_features.py`).
 
 ### T5 — Memory exhaustion
 
-**Controls.** Files above a threshold are `mmap`'d rather than read; findings are
-streamed to the reporter rather than accumulated when the count exceeds a bound
-(with a hard `max_findings` cap that produces an `OPERATIONAL` finding); the
-dependency graph is bounded by `max_dependencies`; worker processes carry an
-`RLIMIT_AS` where the platform supports it.
+**Controls.** Files are read, never memory-mapped: a file truncated by another process during a
+mapping raises `SIGBUS`, a fatal signal a hostile repository on a shared runner could use to kill
+the scanner. A hard `max_findings` cap (default 50,000) is itself reported; the dependency graph
+is bounded by `max_dependencies`; the file content a scan holds at once is bounded by
+`max_memory_bytes`; worker processes carry an `RLIMIT_AS` on Linux, and on macOS a worker that
+passes its memory budget is stopped and its unit run once on its own
+(`engine/isolation/platform_limits.py`).
 
 ### T6 — Scanner blinding via configuration
 
@@ -158,11 +215,13 @@ disables the `capability` detector, adds a permanent suppression, or lowers
   suppression without an `expires` and a justification; suppress `MALICIOUS`;
   lower a threshold; enable network access; add rule packs; add plugins; raise a
   limit.
-- Every effective-config decision is written to the audit log with its origin
-  layer, and `cordon-scanner config explain` prints where each value came from.
-- Exclusions are counted and reported: a scan reports `excluded: 412 files by 6
-  patterns`, and an exclusion that matches an unusually large fraction of the tree
-  produces a `POLICY` finding.
+- Each scan appends one line to the audit log (`engine/audit.py`): the rule pack and its hash,
+  the hash of the effective configuration, the policy, and every suppression that was applied, so
+  what a scan was told to ignore can be answered from the log. `cordon-scanner config explain`
+  prints where each effective value came from.
+- Exclusions are reported: an exclusion that matches nothing is `POLICY.EXCLUDE.UNMATCHED`,
+  and a configuration that drops 80% or more of the files of a tree of 25 or more is
+  `POLICY.COVERAGE.BROAD_EXCLUSION`.
 
 > The subtle form of this deserves naming: an exclusion entry for a path that
 > does not exist is a hole held open for a file nobody would notice appearing.
@@ -184,14 +243,18 @@ installed binary.
 - The shims apply the repository's `cordon-policy.yaml` when there is one, the ceiling CI
   applies; pre-push reads every tracked file and git history, so a secret committed and then
   deleted in a local commit is caught before it is pushed.
+- The hooks are `pre-commit`, `commit-msg`, `pre-push`, `post-checkout` and `post-merge`.
+  `guard install --global` installs them through `init.templateDir`, so a repository
+  cloned later gets them without replacing its own hooks.
 - `cordon-scanner guard verify` checks: `core.hooksPath` is unset, each shim is present
   and is really the shim, and every guard file's hash matches the manifest. The manifest
   covers the configuration, the policy, the baselines and every CI pipeline that runs the
   scanner. `guard verify --manifest-only` checks only the manifest, for CI, which has no hooks.
 - Rule packs are content-hashed; the hash is recorded in every scan result and in
   SARIF, so a report states which rules produced it.
-- Release artefacts are signed (cosign, keyless where possible) and the CLI can
-  verify its own rule-pack signatures offline against a bundled public key.
+- Release artefacts are signed keyless (see T10). A rule pack delivered through the signed
+  feed is taken only with a gate signature and a pack signature, checked against keys pinned
+  in the build (`rules/pack_signatures.py`); no such key is pinned in this source tree.
 
 The limit must be stated honestly: **an attacker who can edit a guard can
 regenerate its hash manifest in the same commit, and no self-hosted check can
@@ -208,13 +271,12 @@ third party.
 
 **Controls (C7).**
 - Default `RedactionMode.MASKED`: the snippet retains structure and masks
-  high-entropy runs. Secret-category rules are `HASH_ONLY` and cannot be
-  downgraded by config.
-- `match_hash` (sha256 of the raw matched bytes) is always present, so two scans
-  are comparable and a responder can confirm a match without the tool ever
-  transporting the value.
-- PR comments and SARIF `partialFingerprints` carry the hash, never the snippet,
-  unless `--evidence full` is explicitly passed.
+  high-entropy runs. `--evidence none|masked|hash_only` sets the mode; the stricter of
+  the flag and the rule's own policy wins, so `none` (no evidence at all) takes effect only for
+  a rule that permits it, and no shipped rule does.
+- Findings carry a `match_hash` (sha256), so two scans are comparable and a responder can
+  confirm a match without the tool ever transporting the value.
+- SARIF `partialFingerprints` carry a hash, never the matched value.
 - The audit log records paths and rule ids, never content.
 
 > The failure this prevents is specific and easy to introduce: a rule fires
@@ -231,17 +293,19 @@ a detector.
 **Controls.** Packs are declarative only — there is no code execution path in the
 pack format. Patterns are validated (T4). A pack may **add** rules and may not
 disable another pack's rules; disabling is a policy operation, not a pack one.
-Third-party packs are signature-verified when a key is configured, and a pack's
-hash appears in the scan result.
+A pack given with `--rules` is validated at load and its hash appears in the scan result; a
+pack delivered through the signed feed is taken only with both a gate signature and a pack
+signature (T7).
 
 ### T10 — Supply-chain compromise of Cordon's own distribution
 
 **Controls.** Zero third-party runtime dependencies in the core (C1) — there is
 almost nothing to compromise. Reproducible builds with a recorded
 `SOURCE_DATE_EPOCH`. SBOM (CycloneDX + SPDX) attached to every release. Sigstore
-keyless signing of wheel, sdist, binary and container image. SLSA build
-provenance. All GitHub Actions pinned to commit SHAs. Release branch protected by
-CODEOWNERS. The project scans itself with its own scanner in CI, and dogfoods
+keyless signing of the wheel, sdist and both SBOMs, and cosign signing of the container
+images. SLSA build
+provenance. All GitHub Actions pinned to commit SHAs. A CODEOWNERS file names the
+reviewer of the guard manifest, the workflows, the entry points and the package layout. The project scans itself with its own scanner in CI, and dogfoods
 `cordon-scanner guard verify` on every commit.
 
 ### T11 — Denial of service against a CI pipeline
@@ -255,6 +319,24 @@ default is *yes for `--fail-on-incomplete`, no otherwise*, and the reason is tha
 silently treating a timed-out scan as clean is itself the vulnerability.
 
 ### T12 — Network exposure
+
+```
+  default scan (no flag)                       --online                  operator-supplied
+  +-----------------------------+      +----------------------------+  +----------------------+
+  | scanner                     |      | scanner                    |  | --policy URL         |
+  |  OSV change lists           |      |  registry, provenance,     |  |   needs --allow-     |
+  |  (osv-vulnerabilities.      |      |  OSV/ALAS for images,      |  |   network and        |
+  |   storage.googleapis.com)   |      |  MCP server packages,      |  |   #sha256=<digest>   |
+  |  at most once per 15 min    |      |  upstream lookups          |  +----------+-----------+
+  +--------------+--------------+      +-------------+--------------+             |
+                 | request names no                  | package names              | fixed URL, HTTPS
+                 | package                           v                            v
+                 v                        registries, api.osv.dev,     digest mismatch: scan stops
+        same request for everyone         per-ecosystem hosts          match: policy adopted
+
+  --offline or CORDON_OFFLINE=1: no network attempt at all.
+  --upload, --notify: opt-in, https only, never file contents.
+```
 
 **Current state.** A default scan sends nothing about the code or its
 dependencies. It does make one kind of request: unless the scan is offline, it
@@ -272,16 +354,9 @@ host what a package was built from (bcr.bazel.build or the registry a Bazel lock
 names, center2.conan.io, cdn.jsdelivr.net for CocoaPods, formulae.brew.sh and
 ghcr.io for Homebrew, raw.githubusercontent.com and api.github.com for vcpkg and
 Homebrew formula files, registry.terraform.io, conda.anaconda.org and
-repo.anaconda.com) and then asks api.osv.dev about that upstream. Fetching a `--policy` URL needs `--allow-network`
-and a `#sha256=` digest. Sending results (`--upload`, `--notify`) is opt-in,
-https-only and never carries file contents.
-
-An earlier version of this section described an intel feed with a fixed host
-allowlist, TLS that no flag could disable, and a printed preview of what would
-be sent. None of it existed. Offline-by-default is the right posture and was the
-real control; the rest described an enforcement point that had not been written,
-so the first person to add a feed would have found no allowlist to add a host
-to.
+repo.anaconda.com) and then asks api.osv.dev about that upstream. Fetching a `--policy` URL needs
+`--allow-network` and a `#sha256=` digest. Sending results (`--upload`, `--notify`) is
+opt-in, https-only and never carries file contents.
 
 **Controls for the one operation that exists.** HTTPS only. A digest is
 mandatory, so a compromised host or CDN serves something that does not verify
@@ -289,12 +364,6 @@ and the scan stops rather than adopting it — which matters because the documen
 being fetched is the organisation policy, the ceiling that decides whether other
 controls apply. Nothing about the scanned code is transmitted, because the
 request is a fixed URL the operator supplied.
-
-**When a feed is added.** The controls above are what it must inherit: an
-allowlist that a target-supplied config cannot extend, TLS that no flag
-disables, responses parsed under the same limits as scanned files, and lookups
-by package coordinates only. Written here as a requirement rather than as a
-description of code, so the distinction is visible.
 
 **Hosts named by what is scanned (server-side request forgery).** Online, some
 of what a scan connects to is named by the scan target: a remote MCP server's
@@ -309,7 +378,8 @@ resolves publicly for one lookup and privately for the next (DNS rebinding) has
 no second lookup to win. Hosts the operator lists in
 `CORDON_ALLOWED_PRIVATE_HOSTS` are exempt; nothing in a repository can add one.
 Off by default for the CLI, where an intranet registry is a normal thing to
-reach; on in every scan the MCP server runs (T13). Set it in CI that scans
+reach; on in every scan the MCP server runs (T13) unless its operator passes
+`--allow-private-network`. Set it in CI that scans
 untrusted repositories with `--online`.
 
 ### T13 — The MCP server, driven by an agent that may be steered
@@ -318,6 +388,33 @@ untrusted repositories with `--online`.
 agent may be reading a malicious file at the time: a skill, an instruction file
 or a web page can tell it to call Cordon with a path, a URL or a package of the
 attacker's choosing, or to read Cordon's answer as an instruction.
+
+```
+  CODING AGENT (may be reading a hostile file)
+  +--------------------+
+  | tool call: path,   |
+  | URL, package       |
+  +---------+----------+
+            | JSON-RPC line (max 32 MiB)
+            v
+  +-------------------------------------------------------------------------+
+  | cordon-scanner mcp  (read-only)                                         |
+  |   --root dirs only ---- path outside every root ----> refused           |
+  |   rate (--rate, default 120/min) and --max-concurrent (default 4)       |
+  |        over the limit ------------------------------> answered "busy"   |
+  |   --allow-online off: online tools not listed                           |
+  |   --timeout per scan (default 600 s), whole process tree ended          |
+  |        |                                                                |
+  |        | argument list, never a shell                                   |
+  |        v                                                                |
+  |   child: cordon-scanner scan --flag=value ...                           |
+  |        (CORDON_PUBLIC_NETWORK_ONLY=1 unless --allow-private-network)    |
+  +-----------------------------+-------------------------------------------+
+                                | findings, quoted text stripped of invisible
+                                | and direction-changing characters, capped,
+                                v labelled as data
+                       back to the agent         --audit-log: tool, verdict, duration
+```
 
 **Controls.**
 
@@ -349,29 +446,35 @@ attacker's choosing, or to read Cordon's answer as an instruction.
 
 ---
 
-## 3. Optional dynamic analysis
-
-Static analysis cannot see through a sufficiently dynamic payload. If dynamic
-analysis is ever added it is **opt-in, out-of-process, and containerised**, with
-an isolation profile no weaker than this:
+## 3. Dynamic analysis: `cordon-sandbox`
 
 ```
---cap-drop ALL --security-opt no-new-privileges
---read-only --tmpfs /tmp
---pids-limit 512 --memory 4g --cpus 2
---network none
--v <target>:/scan:ro           # target only: no home directory, no key material
---user 65534:65534
-seccomp + AppArmor/SELinux profile, default deny
+  the scanner (static)                    cordon-sandbox (separate entry point)
+  +---------------------------+           +-------------------------------------------+
+  | never executes a target   |   no      | prepare image (network, own Dockerfile)   |
+  | never imports the sandbox |  import   | fetch artefact over HTTP (nothing run)    |
+  +---------------------------+   ----X   |        | artefact on stdin                |
+                                          |        v                                  |
+                                          | CONTAINER: --network none, no host mounts,|
+                                          |   capabilities dropped, no-new-privileges,|
+                                          |   process and memory ceilings, wall clock |
+                                          |   install runs here; filesystem and       |
+                                          |   execve/connect traced                   |
+                                          +---------+---------------------+-----------+
+                                                    | isolation holds     | cannot be set up
+                                                    v                     v
+                                             observations          exit 2, nothing run
 ```
 
-Rules: never on the host, never with the developer's environment, never with
-network unless a named `--dynamic-network` flag is given, always with a wall-clock
-kill, and results are marked `dynamic: true` so a reader knows the code was run.
-
-This is explicitly **out of scope for v1**. The static engine must be complete and
-trusted first, because a sandbox escape in a security tool is worse than the
-malware it was inspecting.
+Static analysis cannot see through a sufficiently dynamic payload, so `cordon-sandbox`
+(`src/cordon_sandbox`, documented in `docs/06-SANDBOX.md`) installs a package under
+isolation and reports what it did. It is a separate command, and no module of the scanner imports it. It has no override:
+if isolation cannot be established it does not run the code. The container root is
+writable and destroyed after the run, so a payload that tries to persist is observed
+instead of failing. All capabilities are dropped and four are added back for the root
+tracer only (`SYS_PTRACE`, and `CHOWN`, `SETUID`, `SETGID` to hand the install to an unprivileged
+user); the install itself runs holding none. A container is a kernel boundary, and the
+report says which runtime held it.
 
 ---
 
@@ -391,9 +494,9 @@ underclaims:
 - **An attacker with commit access who also controls review.** The guard-integrity
   model converts tampering into a visible diff; it needs a reviewer to mean
   anything.
-- **Registry-side attacks that leave the lockfile unchanged**, except in the one
-  case where an integrity hash changed for an unchanged version, which is
-  detected.
+- **Registry-side attacks that leave the lockfile unchanged**, except where one
+  lockfile locks a version with two different hashes (`SUSPECT.LOCKFILE.INTEGRITY_CONFLICT.001`),
+  or where a release is compared with the one before it (`review`, `--compare-with`).
 
 Defence in depth remains the posture. Cordon belongs alongside advisory
 scanning, secret scanning, SAST, image scanning, deny-by-default install scripts,

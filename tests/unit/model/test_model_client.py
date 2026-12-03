@@ -271,3 +271,116 @@ class TestUnpackedPackage:
             (tmp_path / name).mkdir()
             (tmp_path / name / "package.json").write_text("{}", encoding="utf-8")
         assert ModelTargets.collect(tmp_path)[0] == []
+
+
+class TestTheClientAtItsEdges:
+    def test_cordon_cloud_uses_the_signed_in_token_or_says_it_is_not_signed_in(
+        self, monkeypatch
+    ) -> None:
+        from types import SimpleNamespace
+
+        from cordon_scanner.cloud import CloudError, auth
+
+        monkeypatch.setattr(
+            auth.CloudAuth, "current", staticmethod(lambda base: SimpleNamespace(access_token="t"))
+        )
+        client = ModelClient.for_target("cordon-cloud", "https://cloud.example/")
+        assert (client.endpoint, client.token) == ("https://cloud.example/v1/model/score", "t")
+
+        def signed_out(base: str) -> None:
+            raise CloudError("no session")
+
+        monkeypatch.setattr(auth.CloudAuth, "current", staticmethod(signed_out))
+        with pytest.raises(ModelError, match="not signed in"):
+            ModelClient.for_target("cordon-cloud")
+
+    def test_a_target_that_is_no_address_is_refused(self) -> None:
+        with pytest.raises(ModelError, match="takes cordon-cloud or the https"):
+            ModelClient.for_target("ftp://model.example")
+        assert ModelClient.loopback("localhost") and ModelClient.loopback("127.0.0.1")
+        assert not ModelClient.loopback("model.example")
+
+    @pytest.mark.parametrize(
+        ("answer", "reason"),
+        [
+            (b"not json", "not JSON"),
+            (b'{"schema": "other"}', "not cordon.model/v1"),
+        ],
+    )
+    def test_a_reply_that_is_not_the_model_format_is_refused(
+        self, monkeypatch, answer: bytes, reason: str
+    ) -> None:
+        from cordon_scanner.model import client
+
+        class Opener:
+            def open(self, request, timeout: float = 0):
+                return io.BytesIO(answer)
+
+        monkeypatch.setattr(client.urllib.request, "build_opener", lambda *handlers: Opener())
+        with pytest.raises(ModelError, match=reason):
+            ModelClient("https://model.example/v1/model/score", "t")._post({})
+
+    def test_an_unreachable_server_and_a_reply_too_large_are_refused(self, monkeypatch) -> None:
+        import urllib.error
+
+        from cordon_scanner.model import client
+
+        class Down:
+            def open(self, request, timeout: float = 0):
+                raise urllib.error.URLError("refused")
+
+        monkeypatch.setattr(client.urllib.request, "build_opener", lambda *handlers: Down())
+        with pytest.raises(ModelError, match="could not reach"):
+            ModelClient("https://model.example/v1/model/score", "t")._post({})
+
+        class Large:
+            def open(self, request, timeout: float = 0):
+                return io.BytesIO(b"{}" * 8)
+
+        monkeypatch.setattr(client.urllib.request, "build_opener", lambda *handlers: Large())
+        monkeypatch.setattr(client, "MAX_REPLY", 4)
+        with pytest.raises(ModelError, match="larger than 8 MB"):
+            ModelClient("https://model.example/v1/model/score", "t")._post({})
+
+
+class TestCollectingOddTargets:
+    def test_a_target_past_the_package_cap_is_cut_and_says_so(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from cordon_scanner.model import client
+
+        (tmp_path / "a.txt").write_text("x", encoding="utf-8")
+        (tmp_path / "b.txt").write_text("x", encoding="utf-8")
+        monkeypatch.setattr(client, "MAX_PACKAGES", 0)
+        assert ModelTargets.collect(tmp_path) == ([], True)
+
+    def test_links_and_unreadable_archives_are_passed_over(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        (tmp_path / "x.txt").write_text("x", encoding="utf-8")
+        (tmp_path / "link.tgz").symlink_to(tmp_path / "x.txt")
+        (tmp_path / "pkg.tgz").write_bytes(b"\x1f\x8b")
+        real = Path.read_bytes
+
+        def read(path: Path) -> bytes:
+            if path.name == "pkg.tgz":
+                raise OSError("unreadable")
+            return real(path)
+
+        monkeypatch.setattr(Path, "read_bytes", read)
+        assert ModelTargets.collect(tmp_path) == ([], False)
+
+    def test_a_folder_that_cannot_be_listed_or_nests_too_deep_is_no_package(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        deep = tmp_path
+        for name in "abcdef":
+            deep = deep / name
+        deep.mkdir(parents=True)
+        assert ModelTargets.unpacked_root(tmp_path) is None
+
+        def unlistable(self: Path):
+            raise OSError("unlistable")
+
+        monkeypatch.setattr(Path, "iterdir", unlistable)
+        assert ModelTargets.unpacked_root(tmp_path) is None

@@ -689,23 +689,6 @@ class ManifestScripts:
         return scripts, declared
 
     @staticmethod
-    def unpublishable(unit: FileUnit) -> bool:
-        """Whether a package.json declares `"private": true`, which npm refuses to publish.
-
-        No registry serves it, so nobody installs it as a dependency: its lifecycle scripts run
-        for whoever works in that tree, the project's own build. 9 of 18 benign repository
-        snapshots blocked on an install script were these (review 98: `jetify &&
-        patch-package`, `wxt prepare`, `husky`). A published package cannot carry the flag, so
-        no published package's hook is graded here.
-        """
-
-        try:
-            data = ScannedJson.loads(unit.content.text)
-        except ValueError:
-            return False
-        return isinstance(data, dict) and data.get("private") is True
-
-    @staticmethod
     def _popular_tool(part: str, declared: dict[str, str]) -> bool:
         """Whether `part` runs the command of a popular package this manifest declares from the
         registry: `gulp`, `webpack src/web.js > build/out.js`, `tsc`, `umi generate tmp`.

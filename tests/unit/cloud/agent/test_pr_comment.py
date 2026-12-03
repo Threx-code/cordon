@@ -87,6 +87,23 @@ class TestTheComment:
             PrComment.render([("npm:x@1", Kit.decision(States.REVIEW))], base)
 
 
+class TestALongAndAnOwnedComment:
+    def test_rows_past_the_limit_are_counted_not_listed(self) -> None:
+        results = [
+            (f"npm:p{i}@1", Kit.decision(States.ALLOW, "R100"))
+            for i in range(PrComment.MAX_ROWS + 3)
+        ]
+        assert "- and 3 more" in PrComment.render(results, BASE)
+
+    def test_a_review_names_its_owner_and_a_bad_owner_is_refused(self) -> None:
+        results = [("npm:a@1", Kit.decision(States.REVIEW))]
+        assert "Needs review from @acme/security." in PrComment.render(
+            results, BASE, owner="acme/security"
+        )
+        with pytest.raises(ValueError, match="GitHub user"):
+            PrComment.render(results, BASE, owner="not an owner")
+
+
 class TestTheNotification:
     def test_a_review_result_raises_one_notification_to_the_owner(self) -> None:
         results = [

@@ -207,7 +207,11 @@ class TestDeviceFlow(CloudFixtures):
             auth.CloudAuth.finish_device_flow(code, API, sleep=lambda _: None, clock=lambda: NOW)
 
     def test_the_stored_credential_is_private(self, cloud) -> None:
-        path = auth.CloudAuth.save(auth.CloudAuth._credentials_from(API, cloud.token_response, NOW))
+        where = auth.CloudAuth.save(
+            auth.CloudAuth._credentials_from(API, cloud.token_response, NOW)
+        )
+        path = auth.CloudAuth.config_dir() / auth.CREDENTIALS_NAME
+        assert where == f"{path} (mode 0600)"
         if (
             os.name != "nt"
         ):  # POSIX permission bits; Windows has ACLs instead and reports every file as 0o666.
@@ -404,6 +408,16 @@ class TestPolicyBundle(CloudFixtures):
         with pytest.raises(policy.PolicyRejected):
             policy.CloudPolicy.fetch(CloudHelpers.signed_in(cloud), clock=lambda: NOW)
 
+    def test_a_signed_document_of_another_type_is_not_applied(self, cloud) -> None:
+        cloud.bundle = CloudHelpers.bundle(type="cordon.other/v1")
+        with pytest.raises(CloudError, match=r"not a cordon\.policy-bundle/v1 document"):
+            policy.CloudPolicy.fetch(CloudHelpers.signed_in(cloud), clock=lambda: NOW)
+
+    def test_an_expired_bundle_is_said_to_be_expired(self, cloud) -> None:
+        cloud.bundle = CloudHelpers.bundle(expires=NOW - 10)
+        with pytest.raises(CloudError, match="expired policy bundle"):
+            policy.CloudPolicy.fetch(CloudHelpers.signed_in(cloud), clock=lambda: NOW)
+
     def test_offline_uses_the_cache_until_it_expires(self, cloud) -> None:
         cloud.bundle = CloudHelpers.bundle(expires=NOW + 100)
         policy.CloudPolicy.fetch(CloudHelpers.signed_in(cloud), clock=lambda: NOW)
@@ -494,6 +508,19 @@ class TestTheCommandLine(CloudFixtures):
         assert CommandLine.main(["whoami"]) == 0
         assert "dev@acme.test at acme" in capsys.readouterr().out
         assert CommandLine.main(["logout"]) == 0
+        assert not (Path(auth.CloudAuth.config_dir()) / auth.CREDENTIALS_NAME).exists()
+
+    def test_a_sign_in_the_cloud_refuses_is_a_config_error_and_saves_nothing(
+        self, monkeypatch, capsys
+    ) -> None:
+        from cordon_scanner.cloud import CloudError
+
+        def refuse(url):
+            raise CloudError("device sign-in is not enabled for this organisation")
+
+        monkeypatch.setattr(auth.CloudAuth, "start_device_flow", staticmethod(refuse))
+        assert CommandLine.main(["login", "--url", API]) == 3
+        assert "device sign-in is not enabled" in capsys.readouterr().err
         assert not (Path(auth.CloudAuth.config_dir()) / auth.CREDENTIALS_NAME).exists()
 
 

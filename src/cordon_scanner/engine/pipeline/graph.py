@@ -346,7 +346,7 @@ class Graph:
         builds one and asks for every manifest with it), the signature kept once for each distinct
         view: an entry of `_parsed` holds the id, not the view. Holding each view in every entry
         kept 18,543 paths and contents for each of 10,475 Terraform manifests in one repository,
-        and ended the scan at 8 GB (2026-10-31). The mapping is kept with its id, so the contents
+        and ended the scan at 8 GB. The mapping is kept with its id, so the contents
         it names stay alive and no id is reused within the scan.
 
         Relied on: a mapping is not changed once asked about, since its view is answered from its
@@ -505,7 +505,7 @@ class Graph:
         resolved online to the highest release Maven Central lists inside it -- what Maven itself
         picks -- so its advisories can be matched. Offline it stays unresolved, and says why."""
         from cordon_scanner.intel.registry import (
-            MoreRegistries,
+            ArchiveSources,
             RegistryError,
             VersionRanges,
             Versions,
@@ -525,7 +525,7 @@ class Graph:
                 continue
             if dependency.name not in listed and len(listed) < Graph.MAX_RANGE_LOOKUPS:
                 try:
-                    listed[dependency.name] = MoreRegistries.versions("maven", dependency.name)
+                    listed[dependency.name] = ArchiveSources.versions("maven", dependency.name)
                 except (RegistryError, OSError, ValueError):
                     listed[dependency.name] = []
             admitted = [
@@ -614,8 +614,7 @@ class Graph:
             if members and project is not None and (project, ecosystem_id) in members:
                 project = members[(project, ecosystem_id)]
             ecosystem = EcosystemRegistry.get(ecosystem_id)
-            if ecosystem is None:
-                continue
+            assert ecosystem is not None  # noqa: S101 - an id the registry gave names an ecosystem
             try:
                 manifest = Graph.manifest_of(ecosystem, unit, contents)
             except Exception:  # noqa: BLE001, S112

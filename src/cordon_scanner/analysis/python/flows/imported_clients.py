@@ -3,7 +3,7 @@
 A request made through a client object is a request (`HTTP_CLIENTS`), but the per-file analyser
 only knows the clients its own file creates. A stealer that builds `session = httpx.Client()` in
 `imports.py` and sends with `session.post(...)` in `entry.py`, which takes the name with
-`from .imports import *`, has no sender in either file (group A, 2026-11-10: both
+`from .imports import *`, has no sender in either file (group A: both
 TheThreadingAssistant units, whose theft is otherwise complete). This pass reads every Python file
 of the package once, finds each module's top-level client bindings, and follows `from .m import
 name` and `from .m import *` to the files that take them, re-exports included, to a fixed point.
@@ -83,8 +83,6 @@ class FileSummaries:
             except (SyntaxError, ValueError, RecursionError):
                 # S2: a file that will not parse offers nothing to import; its own analyser
                 # reports the unparsed file, so nothing is dropped silently here.
-                continue
-            if not isinstance(tree, ast.Module):
                 continue
             summaries[path] = FileSummary(
                 bound=ImportedClients._bound_here(tree),
@@ -309,7 +307,7 @@ class ImportedClients:
         """The statements that run when the module is imported: the module's body and the bodies
         of its top-level `try` (every branch) and `if`, recursively, but never a function or class
         body. `try: from httpx import Client / except ImportError: ...` then `session = Client()`
-        is a module-level client (TheThreadingAssistant, 2026-11-10); one made in a function is
+        is a module-level client (TheThreadingAssistant); one made in a function is
         not exported."""
         pending: list[ast.stmt] = list(tree.body)
         while pending:

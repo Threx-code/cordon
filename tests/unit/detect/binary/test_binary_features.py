@@ -125,3 +125,19 @@ class TestAServingScanStillReadsThePackagesOwnNames:
             BinaryFeatures.groups.cache_clear()
         assert groups
         assert all(names for names in groups.values())
+
+
+class TestFeatureReaderEdges:
+    def test_an_encoded_blob_is_not_a_word(self) -> None:
+        from cordon_scanner.detect.binary.features import BinaryFeatures
+
+        blob = b"QUJDREVGR0hJSktMTU5PUFFSU1RVVldYWVphYmNkZWZnaGlq"
+        assert blob not in BinaryFeatures.words(blob + b" plainword")
+        assert b"plainword" in BinaryFeatures.words(blob + b" plainword")
+
+    def test_a_read_that_ends_early_stops_the_walk(self) -> None:
+        from collections import Counter
+
+        from cordon_scanner.detect.binary.features import BinaryFeatures
+
+        assert BinaryFeatures._one(1 << 20, lambda offset, size: b"", Counter()) == set()

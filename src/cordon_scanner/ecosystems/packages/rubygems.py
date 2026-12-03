@@ -22,6 +22,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, ClassVar
 
+from cordon_scanner.ecosystems.archive_shapes import GemArchive
 from cordon_scanner.ecosystems.base import (
     BaseEcosystem,
     DeclaredDependency,
@@ -30,6 +31,9 @@ from cordon_scanner.ecosystems.base import (
     LockGraph,
     Manifest,
 )
+from cordon_scanner.ecosystems.install_marks import NoConsumerHooks, NoPrivateMark
+from cordon_scanner.ecosystems.launchers import Launcher
+from cordon_scanner.ecosystems.own_names import OwnName
 from cordon_scanner.foundation.models import Hook, Scope
 
 if TYPE_CHECKING:
@@ -46,22 +50,36 @@ class RubySource:
     STRING: ClassVar[re.Pattern[str]] = re.compile(r"""(["'])((?:(?!\1)[^\\\n]|\\.){0,512})\1""")
     SYMBOL_LIST: ClassVar[re.Pattern[str]] = re.compile(r"%[iw]\[([^\]]{0,512})\]")
 
+    #: How many physical lines one quoted string may run over before the file is read as damaged.
+    #: React Native's Podfile template carries a five-line string (the `node -p "require.resolve(...)"`
+    #: script); a string open for this many lines is a file cut short, not Ruby anyone wrote.
+    MAX_STRING_LINES: ClassVar[int] = 200
+
     @staticmethod
     def lines(text: str) -> list[tuple[int, str]]:
         """`(line number, code)` with `#` comments removed outside strings and `=begin`/`=end`
-        blocks skipped."""
+        blocks skipped. A quoted string may run onto later lines, as Ruby allows: its lines are one
+        statement, numbered by the line it opens on."""
         out: list[tuple[int, str]] = []
         in_doc = False
+        code: list[str] = []
+        quote = ""
+        opened = 0
         for number, raw in enumerate(text.splitlines(), start=1):
-            if in_doc:
-                if raw.startswith("=end"):
-                    in_doc = False
-                continue
-            if raw.startswith("=begin"):
-                in_doc = True
-                continue
-            code: list[str] = []
-            quote = ""
+            if quote:
+                if number - opened >= RubySource.MAX_STRING_LINES:
+                    raise ValueError(f"line {opened}: a string is never closed")
+                code.append("\n")
+            else:
+                if in_doc:
+                    if raw.startswith("=end"):
+                        in_doc = False
+                    continue
+                if raw.startswith("=begin"):
+                    in_doc = True
+                    continue
+                code = []
+                opened = number
             index = 0
             while index < len(raw):
                 character = raw[index]
@@ -82,12 +100,13 @@ class RubySource:
                     code.append(character)
                 index += 1
             if quote:
-                # A string still open at the end of its line: a declaration file cut short or
-                # damaged (Gemfiles do not continue a quoted string onto the next line).
-                raise ValueError(f"line {number}: a string is never closed")
+                continue
             stripped = "".join(code).strip()
             if stripped:
-                out.append((number, stripped))
+                out.append((opened, stripped))
+        if quote:
+            # A string still open when the file ends: a declaration file cut short or damaged.
+            raise ValueError(f"line {opened}: a string is never closed")
         return out
 
     #: The keywords that open a block `end` closes, when they begin a statement. Placed after an
@@ -639,7 +658,23 @@ class BundlerLock:
 
 class RubyGemsEcosystem(BaseEcosystem):
     id = "rubygems"
+    consumer_hooks = NoConsumerHooks(
+        "a gemspec's `extensions` names files to build (extconf.rb), which are files of the gem and not command strings in the manifest"
+    )
+    private_mark = NoPrivateMark(
+        "a gem is published only by `gem push`; a gemspec has no flag that marks it unpublishable (`allowed_push_host` only names where it may be pushed)"
+    )
+    own_name = OwnName(("*.gemspec",))
     purl_type = "gem"
+    published_archive = (GemArchive(),)
+    mcp_launch = (
+        Launcher(
+            (("gem", "exec"),),
+            "gem",
+            "https://guides.rubygems.org/command-reference/#gem-exec",
+            registry_flags=(("--source", "source"), ("-s", "source")),
+        ),
+    )
     manifest_globs: tuple[str, ...] = (
         "**/Gemfile",
         "**/gems.rb",
@@ -827,18 +862,29 @@ class RubyGemsEcosystem(BaseEcosystem):
     def install_tool(self) -> Sequence[InstallTool]:
         """`gem install` and `bundle add`, with `-v`."""
         versions = frozenset({"-v", "--version"})
+        valued = frozenset(
+            {
+                "-v", "--version", "--source", "-i", "--install-dir", "-n", "--bindir", "--platform", "--group",
+                "--git", "--branch", "--path",
+            }
+        )  # fmt: skip
+        source = (("--source", "source"), ("-s", "source"))
         return (
             InstallTool(
                 frozenset({"gem"}),
                 "generic",
                 subcommands=frozenset({"install"}),
                 version_flags=versions,
+                valued=valued,
+                registry_flags=source,
             ),
             InstallTool(
                 frozenset({"bundle"}),
                 "generic",
                 subcommands=frozenset({"add"}),
                 version_flags=versions,
+                valued=valued,
+                registry_flags=source,
             ),
         )
 

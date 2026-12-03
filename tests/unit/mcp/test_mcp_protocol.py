@@ -5,7 +5,6 @@ from __future__ import annotations
 import base64
 import io
 import json
-import os
 import sys
 import threading
 import time
@@ -20,6 +19,7 @@ from cordon_scanner.mcp.server import LEGACY, MODERN, Server
 from cordon_scanner.mcp.tools.base import Args, Outcome, Settings, Tool, ToolError
 from cordon_scanner.mcp.tools.catalogue import TOOLS
 from cordon_scanner.mcp.workspace import Workspace
+from support import Private
 
 MODERN_META = {
     "io.modelcontextprotocol/protocolVersion": "2026-07-28",
@@ -558,7 +558,6 @@ class TestHardening:
         assert wire.server.closed and token.cancelled
         wire.server.send({"jsonrpc": "2.0", "id": 2, "result": {}})  # nothing raised
 
-    @pytest.mark.skipif(os.name != "posix", reason="POSIX permission bits")
     def test_the_audit_log_is_owner_only(self, tmp_path: Path) -> None:
         log = tmp_path / "audit.jsonl"
         wire = Wire(tmp_path, audit=log)
@@ -571,7 +570,7 @@ class TestHardening:
                 "params": {"name": "search_rules", "arguments": {"limit": 1}},
             }
         )
-        assert log.stat().st_mode & 0o777 == 0o600
+        assert Private.holds(log, 0o600)
 
     def test_an_unwritable_audit_log_still_answers(self, tmp_path: Path) -> None:
         wire = Wire(tmp_path, audit=tmp_path / "missing-dir" / "audit.jsonl")

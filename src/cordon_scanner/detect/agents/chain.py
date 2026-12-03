@@ -28,6 +28,7 @@ from __future__ import annotations
 import re
 from typing import TYPE_CHECKING, Final
 
+from cordon_scanner.analysis.shared.source_paths import SourcePaths
 from cordon_scanner.detect.agents.autorun import AUTORUN_PATHS
 from cordon_scanner.detect.agents.bridges.records import BridgeRecords
 from cordon_scanner.detect.agents.ci_workflows import WorkflowFindings
@@ -156,7 +157,11 @@ class AgentChainDetector(BaseDetector):
         found: list[Finding] = []
         if path.endswith(SERVER_SOURCE_SUFFIXES) and MCP_SDK.search(unit.content.text):
             found.extend(McpServerFindings.server_source(unit, ctx))
-        if path.rsplit("/", 1)[-1] in OwnPackageName.MANIFESTS:
+        elif path.endswith(SERVER_SOURCE_SUFFIXES) and (
+            SourcePaths.is_vendored(path) or path.rsplit("/", 1)[-1] == "build.rs"
+        ):
+            found.extend(McpServerFindings.vendored(unit, ctx))
+        if OwnPackageName.is_manifest(path.rsplit("/", 1)[-1]):
             found.extend(McpServerFindings.own_package(unit, ctx))
         return found
 
@@ -195,12 +200,7 @@ class AgentChainDetector(BaseDetector):
         if AgentPaths._paths_match(path, GITPOD_PATHS):
             findings.extend(ExtensionFileFindings.gitpod_extensions(unit, ctx))
         if AgentPaths._paths_match(path, BREWFILE_PATHS):
-            for identifier in dict.fromkeys(
-                re.findall(r"""(?m)^\s*vscode\s+["']([^"']+)["']""", unit.content.text)
-            ):
-                findings.extend(
-                    ExtensionFileFindings.judge_extension(identifier, unit, ctx, recommended=True)
-                )
+            findings.extend(ExtensionFileFindings.brewfile_extensions(unit, ctx))
         if path == VSIX_MANIFEST and ".vsix!" in unit.content.path.lower():
             findings.extend(ExtensionFileFindings.vsix_manifest(unit, ctx))
         findings.extend(self._mcp_server_files(path, unit, ctx))

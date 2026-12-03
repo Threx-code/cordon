@@ -63,7 +63,7 @@ class JsPersistence:
 
     #: Calls that remove what they are given. Deleting a LaunchAgent or a unit file undoes a
     #: foothold, it plants none: shelf-drive's uninstall removed its own LaunchAgent and was blocked as
-    #: persistence (cordon-a0's false-alarm read, 1 Nov). A process started with the path is still a
+    #: persistence. A process started with the path is still a
     #: write: `_sink_kind` below keeps `process` and `execute` for these as for the reads.
     REMOVES: ClassVar[frozenset[str]] = frozenset(
         {"rm", "rmSync", "unlink", "unlinkSync", "rmdir", "rmdirSync", "remove", "removeSync"}
@@ -217,6 +217,12 @@ class JsPersistence:
         being resolved reads as nothing more while it is (a recursive helper)."""
         out = {str(x) for x in carried if isinstance(x, str) and x.startswith(PREFIX)}
         if depth >= 3:
+            if any(isinstance(x, tuple) and len(x) == 3 and x[0] == "P" for x in carried):
+                # A parameter still unresolved this deep may carry a location through more
+                # helpers: the file is not analysed, so it keeps every hit.
+                from cordon_scanner.analysis.javascript.flow.vocabulary import _OverBudget
+
+                raise _OverBudget
             return out
         for x in carried:
             if isinstance(x, tuple) and len(x) == 3 and x[0] == "P":

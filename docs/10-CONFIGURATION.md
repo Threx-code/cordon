@@ -50,7 +50,7 @@ suppressions:
     approved_by: "platform-team"
 ```
 
-Unknown keys are refused with a suggestion — a silently-ignored `sevrity_threshold`
+Unknown keys are refused with a suggestion - a silently-ignored `sevrity_threshold`
 would leave you believing a threshold is in force when the default is.
 
 `accept_no_feed` names ecosystems with no OSV feed -- Helm, which nothing covers, and those
@@ -87,12 +87,12 @@ environment:
 ### The four layers
 
 ```
-   ┌─────────────────────────────────────────────────────────────────┐
-   │ 4  COMMAND LINE   highest precedence — still checked vs ceiling │  each layer
-   │ 3  REPO CONFIG    the file above                                │  can only make
-   │ 2  ORG POLICY     --policy / $CORDON_POLICY — a CEILING         │  a setting
-   │ 1  BUILT-IN       safe with no config at all                    │  STRICTER
-   └─────────────────────────────────────────────────────────────────┘
+   +-----------------------------------------------------------------+
+   | 4  COMMAND LINE   highest precedence - still checked vs ceiling |  each layer
+   | 3  REPO CONFIG    the file above                                |  can only make
+   | 2  ORG POLICY     --policy / $CORDON_POLICY - a CEILING         |  a setting
+   | 1  BUILT-IN       safe with no config at all                    |  STRICTER
+   +-----------------------------------------------------------------+
 
    A config discovered INSIDE the scanned tree is untrusted input: it cannot
    raise a limit or add a rule pack, and both attempts are reported. A --config
@@ -102,8 +102,8 @@ environment:
 ### Suppressions
 
 ```
-   one rule  +  one path  +  a justification  +  an expiry (≤ 1 year)
-   wildcards refused. A suppressed finding STAYS in the report, marked — an
+   one rule  +  one path  +  a justification  +  an expiry (<= 1 year)
+   wildcards refused. A suppressed finding STAYS in the report, marked - an
    auditor's first question is what the tool was told to ignore.
 ```
 
@@ -124,11 +124,15 @@ environment:
 | `max_archive_ratio` | 200 | Compression ratio before an archive is refused. |
 | `max_archive_entries` | 50,000 | Members extracted. |
 | `max_archive_depth` | 8 | Nested archive levels. |
-| `max_uncompressed_bytes` | 2 GiB | Expanded archive size. |
+| `max_uncompressed_bytes` | 768 MiB | Bytes one archive may expand to, in total; kept below `max_memory_bytes` on purpose. |
+| `max_member_bytes` | 64 MiB | The largest archive member held in memory whole. |
+| `max_elided_member_bytes` | 128 MiB | How much of one archive member may be a run of identical 4 KB blocks, which is metered apart from the expansion budget. 0 turns the metering off; never above 8 GiB. |
+| `max_elided_bytes` | 256 MiB | The same, for one whole archive. |
 | `max_path_depth` | 64 | Directory nesting. |
 | `max_path_bytes` | 4096 | Path length. |
 | `max_memory_bytes` | 1 GiB | File content held at once. Peak process memory is higher: about three times this for an archive expanded to the ceiling. |
 | `max_workers` | 0 (automatic) | Worker processes. Automatic follows the CPUs the process may use, including a container quota. |
+| `mmap_threshold` | 1 MiB | Above this a file is memory-mapped instead of read. |
 
 Reaching any limit produces a finding and marks the scan incomplete. **A scan
 that stopped early and a scan that found nothing never look the same.**
@@ -138,14 +142,14 @@ that stopped early and a scan that found nothing never look the same.**
 ## Tuning what fires
 
 ```
-   THE NOISE LADDER — least blunt first, and EVERY rung is recorded in the output
-   ┌────────────────────────────────────────────────────────────────────────────┐
-   │ 1  raise the threshold   --severity medium   (cannot hide a failure)       │
-   │ 2  exclude generated      exclude: ["dist/**","vendor/**"]                 │
-   │ 3  disable a rule         rules.disabled: [SUSPECT.OBFUSCATION.…]          │
-   │ 4  suppress one finding   one rule + one path + justification + expiry     │
-   │ 5  disable a detector     scan.detectors: {obfuscation: false}  ← bluntest │
-   └────────────────────────────────────────────────────────────────────────────┘
+   THE NOISE LADDER - least blunt first, and EVERY rung is recorded in the output
+   +----------------------------------------------------------------------------+
+   | 1  raise the threshold   --severity medium   (cannot hide a failure)       |
+   | 2  exclude generated      exclude: ["dist/**","vendor/**"]                 |
+   | 3  disable a rule         rules.disabled: [SUSPECT.OBFUSCATION....]          |
+   | 4  suppress one finding   one rule + one path + justification + expiry     |
+   | 5  disable a detector     scan.detectors: {obfuscation: false}  <- bluntest |
+   +----------------------------------------------------------------------------+
      A check turned off and a check that found nothing must not look the same.
 
    cordon-scanner rules show SUSPECT.DECODE_EXEC.001   # see what a rule does first
@@ -156,22 +160,21 @@ that stopped early and a scan that found nothing never look the same.**
 ## What fails a build
 
 ```
-   ┌───────────────────────────────┬───────────────────────────────────────┐
-   │ FAILS THE BUILD               │ REPORTED, DOES NOT FAIL               │
-   │ (this code is compromised or  │ (a posture choice the project made    │
-   │  giving something away)       │  about its own infrastructure)        │
-   ├───────────────────────────────┼───────────────────────────────────────┤
-   │ malware, leaked credentials,  │ security group open to the internet,  │
-   │ obfuscation, exfiltration,    │ privileged: true, a Dockerfile doing  │
-   │ anything category: malicious  │ curl | sh                             │
-   └───────────────────────────────┴───────────────────────────────────────┘
-     the split is policy.advisory_domains — MEASURED: on 1,427 repos, failing on
-     posture passes 76.2%; not failing on it passes 85.4% with FEWER findings,
-     detection unchanged (same 1,301/1,497 malicious PyPI fail either way).
+   +-------------------------------+---------------------------------------+
+   | FAILS THE BUILD               | REPORTED, DOES NOT FAIL               |
+   | (this code is compromised or  | (a posture choice the project made    |
+   |  giving something away)       |  about its own infrastructure)        |
+   +-------------------------------+---------------------------------------+
+   | malware, leaked credentials,  | security group open to the internet,  |
+   | obfuscation, exfiltration,    | privileged: true, a Dockerfile doing  |
+   | anything category: malicious  | curl | sh                             |
+   +-------------------------------+---------------------------------------+
+     the split is policy.advisory_domains. How many repositories pass under each
+     setting is not measured here: no record is kept in this repository.
 ```
 
 To fail on everything (pre-0.3 behaviour): `policy: {advisory_domains: []}`. A
-`MALWARE.*` rule in one of those domains still fails — its category is the
+`MALWARE.*` rule in one of those domains still fails - its category is the
 stronger claim about the same file.
 
 ## Exit codes
@@ -180,7 +183,7 @@ stronger claim about the same file.
 |---|---|
 | 0 | Clean. The scan completed and nothing met the failure policy. |
 | 1 | Findings. Something met the failure policy. |
-| 2 | Scanner error. Cordon itself failed — report it. |
+| 2 | Scanner error. Cordon itself failed - report it. |
 | 3 | Configuration error. Fix the invocation or the config. |
 | 4 | Incomplete, and `--fail-on-incomplete` was set. |
 
@@ -196,12 +199,12 @@ configured to ignore both.
    turning a scanner on in a mature repo = a day-one backlog nobody can action.
    so: record it, gate on what's NEW.
 
-   baseline create .            ─▶ cordon-baseline.json   (commit it, review it)
-   scan . --baseline ….json     ─▶ existing debt marked, not failing
-   baseline compare .           ─▶ fails only on new findings
+   baseline create .            -> cordon-baseline.json   (commit it, review it)
+   scan . --baseline ....json     -> existing debt marked, not failing
+   baseline compare .           -> fails only on new findings
 ```
 
-Baselined findings stay in the report, marked — debt is visible, not deleted.
+Baselined findings stay in the report, marked - debt is visible, not deleted.
 **Malicious findings are never baselined:** "we haven't fixed this yet" is not a
 coherent position about evidence of intent to harm.
 

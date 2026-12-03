@@ -39,6 +39,7 @@ import math
 import re
 from dataclasses import replace
 from pathlib import Path
+from types import MappingProxyType
 from typing import TYPE_CHECKING, Any, ClassVar, Final
 
 from cordon_scanner.decide.feature_schema import FeatureFold, FeatureRecord, FeatureSchema
@@ -48,7 +49,7 @@ from cordon_scanner.foundation.paths import PackagePaths
 from cordon_scanner.intel.malware.feed_models import FeedModels
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable, Sequence
+    from collections.abc import Iterable, Mapping, Sequence
 
 MODEL_PATH: Final = PackagePaths.data("detect") / "verdict.json.gz"
 #: A model of the PyPI package area's own, fitted on the package-wide code features (0.8.0): a
@@ -270,9 +271,25 @@ class Verdict:
         """The delivered models a scan turned down and why, or None when it turned none down: what a scan's stats say about the models it did not use."""
         return FeedModels.refusals() or None
 
+    #: Every ecosystem's verdict area: the line its packages answer to, as the shipped model names it. One
+    #: table keyed by ecosystem id: four areas keep the names the model was fitted under (a crate, a Go
+    #: module, an Ansible collection, a Composer package, an editor extension), so a refit can rename them
+    #: here and nowhere else. MCP servers, agent skills and the fallback are areas too, but of no ecosystem.
+    ECOSYSTEM_AREAS: ClassVar[Mapping[str, str]] = MappingProxyType(
+        {
+            "npm": "npm", "pypi": "pypi", "cargo": "crates", "gomod": "go", "ansible": "galaxy",
+            "composer": "packagist", "vscode": "openvsx", "actions": "actions", "rubygems": "rubygems",
+            "nuget": "nuget", "maven": "maven", "gradle": "gradle", "conda": "conda", "hex": "hex",
+            "image": "image", "cran": "cran", "pub": "pub", "swift": "swift", "cocoapods": "cocoapods",
+            "hackage": "hackage", "helm": "helm", "conan": "conan", "vcpkg": "vcpkg", "opam": "opam",
+            "julia": "julia", "bazel": "bazel", "nix": "nix", "homebrew": "homebrew",
+            "terraform": "terraform",
+        }
+    )  # fmt: skip
+
     _PYPI: ClassVar[re.Pattern[str]] = re.compile(r"^[^/]+/PKG-INFO$|^[^/]+\.dist-info/METADATA$")
     #: Each ecosystem's layout, read on the outermost archive only (a jar bundled in a Gradle
-    #: repository is not a Maven release), measured on the benign corpus (2026-10-19). Release
+    #: repository is not a Maven release), measured on the benign corpus. Release
     #: formats first: a gem's `metadata.gz`, a crate's `Cargo.toml.orig`, a nupkg's `.nuspec`, a
     #: jar's manifest, a Go module zip, a conda package's `info/`, a Hex tarball, an Ansible
     #: collection's `FILES.json`, an image export. Then project layouts, one directory deep at most.
@@ -281,15 +298,15 @@ class Verdict:
         (name, re.compile(layout))
         for name, layout in (
             ("rubygems", r"^metadata\.gz$"),
-            ("crates", r"^[^/]+-\d[^/]*/Cargo\.toml\.orig$"),
+            ("cargo", r"^[^/]+-\d[^/]*/Cargo\.toml\.orig$"),
             ("nuget", r"^[^/]+\.nuspec$"),
             ("maven", r"^META-INF/(?:MANIFEST\.MF$|maven/)"),
-            ("go", r"^(?:[^/]+/)*[^/@]+@v\d[^/]*/"),
+            ("gomod", r"^(?:[^/]+/)*[^/@]+@v\d[^/]*/"),
             ("conda", r"^info/index\.json$|^info-[^/]+\.tar\.zst$"),
             ("hex", r"^metadata\.config$"),
-            ("galaxy", r"^FILES\.json$"),
+            ("ansible", r"^FILES\.json$"),
             ("image", r"^image-config/|^sha256:[0-9a-f]{64}$|^blobs/sha256/"),
-            ("packagist", r"^[^/]+/composer\.json$"),
+            ("composer", r"^[^/]+/composer\.json$"),
             ("cran", r"^[^/]+/DESCRIPTION$"),
             ("pub", r"^(?:[^/]+/)?pubspec\.yaml$"),
             ("swift", r"^(?:[^/]+/)?Package\.swift$"),
@@ -356,7 +373,7 @@ class Verdict:
             return "pypi"
         for ecosystem, layout in Verdict._ECOSYSTEMS:
             if any(layout.match(n) for n in inner):
-                return ecosystem
+                return Verdict.ECOSYSTEM_AREAS[ecosystem]
         if package.get("skill"):
             return "skill"
         if any(
@@ -369,6 +386,15 @@ class Verdict:
         if any(Verdict._ACTIONS.match(n) for n in inner):
             return "actions"
         return Verdict.FALLBACK
+
+    #: Findings the verdict never lowers, whatever the content scores: a release held because its
+    #: publisher changed or it lost provenance is read from the registry's history, and a hijacked
+    #: release of a well-known package is exactly one whose content looks ordinary.
+    STANDS: ClassVar[frozenset[str]] = frozenset({"SUSPECT.RELEASE.TAKEOVER_HOLD.001"})
+    #: Findings the verdict never lowers where the file they are in runs at install time: a credential sent out by
+    #: an install hook is the attack itself, and nothing else in the package can excuse it. Elsewhere in a package the
+    #: rule is graded by the model as before (it fires on units the benign corpus holds, none of them in an install hook).
+    STANDS_AT_INSTALL: ClassVar[frozenset[str]] = frozenset({"MALWARE.EXFIL.001"})
 
     @staticmethod
     def _lowers(
@@ -383,6 +409,7 @@ class Verdict:
         floor: frozenset[str],
         keep: frozenset[str],
         repository: bool = False,
+        installed: bool = False,
     ) -> bool:
         """Whether the package verdict lowers this finding below the gate. The one lowering
         decision the scanner (`decide`) and the trainer (`bench/model/verdict_train.py`) both make,
@@ -390,12 +417,14 @@ class Verdict:
         clears the line, and never when it is kept as untrained (`keep`), floored, or is not a code
         finding already at or below a warning. In a repository scan (no published-package format)
         a MALICIOUS finding is never lowered: the model was fitted on packages, and a repository
-        that also holds a `.mcp.json` is scored in area `mcp` (found 2026-10-28)."""
+        that also holds a `.mcp.json` is scored in area `mcp`."""
         if score >= block or not liftable:
             return False
         if repository and category is Category.MALICIOUS:
             return False
-        if rule_id in keep or not VerdictFeatures.is_code(rule_id):
+        if rule_id in keep or rule_id in Verdict.STANDS or not VerdictFeatures.is_code(rule_id):
+            return False
+        if installed and rule_id in Verdict.STANDS_AT_INSTALL:
             return False
         if rule_id in floor and confidence in Verdict.FLOOR_CONFIDENCE:
             return False
@@ -411,6 +440,7 @@ class Verdict:
         *,
         repository: bool = False,
         source_facts: Sequence[tuple[str, frozenset[str], frozenset[str]]] | None = None,
+        install_paths: frozenset[str] = frozenset(),
     ) -> tuple[list[Finding], dict[str, Any]]:
         """Findings re-graded by the package verdict, and the verdict to report.
 
@@ -463,6 +493,18 @@ class Verdict:
         areas = model["areas"]
         block = Verdict.line(areas, area)
         summary.update(score=round(score, 4), block=block, model=model.get("version", ""))
+        # An area the model names in `evidence_areas` blocks on its score only beside a suspicious or
+        # malicious finding at HIGH or above (a known-vulnerable dependency is not one): a score
+        # carried by the kind of package alone, with no rule that saw anything, is not a reason to
+        # fail a build there. Other areas (agent skills, whose malware often has no strong single
+        # finding) keep the score-only block.
+        if area in model.get("evidence_areas", ()):
+            summary["evidence"] = any(
+                f.severity >= Severity.HIGH
+                and f.category in (Category.SUSPICIOUS, Category.MALICIOUS)
+                and f.rule_id != VerdictFeatures.OWN_RULE
+                for f in findings
+            )
         if score >= block:
             summary["drivers"] = Verdict.explain(
                 model.get("by_area", {}).get(area, model), scored, findings
@@ -472,13 +514,11 @@ class Verdict:
         # `mcp`). Every other area -- `skill`, `package` and the fallback included -- is add-only: it
         # may add a block, never lift one (review 98, the G7 actions regression came from lifting an
         # untrained `package` row). An older model without the allowlist keeps the former denylist.
-        liftable = Verdict.liftable(model, area)
-        floor = frozenset(model["floor"])
-        keep = frozenset(model.get("keep", ()))
         out: list[Finding] = []
         Verdict._graded_findings(
-            findings, score, block, liftable, floor, keep, area, out, repository=repository
-        )
+            findings, score, block, Verdict.liftable(model, area), frozenset(model["floor"]),
+            frozenset(model.get("keep", ())), area, out, repository=repository, install_paths=install_paths,
+        )  # fmt: skip
         return out, summary
 
     @staticmethod
@@ -527,10 +567,9 @@ class Verdict:
         return sorted({f"{f.location.path}:{f.location.line or 1}" for f in held})[:5]
 
     LIFT_AREAS_ALLOWED: ClassVar[frozenset[str]] = frozenset({"npm", "pypi"})
-    """The only areas the model may lower a block in, whatever the model file lists (S6, lead
-    2026-11-10). MCP is add-only from 0.8.0 (mcp-98 gap 1). npm keeps its measured lift as a trade
-    recorded for the owner. PyPI lifts from 0.8.0 with its own model (`PYPI_MODEL_PATH`; owner
-    2026-11-13: build the model into the product), the trade measured by the release gate's LOST
+    """The only areas the model may lower a block in, whatever the model file lists (S6). MCP is add-only from 0.8.0 (mcp-98 gap 1). npm keeps its measured lift as a recorded
+    trade. PyPI lifts from 0.8.0 with its own model (`PYPI_MODEL_PATH`, built into the
+    product), the trade measured by the release gate's LOST
     and GAINED on the PyPI sets. A new lift area is a change to this line and to
     test_verdict_bounds.py, never a model file."""
 
@@ -593,6 +632,7 @@ class Verdict:
         out: list[Finding],
         *,
         repository: bool = False,
+        install_paths: frozenset[str] = frozenset(),
     ) -> None:
         """The findings that decide the verdict, each with what it contributes."""
         for finding in findings:
@@ -607,6 +647,7 @@ class Verdict:
                 floor=floor,
                 keep=keep,
                 repository=repository,
+                installed=finding.location.path in install_paths,
             ):
                 finding = replace(
                     finding,

@@ -47,7 +47,7 @@ import json
 import re
 from collections.abc import Iterable, Mapping
 from pathlib import Path
-from typing import Any
+from typing import Any, ClassVar
 
 from cordon_scanner.decide.feature_schema import FeatureFold, FeatureRecord, FeatureScope
 from cordon_scanner.decide.verdict import Verdict, VerdictFeatures, VerdictModel
@@ -66,6 +66,8 @@ except ImportError:  # pragma: no cover - script invocation puts bench/model on 
 
 from bench.model.area_lines import AreaLines
 from bench.model.capacity import Capacity
+from bench.model.established import Established
+from bench.model.split_weights import SplitWeights
 
 #: Findings the benign measure does not count: a secret, a policy choice, a known vulnerability or
 #: the scan's own notes are not a malware verdict (review 98).
@@ -132,6 +134,8 @@ LABELLED = {
 
 class VerdictTrain:
     POLICY = Config.default().policy
+    #: The benign units `load` left out because `--established` did not show them established (`bench/model/established.py`).
+    not_established: list[str] = []  # noqa: RUF012 -- one run's list, replaced at each `load`
 
     @staticmethod
     def half(key: str) -> str:
@@ -303,7 +307,7 @@ class VerdictTrain:
             # it as a floor keeper is circular. Drop it from every training row's findings -> excluded
             # from the floor (it is already not a feature, via VerdictFeatures.is_code). Intent
             # (LATER_RULES / SUSPECT.INTENT.UNEXPLAINED_EFFECT) is kept: a separate serve-time stage
-            # computed by the same build, so it is legitimate evidence (data-and-measurement team, 2026-10-26).
+            # computed by the same build, so it is legitimate evidence.
             row["findings"] = [f for f in row["findings"] if f[0] != VerdictFeatures.OWN_RULE]
             features = cls.evidence(row, record=not overridden)
             rules = {k[2:]: v for k, v in features.items() if k.startswith("r:") and "#" not in k}
@@ -330,6 +334,9 @@ class VerdictTrain:
             for eco in replaced:
                 half.pop(eco, None)
         seen: set[str] = set()
+        established = getattr(a, "established", None)
+        ages = Established.load(established) if established else None
+        cls.not_established = []
         for row in itertools.chain(cls.rows(a.benign), *(cls.rows(p) for p in a.registry_scans)):
             if row["file"] in seen:
                 continue
@@ -339,6 +346,11 @@ class VerdictTrain:
                 continue
             eco = a.eco or ECOSYSTEM.get(raw_eco, raw_eco)
             key = "pkg:" + cls.package_name(row["file"])
+            if ages is not None and not Established.accepts(
+                eco, key.removeprefix("pkg:"), ages.get(row["file"])
+            ):
+                cls.not_established.append(row["file"])
+                continue
             add(row, 0, eco, key, "corpus", key)
         if a.benchmark:
             # Every ecosystem's real malware, on the benchmark's own split: its holdout is never
@@ -394,6 +406,51 @@ class VerdictTrain:
                 add(row, label, name, key, name, key)
                 if not label:
                     size[cls.half(key)][name] += 1
+        return data, size
+
+    PREPARED_FIELDS: ClassVar[frozenset[str]] = frozenset(
+        {
+            "file",
+            "label",
+            "eco",
+            "source",
+            "half",
+            "family_half",
+            "family",
+            "area",
+            "f",
+            "findings",
+            "date",
+        }
+    )
+    """The fields `load` returns on every row, and so every line of a prepared file carries."""
+
+    @classmethod
+    def dump_prepared(
+        cls, data: list[dict], size: dict[str, collections.Counter], path: Path
+    ) -> None:
+        """What `load` returned, as a file `read_prepared` reads back: the denominators on a first
+        line, then one row a line."""
+        with path.open("w", encoding="utf-8") as handle:
+            handle.write(json.dumps({"__size__": {k: dict(v) for k, v in size.items()}}) + "\n")
+            for row in data:
+                handle.write(json.dumps(row) + "\n")
+
+    @classmethod
+    def read_prepared(cls, path: Path) -> tuple[list[dict], dict[str, collections.Counter]]:
+        """`load`'s result from a file `dump_prepared` wrote; a file without its denominators, or a
+        row without every field, is refused rather than fitted."""
+        lines = path.read_text(encoding="utf-8").splitlines()
+        head = json.loads(lines[0]) if lines else {}
+        if not isinstance(head, dict) or set(head) != {"__size__"}:
+            raise SystemExit(f"{path}: the first line must be the size line, {{'__size__': ...}}")
+        size = {half: collections.Counter(counts) for half, counts in head["__size__"].items()}
+        for half in ("work", "holdout"):
+            size.setdefault(half, collections.Counter())
+        data = [json.loads(line) for line in lines[1:] if line.strip()]
+        for number, row in enumerate(data, start=2):
+            if set(row) != cls.PREPARED_FIELDS:
+                raise SystemExit(f"{path}: line {number} does not carry exactly the row fields")
         return data, size
 
     @staticmethod
@@ -465,7 +522,7 @@ class VerdictTrain:
         # A share of what the line can reach: a content-free sample (a name, an intel record, no
         # code) is blocked by the floor or not at all, whatever the line. Asking the line for a
         # share of ALL malware it cannot reach would drive it to the bottom of the grid and block a
-        # fifth of benign packages (2026-11-13 first fit: 19.4% benign at 96.1% malware).
+        # fifth of benign packages (the first fit: 19.4% benign at 96.1% malware).
         reachable = sum(1 for r in malware if blocks(r, float(grid[0])))
         need = recall * reachable
         lo, hi = 0, len(grid) - 1
@@ -574,12 +631,23 @@ class VerdictTrain:
 
     @classmethod
     def main(cls) -> None:
-        import numpy as np
-        from sklearn.ensemble import HistGradientBoostingClassifier
-
         p = argparse.ArgumentParser()
-        p.add_argument("--corpus", type=Path, required=True, help="every benign corpus unit")
-        p.add_argument("--benign", type=Path, required=True)
+        p.add_argument(
+            "--prepared",
+            type=Path,
+            default=None,
+            help="rows as `dump_prepared` wrote them (a size line, then one row a line) in place of "
+            "reading --corpus, --benign, --malware and the other inputs through `load`",
+        )
+        p.add_argument("--corpus", type=Path, help="every benign corpus unit")
+        p.add_argument("--benign", type=Path)
+        p.add_argument(
+            "--established",
+            type=Path,
+            default=None,
+            help="JSON lines of {file, first_published}: a benign unit trains only if it is established "
+            "(first published 90 days ago or more, or on a shipped list of popular or real names)",
+        )
         p.add_argument(
             "--malware", type=Path, help="npm/PyPI malware scans (superseded by --benchmark)"
         )
@@ -663,8 +731,35 @@ class VerdictTrain:
             "--line-upper",
             type=float,
             default=None,
-            help="hold every area's line so that the upper end of the 95% interval of the legitimate "
+            help="hold every area's line so that the upper end of the 95%% interval of the legitimate "
             "work-set share it blocks is within this fraction (0.005), and record the bound per area",
+        )
+        p.add_argument(
+            "--hard-legit-factor",
+            type=float,
+            default=None,
+            help="weight a legitimate unit whose out-of-fold score is at least --hard-legit-from by this "
+            "factor (above 1) in the final fit, and record the rule and the numbers in the report",
+        )
+        p.add_argument(
+            "--hard-legit-from",
+            type=float,
+            default=None,
+            help="the out-of-fold score from which a legitimate unit is hard (0.5 when not given)",
+        )
+        p.add_argument(
+            "--time-cutoff",
+            metavar="YYYY-MM-DD",
+            type=SplitWeights.day,
+            default=None,
+            help="report, in the report file, how many malicious work-half units dated on or after this "
+            "day the gate blocks (counts and recall); out of time only under --split time, else out of fold",
+        )
+        p.add_argument(
+            "--families-one-side",
+            action="store_true",
+            help="refuse to train when a malicious family has units on both halves of the split as assigned "
+            "(--split family keeps a datadog family on one side); the count is always in the report",
         )
         p.add_argument(
             "--capacity-search",
@@ -771,10 +866,22 @@ class VerdictTrain:
             "build. Without it the report is the WORK half (out-of-fold recall, work false-block rate).",
         )
         a = p.parse_args()
+        if a.hard_legit_from is not None and not a.hard_legit_factor:
+            p.error("--hard-legit-from needs --hard-legit-factor")
 
-        if not (a.malware or a.benchmark):
-            raise SystemExit("--malware or --benchmark is required")
-        data, size = cls.load(a)
+        # The arguments are checked, and a prepared file read, before the numerical libraries are
+        # imported: a refusal needs none of them.
+        if a.prepared is None:
+            if a.corpus is None or a.benign is None:
+                p.error("--corpus and --benign are required without --prepared")
+            if not (a.malware or a.benchmark):
+                raise SystemExit("--malware or --benchmark is required")
+            data, size = cls.load(a)
+        else:
+            data, size = cls.read_prepared(a.prepared)
+        import numpy as np
+        from sklearn.ensemble import HistGradientBoostingClassifier
+
         p8_halves: dict[str, str] = {}
         if a.p8_split:
             for row in cls.rows_any(a.p8_split):
@@ -802,11 +909,30 @@ class VerdictTrain:
         unstable = cls.unstable(a.version_check) if a.version_check else set()
         if unstable:
             # A feature the scanner computes differently now than when these scans were made
-            # teaches the model the scanner's version, not malware (round 1, 2026-10-19: benign
+            # teaches the model the scanner's version, not malware (round 1: benign
             # scans without `import_files`, malware scans with it -> 64% of benign npm blocked).
             print(f"dropped {len(unstable)} version-unstable features: {sorted(unstable)[:40]}")
             for r in data:
                 r["f"] = {k: v for k, v in r["f"].items() if k not in unstable}
+        # Malicious families on both halves of the split as it was assigned (work and holdout, before they are cut): a count, never names.
+        split_records: dict[str, Any] = {
+            "families_on_both_halves": {
+                "split": a.split,
+                "count": SplitWeights.families_split(
+                    [r for r in data if r["label"] and r["half"] in ("work", "holdout")], "half"
+                ),
+            }
+        }
+        crossing = split_records["families_on_both_halves"]["count"]
+        if crossing and not a.families_one_side:
+            print(
+                f"{crossing} malicious families have units on both halves under --split {a.split}"
+            )
+        if a.families_one_side and split_records["families_on_both_halves"]["count"]:
+            raise SystemExit(
+                f"{split_records['families_on_both_halves']['count']} malicious families have units on both halves under "
+                f"--split {a.split}: use --split family"
+            )
         work = [r for r in data if r["half"] == "work" and r["eco"] != a.leave_out]
         test = [r for r in data if r["half"] == "holdout"]
         if a.split == "p8":
@@ -919,7 +1045,7 @@ class VerdictTrain:
         def matrix(rows):
             if a.learner == "lightgbm":
                 # Sparse: the package-wide code features run to six figures of columns, and a
-                # dense table of them is what capped the code budget (2026-11-13 width study).
+                # dense table of them is what capped the code budget (the width study).
                 from scipy import sparse
 
                 cols, vals, ptr = [], [], [0]
@@ -1196,7 +1322,7 @@ class VerdictTrain:
                 area_malware = [r for r in work if r["label"] and r["area"] == area]
                 if len(area_malware) < cls.RECALL_LINE_MIN:
                     # Too few samples to place a line by recall: "98% of two" is the bottom of the
-                    # grid (2026-11-13: 371 MCP-shaped benign PyPI units blocked on 2 malware). Such
+                    # grid (371 MCP-shaped benign PyPI units blocked on 2 malware). Such
                     # an area answers to the strictest line measured (set below).
                     thin_areas.add(area)
                     continue
@@ -1238,8 +1364,34 @@ class VerdictTrain:
                     legit_scores[r["area"]].append(float(r["score"]))
             lines, line_bounds = AreaLines.enforce(lines, legit_scores, a.line_upper)
 
-        fitted = {x: model().fit(xw[idx], yw[idx]) for x, idx in groups.items()}
+        weights = hard = None
+        if a.hard_legit_factor:
+            listed, hard = SplitWeights.hard_legit(
+                work,
+                [r["score"] for r in work],
+                factor=a.hard_legit_factor,
+                from_score=a.hard_legit_from,
+            )
+            weights = np.array(listed)
+
+        def fit_group(idx):
+            if weights is None:
+                return model().fit(xw[idx], yw[idx])
+            return model().fit(xw[idx], yw[idx], sample_weight=weights[idx])
+
+        fitted = {x: fit_group(idx) for x, idx in groups.items()}
         exported = cls.export(fitted["*"], names)
+        # The records of how the data was weighted and cut go to the report, not into the model: the model is trees and feature names only.
+        if hard is not None:
+            split_records["hard_legit"] = hard
+        if a.time_cutoff:
+            over = [blocked(r, lines) for r in work]
+            late = SplitWeights.time_check(work, over, a.time_cutoff)
+            # Only a time split is out of time; any other leaves these units in the training folds, so the number is out-of-fold.
+            split_records["time_split" if a.split == "time" else "late_units"] = {
+                **late,
+                "out_of": "time" if a.split == "time" else "fold",
+            }
         if capacity is not None:
             exported = Capacity.attach(exported, capacity)
         if line_bounds is not None:
@@ -1312,6 +1464,8 @@ class VerdictTrain:
             "add_only": sorted(add_only_areas),
             "lift_areas": sorted(lift_areas),
             "keep": sorted(rare_rules | NAME_PROVENANCE_RULES),
+            **split_records,
+            **({"not_established": len(cls.not_established)} if a.established else {}),
             "benign_blocked": {},
             "malware_caught": {},
         }
@@ -1428,7 +1582,9 @@ class VerdictTrain:
                     "half": "work",
                     "benign": int(len(yw) - yw.sum()),
                     "malware": int(yw.sum()),
-                    "inputs": [
+                    "inputs": [str(a.prepared)]
+                    if a.prepared
+                    else [
                         str(a.benign),
                         str(a.malware),
                         *map(str, a.benchmark or ()),

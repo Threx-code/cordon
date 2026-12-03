@@ -162,3 +162,27 @@ class TestADirectoryScan:
         assert result.dependencies, "the scan read no dependency, so the check proves nothing"
         assert all(d.installed for d in result.dependencies)
         assert {d.declared_in for d in result.dependencies} >= {"ui/package-lock.json"}
+
+
+class TestGraphEdges:
+    def test_an_override_names_the_last_package_of_a_nested_scoped_selector(self) -> None:
+        from cordon_scanner.engine.pipeline.graph import Graph
+
+        assert Graph._override_target("debug/ms") == ("ms", None)
+        assert Graph._override_target("@a/b/@scope/pkg@^1") == ("@scope/pkg", "^1")
+
+    def test_a_maven_range_the_registry_cannot_answer_is_kept_as_declared(
+        self, monkeypatch
+    ) -> None:
+        from cordon_scanner.engine.pipeline.graph import Graph
+        from cordon_scanner.foundation.results import Dependency
+        from cordon_scanner.intel import registry
+
+        def unreachable(ecosystem, name):
+            raise OSError("offline")
+
+        monkeypatch.setattr(registry.ArchiveSources, "versions", staticmethod(unreachable))
+        dependency = Dependency(
+            purl="pkg:maven/g/a", ecosystem="maven", name="g:a", declared_spec="[1.0,2.0)"
+        )
+        assert Graph.resolve_maven_ranges([dependency]) == [dependency]

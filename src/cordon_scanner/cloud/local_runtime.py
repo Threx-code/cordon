@@ -28,12 +28,15 @@ snapshot is the `intel_age_s` of the question unless the caller gives one.
 from __future__ import annotations
 
 from dataclasses import dataclass, replace
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any, ClassVar, Final, NamedTuple
 
+from cordon_scanner.cloud.agent.canary_counts import KIND as CANARY_KIND
+from cordon_scanner.cloud.agent.canary_counts import CanaryCounts
 from cordon_scanner.cloud.agent.decision_envelope import DecisionEnvelope
 from cordon_scanner.cloud.agent.feed_serials import KIND as FEED_KIND
 from cordon_scanner.cloud.agent.feed_serials import FeedSerials
+from cordon_scanner.cloud.agent.rule_breaker import RuleBreaker
 from cordon_scanner.cloud.bundle_chain import BundleChain, BundleError, BundleRefused
 from cordon_scanner.cloud.bundle_loosening import Granted, Loosening
 from cordon_scanner.contracts.digests import ArtifactDigests
@@ -41,6 +44,7 @@ from cordon_scanner.contracts.private_names import PrivateNames
 from cordon_scanner.decide.decision.outcome import Decision, Relaxation
 from cordon_scanner.decide.decision.records import DecisionError, Instants
 from cordon_scanner.decide.decision.table import CompiledPolicy
+from cordon_scanner.decide.decision.v2 import DecisionV2
 from cordon_scanner.decide.points import PointRuntime
 from cordon_scanner.rules.feed_gaps import FeedGaps
 
@@ -92,16 +96,21 @@ class LocalRuntime:
         store: LocalStore | None = None,
         names: NamePolicy | None = None,
         signer: Ed25519Signer | None = None,
+        decision_format: str | None = None,
     ) -> None:
         baseline.verify()
         self._store = store
         self._signer = signer
+        #: `v1` or `v2` (`DecisionEnvelope.WRITES` when not said): how a decision is signed and uploaded.
+        self._format = decision_format or DecisionEnvelope.WRITES
         self._names = names
         self._root, self._delegation, self._tenant = root_public, delegation, tenant
         self._baseline = baseline
         self._held: dict[str, Any] | None = None
         self._policy: CompiledPolicy | None = None
         self._loosenings: tuple[Granted, ...] = ()
+        self._delivered: frozenset[str] | None = None
+        self._canary: dict[str, frozenset[str]] | None = None
 
     @property
     def loosening_log(self) -> tuple[str, ...]:
@@ -246,15 +255,39 @@ class LocalRuntime:
             return False
         return FeedSerials.queue(self._store, FeedGaps.feed(), clock)
 
+    def note_scan(self, decision: Decision, evidence: EvidenceSet, clock: datetime) -> None:
+        """Count a scan this runtime decided: for the circuit breaker (which delivered rules blocked it) and, where this install
+        enforces a pack as a canary member, for that pack's report. What is in force is read once for the runtime's life."""
+        if self._store is None:
+            return
+        if self._delivered is None:
+            self._delivered, self._canary = (
+                FeedGaps.delivered_rule_ids(),
+                FeedGaps.canary_in_force(),
+            )
+        blocked = {finding.rule_id for finding in evidence.findings} if decision.blocked else set()
+        RuleBreaker(self._store).record(clock, blocked & self._delivered)
+        CanaryCounts(self._store).record(clock, self._canary or {}, blocked)
+
     def drain(
-        self, send: Callable[[Pending], None], feed_send: Callable[[Pending], None] | None = None
+        self,
+        send: Callable[[Pending], None],
+        feed_send: Callable[[Pending], None] | None = None,
+        canary_send: Callable[[Pending], None] | None = None,
+        clock: datetime | None = None,
     ) -> Drained:
-        """Send the uploads queued while offline, oldest first, stopping at the first that fails (see `LocalStore.drain`). The outbox holds decisions and feed-serial sightings; sightings go to `feed_send` when given (`FeedSerials.send` for the device endpoint), else to `send` with the rest."""
+        """Send the uploads queued while offline, oldest first, stopping at the first that fails (see `LocalStore.drain`). The
+        outbox holds decisions, feed-serial sightings and canary reports; sightings go to `feed_send` and canary reports to
+        `canary_send` when given (`FeedSerials.send` and `CanaryCounts.send` for the device endpoints), else to `send` with the
+        rest. With `canary_send`, the counts waiting are turned into reports first (at `clock`, by default now)."""
         if self._store is None:
             raise BundleError("no local store: nothing is queued")
-        if feed_send is None:
+        if canary_send is not None:
+            CanaryCounts(self._store).report(clock or datetime.now(UTC))
+        senders = {FEED_KIND: feed_send, CANARY_KIND: canary_send}
+        if not any(senders.values()):
             return self._store.drain(send)
-        return self._store.drain(lambda item: (feed_send if item.kind == FEED_KIND else send)(item))
+        return self._store.drain(lambda item: (senders.get(item.kind) or send)(item))
 
     def ask(
         self,
@@ -333,6 +366,8 @@ class LocalRuntime:
             if kept is not None:
                 return Answer(Decision.from_json(kept), "kept")
         decision = PointRuntime.ask(point, artifact, asked, policy, clock, **arguments)
+        if store is not None:
+            self.note_scan(decision, asked, clock)
         if store is None or key is None:
             return Answer(decision, "decided")
         stands_in = self._remembered(artifact, policy, arguments, decision, clock)
@@ -454,10 +489,23 @@ class LocalRuntime:
             "decision": decision.to_json(),
             "feed": FeedGaps.feed(),
         }
-        if self._signer is not None and artifact.digest is not None:
+        signed = self._signer is not None and artifact.digest is not None
+        if signed:
             document["signed"] = DecisionEnvelope.sign(
-                decision, self._signer, subject_id=artifact.subject_id, digest=artifact.digest
+                decision,
+                self._signer,  # type: ignore[arg-type]
+                subject_id=artifact.subject_id,
+                digest=artifact.digest,  # type: ignore[arg-type]
+                format=self._format,
             )
+        if self._format == "v2":
+            # no unsigned copy in the old shape, which carries sentences: the signed record is the decision, and an unsigned
+            # one is written in the same codes-and-parameters shape
+            document["decision_format"] = "v2"
+            if signed:
+                del document["decision"]
+            else:
+                document["decision"] = DecisionV2.predicate(decision)
         return ArtifactDigests.canonical_json(document)
 
     def _intel_age(self, clock: datetime) -> int | None:

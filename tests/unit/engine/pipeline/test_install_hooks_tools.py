@@ -12,10 +12,14 @@ from pathlib import Path
 import pytest
 
 from cordon_scanner import Scanner
+from cordon_scanner.decide.verdict import MODEL_PATH, PYPI_MODEL_PATH, VerdictModel
+from cordon_scanner.detect.supply.manifests.declared_install_shapes import DeclaredInstallShapes
 from cordon_scanner.foundation.config.settings import Config
 from cordon_scanner.foundation.models import Severity
 
 RULE = "SUSPECT.INSTALL.SCRIPT.001"
+#: The three declared-package shapes the rule reports under their own ids (`DeclaredInstallShapes`).
+RULES = (RULE, *DeclaredInstallShapes.ALL)
 
 
 class HookKit:
@@ -37,7 +41,7 @@ class HookKit:
         target = tmp_path / "p-1.0.0.tgz"
         target.write_bytes(buffer.getvalue())
         result = Scanner(Config.default().with_overrides(use_cache=False)).scan(target)
-        return [f for f in result.findings if f.rule_id == RULE]
+        return [f for f in result.findings if f.rule_id in RULES]
 
 
 class TestBuildStepsAreNotBlocked:
@@ -120,11 +124,17 @@ STILL_BLOCKS = [
 ]
 """Hook shapes the rule grades HIGH; `TestWhatStillBlocks` asserts the rule's grade and the user's."""
 
-HELD_BY_THE_VERDICT = {0, 8, 9}
-"""Cases the package verdict holds as a warning on this minimal fixture (measured 2 Nov, verdict on): a
-declared, non-established dependency's command, and a pinned install beside a declared dependency (at
-another version, or with an undeclared package too; the undeclared pin alone, 7, blocks). Marked strict, so a change that lifts it fails here
-and the mark comes off (cordon-47: tests assert what the user sees)."""
+
+class TestTheVerdictKeepsTheDeclaredShapes:
+    """The three declared-package shapes were never in the verdict's training rows, so a rule the model has not
+    seen would be lowered as if untrained. They are kept: a block stands whatever the package's score says. Safety
+    evidence: on 8,056 benign npm units, DECLARED_COMMAND fired on 4 (0 at HIGH or above), PIN_DRIFT and PIN_EXTRA on 0."""
+
+    @pytest.mark.parametrize("path", [MODEL_PATH, PYPI_MODEL_PATH], ids=["default", "pypi"])
+    def test_every_declared_shape_is_kept_by_the_verdict_models(self, path: Path) -> None:
+        model = VerdictModel.load(path)
+        assert model is not None
+        assert set(DeclaredInstallShapes.ALL) <= set(model["keep"])
 
 
 class TestWhatStillBlocks:
@@ -139,20 +149,7 @@ class TestWhatStillBlocks:
         found = HookKit.findings(tmp_path, scripts, deps)
         assert any(f.severity >= Severity.HIGH for f in found)
 
-    @pytest.mark.parametrize(
-        ("scripts", "deps"),
-        [
-            pytest.param(
-                *case,
-                marks=pytest.mark.xfail(
-                    strict=True, reason="held as a warning by the package verdict"
-                )
-                if index in HELD_BY_THE_VERDICT
-                else (),
-            )
-            for index, case in enumerate(STILL_BLOCKS)
-        ],
-    )
+    @pytest.mark.parametrize(("scripts", "deps"), STILL_BLOCKS)
     def test_blocks_as_the_user_sees_it(
         self, tmp_path: Path, scripts: dict, deps: dict | None
     ) -> None:

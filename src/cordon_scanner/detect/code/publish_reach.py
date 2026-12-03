@@ -10,7 +10,7 @@ six labelled spam siblings adjudicated clause (c), no consumer payload). Outside
 package -- a source tree, an installed `node_modules` -- nothing is lowered: entry points are not
 known there.
 
-One exception, by the owner's decision (1 Nov, release item 57; notes/57-self-propagating-publish.md):
+One exception (notes/57-self-propagating-publish.md):
 a script that rewrites its own package's identity and republishes it in a loop is registry
 self-propagation, and it blocks although only a person runs it. Keyed on what the file does, read from
 its own tokens, never on its name: a write to its own package.json, a rename of its package (release

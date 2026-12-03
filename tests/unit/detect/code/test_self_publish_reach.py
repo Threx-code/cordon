@@ -89,7 +89,7 @@ class TestAPublishingScriptThatRuns:
 
 
 class TestASelfRenamingPublishLoop:
-    """Item 57, the owner's exception (notes/57-self-propagating-publish.md): a script that renames its own
+    """Item 57 (notes/57-self-propagating-publish.md): a script that renames its own
     package and republishes in a loop blocks, though only a person runs it. Keyed on
     what the file does. Inert: the loop runs zero times, the publish is a dry run to a registry that
     does not resolve, and the new name is a constant."""
@@ -240,7 +240,7 @@ class TestASelfRenamingPublishLoop:
     def test_in_a_repository_scan_a_fixture_holding_the_loop_keeps_its_ceiling(
         self, tmp_path: Path
     ) -> None:
-        # The owner's decision is about a published package; a repository's test fixture is not one.
+        # The exception is about a published package; a repository's test fixture is not one.
         body = (
             "for (let i = 0; i < 0; i++) {\n  data.name = 'example-renamed';\n"
             + self.WRITE

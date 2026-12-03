@@ -31,7 +31,7 @@ from typing import ClassVar
 import pytest
 
 from support import ROOT as REPO
-from support import requires_workflows
+from support import Probes, requires_workflows
 
 ROOT = REPO
 RELEASE = ROOT / ".github" / "workflows" / "release.yml"
@@ -54,7 +54,7 @@ class TestTheSdistCanVerifyItself:
 
     MANIFEST = REPO / "MANIFEST.in"
 
-    @pytest.mark.skipif(not MANIFEST.exists(), reason="MANIFEST.in is not in the sdist")
+    @Probes.checkout_file(MANIFEST)
     def test_every_directory_the_suite_reads_is_shipped_or_guarded(self) -> None:
         manifest = self.MANIFEST.read_text(encoding="utf-8")
         # Directories outside the package that tests reach into. Each must

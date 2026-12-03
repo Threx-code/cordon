@@ -11,8 +11,8 @@
 [![Python](https://img.shields.io/pypi/pyversions/cordon-scanner)](https://pypi.org/project/cordon-scanner/)
 [![Runtime dependencies](https://img.shields.io/badge/runtime%20dependencies-0-brightgreen)](https://github.com/Threx-code/cordon/blob/v0.7.0/pyproject.toml)
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue)](https://github.com/Threx-code/cordon/blob/v0.7.0/LICENSE)
-[![Coverage matrix](https://img.shields.io/badge/rules-1%2C843-informational)](https://github.com/Threx-code/cordon/blob/v0.7.0/docs/05-COVERAGE-MATRIX.md)
-[![Ecosystems](https://img.shields.io/badge/ecosystems-28-informational)](https://github.com/Threx-code/cordon/blob/v0.7.0/docs/07-ECOSYSTEMS.md)
+[![Coverage matrix](https://img.shields.io/badge/rules-1%2C936-informational)](https://github.com/Threx-code/cordon/blob/v0.7.0/docs/05-COVERAGE-MATRIX.md)
+[![Ecosystems](https://img.shields.io/badge/ecosystems-29-informational)](https://github.com/Threx-code/cordon/blob/v0.7.0/docs/07-ECOSYSTEMS.md)
 
 Attackers stopped breaking in and started being installed: a typosquatted package, a release
 pushed with a stolen token, a workflow that prints its secrets, an MCP server that tells your
@@ -28,7 +28,7 @@ pipx install cordon-scanner
 cordon-scanner scan .
 ```
 
-<img src="https://raw.githubusercontent.com/Threx-code/cordon/v0.7.0/docs/assets/terminal.svg" alt="cordon-scanner in a terminal: its home screen, then a repository scanned (nine findings fail the build), an npm package fetched and verified (clean), and a container image (414 findings across its OS packages)" width="100%">
+<img src="https://raw.githubusercontent.com/Threx-code/cordon/v0.7.0/docs/assets/terminal.svg" alt="cordon-scanner in a terminal: its home screen, then a repository scanned (findings fail the build), an npm package fetched and verified (clean), and a container image (its OS packages checked)" width="100%">
 
 <sub>A recording of the scanner itself, not a mock-up: `scripts/build/record_terminal.sh` records
 it (the first command with `FORCE_COLOR=1`, so the pipe keeps its colour) and
@@ -49,7 +49,7 @@ own test corpus.</sub>
 Every rule that ships, by threat domain:
 [docs/05-COVERAGE-MATRIX.md](https://github.com/Threx-code/cordon/blob/v0.7.0/docs/05-COVERAGE-MATRIX.md).
 
-### Twenty-eight ecosystems
+### Twenty-nine ecosystems
 
 <!-- marks:packages -->
 <table>
@@ -66,6 +66,8 @@ Every rule that ships, by threat domain:
 </table>
 <!-- /marks -->
 
+VS Code extensions are the twenty-ninth: Cordon reads `.vscode/extensions.json`, `*.code-workspace`,
+dev-container and Gitpod files, and `extension.vsixmanifest`.
 The file-by-file list, and which checks each ecosystem gets:
 [docs/07-ECOSYSTEMS.md](https://github.com/Threx-code/cordon/blob/v0.7.0/docs/07-ECOSYSTEMS.md).
 
@@ -102,15 +104,43 @@ for. Each measurement, the method behind it and what it is not:
 
 ## How it works
 
-1. **Target**: a repository, an archive, a package before you install it, a container image, or git history.
-2. **Identify**: its languages, ecosystems, manifests and lockfiles.
-3. **Detect**: 1,491 rules, code reading, binary analysis and the AI-agent chain.
-4. **Decide**: score, policy and baseline settle what fails the build.
-5. **Report**: text, JSON, SARIF, JUnit, GitHub annotations, SBOM.
+```
+  +---------------------------- your machine or CI runner ----------------------------+
+  |                                                                                   |
+  |  TARGET                          IDENTIFY                                         |
+  |  folder, file, archive,   -----> languages, ecosystems,                           |
+  |  package, image,   (read as      manifests, lockfiles                             |
+  |  git history        bytes,              |                                         |
+  |                     never run)          | units to read                           |
+  |                                         v                                         |
+  |  DETECT: 1,936 rules + code readers + bundled intel (advisories, malware lists)   |
+  |                                         |                                         |
+  |                                         | findings                                |
+  |                                         v                                         |
+  |  DECIDE: score + policy + baseline + suppressions                                 |
+  |                  |                      |                       |                 |
+  |            nothing meets         something meets          scan degraded and      |
+  |            the failure policy     the failure policy        --fail-on-incomplete  |
+  |                  v                      v                       v                 |
+  |              exit 0                  exit 1                  exit 4               |
+  |         (exit 2: scanner error; exit 3: configuration error)                      |
+  |                                         |                                         |
+  |  REPORT <-------------------------------+                                         |
+  |  --format text|json|sarif|junit|markdown|github|codeclimate|vex|facts|statement   |
+  |  (`cordon-scanner sbom` writes the SBOM)                                          |
+  +--------------------+--------------------------------------------------------------+
+                       ^
+                       | default: a request to OSV for what changed since the intel was
+                       | built, naming no package.  --offline: no request at all.
+                  +----+-----+
+                  |   OSV    |
+                  +----------+
+```
 
 Cordon never executes the code it scans, and sends nothing about your code anywhere unless you ask.
-By default it asks OSV which advisories changed since its intel was built, naming no package;
-`--offline` makes no request at all.
+By default it asks OSV which advisories changed since its intel was built, naming no package (a
+build that pins a feed root key also pulls Cordon's signed intel feed, the same way). `--offline`
+makes no request at all. `--online` adds registry checks (npm and PyPI only).
 
 ## Install
 
@@ -120,8 +150,9 @@ docker run --rm -v "$PWD:/scan" ghcr.io/threx-code/cordon:<version>
 ```
 
 Python 3.11 to 3.15 on Linux, macOS and Windows, with zero third-party runtime dependencies. The
-image and the Action are distroless, non-root, signed with `cosign` and carry SLSA provenance; pin
-them by digest, not by tag.
+image is distroless and non-root, signed with `cosign` and carries SLSA provenance; pin it by
+digest, not by tag. The Action installs a hash-pinned wheel and refuses an artefact that does not
+match the pin.
 
 ## Into your pipeline
 
@@ -154,7 +185,10 @@ org-wide policy: [docs/09-INTEGRATIONS.md](https://github.com/Threx-code/cordon/
 [Architecture](https://github.com/Threx-code/cordon/blob/v0.7.0/docs/01-ARCHITECTURE.md) ·
 [Threat model](https://github.com/Threx-code/cordon/blob/v0.7.0/docs/02-THREAT-MODEL.md) ·
 [Interfaces and SDK](https://github.com/Threx-code/cordon/blob/v0.7.0/docs/03-INTERFACES.md) ·
+[Operations](https://github.com/Threx-code/cordon/blob/v0.7.0/docs/04-OPERATIONS.md) ·
 [Coverage matrix](https://github.com/Threx-code/cordon/blob/v0.7.0/docs/05-COVERAGE-MATRIX.md) ·
+[Sandbox](https://github.com/Threx-code/cordon/blob/v0.7.0/docs/06-SANDBOX.md) ·
+[Integrations](https://github.com/Threx-code/cordon/blob/v0.7.0/docs/09-INTEGRATIONS.md) ·
 [Ecosystems](https://github.com/Threx-code/cordon/blob/v0.7.0/docs/07-ECOSYSTEMS.md) ·
 [Accuracy](https://github.com/Threx-code/cordon/blob/v0.7.0/docs/08-ACCURACY.md) ·
 [Changelog](https://github.com/Threx-code/cordon/blob/v0.7.0/CHANGELOG.md) ·

@@ -290,6 +290,27 @@ class GitRepository:
             )
         return found
 
+    @staticmethod
+    def recorded_modes(folder: Path) -> dict[str, str]:
+        """`path relative to the folder -> 755 or 644` from git's index, for a folder inside a git working tree; empty when
+        it is not one or git cannot say.
+
+        git records `100755` for an executable file and `100644` otherwise: the same two values as the execute bit gives
+        on a POSIX file system, so a checkout on Windows and one on Linux give the same digest."""
+        try:
+            listing = GitRepository(folder).run(
+                ["ls-files", "--stage", "-z", "--", "."], check=False
+            )
+        except Exception:  # noqa: BLE001  # S2: no record is the 644 of an archive entry with no execute bit
+            return {}
+        modes: dict[str, str] = {}
+        for entry in filter(None, listing.split("\0")):
+            meta, _, path = entry.partition("\t")
+            fields = meta.split()
+            if len(fields) == 3 and path:
+                modes[path] = "755" if fields[0] == "100755" else "644"
+        return modes
+
     def run(self, args: list[str], *, check: bool = True, harden: bool = True) -> str:
         """Run one git command safely.
 
@@ -589,7 +610,7 @@ class GitRepository:
         self._close_batch()
         self._batch_failed = False
 
-    def __del__(self) -> None:  # pragma: no cover - interpreter teardown
+    def __del__(self) -> None:  # pragma: no cover - runs only at interpreter teardown
         with contextlib.suppress(Exception):
             self._close_batch()
 
@@ -717,7 +738,6 @@ class GitIndexSource:
         about whether a staged file exists.
         """
         root = root.resolve()
-        seen: set[str] = set()
         # Paths are relative to the repository root; the walker yields paths
         # relative to the scan target. Rebasing is what makes `scan sub
         # --staged` work at all -- without it the intersection was empty and a
@@ -728,9 +748,8 @@ class GitIndexSource:
             if prefix and not path.startswith(prefix):
                 continue
             relative = path[len(prefix) :] if prefix else path
-            if not relative or relative in seen:
+            if not relative:
                 continue
-            seen.add(relative)
             if walker.is_excluded(relative):
                 continue
             real = root / relative

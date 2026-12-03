@@ -248,6 +248,13 @@ class AstCall:
     lets an `ast` rule stay that precise while seeing through an aliased
     import, which the regex cannot."""
 
+    argument_calls: tuple[tuple[str, ...], ...] = ()
+    """Per positional argument, the resolved dotted names of the calls nested inside it, in order.
+
+    An argument that is itself a call folds to `""` (it is no constant), so a pattern cannot see what it
+    is; this names the calls inside it, resolved through imports and aliases like the callee is. Empty for
+    a provider that does not resolve nested calls."""
+
     @property
     def argument_text(self) -> str:
         """Every resolved argument as one string, for a pattern to run over."""
@@ -570,11 +577,9 @@ class PythonFacts:
             if isinstance(node, ast.Assign):
                 value: ast.AST | None = node.value
                 targets = [t.id for t in node.targets if isinstance(t, ast.Name)]
-            elif isinstance(node, ast.AnnAssign | ast.AugAssign):
+            else:  # `PythonSyntax.of` gives only the three kinds asked for
                 value = node.value
                 targets = [node.target.id] if isinstance(node.target, ast.Name) else []
-            else:
-                continue
 
             if value is None:
                 continue
@@ -696,8 +701,7 @@ class PythonFacts:
     def _joined(cls, node: ast.Call) -> str | None:
         """`sep.join(...)` over constant pieces, or over character codes spelled as a list or map:
         the string it builds, or None when a piece is not constant."""
-        if not isinstance(node.func, ast.Attribute):  # the caller's test, restated for the type
-            return None
+        assert isinstance(node.func, ast.Attribute)  # noqa: S101 - the caller tested it; restated for the type
         separator = PythonFacts.constant(node.func.value)
         elements = node.args[0]
         if (

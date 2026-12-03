@@ -267,12 +267,9 @@ class Lexer:
                 return Token("string", "".join(out), start, pos + 1, newline)
             if c in "\n\r":  # unterminated on its line: what it held is not code
                 break
-            if c == "\\":
-                value, pos = self._escape(pos + 1)
-                out.append(value)
-                continue
-            out.append(c)
-            pos += 1
+            assert c == "\\"  # noqa: S101 - the plain run stops only at the quote, a line end or a backslash
+            value, pos = self._escape(pos + 1)
+            out.append(value)
         self.pos = pos
         return Token("error", text[start:pos], start, pos, newline)
 

@@ -257,7 +257,7 @@ sources = ["src/cordon_scanner/_native/anchors.c"]
 
 [tool.cordon-build.package-data]
 "cordon_scanner" = ["py.typed"]
-"cordon_sandbox" = ["py.typed"]
+"cordon_sandbox" = ["py.typed", "locks/*.txt", "guest/*"]
 "cordon_scanner.rules.builtin" = ["*.yaml", "derivations-*.json", "mcp-techniques-*.json"]
 # The built-in rule pack (`--rule-file builtin`, detect/binary/rule_files.py) and the records of where
 # its rules came from and how they measured. Missing from the wheel before 2026-10-20: an install
@@ -301,6 +301,8 @@ sources = ["src/cordon_scanner/_native/anchors.c"]
 target-version = "py311"
 line-length = 100
 src = ["src", "tests"]
+# Real files taken from registries and repositories, kept byte for byte (each folder has a CAPTURES.md): not this project's code.
+extend-exclude = ["tests/**/*_captures"]
 
 [tool.ruff.lint]
 select = [
@@ -386,7 +388,7 @@ addopts = [
     # CI job that selects it explicitly, and a command-line `-m` overrides this
     # one because pytest takes the last such option.
     "-m",
-    "not perf and not fuzz and not network",
+    "not perf and not fuzz and not network and not training and not sandbox_real",
     "--strict-markers",
     "--strict-config",
     "--tb=short",
@@ -403,6 +405,9 @@ markers = [
     "perf: performance budget assertions",
     "network: checks bundled data against a live upstream; deselected by default",
     "fuzz: property tests over arbitrary bytes; deselected by default",
+    "native_matcher: runs only on the native anchor matcher; the pure-matcher jobs deselect it",
+    "training: needs the training libraries (lightgbm); deselected by default, run by the bench job that installs them",
+    "sandbox_real: real detonation-step runs needing Docker and the network; deselected by default, run by the sandbox-real workflow",
     "conformance(ecosystem, *clauses): proves support-contract clauses (tests/conformance/test_contract.py)",
 ]
 

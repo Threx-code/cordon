@@ -1,10 +1,9 @@
 """The certificate paths on two real signed files, held to both references: GitHub CLI 2.102.0's
 Windows installer (a version 4 compound file with an Authenticode signature, its metadata signed too, and
 a Microsoft timestamp) and its notarised macOS arm64 binary (a code signature with three certificates).
-The files are too large to keep here; their dumps by `yara -D` (YARA 4.5.8) and `yr dump` (YARA-X
-1.21.0) are recorded with their SHA-256 in tests/unit/data/rule_reference/signed, and the files are read
-from the directory CORDON_SIGNED_FIXTURES names (the Docker volume cordon-signed-fixtures, mounted read
-only). Without it these tests are skipped, and say why.
+Their dumps by `yara -D` (YARA 4.5.8) and `yr dump` (YARA-X 1.21.0) are recorded with their SHA-256 in
+tests/unit/data/rule_reference/signed. Both files are MIT-licensed (Copyright 2019 GitHub Inc.) and are kept in
+`files/` beside the dumps, so these tests always run; a missing file fails.
 
 One named divergence from YARA-X, on the installer: its file digest is not the signed content (see
 modules.formats.msi), so YARA-X's `file_digest` differs from the signed `digest` and its `verified` is
@@ -14,8 +13,6 @@ from __future__ import annotations
 
 import hashlib
 import json
-import os
-from pathlib import Path
 from typing import Any
 
 import pytest
@@ -26,11 +23,16 @@ from cordon_scanner.detect.binary.modules.formats.macho import Macho
 from cordon_scanner.detect.binary.modules.formats.macho_tables import MachoTables
 from cordon_scanner.detect.binary.modules.formats.msi import Msi
 from cordon_scanner.detect.binary.modules.formats.olecf import Olecf
-from support import ROOT
+from support import ROOT, Probes
 
 DIR = ROOT / "tests" / "unit" / "data" / "rule_reference" / "signed"
 YARA: dict[str, Any] = json.loads((DIR / "reference-4.5.8.json").read_text(encoding="utf-8"))
 YARA_X: dict[str, Any] = json.loads((DIR / "reference-x-1.21.0.json").read_text(encoding="utf-8"))
+#: The files are kept beside the dumps in a checkout; an sdist does not ship binaries, and skips these tests.
+pytestmark = [
+    Probes.checkout_file(DIR / "files" / name)
+    for name in ("gh_2.102.0_windows_386.msi", "gh-macos-arm64")
+]
 READERS = {
     "macho": (Macho.SCHEMA, Macho.data),
     "msi": (Msi.SCHEMA, Msi.data),
@@ -41,15 +43,10 @@ READERS = {
 class Fixture:
     @staticmethod
     def read(name: str) -> bytes:
-        """The file, held to its recorded SHA-256; the test is skipped, with the reason, without it."""
-        root = os.environ.get("CORDON_SIGNED_FIXTURES")
-        if not root:
-            pytest.skip(
-                "CORDON_SIGNED_FIXTURES is not set: the signed files live in a Docker volume"
-            )
-        path = Path(root) / name
+        """The committed file, held to its recorded SHA-256."""
+        path = DIR / "files" / name
         if not path.is_file():
-            pytest.skip(f"{name} is not in {root}")
+            pytest.fail(f"{name} is a committed fixture and is missing from {path.parent}")
         data = path.read_bytes()
         assert hashlib.sha256(data).hexdigest() == YARA_X[name]["sha256"]
         return data

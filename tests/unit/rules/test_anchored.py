@@ -177,3 +177,81 @@ class TestLineMonotone:
         data = b"crontab " * 50_000 + b"\n" + b"x >> " * 20_000 + b"\ncrontab -\n>> .bashrc\n"
         assert AnchoredSearch._starts(plan.anchors, data, None) is None
         AnchorKit.both(pattern, data)
+
+
+class TestShapesAtTheEdges:
+    @pytest.mark.parametrize(
+        ("pattern", "data", "flags"),
+        [
+            (rb"(?>abc)def", b"xx abcdef abcxdef abcdef", 0),
+            (rb">>[^\n]*(?:[ \t]*\n)?[ \t]*\.bashrc", b">> a  \n .bashrc\n>> b .bashrc", 0),
+            (rb">>[^\n]*(?>\s*\n)?\s*\.bashrc", b">> a\n .bashrc >> b .bashrc", 0),
+            (rb">>[^\n]*(?:x\n)?\.bashrc", b">> ax\n.bashrc", 0),
+            (rb">>[^\n]*\.BASHRC", b">> a .bashrc\n>> b .BashRC", re.IGNORECASE),
+            (rb"ab(?:cab)*", b"abcabcab abcab", 0),
+            (rb">>(?:\s*\n)?[^\n]*\.bashrc", b">>  \n x .bashrc\n>> y .bashrc", 0),
+            (rb">>(\s*\n)?[^\n]*\.bashrc", b">>  \n x .bashrc\n>> y .bashrc", 0),
+            (rb">>(x\n)?[^\n]*\.bashrc", b">>x\n.bashrc >> .bashrc", 0),
+            (rb">>([ab]*\n)?[^\n]*\.bashrc", b">>ab\n.bashrc >> .bashrc", 0),
+            (rb">>(?:x\n)?[^\n]*\.bashrc", b">>x\n.bashrc >> .bashrc", 0),
+            (rb">>(?:[ab]*\n)?[^\n]*\.bashrc", b">>ab\n.bashrc >> .bashrc", 0),
+        ],
+    )
+    def test_same_matches_as_finditer(self, pattern: bytes, data: bytes, flags: int) -> None:
+        AnchorKit.both(pattern, data, flags)
+        AnchorKit.both(pattern, data * 3, flags)
+
+    def test_a_folded_line_search_lowers_the_data_itself(self) -> None:
+        compiled = re.compile(rb">>[^\n]*\.BASHRC", re.IGNORECASE)
+        plan = AnchoredSearch.plan(compiled)
+        data = b">> a .bashrc\n>> b .BashRC"
+        got = [m.span() for m in AnchoredSearch.matches(compiled, plan, data, None)]
+        assert got == [m.span() for m in compiled.finditer(data)]
+
+    def test_a_pattern_the_parser_gives_up_on_has_no_plan(self, monkeypatch) -> None:
+        from cordon_scanner.rules import anchored
+
+        def gives_up(*args: object) -> None:
+            raise RecursionError
+
+        compiled = re.compile(rb"abc")
+        monkeypatch.setattr(anchored.sre_parse, "parse", gives_up)
+        assert AnchoredSearch.plan(compiled) is None
+
+
+class TestPlansThatDoNotCompile:
+    def test_a_plan_whose_parts_do_not_compile_is_no_plan(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from cordon_scanner.rules import anchored
+
+        def refused(*args, **kwargs):
+            raise re.error("refused")
+
+        anchored_pattern = re.compile(rb"(?:\bfetch\s*\()|(?:\$\(\w+)")
+        line_pattern = re.compile(rb"(?:^curl .*$)|(?:\bfetch\s*\()", re.M)
+        with monkeypatch.context() as patch:
+            patch.setattr(anchored.AnchoredSearch, "_together", staticmethod(refused))
+            assert AnchoredSearch.plan(anchored_pattern) is None
+        with monkeypatch.context() as patch:
+            patch.setattr(anchored.sre_compile, "compile", refused)
+            AnchoredSearch.plan(line_pattern)
+
+    def test_an_anchor_inside_a_match_already_made_is_passed_over(self) -> None:
+        pattern = re.compile(rb"(?:aa)|(?:\bzz)")
+        plan = AnchoredSearch.plan(pattern)
+        data = b"aaaaa zz"
+        got = [m.span() for m in AnchoredSearch.matches(pattern, plan, data, data.lower())]
+        assert got == [m.span() for m in pattern.finditer(data)]
+
+    def test_an_alternative_that_does_not_compile_alone_is_not_line_wise(self, monkeypatch) -> None:
+        from cordon_scanner.rules import anchored
+
+        parsed = anchored.sre_parse.parse(rb"key[^\n]*=")
+        assert AnchoredSearch._monotone(parsed, 0, 0) is not None
+
+        def refused(*args, **kwargs):
+            raise re.error("refused")
+
+        monkeypatch.setattr(anchored.sre_compile, "compile", refused)
+        assert AnchoredSearch._monotone(parsed, 0, 0) is None

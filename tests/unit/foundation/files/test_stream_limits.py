@@ -1,4 +1,4 @@
-"""What a scan reads of an oversized file in windows: per member and per scan (the owner's rule: never read
+"""What a scan reads of an oversized file in windows: per member and per scan (never read
 only part of a file), each a Limits field with a hard maximum in code that configuration cannot pass."""
 
 from __future__ import annotations

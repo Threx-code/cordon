@@ -54,7 +54,7 @@ CODE = (
     ".vbs",
     ".go",
     ".rs",
-    # Every ecosystem's source, so no language's code is counted as "no code" (2026-10-19).
+    # Every ecosystem's source, so no language's code is counted as "no code".
     ".java",
     ".kt",
     ".kts",

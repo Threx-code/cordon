@@ -1,9 +1,9 @@
 # Architecture
 
 **Product:** Cordon
-**Module and CLI:** `cordon`
+**Package and CLI:** `cordon_scanner`, `cordon-scanner` (the runtime-analysis component is `cordon_sandbox`, `cordon-sandbox`; see `06-SANDBOX.md`)
 **Licence:** Apache-2.0 (open core)
-**Implementation:** Python 3.11+, standard library only in the core
+**Implementation:** Python 3.11+, standard library only (no dependencies, no extras)
 
 ---
 
@@ -11,47 +11,62 @@
 
 Cordon is built as **ports and adapters** (hexagonal architecture) around an immutable domain model.
 
-- The **domain** (`foundation/models.py`) depends on nothing. It defines findings,
-  rules, dependencies, repositories and results, and imports no other Cordon
-  module.
+```
+  outer                                                                    LAYERS in
+   ^   +----------------------------------------------------------------+  test_package_layout.py
+   |   | cli  report  mcp  cloud  judge  model  notify      (5)         |
+   |   |   user-facing front ends; __main__ is above them   (6)         |
+   |   +--------------------------------+-------------------------------+
+   |                                    | calls Scanner.scan(target)
+   |   +--------------------------------v-------------------------------+
+   |   | engine                                         (4)             |
+   |   |   phases; reaches adapters only through each layer's           |
+   |   |   `base` (protocols) and `registry`                            |
+   |   +--------------------------------+-------------------------------+
+   |   +--------------------------------v-------------------------------+
+   |   | decide                                         (3)             |
+   |   |   verdict, intent, points, policy, VEX, decisions              |
+   |   +--------------------------------+-------------------------------+
+   |   +--------------------------------v-------------------------------+
+   |   | adapters (2): detect  ecosystems  intel  images  sources  rules|
+   |   +--------------------------------+-------------------------------+
+   |   +--------------------------------v-------------------------------+
+   |   | analysis                                       (1)             |
+   |   |   reading code: facts, never verdicts                          |
+   |   +--------------------------------+-------------------------------+
+   |   +--------------------------------v-------------------------------+
+   |   | foundation  contracts  _native  version        (0)             |
+   |   |   shared types; imports nothing above it                       |
+   v   +----------------------------------------------------------------+
+  inner         an import may point only at the same layer or an inner one
+```
+
+- The **domain** (`foundation/models.py`) defines findings, rules, dependencies,
+  repositories and results. It imports only other `foundation` modules.
 - The **application core** (`engine/engine.py`) orchestrates phases. It depends on
-  the domain and on a set of `Protocol` definitions, never on a concrete
-  detector, reporter, ecosystem or source.
-- The **adapters** (`detect/`, `report/`, `ecosystems/`, `sources/`, `intel/`)
-  implement those protocols and are discovered at runtime through entry points.
-
-The dependency rule is one-directional: a layer imports only the layers inside it.
-
-```
-          cli  report  mcp  cloud                 outermost: user-facing
-                    │
-                  engine                          running a scan
-                    │
-                  decide                          package-level decisions
-                    │
-       detect ── ecosystems ── intel ── images ── sources
-                    │
-                 analysis                         reading code: facts, never verdicts
-                    │
-                foundation                        shared types; imports nothing above
-```
+  the domain and on `Protocol` definitions, never on a concrete detector,
+  reporter, ecosystem or source.
+- The **adapters** implement those protocols. Detectors, reporters and
+  notification channels are discovered at runtime through entry points
+  (`cordon_scanner.detectors`, `.reporters`, `.notifiers`); the other adapter
+  layers are reached through their `registry` module.
 
 Every module's place, and every unit test's (`tests/unit/<place>/`), is listed in
 `tests/unit/package_layout.json`; `tests/unit/repository/test_package_layout.py` keeps the table
 complete and holds the arrangement to its limits: imports point inward, the engine reaches the
-adapters only through the registry and the protocols, modules and classes stay within 1,000 lines,
-functions within 90, directories within 20 modules. What does not follow a rule yet is listed
-there with its size and may only shrink; when the lists are empty the rules hold with no exceptions.
+adapters (`detect`, `report`, `ecosystems`, `sources`, `intel`) only through the registry and the
+protocols, modules and classes stay within 1,000 lines, functions within 90, directories within 20
+modules.
 
 This is not architectural decoration. It buys four specific properties the
 product requires:
 
 | Property | How the style delivers it |
 |---|---|
-| **Extensibility without forking** | A new ecosystem, detector or reporter is a class implementing a protocol, registered by entry point. The engine never learns its name. |
+| **Extensibility without forking** | A new detector, reporter or notification channel is a class implementing a protocol, registered by entry point; a new ecosystem is a class in `ecosystems/`. The engine never learns its name. |
 | **Horizontal scalability** | Detectors are pure functions over immutable inputs with no shared state, so they run unchanged in a thread, a worker process, or a distributed queue. Scaling out is a deployment decision, not a rewrite. |
 | **Testability** | Every phase can be driven with a hand-built domain object. Detectors are tested without a filesystem; reporters without a scan. |
-| **Auditability** | Detection content lives in signed, versioned data, separate from engine code, so a security team can review rules without reading Python. |
+| **Auditability** | Detection content lives in versioned data, separate from engine code, so a security team can review rules without reading Python. |
 
 ### 1.1 Patterns used, and why
 
@@ -74,8 +89,9 @@ Decisions, not preferences. Every later section is downstream of them.
 
 ### C1. The core has zero third-party runtime dependencies
 
-`cordon_scanner.foundation`, `cordon_scanner.analysis`, `cordon_scanner.detect`, `cordon_scanner.decide`, `cordon_scanner.engine`, `cordon_scanner.report`, `cordon_scanner.rules` and `cordon_scanner.cli`
-import nothing outside the standard library on a base install. Provenance is
+Every module of `cordon_scanner` and `cordon_sandbox`, and the build and release
+scripts, import only the standard library (`tests/unit/repository/test_no_third_party.py`),
+and `pyproject.toml` declares no dependencies and no extras. Provenance is
 verified by the project's own code (`intel/provenance`): a dependency's Sigstore
 attestation -- the Fulcio certificate and its certificate-transparency timestamp,
 the Rekor inclusion proof and signed checkpoint, the DSSE signature over the
@@ -83,11 +99,7 @@ pinned digest, and the signer-to-repository identity -- and a Helm chart's or an
 Ansible collection's OpenPGP signatures, against the keys the operator gives with
 `--keyring`. Keyless signing of uploaded results is the project's own too
 (`cloud/keyless`), and so is the JavaScript and TypeScript parser behind the
-`kind: ast` rules (`analysis/javascript/front`). Cordon declares no extras: the
-`[ast-js]`, `[attest]` and `[cloud]` extras do not exist any more, removed when the
-parser, the verification and the signing they carried became Cordon's own code. `[ast]` and `[intel]` were both named here before either existed; `[ast]`
-shipped as two packages nothing imported, and `[intel]` was never declared at
-all -- which is why the extras that do exist are pinned by a test.
+`kind: ast` rules (`analysis/javascript/front`).
 
 A security tool installs into a privileged position on every developer machine
 and CI runner in an organisation, and its dependencies appear in the SBOM of
@@ -98,11 +110,12 @@ makes air-gapped installation a single wheel with nothing to vendor.
 ### C2. Nothing about the scanned code leaves the machine unless explicitly enabled
 
 A scan never sends the code, its file contents or its dependency names anywhere
-by default. The one default request is a pull of Cordon's signed intel feed --
-static files, the same for everyone, so it reveals nothing about what is scanned
--- and `--offline` / `CORDON_OFFLINE=1` removes even that. Checks that name a
-package to a third party (registries, OSV, Amazon's ALAS, an MCP server's
-package) need `--online`. Advisory data also ships as a local database, so a scan
+by default. The one default request is OSV's list of the advisories changed since the
+intel was built (`intel/advisories/osv_delta.py`), plus, in a build that pins a feed
+root key, a pull of Cordon's signed intel feed. Neither names a package: both are the
+same for everyone, so they reveal nothing about what is scanned, and `--offline` /
+`CORDON_OFFLINE=1` removes both. Checks that name a package to a third party (registries, OSV records for a
+named package, Amazon's ALAS, an MCP server's package) need `--online`. Advisory data also ships as a local database, so a scan
 with no network at all is still a full scan.
 
 There is one network operation and it is not part of scanning: fetching a
@@ -122,7 +135,7 @@ Precedence is fixed, and the org layer acts as a ceiling rather than a default:
 
 ```
 CLI flags  >  organisation policy  >  repository cordon.yaml  >  built-in defaults
-                     ^ ceiling: the repo layer is clamped to what policy permits
+                     ^ ceiling: a repo setting that breaks it is refused (exit 3), never silently clamped
 ```
 
 An attacker who can commit to a repository can commit a configuration file. If
@@ -153,10 +166,10 @@ to a cold run.
 
 ### C6. Anything that produces or suppresses a finding is Python
 
-Other languages appear in exactly three slots, none of which contains detection
-logic: optional prebuilt AST grammars, an optional native matcher accelerator
-whose pure-Python fallback must produce byte-identical output, and packaging
-shims (Action YAML, Dockerfile, hook shell).
+Other languages appear in exactly two kinds of slot: an optional C extension
+(`_native/anchors.c`, the anchor matcher of the YARA-compatible rule engine, section 8.5) whose
+pure-Python twin must produce byte-identical output, and packaging shims (the
+Action, the Dockerfile, hook shell). Neither decides what is a finding.
 
 ### C7. Findings never leak what they found
 
@@ -169,28 +182,34 @@ prints the secret. Reports travel further than the repository does.
 ## 3. System overview
 
 ```
-                          ┌────────────────────────────────────────┐
-                          │              Consumers                 │
-                          │  CLI  ·  SDK  ·  GitHub Action  ·  CI  │
-                          │  pre-commit hook  ·  service (later)   │
-                          └──────────────────┬─────────────────────┘
-                                             │  Scanner.scan(target) -> ScanResult
-┌────────────────────────────────────────────▼───────────────────────────────────┐
-│                            APPLICATION CORE (pure)                             │
-│                                                                                │
-│   Source ─► Inventory ─► Plan ─► Execute ─► Correlate ─► Judge ─► Report       │
-│    (§5)       (§9)       (§6)     (§6)        (§7)       (§8)      (doc 03)    │
-│                                                                                │
-│   depends only on: domain model + protocols                                    │
-└───────┬──────────────┬──────────────┬───────────────┬──────────────┬──────────┘
-        │              │              │               │              │
-   ┌────▼────┐   ┌─────▼─────┐  ┌─────▼─────┐   ┌─────▼─────┐  ┌────▼─────┐
-   │ Sources │   │ Detectors │  │ Ecosystems│   │   Intel   │  │Reporters │
-   │ adapters│   │  adapters │  │  adapters │   │  adapters │  │ adapters │
-   └─────────┘   └───────────┘  └───────────┘   └───────────┘  └──────────┘
+  CONSUMERS    cordon-scanner CLI | SDK (cordon_scanner.Scanner) | MCP server | cloud agent
+                                    |
+                                    | Scanner.scan(target) --> ScanResult
+                                    v
+  +------------------------------------------------------------------------------------+
+  | APPLICATION CORE   engine/engine.py   (protocols only, never a concrete adapter)   |
+  |                                                                                    |
+  |  Source --> Inventory --> Plan --> Execute --> Correlate --> Judge --> Report      |
+  +--+-----------+-----------+-----------+------------+-------------+------------+----+
+     |           |           |           |            |             |            |
+     | files     | manifests | units     | findings   | verdicts,   | model      | bytes
+     | + bytes   | lockfiles |           |            | policy gate | review     | of one
+     v           v           v           v            v             v            v format
+  +---------+ +-----------+ +-----------+ +--------+ +-----------+ +---------+ +----------+
+  | sources | | ecosystems| | detect    | | intel  | | decide    | | judge   | | report   |
+  | base    | | parse     | | Detector  | | feed + | | points,   | | model   | | Reporter |
+  | registry| | manifests | | protocol, | | bundled| | policy,   | | provid- | | protocol |
+  |         | | and locks | | pure over | | data,  | | VEX       | | ers     | | text,    |
+  |         | |           | | one unit  | | offline| |           | |         | | json,    |
+  |         | |           | |           | | first  | |           | |         | | sarif .. |
+  +---------+ +-----------+ +-----------+ +--------+ +-----------+ +---------+ +----------+
 
-   Cross-cutting: Limits · Cache · Audit · Redaction · Rule registry
+  Cross-cutting: Limits (foundation/limits.py), cache (engine/cache.py), audit log
+  (engine/audit.py), redaction (foundation/text/redact.py), rule packs (rules/).
 ```
+
+Phases are those named in the `engine/engine.py` docstring; `engine/pipeline/` holds the code of
+each (`units`, `facts`, `detection`, `stages`, `graph`, `hooks`, `history`, `results`, ...).
 
 ### 3.1 Package layout
 
@@ -202,7 +221,10 @@ engine imports an adapter layer through nothing else.
 src/cordon_scanner/
   __init__.py             Public SDK surface. Everything else is internal.
   version.py              Engine, rule-pack and schema versions
+  __main__.py             `python -m cordon_scanner`
 
+  _native/                The optional C extension (anchors.c), section 8.5
+  contracts/              The published record shapes: schemas, reason codes, digests, catalogue
   foundation/             The domain: shared types and utilities; imports nothing above it
     models.py results.py rule_model.py capabilities.py
                           Findings, rules, dependencies, repositories, results
@@ -214,19 +236,19 @@ src/cordon_scanner/
     files/                Walking, globs, atomic writes, spill, windows over large files, seals
     formats/ text/        Hardened readers (restricted YAML, XML, JSONC); comments, prose, redaction
   analysis/               Reading code: facts, never verdicts
-    javascript/ python/ go/ dotnet/ jvm/ nix/ formats/ shared/
+    javascript/ python/ go/ dotnet/ jvm/ nix/ formats/ gates/ shared/
   detect/                 Detectors: base.py (the contract), catalogue.py, registry.py, then
     code/ agents/ supply/ binary/ infra/ secrets/ source/
   ecosystems/             Package-ecosystem adapters: base.py, registry.py, packages/, infra/
   intel/                  Knowledge from outside the scanned content, offline-first: registry.py,
     advisories/ malware/ registries/ provenance/ store/
   images/                 Container images: layers, OS packages, distribution advisories
-  sources/                Where a scan's files come from: base.py, registry.py, archive, git, package
+  sources/                Where a scan's files come from: base, registry, archive, git, package
   rules/                  Rule loading, validation, compilation; the built-in packs
-  decide/                 Package-level decisions: verdict, intent, scoring, policy, VEX
+  decide/                 Package-level decisions: verdict, intent, points, policy, VEX
   engine/                 Running a scan
     engine.py             Phase orchestration
-    pipeline/             The phases: units, facts, detection, stages, graph, hooks, history, results
+    pipeline/             The phases: units, facts, detection, stages, graph, hooks, results
     registry.py           Plugin discovery and registration (entry points)
     parallel.py cache.py audit.py guard.py incoming.py
                           The worker pool, the incremental cache, the audit log, the guard
@@ -261,9 +283,17 @@ Detailed in `foundation/models.py`. The load-bearing decisions:
 
 ### 4.1 Five categories
 
-`MALICIOUS`, `SUSPICIOUS`, `VULNERABLE`, `POLICY`, `OPERATIONAL`.
+```
+  Category (foundation/models.py)    what the finding claims
+  ---------------------------------  ----------------------------------------------
+  MALICIOUS    "malicious"           evidence of intent to harm
+  SUSPICIOUS   "suspicious"          a capability with no legitimate reason here
+  VULNERABLE   "vulnerable"          a known weakness in something depended upon
+  POLICY       "policy"              an organisational rule, not a security property
+  OPERATIONAL  "operational"         the scan itself was degraded
+```
 
-The first four are the prompt's required distinction. The fifth exists because a
+The first four separate problems with different owners and urgencies. The fifth exists because a
 scan that timed out, or skipped files it could not read, is neither clean nor
 compromised. Without a category for it, a degraded scan has two options and both
 are wrong: report success, which is a false negative that looks like a pass, or
@@ -283,10 +313,12 @@ invariant rather than a review-time opinion.
 ### 4.3 Fingerprints exclude position
 
 ```
-fingerprint = sha256(rule_id ‖ path ‖ enclosing_symbol ‖ normalised_match)[:16]
+fingerprint = sha256(rule_id NUL package-or-path NUL enclosing_symbol NUL normalised_match)[:16]
 ```
 
-Four features depend on this: deduplication, baselines, suppression matching, and
+`normalised_match` is the evidence snippet with whitespace runs collapsed (or the match hash when
+there is no snippet); for `SECRET.*` rules it is empty, so a fingerprint never depends on the
+secret. A renamed rule keeps the fingerprints it had. Four features depend on this: deduplication, baselines, suppression matching, and
 SARIF `partialFingerprints`.
 
 Line numbers are deliberately excluded. Including position is the common mistake
@@ -298,33 +330,42 @@ dismiss the tool in bulk.
 
 ## 5. Sources
 
-A `Source` yields artefacts. The engine knows nothing else about targets.
-
-```python
-class Source(Protocol):
-    name: str
-    def probe(self, target: str) -> bool: ...
-    def open(self, target: str, limits: Limits) -> Iterator[Artifact]: ...
-    def metadata(self) -> SourceMetadata: ...
+```
+  scan TARGET
+      |
+      +-- directory ---------------> WorkingTreeSource   files as they are on disk
+      |                                 |  --tracked / --git-diff REF narrow which files:
+      |                                 |  GitPathSource
+      +-- --staged ----------------> GitIndexSource      blobs from the git index
+      +-- clone / pull ------------> GitTreeSource       one commit's tree from git's objects,
+      |                                                  scanned before anything is checked out
+      +-- archive file ------------> ArchiveReader       members read in memory, never unpacked
+      |                                                  to disk (sources/archive.py)
+      `-- pkg:TYPE/NAME@VERSION ---> PackageTarget       registry artefact, digest-checked,
+                                       needs --online      then read by the same ArchiveReader
+                         |
+                         v  FileSource protocol (sources/base.py)
+              entries(root, walker) -> WalkEntry      which files
+              load(entry, limits)   -> FileContent    their bytes (or Skipped, with a reason)
+              parallel_safe, yields_the_whole_walk    may workers re-read from disk?
 ```
 
-| Source | Target | Notes |
-|---|---|---|
-| `DirectorySource` | a path | Ignore rules applied during the walk; symlinks not followed out of root |
-| `FileSource` | one file | Single-artefact scan |
-| `ArchiveSource` | `zip tar tar.gz tgz whl jar nupkg gem crate apk` | Hardened extraction, section 10 |
-| `WorkingTreeSource` | a directory | the default; files as they are on disk |
-| `GitIndexSource` | a repository | `--staged` reads blobs from the git index, not the working tree |
-| `GitPathSource` | a repository | `--tracked` and `--git-diff REF` narrow which files are examined |
-| `PackageSource` | `pkg:npm/name@version` | Designed, not implemented. Would need the network controls in T12 |
-| `StdinSource` | `-` | Editor integrations |
+The engine knows only the `FileSource` protocol (`id`, `entries`, `load`, `parallel_safe`,
+`yields_the_whole_walk`). Archive suffixes read: `.zip .whl .jar .war .ear .nupkg .vsix .aar .apk
+.egg .tar .tar.gz .tgz .tar.bz2 .tbz2 .tar.xz .txz .crate .gem .conda .tar.zst .tzst` (the
+`ARCHIVE_SUFFIXES` table in `sources/archive.py`); the same layer also reads RAR and 7-Zip.
 
 **Staged scanning reads the git index, not the working tree.** This is a source
 concern rather than a flag threaded through detectors, and it matters: a scanner
 that reads from disk in staged mode can be defeated by staging a poisoned file
 and restoring the clean version on disk, because the poisoned blob is what gets
-committed while the clean one is what gets scanned. `GitSource` materialises the
-staged blobs and scans those.
+committed while the clean one is what gets scanned. `GitIndexSource` reads the
+staged blobs and scans those. For the same reason a git-backed source is never
+`parallel_safe`: a worker that re-read by path would scan the working tree.
+
+Narrowing applies only to file analysis. Inventory, dependency and manifest checks
+always run against the whole tree, because a malicious transitive dependency
+appears in no diff.
 
 ---
 
@@ -337,7 +378,7 @@ class Detector(Protocol):
     id: str
     version: str
     categories: frozenset[Category]
-    requires: DetectorRequirements       # content? ast? deps? repo? network?
+    requires: DetectorRequirements   # content, ast, dependencies, repository, network, condemned
 
     def applicable(self, ctx: ScanContext) -> bool:
         """Cheap check against the inventory. Performs no file reads."""
@@ -347,57 +388,52 @@ class Detector(Protocol):
         worker process."""
 ```
 
-Purity is enforced rather than requested. Detectors run in workers with no
-network module imported and no writable path outside a scratch directory, and the
-engine asserts that returned findings are located within the unit that was
-passed. This is what makes distributed execution a deployment choice rather than
-an engine change.
+The engine asserts that returned findings are located within the unit that was
+passed, and a detector that declares `requires.network` is skipped when the scan
+is offline. This is what makes distributed execution a deployment choice rather
+than an engine change.
 
-A `Unit` is whatever the detector declared it needs: one file, one manifest, the
-resolved dependency graph, or the repository inventory. The engine batches units
-per detector, so a detector that needs cross-file correlation sees the whole set,
-and one that does not sees them one at a time.
+A unit is a `FileUnit`, a `GraphUnit` (the resolved dependency graph) or a
+`RepositoryUnit` (`detect/base.py`).
 
 ### 6.2 Detectors
 
-| Detector | Layer | Responsibility |
-|---|---|---|
-| `capability` | content | Behavioural primitives and composite rules over them |
-| `obfuscation` | content | Entropy, escape runs, packer signatures, bidirectional and zero-width characters |
-| `secrets` | content | Entropy plus shape plus context, hash-only evidence |
-| `manifest` | package | Lifecycle-script allowlist, dependency source, per ecosystem |
-| `lockfile` | package | Integrity hashes present, registry origin, resolution consistency |
-| `dependency` | graph | Typosquatting, confusion, version anomaly, abandonment, advisories |
-| `advisory` | graph | Known-malicious package, version or artefact hash |
-| `ci` | config | Secret exposure, unpinned actions, dangerous trigger use |
-| `container` | config | Fetch-and-execute in builds, unpinned bases, build-arg secrets |
-| `iac` | config | Public exposure, privileged containers, host mounts |
-| `repository` | repo | Scanner self-integrity, hook tampering, dormant controls |
-| `script` | content | Shell and PowerShell: fetch-execute, persistence, reverse shells |
+Every built-in detector registers through the `cordon_scanner.detectors` entry point
+group in `pyproject.toml`, the same way a third party would, and the engine refuses to run
+if any of them cannot be loaded.
 
-All twelve register through the same entry point a third party would use.
+| Area (`detect/`) | Detector ids |
+|---|---|
+| `code` | `capability`, `obfuscation`, `pack-rules`, `code-reuse`, `code-model` |
+| `binary` | `binary`, `formats`, `clamav`, `rule-file` |
+| `supply` | `manifest`, `lockfile`, `dependency`, `advisory`, `attestation`, `provenance`, `registry`, `sbom`, `slopsquat`, `license`, `os-packages`, `package-policy`, `obfuscated-hook`, `campaign-sibling`, `recipe-digest` |
+| `agents` | `agents`, `agent-judge`, `model`, `mcp-live`, `mcp-packages` |
+| `infra` | `config` (CI, container and repository configuration), `iac` |
+| `secrets` | `secrets` |
+| `source` | `vcs` |
+
+The list is `[project.entry-points."cordon_scanner.detectors"]`; the rules each one
+reports are in `05-COVERAGE-MATRIX.md`.
 
 ### 6.3 Layered execution
 
 ```
-Layer 0  Inventory      repository shape, languages, ecosystems, hooks    (§9)
+Layer 0  Inventory      repository shape, languages, ecosystems, hooks    (section 9)
 Layer 1  Cheap content  one pass over each file's bytes
 Layer 2  Structural     parse manifests, lockfiles, CI configs, Dockerfiles
-Layer 3  Semantic       AST rules where a grammar is available (optional extra)
-Layer 4  Graph          resolved dependency graph, transitive analysis      (§10)
-Layer 5  Correlation    composite rules across layers                       (§7)
+Layer 3  Semantic       AST rules: Python (stdlib `ast`) and JavaScript/TypeScript (own parser)
+Layer 4  Graph          resolved dependency graph, transitive analysis      (section 10)
+Layer 5  Correlation    composite rules across layers                       (section 7)
 ```
 
 Layer 1 is the hot path and its design decides whether the tool is adoptable at
 all. A commit-time guard that costs noticeably more than a second gets bypassed,
 and a bypassed guard protects nothing:
 
-- All enabled regex rules compile once into a small number of **combined
-  alternation patterns**, grouped by flags, with named groups mapping matches
-  back to rule identifiers. Cost is O(bytes), not O(bytes x rules).
-- A **literal prefilter** runs first. A file containing none of the required
-  substrings skips the regex pass entirely, which in practice eliminates the
-  large majority of files.
+- Enabled regex rules compile into **combined alternation patterns**
+  (`rules/derivations.py`, `rules/anchored.py`), so a file is not matched once per rule.
+- **Literal gates** run first (`rules/anchored.py`): a branch is tried only where its
+  literal anchor occurs, so a file without the anchors skips the regex work.
 - Files are read once as `bytes` and matched as bytes; decoding happens only when
   a match needs evidence.
 - Binary files are detected by a NUL byte in the first 8 KiB and excluded from
@@ -416,11 +452,14 @@ something sensitive and send it somewhere. To run a second stage, it must decode
 a payload and execute it. Those requirements hold in every language and there are
 only a handful of them.
 
-Each language plugin supplies patterns for the same names. The six below are the
-core of it; `DECOMPRESS`, `DESERIALIZE`, `WALLET`, `DELAY`, `DYNAMIC_DISPATCH`,
-`FETCH_EXEC`, `ANTI_ANALYSIS` and `MINE` complete the set of fourteen.
+Each language's rule file supplies patterns for the same names. The table
+below shows the core ones with illustrative patterns; the full set is the
+`Capability` enum in `foundation/capabilities.py`: `DECODE`, `EXECUTE`,
+`DECOMPRESS`, `DESERIALIZE`, `SPAWN`, `CREDENTIAL`, `COLLECT`, `LATERAL`, `EXPOSE`,
+`RECONNAISSANCE`, `EGRESS`, `PERSIST`, `DYNAMIC_DISPATCH`, `FETCH_EXEC`,
+`ANTI_ANALYSIS`, `DELAY`, `WALLET`, `TARGETING`, `DESTROY`, `AGENT`, `FLOW`, `MINE`.
 
-The first four of those exist because a primitive was standing in for a different
+`DESERIALIZE`, `DECOMPRESS`, `WALLET` and `DELAY` exist because a primitive was standing in for a different
 act, and each was found the same way: a composite whose own message claimed
 something the capability could not support. `DESERIALIZE` was inside `EXECUTE`,
 which made "decode and execute" true of base64 wrapped around a pickle -- every
@@ -443,10 +482,12 @@ does instead of adding an exception.
 Composite rules are written **once**, against the names:
 
 ```
-SUSPECT.DECODE_EXEC.001    DECODE and (EXECUTE or SPAWN)              same file
-SUSPECT.EXFIL.001          CREDENTIAL and EGRESS and (EXECUTE or SPAWN)  same file
-MALWARE.EXFIL.001          CREDENTIAL and EGRESS                  in an install hook
-MALWARE.DROPPER.001        EGRESS and SPAWN                       in an install hook
+SUSPECT.DECODE_EXEC.001    DECODE and (EXECUTE or SPAWN), within 10 lines     file
+SUSPECT.EXFIL.001          CREDENTIAL and EGRESS and (EXECUTE or SPAWN)       file
+MALWARE.EXFIL.001          CREDENTIAL and EGRESS                              install hook
+MALWARE.DROPPER.001        EGRESS and SPAWN (more conditions in the file)     install hook
+
+(shapes simplified: rules/builtin/composites.yaml holds the exact conditions)
 ```
 
 **Execution context is a severity multiplier, not a separate rule.** The same
@@ -458,15 +499,18 @@ keeps the rule set small enough to audit.
 
 ### 6.5 Adding a language
 
-Adding a new language is a data change:
-
 ```
-langs/<lang>.toml             extensions, shebangs, comment and string syntax
-rules/builtin/<lang>.yaml     capability primitives and language-specific rules
-ecosystems/<eco>.py           optional: about 120 lines to parse its manifests
+  new language
+      |
+      +--> analysis/shared/languages.py    LanguageRegistry.EXTENSIONS: suffix -> language id
+      |                                    (shebangs and content sniffing live there too)
+      +--> rules/builtin/capabilities-<name>.yaml   capability primitives for that language
+      `--> ecosystems/packages/<eco>.py     only if it has manifests; one class per ecosystem,
+                                            registered in ecosystems/registry.py
 ```
 
-No core file changes. This is the test the architecture must keep passing.
+Language identification and capability rules are data. No detector or engine
+file changes. This is the test the architecture must keep passing.
 
 ---
 
@@ -526,9 +570,12 @@ matches nothing, the scan exits successfully, and no signal anywhere indicates a
 problem. The gate looks green precisely because the check is broken.
 
 Rules are therefore authored as YAML, versioned independently of the engine,
-signed as a pack, and required to carry executable self-tests.
+content-hashed (and, when delivered through the signed feed, signed), and required to carry
+executable self-tests.
 
 ### 8.2 Pack format
+
+An abridged rule, in the shape of `rules/builtin/composites.yaml` (the loader is `rules/loader.py`):
 
 ```yaml
 pack:
@@ -569,10 +616,11 @@ rules:
         - "const decoded = atob(userAvatar); img.src = decoded;"
 ```
 
-`tests` is mandatory: a pack with a rule lacking a positive and a negative case
-fails to load. `provenance` is mandatory for `category: malicious`, and
-`kind: incident` marks a rule as protected so it cannot be removed or weakened
-without an explicit review trailer.
+`tests` is mandatory: the loader refuses a rule without them. `provenance` is
+mandatory for `category: malicious`, with a kind of `incident`, `research`,
+`advisory`, `community` or `synthetic`; incident-derived rules are protected
+against silent removal. A rule may not declare `confidence: high` if it has a recorded non-zero
+baseline against the benign corpus; the loader refuses the pack.
 
 ### 8.3 Match kinds
 
@@ -599,18 +647,18 @@ finds (constraint C6), only more slowly.
 
 ```
   rule file + file bytes
-          │
-          ▼
-  ┌──────────────────────┐  native?   ┌─────────────────────────────┬──────────────────────────┐
-  │ anchoring.automaton  │ ─────────► │ C (_anchors)                │ Python twin              │
-  └──────────────────────┘            ├─────────────────────────────┼──────────────────────────┤
-          │                           │ Automaton.present/positions │ NeedleSet, bytes.find    │
-          │                           │ check_text                  │ TextCheck.at             │
-          │                           │ text_hits  (TextFind)       │ scan._Hunt, text parts   │
-          │                           │ hex_hits   (HexFind)        │ scan._Hunt + Lanes       │
-          │                           └─────────────────────────────┴──────────────────────────┘
-          ▼
-  matches (start, length) ── identical either way, held by the properties below
+          |
+          v
+  +----------------------+  native?  +--------------------------------+---------------------------+
+  | anchoring.automaton  |---------->| C (_anchors)                   | Python twin               |
+  +----------------------+           +--------------------------------+---------------------------+
+          |                          | Automaton.present / .positions | NeedleSet, bytes.find     |
+          |                          | check_text                     | TextCheck.at              |
+          |                          | text_hits                      | scan._Hunt, text parts    |
+          |                          | hex_hits                       | scan._Hunt + Lanes        |
+          |                          +--------------------------------+---------------------------+
+          v
+  matches (start, length) -- identical either way, held by the properties below
 ```
 
 - **What runs in C.** Which anchors occur, and where (an Aho-Corasick automaton, case-folded or not).
@@ -626,10 +674,12 @@ finds (constraint C6), only more slowly.
 - **Bounds.** The time allowed for a match is read inside the C loops as the hunt reads it (the
   first event and every 4,096th), and every argument the extension takes is bounded on entry
   (ValueError or TypeError, never a read outside the data).
-- **Proof that the twins agree.** Hypothesis properties, each run at 100,000 cases before a merge:
-  `test_native_anchors` (the automaton and `check_text`), `test_text_find`, `test_hex_find`. The
-  libFuzzer harness `scripts/native/fuzz_anchors.c` runs every call under ASan and UBSan against
-  naive checks of its own (`make fuzz-native`). The full suite also runs with `CORDON_NO_NATIVE=1`.
+- **Proof that the twins agree.** Hypothesis properties in
+  `tests/unit/detect/binary/rule_engine/`: `test_native_anchors` (the automaton and `check_text`),
+  `test_text_find`, `test_hex_find`. They run 500 cases by default and 100,000 for the recorded
+  proof (`CORDON_TEXTFIND_EXAMPLES` and its siblings). The libFuzzer harness
+  `scripts/native/fuzz_anchors.c` runs every call under ASan and UBSan against naive checks of its
+  own (`make fuzz-native`, needs clang).
 
 ### 8.4 Suppression
 
@@ -660,24 +710,23 @@ in the output rather than disappearing from it.
 
 ## 9. Repository and project detection
 
-Layer 0 produces an `Inventory`, which is what makes scanner selection automatic.
+Layer 0 produces a `Repository` (`foundation/results.py`), which is what makes detector selection automatic.
 
 ```
-Repository
-   ├─ VCS            git, shallow, default branch, submodules
-   ├─ Languages      extension, shebang and content sniff, byte-weighted
-   ├─ Ecosystems     manifests and lockfiles, with confidence
-   ├─ Frameworks     detected from manifest dependencies and layout
-   ├─ Build systems  make, gradle, bazel, cargo, msbuild
-   ├─ CI systems     workflow directories and pipeline files
-   ├─ Containers     Dockerfiles, compose files
-   ├─ IaC            terraform, kubernetes, helm, cloudformation
-   ├─ Install hooks  every path that executes during install or build
-   └─ Projects       a monorepo is N projects, each with its own ecosystem
+  files + manifests --> engine/inventory.py --> Repository
+                                                 |
+     is_git, revision, remote, branch -----------+
+     languages        LanguageStat (by bytes) ---+
+     ecosystems       ids found                  |
+     ci_systems, build_systems, containers, iac -+
+     hooks            every install or build hook+--> scoring: install_time (+15)
+     file_count, total_bytes                     |
+     projects         one Project per root: -----+--> detectors scoped per project
+                      path, ecosystem, manifests,
+                      lockfiles, languages, framework, name
 ```
 
-Every conclusion carries its evidence, so `cordon-scanner inventory` explains itself and
-a wrong inference can be debugged rather than guessed at.
+`cordon-scanner inventory` prints it.
 
 **Monorepos are modelled as N projects.** Detectors are selected and scoped per
 project, so Python rules never run against a TypeScript subtree. Without this, a
@@ -700,24 +749,30 @@ class Ecosystem(Protocol):
     purl_type: str
     manifest_globs: tuple[str, ...]
     lockfile_globs: tuple[str, ...]
+    registry_hosts: frozenset[str]
 
-    def parse_manifest(self, a: Artifact) -> Manifest: ...
-    def parse_lockfile(self, a: Artifact) -> LockGraph: ...
-    def lifecycle_hooks(self, m: Manifest) -> tuple[Hook, ...]: ...
+    def parse_manifest(self, content: FileContent) -> Manifest: ...
+    def parse_lockfile(self, content: FileContent) -> LockGraph: ...
     def normalize_name(self, name: str) -> str: ...
-    def registry_hosts(self) -> frozenset[str]: ...
+    def to_dependencies(
+        self, graph: LockGraph, *, project: str | None = None
+    ) -> tuple[Dependency, ...]: ...
+    def is_registry_host(self, url: str | None) -> bool: ...
+    def qualifiers(self, platform: tuple[str, ...]) -> str: ...
+    def not_run_at_install(self, path: str, text: str) -> list[tuple[int, int]]: ...
 ```
+
+(`ecosystems/base.py`; shown without the docstrings.)
 
 `normalize_name` matters more than it appears. Name equivalence rules differ per
 ecosystem -- separator folding, case handling, group-and-artifact composition,
 case-encoded module paths -- and typosquat detection is meaningless without them.
 Getting this wrong is where most tools generate their false positives.
 
-Shipped: npm, pypi, maven, gradle, cargo, gomod, nuget, composer, rubygems,
-cocoapods, pub, swift, hex, cran, conan, conda and bazel. Each is 100-250 lines
-and touches no core file. `docs/07-ECOSYSTEMS.md` is generated from the registry
-and lists, per ecosystem, the files read and the checks that reach it -- which is
-the list to read rather than this sentence, because that one cannot go stale.
+Each ecosystem is a class under `ecosystems/` and touches no core file.
+`docs/07-ECOSYSTEMS.md` is generated from the registry and lists, per ecosystem,
+the files read and the checks that reach it -- the list to read rather than any
+sentence here, because that one cannot go stale.
 
 ### 10.2 Graph construction
 
@@ -731,30 +786,32 @@ will be installed is not knowable in advance.
 
 ### 10.3 Analyses
 
-| Analysis | Method | Category |
-|---|---|---|
-| Known malicious | Package URL or artefact hash against the local intel database | `MALICIOUS` / `CONFIRMED` |
-| Known vulnerable | Range matching against the bundled advisory database | `VULNERABLE` |
-| Typosquat | Edit distance, keyboard adjacency, and popularity of the target, all three required after name normalisation | `SUSPICIOUS` |
-| Dependency confusion | An internal-scope name resolvable from a public registry, or a public name resolved from a private host | `SUSPICIOUS` |
-| Non-registry source | Resolution from a git URL, archive URL or local path, which bypasses lockfile integrity and advisory matching in one move | `POLICY` / `SUSPICIOUS` |
-| Missing integrity | Lockfile entry carrying no hash | `POLICY` |
-| Version anomaly | A jump beyond one major, a version outside the declared range, a pre-release in a production lockfile | `SUSPICIOUS` |
-| Stale security pin | A version pin written to satisfy an advisory that the pinned range no longer satisfies | `POLICY` / `HIGH` |
-| Dormant control | A security setting placed in a file its tool does not read, or expressed in the wrong unit | `POLICY` / `HIGH` |
-| Abandonment | Release age and archived status from local metadata | `POLICY` |
-| Unexpected change | Lockfile diff against a baseline: new transitive packages, or a changed integrity hash for an unchanged version | `SUSPICIOUS` |
+```
+  lockfile + manifests --> dependency graph --+--> intel (bundled, offline)   known malicious / vulnerable
+                                              +--> names                      typosquat, confusion, unvetted
+                                              +--> where it resolves from     source, host, mutable ref
+                                              +--> lockfile entries           integrity
+                                              `--> release facts (--online)   yanked, deprecated, abandoned
+```
 
-The last two are worth calling out because almost nothing ships them.
+| Analysis | What it reads | Rules (`05-COVERAGE-MATRIX.md`) | Category |
+|---|---|---|---|
+| Known malicious | The dependency's package URL or artefact hash against the local intel database | `MALWARE.DEPENDENCY.KNOWN.001` | `MALICIOUS` |
+| Malicious by its own content | A declared dependency's archive, scanned from a `--dependency-store` or fetched with `--online` | `MALWARE.DEPENDENCY.PAYLOAD.001` | `MALICIOUS` |
+| Known vulnerable | Range matching against the bundled advisory database | `VULNERABLE.DEPENDENCY.KNOWN.001`, `.EXPLOITED.001` | `VULNERABLE` |
+| Typosquat | A name one edit from a popular package that is not itself a known package | `SUSPECT.DEPENDENCY.TYPOSQUAT.001` | `SUSPICIOUS` |
+| Invented names | A name that is a documented AI hallucination, is new and unknown, or does not exist on its registry | `SUSPECT.DEPENDENCY.HALLUCINATED.001`, `.UNVETTED.001`, `.UNREGISTERED.001` | `SUSPICIOUS` |
+| Dependency confusion | An internal name resolved from a public registry, a private index merged with a public one, a local name shared with a known-malicious one | `SUSPECT.DEPENDENCY.CONFUSION.001`, `.SOURCE_PRIORITY.001`, `.LOCAL_SHADOW.001` | `SUSPICIOUS` |
+| Non-registry source | Resolution from a git URL, a URL, a plain-HTTP source or an unknown host, which bypasses lockfile integrity and advisory matching | `POLICY.DEPENDENCY.SOURCE.001`, `SUSPECT.DEPENDENCY.SOURCE.001`, `.UNKNOWN_HOST.001`, `.REMOTE_TARBALL.001`, `POLICY.DEPENDENCY.MUTABLE_REF.001`, `.CLEARTEXT_SOURCE.001` | `POLICY` / `SUSPICIOUS` |
+| Integrity | A dependency or lockfile entry with no hash, a value that is not a hash, or one version locked with two different hashes | `POLICY.DEPENDENCY.INTEGRITY.001`, `POLICY.LOCKFILE.INTEGRITY.001`, `SUSPECT.LOCKFILE.INTEGRITY_MALFORMED.001`, `.INTEGRITY_CONFLICT.001` | `POLICY` / `SUSPICIOUS` |
+| A pin that should not be held | A version its publisher withdrew or deprecated (for a security reason or not), one far behind the current release, or npm's security placeholder | `SUSPECT.DEPENDENCY.YANKED.001`, `.DEPRECATED_SECURITY.001`, `POLICY.DEPENDENCY.DEPRECATED.001`, `.DOWNGRADE.001`, `.SECURITY_PLACEHOLDER.001` | `POLICY` / `SUSPICIOUS` |
+| Abandonment | No release in five years, or abandoned by its maintainer | `POLICY.DEPENDENCY.UNMAINTAINED.001`, `.ABANDONED.001` | `POLICY` |
 
-A **stale security pin** is a pin added to force a patched version that has since
-fallen behind the advisory it was written for. It reads as protective in review
-while holding a vulnerable version in place, which makes it worse than no pin at
-all, and no advisory scanner detects it because the pin looks deliberate.
-
-A **changed integrity hash for an unchanged version** means the registry content
-was replaced under a name that had already been reviewed. It is only detectable
-because baselines are first-class.
+The integrity conflict is the one worth calling out: one version locked with two different hashes
+means the content behind a name that was already reviewed has been replaced. What a release adds
+against the one before it (a new install hook, a new capability, a dependency published days ago)
+is the `review` command and `--compare-with` (`SUSPECT.RELEASE.NEW_YOUNG_DEPENDENCY.001` is one
+of its rules).
 
 ---
 
@@ -766,8 +823,9 @@ Full treatment in `02-THREAT-MODEL.md`. The architectural hooks:
 - Reaching a limit produces an `OPERATIONAL` finding, never a silent skip, and
   `ScanResult.complete` records whether the scan was whole.
 - `sources/archive.py` is the only code that expands an archive into files a scan
-  reads. It enforces an incremental compression-ratio ceiling, rejects absolute and
-  traversing paths, refuses links, and caps entry count and nesting depth. Format
+  reads. It enforces an incremental compression-ratio ceiling (`Limits.max_archive_ratio`),
+  rejects absolute and traversing paths, refuses links, and caps entry count
+  (`max_archive_entries`) and nesting depth (`max_archive_depth`). Format
   readers that open their own container in memory (Office documents, APKs, VBA
   projects, model pickles, Helm charts, a JAR's manifest) each read a bounded
   number of members, each to a byte limit.
@@ -780,20 +838,32 @@ Full treatment in `02-THREAT-MODEL.md`. The architectural hooks:
 
 ## 12. Extension points
 
+```
+  third-party package ---- entry point group ----> loaded by engine/registry.py
+                                                          |
+     cordon_scanner.detectors   Detector      ----+       |  only when allow_plugins is on
+     cordon_scanner.reporters   Reporter      ----+-------+  (operator config or policy;
+     cordon_scanner.notifiers   Channel       ----+       |   a scanned repository's cordon.yaml
+                                                          |   cannot turn it on)
+                                                          v
+                                          a built-in's name cannot be taken: the entry is
+                                          recorded as shadowed, the built-in still loads
+```
+
 | Extension | Mechanism | Core change |
 |---|---|---|
-| New rule | YAML in a pack | none |
-| New language | `langs/*.toml` plus a rule pack | none |
-| New ecosystem | `Ecosystem` implementation | none |
+| New rule | YAML in a pack (`rules/builtin/`) | none |
+| New language | an entry in `analysis/shared/languages.py` plus a rule file | none |
+| New ecosystem | an `Ecosystem` class in `ecosystems/`, registered in `ecosystems/registry.py` | none to the engine |
 | New detector | `Detector` implementation, entry point `cordon_scanner.detectors` | none |
 | New reporter | `Reporter` implementation, entry point `cordon_scanner.reporters` | none |
-| New source | `Source` implementation, entry point `cordon_scanner.sources` | none |
 | New notification channel | `Channel` implementation, entry point `cordon_scanner.notifiers` | none |
-| New intel feed | `IntelProvider` implementation | none |
-| Organisation policy | YAML | none |
+| Language-model backend | entry point `cordon_scanner.model_providers` (`--judge`) | none |
+| Command-line front end | entry point `cordon_scanner.commands` (`cordon-scanner mcp`) | none |
+| Organisation policy | YAML (`--policy`) | none |
 
-Third-party plugins are discovered through entry points and are **disabled by
-default**, requiring `--allow-plugins` or an explicit policy allowlist. A scanner
-that silently loads executable plugins from its environment has the same shape as
-the attacks it detects. Plugins are never loaded from the scanned repository
-(C3, C4).
+Third-party plugins are **disabled by default**: `allow_plugins` is `false`, and a
+scanned repository's own configuration cannot turn it on (the setting is withheld
+from it and reported at HIGH). A scanner that silently loads executable plugins from its
+environment has the same shape as the attacks it detects. Plugins are never
+loaded from the scanned repository (C3, C4).

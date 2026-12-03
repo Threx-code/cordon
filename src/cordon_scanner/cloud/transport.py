@@ -13,13 +13,12 @@ from typing import Any, Final, Protocol
 from cordon_scanner.cloud import CloudError
 from cordon_scanner.foundation.network.downloads import Download
 from cordon_scanner.foundation.network.failures import NetworkFailure
-from cordon_scanner.foundation.network.redirects import NoRedirects
-from cordon_scanner.version import __version__
+from cordon_scanner.foundation.network.redirects import NoRedirectsOpenErrors
+from cordon_scanner.version import USER_AGENT
 
 TIMEOUT_SECONDS: Final = 15.0
 
 MAX_RESPONSE_BYTES: Final = 8 << 20
-USER_AGENT: Final = f"cordon-scanner/{__version__}"
 
 
 @dataclass(frozen=True)
@@ -42,13 +41,16 @@ class CloudTransport:
         method: str, url: str, *, body: bytes | None, headers: dict[str, str]
     ) -> tuple[int, bytes]:
         request = urllib.request.Request(url, data=body, headers=headers, method=method)  # noqa: S310 - base_url() checked the scheme
-        opener = urllib.request.build_opener(NoRedirects)
+        opener = urllib.request.build_opener(NoRedirectsOpenErrors)
         try:
             with opener.open(request, timeout=TIMEOUT_SECONDS) as response:
                 return int(response.status), Download.read(response, MAX_RESPONSE_BYTES + 1)
         except urllib.error.HTTPError as exc:
-            NetworkFailure.release(exc)
-            return int(exc.code), Download.read(exc, MAX_RESPONSE_BYTES + 1)
+            # The body is read first: the cloud's own error code ("authorization_pending") is in it.
+            try:
+                return int(exc.code), Download.read(exc, MAX_RESPONSE_BYTES + 1)
+            finally:
+                NetworkFailure.release(exc)
         except (urllib.error.URLError, http.client.HTTPException, OSError, ValueError) as exc:
             host = urllib.parse.urlsplit(url).hostname
             raise CloudError(f"could not reach {host} ({NetworkFailure.reason(exc)})") from exc

@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import ast
 import io
+import os
 import re
 import sys
 from pathlib import Path
@@ -277,13 +278,15 @@ class TestEnvironment(NeutralColour):
             "Hooks", "pre-push runs cordon · pre-commit installed", "ok"
         )
 
-    @pytest.mark.skipif(sys.platform == "win32", reason="Windows has no executable bit")
     def test_a_hook_git_cannot_execute_is_not_installed(self, tmp_path: Path) -> None:
+        """Where the file system has an executable bit a hook without it is a warning; Windows has none, git runs every hook
+        there, and the file reads as executable whatever `chmod` was asked."""
         repo = HelpKit.repository(tmp_path)
         hook = repo / ".git" / "hooks" / "pre-push"
         HelpKit.hook(hook, "cordon-scanner scan .")
         hook.chmod(0o644)
-        assert HelpKit.fact(repo, "Hooks").state == "warn"
+        assert os.access(hook, os.X_OK) is (sys.platform == "win32")
+        assert HelpKit.fact(repo, "Hooks").state == ("ok" if os.access(hook, os.X_OK) else "warn")
 
     def test_a_sample_hook_is_not_installed(self, tmp_path: Path) -> None:
         repo = HelpKit.repository(tmp_path)
@@ -472,3 +475,37 @@ class TestVerifySaysItsExitCodes:
         assert "1 modified" in said
         assert "4 not verified" in said
         assert "consistent with its own RECORD" in said
+
+
+class TestHelpEdges:
+    def test_a_role_with_a_background_paints_it(self, monkeypatch) -> None:
+        monkeypatch.setitem(Palette.ROLES, "banner", ("#ffffff", "#000000", False, False))
+        painted = Palette(enabled=True, truecolor=True).paint("banner", "x")
+        assert "\033[48;2;0;0;0m" in painted
+
+    def test_the_wordmark_without_colour_is_plain_blocks(self) -> None:
+        rows = Wordmark.lines(Palette(enabled=False), "#")
+        assert rows and all(set(row) <= {"#", " "} for row in rows)
+
+    def test_a_worktrees_hooks_are_found_through_its_gitdir(self, tmp_path) -> None:
+        real = tmp_path / "real.git"
+        (real / "hooks").mkdir(parents=True)
+        work = tmp_path / "work"
+        work.mkdir()
+        (work / ".git").write_text("gitdir: ../real.git\n", encoding="utf-8")
+        assert Environment(work)._hooks_dir(work) == real.resolve() / "hooks"
+
+    def test_by_default_a_scan_asks_osv_what_changed(self, monkeypatch) -> None:
+        monkeypatch.delenv("CORDON_OFFLINE", raising=False)
+        monkeypatch.delenv("CORDON_NO_ADVISORY_REFRESH", raising=False)
+        assert Environment._mode() == (
+            "reads only · asks OSV what changed · executes nothing",
+            "text",
+        )
+
+    def test_a_parser_with_no_subcommands_has_none(self) -> None:
+        from cordon_scanner.cli.help import ColourArgumentParser
+
+        parser = ColourArgumentParser(prog="x")
+        assert parser.subcommands() == {}
+        assert parser.subparser("scan") is None

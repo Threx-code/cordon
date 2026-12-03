@@ -3,7 +3,7 @@
 > **For Cordon 0.7.0.** Using another version? Open the tutorials at its tag: `https://github.com/Threx-code/cordon/tree/v<version>/tutorials`. `cordon-scanner --help` prints the link for the version you have installed.
 
 The domains that do not fit anywhere else, and the flags that decide *what gets
-scanned in the first place*. Thirteen rules plus the licence layer.
+scanned in the first place*. Plus the licence layer.
 
 ## Choosing what to scan
 
@@ -129,7 +129,7 @@ verdicts.
 cordon-rule, Cordon's own rule engine: nothing to install, and the `math`, `hash`, `time`,
 `console`, `string`, `pe`, `elf`, `dotnet`, `macho`, `dex`, `olecf`, `msi`, `vba`, `androguard`, `cuckoo` and `magic` modules. A rule whose metadata says
 `category = "malicious"` is reported as malware; a `severity` meta sets the severity. A
-repository's own config cannot name the rules. See **[31 · Rule files](31-rule-files.md)**.
+repository's own config cannot name the rules. See **[29 · Rule files](29-rule-files.md)**.
 
 ## Licences
 

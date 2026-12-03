@@ -734,17 +734,13 @@ class VerifiedDownload:
         checks = cls._chain(check, frames, calls)
         runs = cls._chain(run, frames, calls)
         run_frames = {frame: index for index, (frame, _) in enumerate(runs)}
-        for index, (frame, position) in enumerate(checks):
+        for frame, position in checks:
             if frame not in run_frames:
                 continue
             other = runs[run_frames[frame]][1]
             if position != other:
                 return position < other
-            # One call reaches both: the order is inside it, one frame down.
-            below_check = checks[index - 1] if index else None
-            below_run = runs[run_frames[frame] - 1] if run_frames[frame] else None
-            if below_check and below_run and below_check[0] == below_run[0]:
-                return below_check[1] < below_run[1]
+            # One call reaches both: nothing here says which comes first inside it.
             return False
         return False
 

@@ -13,9 +13,13 @@ setting a variable -- the whole point of `key_dir` is that no variable moves it.
 
 from __future__ import annotations
 
+import stat
+from collections.abc import Iterator
+
 import pytest
 
 from cordon_scanner.foundation.paths import StatePaths
+from support import ROOT
 
 AMBIENT = ("CI", "CORDON_POLICY", "CORDON_CACHE_DIR", "XDG_CACHE_HOME")
 """Variables the tool reads that a developer's shell may also set.
@@ -48,6 +52,26 @@ class SharedFixtures:
         # express 4.18.2 as vulnerable and failed a VEX test the bundled data passes. Each test
         # starts from an empty cache of its own; one that wants another sets it.
         monkeypatch.setenv("CORDON_CACHE_DIR", str(tmp_path_factory.mktemp("cordon-cache")))
+        # A test never writes to the machine's own keychain (a developer's login keychain, a CI runner's): a stored
+        # credential is a file in the test's own folder, and the keychain tests drive a fake tool.
+        monkeypatch.setenv("CORDON_CREDENTIAL_STORE", "file")
+
+    #: The checkout the suite runs from.
+    _CHECKOUT = ROOT
+
+    @pytest.fixture(autouse=True)
+    def _checkout_root_kept(self) -> Iterator[None]:
+        """A test that changes the checkout root's permissions fails, named, and the permissions are put back.
+        A test that handed the working directory to code that makes paths writable before removing them left
+        the root write-only: every later test in that process, and pytest itself, could no longer enter it."""
+        before = SharedFixtures._CHECKOUT.stat().st_mode
+        yield
+        after = SharedFixtures._CHECKOUT.stat().st_mode
+        if after != before:
+            SharedFixtures._CHECKOUT.chmod(stat.S_IMODE(before))
+            pytest.fail(
+                f"this test changed the checkout root's mode from {stat.filemode(before)} to {stat.filemode(after)}"
+            )
 
     @pytest.fixture(autouse=True)
     def _bundled_reuse_index_without_its_age(self, monkeypatch) -> None:
@@ -71,6 +95,8 @@ class SharedFixtures:
         from cordon_scanner.rules.feed_floor import FeedFloor
 
         monkeypatch.setattr(FeedFloor, "REQUIRE_PACK_SIGNATURES", False)
+        # And in every process the test starts (tests/sitehooks: UnsignedTestPacks).
+        monkeypatch.setenv("CORDON_TEST_UNSIGNED_PACKS", "1")
 
     @pytest.fixture(autouse=True)
     def _fresh_advisory_database(self) -> None:
@@ -118,11 +144,26 @@ class SharedFixtures:
         monkeypatch.setenv("PYTHONPATH", _os.pathsep.join(paths))
 
     @pytest.fixture(autouse=True)
+    def _no_fork_server_kept(self) -> Iterator[None]:
+        """No fork server outlives the test that started it (`ForkServer`): the next test's workers get its own
+        environment, not this one's."""
+        yield
+        if ForkServer.running():
+            ForkServer.restart()
+
+    @pytest.fixture(autouse=True)
     def _isolated_cache_key(self, tmp_path_factory: pytest.TempPathFactory, monkeypatch) -> None:
         directory = tmp_path_factory.mktemp("cordon-key")
         # The one place the key directory is decided: the scan cache, the evidence key and every
         # other key-holder ask StatePaths, so patching it isolates them all.
         monkeypatch.setattr(StatePaths, "key_dir", staticmethod(lambda: directory))
+        # And in every process the test starts: a spawned worker checks seals with this key too (tests/sitehooks).
+        monkeypatch.setenv("CORDON_TEST_KEY_DIR", str(directory))
+        # The key read from the folder is held for the process (`EvidenceKey`): held from an earlier test, this
+        # process sealed with that test's key while a fresh worker checked with this test's, and every seal failed.
+        from cordon_scanner.foundation.evidence_key import EvidenceKey
+
+        monkeypatch.setattr(EvidenceKey, "_key", None)
 
 
 class UnixLines:
@@ -255,3 +296,114 @@ def verdict_off(monkeypatch: pytest.MonkeyPatch) -> None:
     from cordon_scanner.decide.verdict import VerdictModel
 
     monkeypatch.setattr(VerdictModel, "load", staticmethod(lambda path=None: None))
+
+
+class ForkServer:
+    """The fork server scan workers are forked from (Linux, macOS), stopped so the next scan starts a fresh one.
+
+    It is started once and keeps the environment it started with, so a fork server left by one test ran the next
+    test's workers with the first test's `CORDON_CACHE_DIR` and every other variable: isolation by environment held
+    only while no fork server outlived its test. Each test now ends by stopping one it started (`_no_fork_server_kept`)."""
+
+    @staticmethod
+    def running() -> bool:
+        try:
+            import multiprocessing.forkserver as forkserver
+        except ImportError:
+            return False
+        return getattr(forkserver._forkserver, "_forkserver_pid", None) is not None
+
+    @staticmethod
+    def restart() -> None:
+        try:
+            import multiprocessing.forkserver as forkserver
+        except ImportError:  # no fork server on this platform: every worker is spawned fresh
+            return
+        stop = getattr(forkserver._forkserver, "_stop", None)
+        if stop is not None:
+            stop()
+
+
+@pytest.fixture
+def worker_patch(monkeypatch: pytest.MonkeyPatch, tmp_path_factory: pytest.TempPathFactory):  # type: ignore[no-untyped-def]
+    """`worker_patch("module:Class.attr", call="tests_module:function", static=True)` or `worker_patch(target,
+    data=value)`: the patch in this process and in every process the test starts, workers spawned or forked alike
+    (`WorkerPatches`, tests/sitehooks/sitecustomize.py). A test that patches the scanner and then scans uses this,
+    never `monkeypatch` alone, so it runs the same on Linux, macOS and Windows."""
+    import importlib.util
+    import json
+    import os as _os
+    import sys as _sys
+
+    from support import ROOT
+
+    sitehooks = str(ROOT / "tests" / "sitehooks")
+    if sitehooks not in _sys.path:  # the fakes import by name here as they do in a worker
+        _sys.path.append(sitehooks)
+    spec = importlib.util.spec_from_file_location(
+        "cordon_test_sitehooks_patches", ROOT / "tests" / "sitehooks" / "sitecustomize.py"
+    )
+    assert spec is not None and spec.loader is not None
+    hooks = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(hooks)
+    store = tmp_path_factory.mktemp("worker-patches") / "patches.json"
+    entries: list[dict] = []
+    missing = object()
+
+    def patch(
+        target: str,
+        *,
+        call: str | None = None,
+        static: bool = False,
+        data: object = missing,
+        path: object = None,
+    ) -> None:
+        if target.startswith("run:"):
+            # Workers only: the function is called in each new process; the test makes its own change here (with
+            # monkeypatch, so it is undone), since a function called here could not be.
+            entries.append({"run": target[len("run:") :]})
+            store.write_text(json.dumps(entries), encoding="utf-8")
+            monkeypatch.setenv(hooks.WorkerPatches.VARIABLE, str(store))
+            ForkServer.restart()
+            return
+        if sum([call is not None, data is not missing, path is not None]) != 1:
+            raise TypeError("worker_patch takes one of call=, data= or path=")
+        entry: dict = {"target": target}
+        if call is not None:
+            entry.update(call=call, static=static)
+        elif path is not None:
+            entry["path"] = str(path)
+        else:
+            entry["data"] = data
+        entries.append(entry)
+        store.write_text(json.dumps(entries), encoding="utf-8")
+        holder, name = hooks.WorkerPatches.resolve(target)
+        monkeypatch.setattr(holder, name, hooks.WorkerPatches.value(entry))
+        monkeypatch.setenv(hooks.WorkerPatches.VARIABLE, str(store))
+        ForkServer.restart()
+
+    yield patch
+    # The fork server that read this test's patches is stopped before the next test, which starts its own.
+    _os.environ.pop(hooks.WorkerPatches.VARIABLE, None)
+    ForkServer.restart()
+
+
+@pytest.fixture(params=["template", "forkserver", "spawn"])
+def worker_start(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> str:
+    """The test runs once for each way a scan's workers can start: forked from the scan's template, forked from the
+    fork server, spawned fresh (Windows' only way). Where a way does not exist the scanner falls back as it does in use
+    (on Windows all three are spawn), so every variant runs everywhere; none skips."""
+    import multiprocessing
+
+    from cordon_scanner.engine.isolation.template import Template
+    from cordon_scanner.engine.parallel import ParallelScanner
+
+    if request.param != "template":
+        monkeypatch.setattr(Template, "available", staticmethod(lambda: False))
+    if request.param == "spawn":
+        monkeypatch.setattr(
+            ParallelScanner,
+            "start_context",
+            staticmethod(lambda: multiprocessing.get_context("spawn")),
+        )
+    return str(request.param)

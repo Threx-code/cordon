@@ -23,35 +23,34 @@ from typing import ClassVar, Final
 
 from cordon_scanner.ecosystems.registry import EcosystemRegistry, RegistryFacts
 from cordon_scanner.foundation.dependencies import InstallTool
+from cordon_scanner.sources.package import PackageTarget
 
-#: The ecosystems a package check accepts, by the name the advisory database uses.
-ECOSYSTEMS: Final[tuple[str, ...]] = (
-    "npm",
-    "pypi",
-    "cargo",
-    "gomod",
-    "maven",
-    "nuget",
-    "composer",
-    "rubygems",
-    "pub",
-    "hex",
-    "cran",
-    "swift",
-)
+#: The ecosystems a package check accepts, by the name the advisory database uses: every ecosystem that writes a
+#: project for a named package (`pinned_project` and `loose_project` of its adapter).
+ECOSYSTEMS: Final[tuple[str, ...]] = RegistryFacts.package_check_ecosystems()
+
+
+class Fetchable:
+    """The package-URL type of each ecosystem whose published archive the scanner can fetch and scan: the types a
+    package-URL scan target takes (`PackageTarget.TYPES`). An ecosystem is fetched by its own purl type where a scan
+    target takes it (Gradle's is `maven`: its dependencies are Maven artifacts), else by the type that names it."""
+
+    @staticmethod
+    def kinds() -> dict[str, str]:
+        found: dict[str, str] = {}
+        for ecosystem in ECOSYSTEMS:
+            own = EcosystemRegistry.BY_ID[ecosystem].purl_type
+            if own in PackageTarget.TYPES:
+                found[ecosystem] = own
+            else:
+                named = [k for k, e in PackageTarget.TYPES.items() if e == ecosystem]
+                if named:
+                    found[ecosystem] = named[0]
+        return found
+
 
 #: Package-URL types for the ecosystems whose published archive the scanner can fetch and scan.
-FETCHABLE: Final[dict[str, str]] = {
-    "npm": "npm",
-    "pypi": "pypi",
-    "cargo": "cargo",
-    "rubygems": "gem",
-    "nuget": "nuget",
-    "gomod": "golang",
-    "hex": "hex",
-    "pub": "pub",
-    "maven": "maven",
-}
+FETCHABLE: Final[dict[str, str]] = Fetchable.kinds()
 
 ALIASES: Final[dict[str, str]] = {
     "pip": "pypi",
@@ -76,7 +75,6 @@ ALIASES: Final[dict[str, str]] = {
     "dotnet": "nuget",
     ".net": "nuget",
     "java": "maven",
-    "gradle": "maven",
 }
 
 #: A tool's reader: (ecosystem, tool, its declaration, the words after it, the result) -> read.
@@ -204,119 +202,6 @@ class InstallCommand:
     #: is not retried at every position: linear, and the same splits as `\s*(?:&&|\|\||;|\n|\|)\s*`.
     _SEPARATORS: ClassVar[re.Pattern[str]] = re.compile(r"(?:(?<!\s)\s+)?(?:&&|\|\||;|\n|\|)\s*")
     _ENV: ClassVar[re.Pattern[str]] = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=")
-    #: Flags that take a value as the next word, per tool; the value is not a package.
-    _VALUED: ClassVar[dict[str, frozenset[str]]] = {
-        # The npm family differs: -w names a workspace in npm and is a switch in pnpm.
-        "npm": frozenset(
-            {
-                "--registry",
-                "--prefix",
-                "-w",
-                "--workspace",
-                "--tag",
-                "--cache",
-                "--userconfig",
-                "-p",
-                "--package",
-            }
-        ),
-        "npx": frozenset(
-            {
-                "--registry",
-                "--prefix",
-                "-w",
-                "--workspace",
-                "--cache",
-                "--userconfig",
-                "-p",
-                "--package",
-                "-c",
-                "--call",
-            }
-        ),
-        "pnpm": frozenset(
-            {"--registry", "--filter", "-F", "-C", "--dir", "--store-dir", "--config.registry"}
-        ),
-        "yarn": frozenset({"--registry", "--cwd", "--cache-folder", "--modules-folder"}),
-        "bun": frozenset({"--registry", "--cwd", "--cache-dir", "-c", "--config"}),
-        "pypi": frozenset(
-            {
-                "-c",
-                "--constraint",
-                "-t",
-                "--target",
-                "--prefix",
-                "--root",
-                "--python",
-                "-p",
-                "--platform",
-                "--python-version",
-                "--implementation",
-                "--abi",
-                "--src",
-                "--upgrade-strategy",
-                "--group",
-                "--source",
-                "--with",
-                "--extras",
-                "-E",
-                "--optional",
-                "--spec",
-            }
-        ),
-        "cargo": frozenset(
-            {
-                "--version",
-                "--vers",
-                "--git",
-                "--branch",
-                "--tag",
-                "--rev",
-                "--path",
-                "--registry",
-                "--index",
-                "--root",
-                "-F",
-                "--features",
-                "--target",
-                "-p",
-                "--package",
-                "--rename",
-            }
-        ),
-        "rubygems": frozenset(
-            {
-                "-v",
-                "--version",
-                "--source",
-                "-i",
-                "--install-dir",
-                "-n",
-                "--bindir",
-                "--platform",
-                "--group",
-                "--git",
-                "--branch",
-                "--path",
-            }
-        ),
-        "gomod": frozenset({"-modfile", "-C", "-tags"}),
-        "nuget": frozenset(
-            {
-                "-v",
-                "--version",
-                "-s",
-                "--source",
-                "-f",
-                "--framework",
-                "--package-directory",
-                "-Version",
-                "-Source",
-                "-OutputDirectory",
-            }
-        ),
-        "composer": frozenset({"-d", "--working-dir"}),
-    }
     _REGISTRY: ClassVar[dict[str, str]] = {
         "registry": "installs from a registry named on the command line",
         "index": "installs from a package index named on the command line",
@@ -324,25 +209,6 @@ class InstallCommand:
         "trusted": "turns off TLS verification for a host",
         "links": "also installs from links on a page named on the command line",
         "source": "installs from a source named on the command line",
-    }
-    #: Flags that change where code comes from, per ecosystem: `-i` is pip's index and gem's
-    #: install directory, so one table for every tool would warn about the wrong things.
-    _REGISTRY_FLAGS: ClassVar[dict[str, dict[str, str]]] = {
-        "npm": {"--registry": "registry"},
-        "pypi": {
-            "-i": "index",
-            "--index-url": "index",
-            "--extra-index-url": "extra",
-            "--trusted-host": "trusted",
-            "-f": "links",
-            "--find-links": "links",
-            "--index": "index",
-            "--default-index": "index",
-        },
-        "cargo": {"--registry": "registry", "--index": "index"},
-        "rubygems": {"--source": "source", "-s": "source"},
-        "nuget": {"-s": "source", "--source": "source", "-Source": "source"},
-        "composer": {"--repository": "source"},
     }
 
     @classmethod
@@ -384,11 +250,47 @@ class InstallCommand:
         declared = cls._tools().get(tool)
         if declared is not None:
             eco, spec = declared
-            return cls._readers()[spec.reader](eco, tool, spec, rest, out)
+            if cls._readers()[spec.reader](eco, tool, spec, rest, out):
+                return True
+        if cls._launched(words, out):
+            return True
+        if declared is not None:
+            return False
         if tool in {"brew", "apt", "apt-get", "yum", "dnf", "apk", "choco", "winget", "port"}:
             out.unchecked.append(f"{tool}: system packages are not checked by name here")
             return True
         return False
+
+    @classmethod
+    def _launched(cls, words: list[str], out: ParsedCommand) -> bool:
+        """A command that fetches a release and runs it in one step (`docker run`, `go run`, `dnx`, `jbang`, `gem exec`,
+        `nix run`, `deno run`, `pixi exec`, `mint run`): the package it names, and a warning for each flag that moves the
+        source. The commands are the ecosystems' own declarations (`Launcher`), the ones an MCP server is launched with."""
+        from cordon_scanner.detect.agents.mcp_servers.declarations import McpConfigs
+
+        launched = McpConfigs.launch(words[0], words[1:])
+        if launched is None or launched[0] not in ECOSYSTEMS or not launched[1].installs:
+            return False
+        eco, launcher, rest = launched
+        program = McpConfigs.program(words[0])
+        if program in cls._tools() and (program,) in launcher.commands:
+            # A declared tool whose own reader found no install here (`pipx frobnicate x`) is not also a launch.
+            return False
+        for position, word in enumerate(words[1:]):
+            flag, _, inline = word.partition("=")
+            kind = dict(launcher.registry_flags).get(flag)
+            if kind is not None:
+                value = inline or (words[position + 2] if position + 2 < len(words) else "")
+                out.warnings.append(f"{flag} {value}: {cls._REGISTRY[kind]}")
+        package = McpConfigs.read_package(launcher, rest)
+        if not package:
+            return False
+        name, version = McpConfigs.split_spec(eco, package)
+        if name == package and cls._source(package):
+            out.unchecked.append(f"{package}: not a registry package")
+            return True
+        cls._add(out, eco, name, version)
+        return True
 
     @staticmethod
     @functools.cache
@@ -425,18 +327,18 @@ class InstallCommand:
         if tool == "yarn" and sub == "global":
             rest, sub = rest[1:], (rest[1] if len(rest) > 1 else "")
         if sub in spec.runners:
-            cls._npm_args(rest[1:], out, first_only=True, tool=tool)
+            cls._npm_args(rest[1:], out, spec, first_only=True)
             return True
         if sub not in spec.subcommands:
             return False
-        cls._npm_args(rest[1:], out, tool=spec.flags_as or tool)
+        cls._npm_args(rest[1:], out, spec)
         return True
 
     @classmethod
     def _read_npx(
         cls, eco: str, tool: str, spec: InstallTool, rest: list[str], out: ParsedCommand
     ) -> bool:
-        cls._npm_args(rest, out, first_only=True, tool=spec.flags_as or tool)
+        cls._npm_args(rest, out, spec, first_only=True)
         return True
 
     @classmethod
@@ -464,7 +366,7 @@ class InstallCommand:
     ) -> bool:
         if not rest or rest[0] not in spec.subcommands:
             return False
-        cls._composer(eco, rest[1:], out)
+        cls._composer(eco, rest[1:], out, spec)
         return True
 
     @staticmethod
@@ -477,12 +379,12 @@ class InstallCommand:
         return True
 
     @classmethod
-    def _flags(cls, eco: str, args: list[str], out: ParsedCommand, tool: str = "") -> list[str]:
-        """The words that are not flags or flag values; registry-changing flags become warnings."""
-        registry = cls._REGISTRY_FLAGS.get(eco, {})
-        valued = cls._VALUED.get(tool or eco, cls._VALUED.get(eco, frozenset())) | frozenset(
-            registry
-        )
+    def _flags(cls, spec: InstallTool, args: list[str], out: ParsedCommand) -> list[str]:
+        """The words that are not flags or flag values; registry-changing flags become warnings.
+        Each tool declares its own flags (`InstallTool.valued`, `registry_flags`): `-i` is pip's index and
+        gem's install directory, so one table for every tool would warn about the wrong things."""
+        registry = dict(spec.registry_flags)
+        valued = spec.valued | frozenset(registry)
         positional: list[str] = []
         skip = False
         for i, word in enumerate(args):
@@ -519,7 +421,7 @@ class InstallCommand:
 
     @classmethod
     def _npm_args(
-        cls, args: list[str], out: ParsedCommand, *, first_only: bool = False, tool: str = "npm"
+        cls, args: list[str], out: ParsedCommand, spec: InstallTool, *, first_only: bool = False
     ) -> None:
         if first_only:
             # `npx -p pkg cmd` / `npx --package=pkg cmd`: the packages are the -p values, the first
@@ -533,9 +435,9 @@ class InstallCommand:
                 for word in named:
                     if word:
                         cls._npm_one(word, out)
-                cls._flags("npm", args, out, tool)
+                cls._flags(spec, args, out)
                 return
-        for word in cls._flags("npm", args, out, tool):
+        for word in cls._flags(spec, args, out):
             cls._npm_one(word, out)
             if first_only:
                 break
@@ -593,7 +495,7 @@ class InstallCommand:
             if rest[:1] not in (["install"], ["download"]):
                 return False
             args = rest[1:]
-        for word in cls._flags(eco, args, out):
+        for word in cls._flags(declared, args, out):
             if cls._source(word) or " @ " in word or word.startswith("@"):
                 out.unchecked.append(f"{word}: not a registry package")
                 continue
@@ -624,7 +526,7 @@ class InstallCommand:
             flag, _, inline = word.partition("=")
             if flag in spec.version_flags:
                 version_flag_value = inline or (args[i + 1] if i + 1 < len(args) else None)
-        for word in cls._flags(eco, args, out):
+        for word in cls._flags(spec, args, out):
             if cls._source(word):
                 out.unchecked.append(f"{word}: not a registry package")
                 continue
@@ -638,8 +540,8 @@ class InstallCommand:
                 break
 
     @classmethod
-    def _composer(cls, eco: str, args: list[str], out: ParsedCommand) -> None:
-        for word in cls._flags(eco, args, out):
+    def _composer(cls, eco: str, args: list[str], out: ParsedCommand, spec: InstallTool) -> None:
+        for word in cls._flags(spec, args, out):
             name, _, constraint = word.partition(":")
             exact = (
                 constraint

@@ -42,6 +42,32 @@ class FeedGaps:
         return dict(FeedPacks.skipped(loader, bundled))
 
     @staticmethod
+    def delivered_rule_ids() -> frozenset[str]:
+        """The ids of the delivered rules a default scan here runs: what the breaker counts blocks against."""
+        if not FeedRules.index().get("packs"):
+            return frozenset()
+        return frozenset(
+            compiled.rule.id
+            for pack in FeedPacks.packs(RuleLoader(), set())
+            for compiled in pack.rules
+        )
+
+    @staticmethod
+    def canary_in_force() -> dict[str, frozenset[str]]:
+        """The delivered packs this install enforces as a member of their canary, by candidate id with their rule ids."""
+        if not FeedRules.index().get("packs"):
+            return {}
+        loader = RuleLoader()
+        delivered = {pack.id for pack in FeedPacks.packs(loader, set())}
+        bundled = {
+            compiled.rule.id
+            for pack in RuleLoader.load_builtin()
+            if pack.id not in delivered
+            for compiled in pack.rules
+        }
+        return FeedPacks.canary(loader, bundled)
+
+    @staticmethod
     def feed() -> dict[str, Any]:
         """The feed this scan ran on: the serial of the delivered rule-pack set (`"none"` with no feed) and the version of each delivered pack. `intel_serial` is the malware intel feed's own serial, `"none"` with no feed."""
         loader = RuleLoader()

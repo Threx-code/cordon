@@ -439,12 +439,10 @@ class SevenZipReader:
         if len(free) != 1:
             raise ArchiveError(f"{path}: a 7z folder without one output")
         order: list[tuple[bytes, bytes]] = []
-        seen: set[int] = set()
+        # Each bind names a distinct output and a distinct input, and the walk starts at the one output
+        # no bind consumes, so it never meets a coder twice.
         at: int | None = free[0]
         while at is not None:
-            if at in seen:
-                raise ArchiveError(f"{path}: a 7z folder whose coders loop")
-            seen.add(at)
             order.append(folder.coders[at][::3])
             at = next((o for i, o in folder.binds if i == at), None)
         if len(order) != count:

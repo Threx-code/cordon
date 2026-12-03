@@ -122,14 +122,16 @@ class TestTheWalkIsTheTreesOnce:
         import ast
         import warnings
 
-        import pytest
-
         tree = PythonSyntax.parse(self.SOURCE + "S = 'text'\nN = 3\n")
         with warnings.catch_warnings():
             warnings.simplefilter("ignore", DeprecationWarning)
             kind = getattr(ast, "Str", None)
             if kind is None:
-                pytest.skip("this Python has no ast.Str (removed in 3.14)")
+                # 3.14 removed ast.Str: the kinds that exist are matched as `isinstance` matches them, and the removed one is gone.
+                assert sys.version_info >= (3, 14)
+                want = [id(n) for n in self.walk(tree) if isinstance(n, ast.Constant)]
+                assert want and [id(n) for n in PythonSyntax.walked_of(tree, ast.Constant)] == want
+                return
             want = [id(n) for n in self.walk(tree) if isinstance(n, kind)]
             assert want  # `isinstance` by value: a Constant holding a str
             assert [id(n) for n in PythonSyntax.walked_of(tree, kind)] == want
@@ -309,7 +311,6 @@ class TestExceptTypesWithoutParentheses:
         assigns = [n for n in ast.walk(tree) if isinstance(n, ast.Assign)]
         assert sorted((n.lineno, n.col_offset) for n in assigns) == [(4, 4), (5, 0)]
 
-    @pytest.mark.skipif(sys.version_info >= (3, 14), reason="3.14 parses this natively")
     @pytest.mark.parametrize(
         "clause",
         [
@@ -322,8 +323,16 @@ class TestExceptTypesWithoutParentheses:
         ],
     )
     def test_python_2s_binding_form_is_never_read_as_types(self, clause: str) -> None:
-        with pytest.raises(SyntaxError):
-            PythonSyntax.parse(f"try:\n    f()\n{clause}\n    pass\n")
+        """Where this Python's own grammar refuses the clause (before 3.14 for the bare comma forms, always for the ones with
+        `as` or a bound name in parentheses) it is an error here too; where it reads the clause itself, it is read as that."""
+        source = f"try:\n    f()\n{clause}\n    pass\n"
+        try:
+            native = ast.parse(source)
+        except SyntaxError:
+            with pytest.raises(SyntaxError):
+                PythonSyntax.parse(source)
+        else:
+            assert ast.dump(PythonSyntax.parse(source)) == ast.dump(native)
 
     def test_a_file_with_another_error_is_still_an_error(self) -> None:
         with pytest.raises(SyntaxError):

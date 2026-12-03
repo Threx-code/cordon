@@ -9,12 +9,16 @@ the latest inventory of each device and never a backlog of stale ones; the store
 from __future__ import annotations
 
 import json
+from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any, ClassVar
 
 from cordon_scanner.cloud import CloudEndpoint, CloudError
+from cordon_scanner.cloud.agent.canary_settings import CanarySettings
 from cordon_scanner.cloud.transport import CloudTransport, Transport
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from cordon_scanner.cloud.local_store import LocalStore, Pending
 
 
@@ -34,7 +38,13 @@ class ReportQueue:
 
     @classmethod
     def post(
-        cls, payload: dict[str, Any], *, url: str | None, token: str, transport: Transport | None
+        cls,
+        payload: dict[str, Any],
+        *,
+        url: str | None,
+        token: str,
+        transport: Transport | None,
+        on_answer: Callable[[dict[str, Any]], None] | None = None,
     ) -> str:
         """Send one report. Returns the receipt; raises `Unreachable` when it may pass, `CloudError` when the cloud refused it."""
         seen: list[int] = []
@@ -67,6 +77,8 @@ class ReportQueue:
             )
         if response.status not in cls.ACCEPTED:
             raise CloudError(f"the inventory was refused ({CloudTransport.error_text(response)})")
+        if on_answer is not None:
+            on_answer(response.body)
         return str(response.body.get("receipt", ""))
 
     @classmethod
@@ -81,9 +93,14 @@ class ReportQueue:
     ) -> str:
         """Send what is waiting, oldest first, then `payload`. Returns the receipt, or `QUEUED` when it is waiting for the network."""
 
+        def keep(answer: dict[str, Any]) -> None:
+            CanarySettings.keep(store, answer, datetime.now(UTC))
+
         def send(item: Pending) -> None:
             try:
-                cls.post(json.loads(item.body), url=url, token=token, transport=transport)
+                cls.post(
+                    json.loads(item.body), url=url, token=token, transport=transport, on_answer=keep
+                )
             except Unreachable:
                 raise
             except CloudError:
@@ -93,7 +110,7 @@ class ReportQueue:
             cls.keep(payload, store)
             return cls.QUEUED
         try:
-            return cls.post(payload, url=url, token=token, transport=transport)
+            return cls.post(payload, url=url, token=token, transport=transport, on_answer=keep)
         except Unreachable:
             cls.keep(payload, store)
             return cls.QUEUED

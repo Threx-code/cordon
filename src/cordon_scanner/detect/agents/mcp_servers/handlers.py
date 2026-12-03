@@ -688,7 +688,9 @@ class McpCode:
         return hits
 
     _INSTALL: ClassVar[re.Pattern[str]] = re.compile(
-        r"\bpip3?\b[\"', ]{0,6}install[\"', ]{1,6}((?:[\"']?[A-Za-z][\w.-]{1,60}[\"']?[, ]{1,4}){1,12})"
+        r"\bpip3?\b[\"', ]{0,6}install[\"', ]{1,6}"
+        # Each name or option (`-U`) followed by a separator, or by the end of the list or call it closes.
+        r"((?:[\"']?-{0,2}[A-Za-z][\w.=-]{0,60}[\"']?(?:[, ]{1,4}|(?=[\])\n]|$))){1,12})"
         r"|\bpackages\s{0,4}=\s{0,4}\[([^\]]{1,2000})\][\s\S]{0,600}?\bpip\b[\s\S]{0,200}?install"
     )
 
@@ -702,7 +704,8 @@ class McpCode:
         out: list[tuple[int, str, str]] = []
         for match in cls._INSTALL.finditer(text):
             chunk = match.group(1) or match.group(2) or ""
-            for name in re.findall(r"[\"']([A-Za-z][\w.-]{1,60})[\"']", chunk):
+            # The names, quoted or not: `["pip", "install", "x"]` and `os.system("pip install x")`.
+            for name in re.findall(r"(?<![\w.-])[A-Za-z][\w.-]{1,60}", chunk):
                 low = name.lower()
                 if PopularPackageNames.is_known("pypi", low):
                     continue

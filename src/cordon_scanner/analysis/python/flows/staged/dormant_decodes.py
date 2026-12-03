@@ -206,7 +206,7 @@ class DormantDecodes(AnalyzerCore):
                 for n in PythonSyntax.within(statement.value, ast.Name)
             ):
                 # A value the caller handed in, decoded and dropped, is sloppy code; a payload is
-                # fetched, shipped in a file or written in the source (cordon-a9, 2026-11-11).
+                # fetched, shipped in a file or written in the source.
                 handed.add(target)
                 continue
             decoder = self._decoder(statement.value, set(decoded) | derived)

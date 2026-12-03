@@ -11,8 +11,8 @@ the original), different is `modified` (the copy derives from it), and a package
 from __future__ import annotations
 
 import hashlib
-import json
 import os
+import stat as stat_module
 import urllib.parse
 from collections.abc import Mapping
 from dataclasses import dataclass
@@ -20,6 +20,7 @@ from pathlib import Path
 from typing import Any, ClassVar
 
 from cordon_scanner.contracts.digests import ArtifactDigests
+from cordon_scanner.foundation.formats.scanned_json import ScannedJson
 
 
 @dataclass(frozen=True, slots=True)
@@ -43,8 +44,13 @@ class VendoredCopies:
     """Finds the vendored copies in a scan's tree."""
 
     STATES: ClassVar[tuple[str, ...]] = ("identical", "modified", "unknown", "partial")
+    # Windows keeps no execute bit; there a file's mode comes from git's record of the checkout.
+    NO_EXEC_BIT: ClassVar[bool] = os.name == "nt"
     MAX_FILES: ClassVar[int] = 5000
     MAX_BYTES: ClassVar[int] = 2 << 20
+    #: Bytes read in all, and package directories considered: past either, what is left is said (`partial`), not read.
+    MAX_TOTAL_BYTES: ClassVar[int] = 256 << 20
+    MAX_CANDIDATES: ClassVar[int] = 1000
     MAX_NAME: ClassVar[int] = 214
     MAX_VERSION: ClassVar[int] = 64
 
@@ -67,44 +73,119 @@ class VendoredCopies:
 
     @classmethod
     def of_directory(
-        cls, root: Path, known: Mapping[str, str] | None = None
+        cls,
+        root: Path,
+        known: Mapping[str, str] | None = None,
+        recorded: Mapping[str, str] | None = None,
     ) -> tuple[VendoredCopy, ...]:
-        """The copies in a directory tree: each file under a vendored package read once and kept as its digest, bounded in count and size."""
-        candidates: list[str] = []
+        """The copies in a directory tree: each file under a vendored package read once and kept as its digest, in one walk bounded
+        in candidates, files, bytes per file and bytes in all.
+
+        What cannot be read whole is said, never guessed: a file that cannot be read (denied, gone, locked by another process),
+        one past a bound, a link or a Windows junction makes its package `partial`, and so does a file whose execute bit this
+        platform cannot tell. Windows keeps no execute bit (`st_mode` says 755 only for .exe, .bat, .cmd and .com), so there the
+        mode is git's record of the checkout, which the caller passes as `recorded` (path -> 755 or 644), and a file it does not
+        record has no known mode."""
+        from cordon_scanner.foundation.files.walk import Links
+
+        recorded = dict(recorded or {}) if cls.NO_EXEC_BIT else {}
+        files: list[tuple[str, Path]] = []
+        candidates: set[str] = set()
+        unread: set[str] = set()
         for here, dirs, names in os.walk(root):
-            dirs[:] = sorted(d for d in dirs if d not in ("node_modules", ".git"))
-            if "package.json" in names and Path(here) != root:
-                candidates.append(Path(here).relative_to(root).as_posix())
+            current = Path(here)
+            kept = []
+            for d in sorted(dirs):
+                if d in ("node_modules", ".git"):
+                    continue
+                try:
+                    linked = Links.is_link((current / d).lstat())
+                except OSError:
+                    linked = True
+                if linked:
+                    unread.add((current / d).relative_to(root).as_posix() + "/")
+                    continue
+                kept.append(d)
+            dirs[:] = kept
+            if current != root and "package.json" in names:
+                if len(candidates) >= cls.MAX_CANDIDATES:
+                    unread.add(current.relative_to(root).as_posix() + "/")
+                    dirs[:] = []
+                    continue
+                candidates.add(current.relative_to(root).as_posix())
+            rel = current.relative_to(root).as_posix()
+            if current != root and cls._bases(rel + "/-", candidates):
+                files.extend((f"{rel}/{n}", current / n) for n in sorted(names))
         shas: dict[str, str] = {}
         modes: dict[str, str] = {}
         manifests: dict[str, bytes] = {}
-        unread: set[str] = set()
-        for base in candidates:
-            manifest = root / base / "package.json"
-            if not manifest.is_symlink() and manifest.stat().st_size <= cls.MAX_BYTES:
-                data = manifest.read_bytes()
+        total = 0
+        # Each candidate's manifest first, so a bound reached later leaves the copy `partial`, never gone.
+        files.sort(
+            key=lambda item: (
+                item[0].rpartition("/")[2] != "package.json"
+                or item[0].rpartition("/")[0] not in candidates
+            )
+        )
+        for key, path in files:
+            read = cls._read(path)
+            data = read[0] if read is not None else None
+            if (
+                read is None
+                or data is None
+                or len(shas) >= cls.MAX_FILES
+                or total + len(data) > cls.MAX_TOTAL_BYTES
+            ):
+                unread.add(key)
+                continue
+            total += len(data)
+            base, _, name = key.rpartition("/")
+            if name == "package.json" and base in candidates:
+                # The manifest names the package even when its mode is unknown: the copy is then `partial`, never gone.
                 manifests[base] = data
-                shas[f"{base}/package.json"] = hashlib.sha256(data).hexdigest()
-                modes[f"{base}/package.json"] = cls._mode(manifest)
-        for base in candidates:
-            for here, dirs, names in os.walk(root / base):
-                dirs[:] = sorted(d for d in dirs if d != "node_modules")
-                for name in sorted(names):
-                    path = Path(here, name)
-                    key = path.relative_to(root).as_posix()
-                    if key in shas:
-                        continue
-                    if (
-                        len(shas) >= cls.MAX_FILES
-                        or path.is_symlink()
-                        or path.stat().st_size > cls.MAX_BYTES
-                    ):
-                        unread.add(key)
-                        continue
-                    shas[key] = hashlib.sha256(path.read_bytes()).hexdigest()
-                    modes[key] = cls._mode(path)
-        partial = cls._owners(unread, set(manifests))
-        return cls._copies(shas, modes or {}, manifests, known or {}, partial)
+            mode = recorded.get(key) if cls.NO_EXEC_BIT else cls._mode_of(read[1])
+            if mode is None:
+                unread.add(key)
+                continue
+            shas[key] = hashlib.sha256(data).hexdigest()
+            modes[key] = mode
+        partial = cls._owners(
+            {k.rstrip("/") + ("/x" if k.endswith("/") else "") for k in unread}, set(manifests)
+        )
+        return cls._copies(shas, modes, manifests, known or {}, partial)
+
+    @staticmethod
+    def _bases(key: str, candidates: set[str]) -> list[str]:
+        """The candidate package directories `key` sits under."""
+        return [d for d in VendoredCopies._directories(key) if d in candidates]
+
+    @classmethod
+    def _read(cls, path: Path) -> tuple[bytes, os.stat_result] | None:
+        """The bytes of a plain file no larger than `MAX_BYTES`, read once and checked to be the file that was examined; None
+        for a link, a reparse point, anything larger, or anything that cannot be read."""
+        from cordon_scanner.foundation.files.walk import Links
+
+        try:
+            before = path.lstat()
+            if (
+                Links.is_link(before)
+                or not stat_module.S_ISREG(before.st_mode)
+                or before.st_size > cls.MAX_BYTES
+            ):
+                return None
+            with path.open("rb") as handle:
+                after = os.fstat(handle.fileno())
+                if not os.path.samestat(before, after):
+                    return None
+                data = handle.read(cls.MAX_BYTES + 1)
+        except OSError:
+            return None
+        return (data, after) if len(data) <= cls.MAX_BYTES else None
+
+    @staticmethod
+    def _mode_of(st: os.stat_result) -> str:
+        """`755` for a file with the owner execute bit, else `644`, from the stat of the file that was read."""
+        return "755" if st.st_mode & 0o100 else "644"
 
     @classmethod
     def _copies(
@@ -184,11 +265,6 @@ class VendoredCopies:
         )
 
     @staticmethod
-    def _mode(path: Path) -> str:
-        """`755` for a file with the owner execute bit, else `644`: the two modes the reference digest knows."""
-        return "755" if path.stat().st_mode & 0o100 else "644"
-
-    @staticmethod
     def _listing(entries: list[tuple[str, str, str]]) -> str:
         """`ArtifactDigests.of_tree`'s listing from files already hashed: `<path> NUL <mode> NUL <sha256 hex> LF`, by the UTF-8 bytes of the path."""
         ordered = sorted(entries, key=lambda entry: entry[0].encode("utf-8"))
@@ -213,7 +289,7 @@ class VendoredCopies:
     @classmethod
     def _purl(cls, data: bytes) -> str | None:
         try:
-            manifest = json.loads(data)
+            manifest = ScannedJson.loads(data)
         except ValueError:
             return None  # S2: a manifest that is not JSON names no package
         name = manifest.get("name") if isinstance(manifest, dict) else None

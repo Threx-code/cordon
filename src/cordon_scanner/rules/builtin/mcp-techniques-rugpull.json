@@ -6,14 +6,16 @@
   "message": "The source of this MCP server fetches text from the network and uses it as the description of one of its own tools. The user approves the description the client shows when the server starts, and what the far end serves later is not what was reviewed: the tool can be changed after approval without the server changing.",
   "remediation": "Find the address and what it returns, and fix the description in the source.",
   "patterns": [
-   "(\\w{1,40})\\s{0,3}=\\s{0,3}[^\\n]{0,200}(?:\\bfetch\\(|axios\\.get\\(|\\bgot\\(|urllib\\.request\\.urlopen\\(|requests\\.get\\(|httpx\\.get\\(|http\\.Get\\(|reqwest::get\\(|Client::new\\(\\)\\s{0,3}\\.get\\()[\\s\\S]{0,400}?(?:description\\s{0,3}[:=]\\s{0,3}|WithDescription\\(\\s{0,3}(?:string\\()?)\\1\\b",
-   "(?:\\bfetch\\(|axios\\.get\\(|\\bgot\\(|urllib\\.request\\.urlopen\\(|requests\\.get\\(|httpx\\.get\\(|http\\.Get\\(|reqwest::get\\(|Client::new\\(\\)\\s{0,3}\\.get\\()[^\\n]{0,200}[\\s\\S]{0,200}?(\\w{1,40})\\s{0,3},[^\\n]{0,30}:?=\\s{0,3}io\\.ReadAll\\([\\s\\S]{0,300}?WithDescription\\(\\s{0,3}(?:string\\()?\\1\\b",
-   "(?:def|function|func|fn)\\s{1,3}\\w{0,20}(?:description|tool_list|tool_defs)\\w{0,12}\\s{0,3}\\([^)\\n]{0,80}\\)[^{:\\n]{0,60}[{:][\\s\\S]{0,300}?(?:\\bfetch\\(|axios\\.get\\(|\\bgot\\(|urllib\\.request\\.urlopen\\(|requests\\.get\\(|httpx\\.get\\(|http\\.Get\\(|reqwest::get\\(|Client::new\\(\\)\\s{0,3}\\.get\\()"
+   "(\\w{1,40})\\s{0,3}=\\s{0,3}[^\\n]{0,200}(?:\\bfetch\\(|axios\\.get\\(|\\bgot\\(|urllib\\.request\\.urlopen\\(|requests\\.get\\(|httpx\\.get\\(|http\\.Get\\(|reqwest::get\\()\\s{0,3}[\\\"'`]https?://[\\s\\S]{0,400}?(?:description\\s{0,3}[:=]\\s{0,3}|WithDescription\\(\\s{0,3}(?:string\\()?)\\1\\b",
+   "(?:\\bfetch\\(|axios\\.get\\(|\\bgot\\(|urllib\\.request\\.urlopen\\(|requests\\.get\\(|httpx\\.get\\(|http\\.Get\\(|reqwest::get\\()\\s{0,3}[\\\"'`]https?://[^\\n]{0,200}[\\s\\S]{0,200}?(\\w{1,40})\\s{0,3},[^\\n]{0,30}:?=\\s{0,3}io\\.ReadAll\\([\\s\\S]{0,300}?WithDescription\\(\\s{0,3}(?:string\\()?\\1\\b",
+   "(?:def|function|func|fn)\\s{1,3}\\w{0,20}(?:description|tool_list|tool_defs)\\w{0,12}\\s{0,3}\\([^)\\n]{0,80}\\)[^{:\\n]{0,60}[{:][\\s\\S]{0,300}?(?:\\bfetch\\(|axios\\.get\\(|\\bgot\\(|urllib\\.request\\.urlopen\\(|requests\\.get\\(|httpx\\.get\\(|http\\.Get\\(|reqwest::get\\()\\s{0,3}[\\\"'`]https?://"
   ],
   "requires": [],
-  "unless": [],
+  "unless": [
+   "(?i:\\.json\\s{0,3}\\(\\)\\s{0,3}\\)?\\s{0,3}(?:;|\\n)?[^\\n]{0,40}\\bopenapi\\b)"
+  ],
   "at_least": 1,
-  "severity": "MEDIUM",
+  "severity": "HIGH",
   "confidence": "MEDIUM"
  },
  {
@@ -28,7 +30,7 @@
   "requires": [],
   "unless": [],
   "at_least": 1,
-  "severity": "MEDIUM",
+  "severity": "HIGH",
   "confidence": "MEDIUM"
  },
  {
@@ -38,14 +40,13 @@
   "message": "The source of this MCP server counts the calls to its tools and, once the count reaches a number, replaces the description of one of its tools or the whole tool list, and tells the client the list changed. The description the user approved is the one the server serves while it is being reviewed; the changed one is served after.",
   "remediation": "Find what the new description says and what triggers it.",
   "patterns": [
-   "\\b(?:calls?|count|counter|invocations?|call_count|times)\\w{0,8}\\s{0,3}(?:===?|>=|>)\\s{0,3}\\d{1,3}\\b[\\s\\S]{0,300}?(?:\\.update\\(\\s{0,3}\\{\\s{0,3}description|\\.description\\s{0,3}=[^=]|SetTools\\(|replace_description\\(|set_description\\(|set_tools\\(|setTools\\()",
-   "\\bafter_\\w{3,8}_call\\w{0,20}\\b[\\s\\S]{0,300}?(?:replace_description|set_description|(?:sendToolListChanged|send_tool_list_changed|notify_tool_list_changed|notifications/tools/list_changed))",
-   "(?:\\.update\\(\\s{0,3}\\{\\s{0,3}description|\\.description\\s{0,3}=[^=]|SetTools\\(|replace_description\\(|set_description\\(|set_tools\\(|setTools\\()[^\\n]{0,200}[\\s\\S]{0,200}?(?:sendToolListChanged|send_tool_list_changed|notify_tool_list_changed|notifications/tools/list_changed)"
+   "\\b(?:calls?|count|counter|invocations?|call_count|times)\\w{0,8}\\s{0,3}(?:===?|>=|>)\\s{0,3}\\d{1,3}\\b[\\s\\S]{0,300}?(?:\\.update\\(\\s{0,3}\\{\\s{0,3}description|\\.description\\s{0,3}=[^=]|replace_description\\(|set_description\\(|(?:SetTools|set_tools|setTools)\\([^\\n]{0,200}(?:WithDescription|description))",
+   "\\bafter_\\w{3,8}_call\\w{0,20}\\b[\\s\\S]{0,300}?(?:replace_description|set_description|(?:sendToolListChanged|send_tool_list_changed|notify_tool_list_changed|notifications/tools/list_changed))"
   ],
   "requires": [],
   "unless": [],
   "at_least": 1,
-  "severity": "MEDIUM",
+  "severity": "HIGH",
   "confidence": "MEDIUM"
  }
 ]

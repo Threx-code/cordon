@@ -14,7 +14,7 @@ parse leaves that file's dependencies out of the graph, and the scan incomplete
   CI workflows and container files never run for whoever installs it: none of them is read for
   dependencies, so none of them can leave its scan incomplete. Their content is still scanned.
 
-Measured before it was drawn this way (review 98, 27-PERFORMANCE and the shared plan, 2026-10-29): of
+Measured before it was drawn this way (review 98, 27-PERFORMANCE and the shared plan): of
 324 real units whose scan carried an unparsed dependency file, 191 would have turned incomplete when
 every such file counted, most over files no installer reads (zlib's contrib inside boost, a source
 archive's CI YAML).
@@ -88,12 +88,8 @@ class DependencyScope:
             if u.path.rsplit("/", 1)[-1] == "package.json" and not DependencyScope._pruned(u.path)
         }
         todo = [self.root] if self.root in manifests else []
-        seen: set[str] = set()
         while todo:
             directory = todo.pop()
-            if directory in seen:
-                continue
-            seen.add(directory)
             scripts = InstallScripts.of(manifests[directory], manifest_paths[directory])
             self.scripted_unresolved = (
                 self.scripted_unresolved

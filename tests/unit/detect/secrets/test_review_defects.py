@@ -13780,7 +13780,9 @@ class TestEncodingIsNotDecoding:
 
 
 class TestAPublishedPackagesHookIsGradedByWhatItRuns:
-    def _severity(self, tmp_path, files: dict[str, bytes]) -> list[str]:
+    def _severity(
+        self, tmp_path, files: dict[str, bytes], rule: str = "SUSPECT.INSTALL.SCRIPT.001"
+    ) -> list[str]:
         import io
         import tarfile
 
@@ -13799,7 +13801,7 @@ class TestAPublishedPackagesHookIsGradedByWhatItRuns:
             for f in Scanner(Config.default().with_overrides(use_cache=False))
             .scan(tmp_path / "tool-1.0.0.tgz")
             .findings
-            if f.rule_id == "SUSPECT.INSTALL.SCRIPT.001"
+            if f.rule_id == rule
         ]
 
     MANIFEST = b'{"name":"tool","version":"1.0.0","scripts":{"postinstall":"node install.js"}}'
@@ -13821,20 +13823,26 @@ class TestAPublishedPackagesHookIsGradedByWhatItRuns:
         files = {"package.json": manifest, "bin/helper": b"\x7fELF\x02\x01\x01" + b"\x00" * 64}
         assert self._severity(tmp_path, files) == ["HIGH"]
 
-    # What the user sees, with the verdict on: both shapes are held as a warning on this fixture.
-    @pytest.mark.xfail(
-        strict=True, reason="held as a warning by the package verdict (measured 2 Nov)"
-    )
-    def test_a_target_that_is_not_there_blocks_as_the_user_sees_it(self, tmp_path) -> None:
-        assert self._severity(tmp_path, {"package.json": self.MANIFEST}) == ["HIGH"]
+    # What the user sees, with the verdict on. The verdict holds `SUSPECT.INSTALL.SCRIPT.001` itself as a warning on this
+    # minimal fixture, and it must: that rule's HIGH also fires on benign packages, so it cannot be protected. The block is
+    # carried by the rule that reads each shape, which the verdict stands behind: `UNREAD` for a target the scan does not
+    # hold, `EXECUTABLE_PATH` for a binary one. Each test fails if the hook is not blocked at all.
+    UNREAD = "SUSPECT.INSTALL.UNREAD.001"
+    EXECUTABLE = "SUSPECT.BINARY.EXECUTABLE_PATH.001"
+    BINARY_MANIFEST = b'{"name":"tool","version":"1.0.0","scripts":{"postinstall":"./bin/helper"}}'
+    BINARY_FILES: ClassVar[dict[str, bytes]] = {"bin/helper": b"\x7fELF\x02\x01\x01" + b"\x00" * 64}
 
-    @pytest.mark.xfail(
-        strict=True, reason="held as a warning by the package verdict (measured 2 Nov)"
-    )
+    def test_a_target_that_is_not_there_blocks_as_the_user_sees_it(self, tmp_path) -> None:
+        assert self._severity(tmp_path, {"package.json": self.MANIFEST}, self.UNREAD) == ["HIGH"]
+
     def test_a_binary_target_blocks_as_the_user_sees_it(self, tmp_path) -> None:
-        manifest = b'{"name":"tool","version":"1.0.0","scripts":{"postinstall":"./bin/helper"}}'
-        files = {"package.json": manifest, "bin/helper": b"\x7fELF\x02\x01\x01" + b"\x00" * 64}
-        assert self._severity(tmp_path, files) == ["HIGH"]
+        files = {"package.json": self.BINARY_MANIFEST, **self.BINARY_FILES}
+        assert self._severity(tmp_path, files, self.EXECUTABLE) == ["HIGH"]
+
+    def test_the_hook_rule_itself_is_held_as_a_warning_by_the_verdict_on_this_fixture(
+        self, tmp_path
+    ) -> None:
+        assert self._severity(tmp_path, {"package.json": self.MANIFEST}) == ["MEDIUM"]
 
 
 class TestBeaconsOutsideAHook:

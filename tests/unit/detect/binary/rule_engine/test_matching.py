@@ -156,3 +156,34 @@ class TestRobustness:
         text = base64.b64encode(b"..hello world..")
         rules = Rules.compile('rule r { strings: $a = "hello world" base64 condition: $a }')
         assert rules.match(text)
+
+
+class TestHexByteTests:
+    """A hex string's byte tests (a negated byte, a nibble mask, a negated mask, any byte), read straight on
+    and after a jump."""
+
+    @staticmethod
+    def held(hex_string: str, data: bytes) -> bool:
+        rules = Rules.compile(f"rule r {{ strings: $a = {hex_string} condition: $a }}")
+        return bool(rules.match(data))
+
+    @pytest.mark.parametrize(
+        ("hex_string", "data", "held"),
+        [
+            ("{ 41 ~42 43 }", b"AxC", True),
+            ("{ 41 ~42 43 }", b"ABC", False),
+            ("{ 41 4? 43 }", b"AGC", True),
+            ("{ 41 4? 43 }", b"A!C", False),
+            ("{ 41 ~4? 43 }", b"A!C", True),
+            ("{ 41 ~4? 43 }", b"AGC", False),
+            ("{ 41 [1-3] ~42 5A }", b"A.xZ", True),
+            ("{ 41 [1-3] ~42 5A }", b"A.BZ", False),
+            ("{ 41 [1-3] 4? 5A }", b"A.GZ", True),
+            ("{ 41 [1-3] 4? 5A }", b"A.!Z", False),
+            ("{ 41 [1-3] ~4? 5A }", b"A.!Z", True),
+            ("{ 41 [1-3] ~4? 5A }", b"A.GZ", False),
+            ("{ 41 [1-3] ?? 5A }", b"A..xZ", True),
+        ],
+    )
+    def test_each_byte_test(self, hex_string: str, data: bytes, held: bool) -> None:
+        assert self.held(hex_string, data) is held

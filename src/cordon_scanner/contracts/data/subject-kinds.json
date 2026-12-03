@@ -1,5 +1,5 @@
 {
-  "contracts_version": "1.6.0",
+  "contracts_version": "1.8.0",
   "kinds": [
     {
       "kind": "package",
@@ -99,7 +99,14 @@
           "pypi",
           "oci",
           "remote",
-          "local"
+          "local",
+          "gomod",
+          "nuget",
+          "maven",
+          "rubygems",
+          "nix",
+          "conda",
+          "swift"
         ]
       },
       "description": "an MCP server, by how it is reached and its locator"

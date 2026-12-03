@@ -13,6 +13,7 @@ import gzip
 import io
 import json
 import urllib.error
+import urllib.request
 from typing import Any, ClassVar
 
 import pytest
@@ -20,6 +21,7 @@ import pytest
 from cordon_scanner.detect.base import GraphUnit, ScanContext
 from cordon_scanner.detect.supply.registries.detector import (
     CONFUSABLE_ECOSYSTEMS,
+    NOT_CONFUSABLE,
     REGISTRY_ECOSYSTEMS,
     RegistryDetector,
 )
@@ -29,7 +31,7 @@ from cordon_scanner.foundation.config.settings import Config
 from cordon_scanner.foundation.content import FileContent
 from cordon_scanner.foundation.models import Scope
 from cordon_scanner.foundation.results import Dependency
-from cordon_scanner.intel.registries import more_registries, registry_http, registry_request
+from cordon_scanner.intel.registries import registry_http, registry_request
 from cordon_scanner.intel.registries.image_registries import ImageRegistries
 from cordon_scanner.intel.registries.infra_registries import InfraRegistries
 from cordon_scanner.intel.registries.more_registries import MoreRegistries
@@ -109,7 +111,7 @@ class TestTransport:
     def opener(self, monkeypatch):
         def install(*outcomes: Any) -> None:
             fake = self._Opener(list(outcomes))
-            monkeypatch.setattr(more_registries.urllib.request, "build_opener", lambda *a: fake)
+            monkeypatch.setattr(urllib.request, "build_opener", lambda *a: fake)
             monkeypatch.setattr(registry_http.time, "sleep", lambda s: None)
 
         return install
@@ -691,6 +693,14 @@ class TestCocoaPodsTrunk(RegistryFixtures):
         assert facts.releases == 2 and facts.latest == "5.9.1" and not facts.yanked
         assert facts.deprecated == "deprecated in favour of Alamofire2"
         assert served.asked == [listing, podspec]
+
+    def test_a_podspec_that_is_not_json_still_has_its_checksum_and_no_deprecation(
+        self, serve
+    ) -> None:
+        listing, podspec = self.urls()
+        serve({listing: "Alamofire/5.9.1\n", podspec: b"not json"})
+        facts = PackageRegistries.cocoapods("Alamofire", "5.9.1")
+        assert len(facts.digests) == 1 and facts.deprecated is None
 
     @pytest.mark.conformance("cocoapods", "UNI-16", "UNI-22")
     def test_the_redirect_to_the_specs_mirror_is_followed_and_no_other(self, serve) -> None:
@@ -1934,7 +1944,7 @@ class TestTheDetectorAsksTheNewRegistries:
             self.dependency("nuget", "p", integrity=SHA512_B64)
         )
 
-    @pytest.mark.parametrize("ecosystem", ["gomod", "maven", "composer"])
+    @pytest.mark.parametrize("ecosystem", sorted(NOT_CONFUSABLE))
     def test_absence_is_not_dependency_confusion_where_names_are_owned(
         self, answer, ecosystem
     ) -> None:
@@ -2040,3 +2050,106 @@ class TestLockfilesRecordTheHashTheRegistryPublishes:
         (entry,) = self.entries("pubspec.lock", text)
         assert entry.integrity is not None and entry.integrity.startswith("malformed:")
         assert "nothex" not in entry.integrity
+
+
+class TestRegistryReadersOnStandIns:
+    @staticmethod
+    def serve(monkeypatch, text: str = "", document: object = None) -> None:
+        from cordon_scanner.intel.registries.registry_http import RegistryHttp
+
+        monkeypatch.setattr(RegistryHttp, "text", staticmethod(lambda url: text))
+        monkeypatch.setattr(RegistryHttp, "json", staticmethod(lambda url: document))
+
+    def test_an_opam_package_without_a_version_is_its_name(self, monkeypatch) -> None:
+        from cordon_scanner.intel.registries.package_registries import PackageRegistries
+
+        self.serve(monkeypatch)
+        facts = PackageRegistries.opam("lwt", None)
+        assert facts.name == "lwt" and facts.version is None
+
+    def test_a_julia_entry_naming_another_package_is_refused(self, monkeypatch) -> None:
+        from cordon_scanner.intel.registries.package_registries import PackageRegistries
+        from cordon_scanner.intel.registries.registry_request import RegistryError
+
+        self.serve(monkeypatch, 'name = "Other"\nuuid = "x"\nrepo = "https://github.com/o/r.git"\n')
+        with pytest.raises(RegistryError, match="names another package"):
+            PackageRegistries.julia("Example", "1.0.0")
+
+    def test_a_conda_name_with_capitals_is_refused(self) -> None:
+        from cordon_scanner.intel.registries.package_registries import PackageRegistries
+        from cordon_scanner.intel.registries.registry_request import RegistryError
+
+        with pytest.raises(RegistryError, match="not a conda package name"):
+            PackageRegistries.conda("Not Conda", None)
+
+    def test_a_nuget_page_with_no_address_is_passed_over(self, monkeypatch) -> None:
+        import contextlib
+
+        from cordon_scanner.intel.registries.package_registries import PackageRegistries
+        from cordon_scanner.intel.registries.registry_request import RegistryError
+
+        self.serve(monkeypatch, document={"items": [{}]})
+        with contextlib.suppress(RegistryError):
+            PackageRegistries.nuget("Some.Package", None)
+
+    def test_a_pom_names_its_source_address_without_the_scm_prefix(self, monkeypatch) -> None:
+        from cordon_scanner.intel.registries.package_registries import PackageRegistries
+
+        self.serve(
+            monkeypatch,
+            "<project><scm><connection>scm:git:https://github.com/o/r.git</connection></scm></project>",
+        )
+        found = PackageRegistries.maven_scm("https://repo1.maven.org/x.pom")
+        assert found == "https://github.com/o/r.git"
+
+    def test_a_pom_without_a_source_address_declares_none(self, monkeypatch) -> None:
+        from cordon_scanner.intel.registries.package_registries import PackageRegistries
+
+        self.serve(monkeypatch, "<project><name>x</name></project>")
+        assert PackageRegistries.maven_scm("https://repo1.maven.org/x.pom") is None
+
+
+class TestRetractionsThatNameNothing:
+    def test_a_line_that_is_no_version_or_range_retracts_nothing(self) -> None:
+        text = "module m\nretract garbage // not a version\nretract v1.0.0 // oops\n"
+        assert PackageRegistries.retractions(text) == {"v1.0.0": "oops"}
+
+    def test_a_nuget_leaf_with_an_empty_catalog_entry_is_left_out(self, monkeypatch) -> None:
+        monkeypatch.setattr(
+            RegistryHttp,
+            "json",
+            staticmethod(lambda url: {"items": [{"items": [{"catalogEntry": {}}]}]}),
+        )
+        facts = PackageRegistries.nuget("Some.Package", "1.0.0")
+        assert facts.name == "Some.Package"
+
+
+class TestNoVersionAsked:
+    def test_hackage_answers_for_the_package_alone(self, monkeypatch) -> None:
+        monkeypatch.setattr(RegistryHttp, "json", staticmethod(lambda url: {}))
+        facts = PackageRegistries.hackage("some-package", None)
+        assert facts.name == "some-package" and facts.version is None
+
+    def test_a_go_module_with_no_version_has_no_checksum_to_look_up(self, monkeypatch) -> None:
+        asked: list[str] = []
+
+        def text(url: str) -> str:
+            asked.append(url)
+            return "v1.0.0\n"
+
+        monkeypatch.setattr(RegistryHttp, "text", staticmethod(text))
+        monkeypatch.setattr(RegistryHttp, "json", staticmethod(lambda url: {}))
+        facts = PackageRegistries.gomod("example.com/mod", None)
+        assert facts.digests == () and not [u for u in asked if "lookup" in u]
+
+    def test_an_opam_checksum_and_flag_that_are_not_what_they_name_are_not_read(
+        self, monkeypatch
+    ) -> None:
+        text = (
+            'opam-version: "2.0"\n'
+            'url { src: "https://example.test/x.tgz" checksum: ["sha1=abcd" "sha256=" "bogus"] }\n'
+            'flags: [ "text" 7 ]\n'
+        )
+        monkeypatch.setattr(RegistryHttp, "text", staticmethod(lambda url: text))
+        facts = PackageRegistries.opam("lwt", "5.0.0")
+        assert facts.digests == ()

@@ -438,3 +438,176 @@ class TestAnEmptyPackageBuildsNoIndex:
             Scanner(Config.default().with_overrides(use_cache=False, offline=True)).scan(target)
         finally:
             ShippedAdvisories.reset_caches()
+
+
+class TestAdvisoryFilesAtTheirEdges:
+    def test_an_organisations_export_names_the_entry_that_is_wrong(self, tmp_path) -> None:
+        from cordon_scanner.foundation.errors import ConfigError
+        from cordon_scanner.intel.advisories.advisories import AdvisoryDatabase
+
+        export = tmp_path / "export.json"
+        export.write_text(json.dumps(["not an object"]), encoding="utf-8")
+        with pytest.raises(ConfigError, match="entry 0 is not an object"):
+            AdvisoryDatabase.from_file(export)
+        export.write_text(json.dumps([{"name": "a", "versions": ["1"]}]), encoding="utf-8")
+        with pytest.raises(ConfigError, match="entry 0 is missing"):
+            AdvisoryDatabase.from_file(export)
+
+    def test_a_record_that_is_both_a_list_and_a_range_is_refused(self) -> None:
+        from cordon_scanner.intel.advisories.advisories import Advisory
+
+        with pytest.raises(ValueError, match="never both"):
+            Advisory(ecosystem="npm", name="a", versions=("1.0.0",), fixed="2.0.0")
+        assert not Advisory(ecosystem="npm", name="a", versions=()).affects("1.0.0")
+
+    def test_meta_and_manifests_that_cannot_be_read_are_empty(self, tmp_path) -> None:
+        from cordon_scanner.intel.advisories.advisories import AdvisoryFiles, DatabaseMeta
+
+        assert AdvisoryFiles._read_meta(tmp_path) == DatabaseMeta()
+        (tmp_path / "advisories-meta.json").write_text("[1]", encoding="utf-8")
+        assert AdvisoryFiles._read_meta(tmp_path) == DatabaseMeta()
+        (tmp_path / "advisories-meta.json").write_text("{broken", encoding="utf-8")
+        assert AdvisoryFiles._read_meta(tmp_path) == DatabaseMeta()
+        assert AdvisoryFiles._digest_manifest(tmp_path) == {}
+        AdvisoryFiles.seal_manifest(tmp_path)  # nothing to seal: nothing written
+        assert not list(tmp_path.glob("*digests*"))
+
+
+class TestTheIndexWhenSomethingIsWrong:
+    RECORDS: tuple[dict[str, object], ...] = (
+        {"name": "left-pad", "id": "A-1", "versions": ["1.0.0"]},
+    )
+
+    @pytest.fixture(autouse=True)
+    def own_cache(self, tmp_path, monkeypatch):
+        monkeypatch.setenv("CORDON_CACHE_DIR", str(tmp_path / "cache"))
+
+    def test_without_sqlite_the_records_are_read_in_memory(self, monkeypatch) -> None:
+        import sys
+
+        from cordon_scanner.intel.advisories.advisory_index import AdvisoryIndex
+
+        monkeypatch.setitem(sys.modules, "sqlite3", None)
+        assert AdvisoryIndex.for_file("d" * 64, lambda: self.RECORDS) is None
+
+    def test_an_index_whose_database_is_gone_is_not_opened(self) -> None:
+        from cordon_scanner.intel.advisories.advisory_index import SCHEMA, AdvisoryIndex
+
+        built = AdvisoryIndex.for_file("e" * 64, lambda: self.RECORDS)
+        assert built is not None and built.get("left-pad")
+        base = AdvisoryIndex.directory() / f"{'e' * 64}-v{SCHEMA}"
+        built._connection.close()  # an open database cannot be deleted on Windows
+        base.with_suffix(".sqlite").unlink()
+        assert (
+            AdvisoryIndex._verified(
+                base.with_suffix(".sqlite"), base.with_suffix(".seal"), "e" * 64
+            )
+            is None
+        )
+
+    def test_a_sealed_database_that_fails_its_first_read_is_closed_and_refused(
+        self, tmp_path
+    ) -> None:
+        import sqlite3
+
+        from cordon_scanner.foundation.files.seal import LocalSeal
+        from cordon_scanner.intel.advisories.advisories import AdvisoryFiles
+        from cordon_scanner.intel.advisories.advisory_index import LABEL, SCHEMA, AdvisoryIndex
+
+        database, seal = tmp_path / "x.sqlite", tmp_path / "x.seal"
+        connection = sqlite3.connect(str(database))
+        connection.execute("CREATE TABLE other (a TEXT)")
+        connection.commit()
+        connection.close()
+        document = {
+            "schema": SCHEMA,
+            "source_sha256": "f" * 64,
+            "sqlite_sha256": AdvisoryFiles.digest_of(database),
+        }
+        seal.write_text(json.dumps(LocalSeal.sealed(LABEL, document)), encoding="utf-8")
+        assert AdvisoryIndex._verified(database, seal, "f" * 64) is None
+
+    def test_a_folder_that_cannot_be_made_or_a_record_that_cannot_be_stored_builds_nothing(
+        self, tmp_path
+    ) -> None:
+        from cordon_scanner.intel.advisories.advisory_index import AdvisoryIndex
+
+        blocker = tmp_path / "file"
+        blocker.write_text("x", encoding="utf-8")
+        assert (
+            AdvisoryIndex._build(
+                blocker / "db.sqlite", blocker / "db.seal", "a", iter(self.RECORDS)
+            )
+            is False
+        )
+        assert (
+            AdvisoryIndex._build(
+                tmp_path / "db.sqlite", tmp_path / "db.seal", "a", iter([{"id": "no name"}])
+            )
+            is False
+        )
+        assert not list(tmp_path.glob("*.tmp"))
+
+
+class TestTheShippedTableAtItsEdges:
+    def test_records_without_a_name_are_left_out_and_tables_are_written_per_file(
+        self, tmp_path
+    ) -> None:
+        from cordon_scanner.intel.advisories.advisories import AdvisoryFiles
+        from cordon_scanner.intel.advisories.shipped_table import ShippedTable
+
+        source = tmp_path / "advisories-npm.json.gz"
+        records = [{"name": "left-pad", "id": "A-1"}, {"id": "no name"}, "not a record"]
+        source.write_bytes(gzip.compress(json.dumps(records).encode()))
+        [table] = ShippedTable.write_for(tmp_path)
+        opened = ShippedTable.open(table, AdvisoryFiles.digest_of(source))
+        assert opened is not None and opened.names() == ["left-pad"]
+
+    def test_a_file_that_is_not_a_table_opens_as_none(self, tmp_path) -> None:
+        from cordon_scanner.intel.advisories import shipped_table
+        from cordon_scanner.intel.advisories.shipped_table import ShippedTable
+
+        short = tmp_path / "short.tbl"
+        short.write_bytes(b"x")
+        assert ShippedTable.open(short, "0" * 64) is None
+        header = shipped_table._HEADER
+        bad_index = tmp_path / "bad.tbl"
+        bad_index.write_bytes(
+            header.pack(shipped_table.MAGIC, shipped_table.VERSION, bytes(32), 0, 4) + b"zzzz"
+        )
+        assert ShippedTable.open(bad_index, "00" * 32) is None
+
+
+class TestTheShippedReaderRefuses:
+    def test_a_file_it_cannot_read_or_that_disagrees_with_its_manifest_is_tampered(
+        self, tmp_path, monkeypatch
+    ) -> None:
+        from cordon_scanner.intel.advisories import shipped
+        from cordon_scanner.intel.advisories.advisories import AdvisoryFiles
+        from cordon_scanner.intel.advisories.shipped import ShippedAdvisories
+
+        monkeypatch.setattr(shipped, "_TAMPERED", set())  # this test's own record of refusals
+        path = tmp_path / "advisories-npm.json.gz"
+        path.write_bytes(gzip.compress(b"[]"))
+        monkeypatch.setattr(AdvisoryFiles, "_newer_root", staticmethod(lambda e: (path, path.name)))
+        monkeypatch.setattr(
+            AdvisoryFiles, "_digest_manifest", staticmethod(lambda root: {path.name: "0" * 64})
+        )
+        assert ShippedAdvisories._verified_file("npm") is None
+        assert path.name in shipped._TAMPERED
+
+        def unreadable(p: Path) -> str:
+            raise OSError("gone")
+
+        monkeypatch.setattr(AdvisoryFiles, "digest_of", staticmethod(unreadable))
+        assert ShippedAdvisories._verified_file("npm") is None
+
+    def test_records_that_are_not_a_list_or_cannot_be_read_are_none(self, tmp_path) -> None:
+        from cordon_scanner.intel.advisories.shipped import ShippedAdvisories
+
+        not_list = tmp_path / "a.json.gz"
+        not_list.write_bytes(gzip.compress(b'{"name": "x"}'))
+        assert ShippedAdvisories._parse(not_list) == []
+        broken = tmp_path / "b.json.gz"
+        broken.write_bytes(b"not gzip")
+        assert ShippedAdvisories._parse(broken) == []

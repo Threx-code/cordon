@@ -180,7 +180,7 @@ class Watch:
             # Each place under its real path too: Homebrew's Python names its standard library
             # through a symlink (/opt/homebrew/opt/...) while its modules load from the Cellar, so a
             # module imported during a file's inspection read as outside the package and that file
-            # was never cached on macOS (4 Nov). Resolved once, here, not on every audited open.
+            # was never cached on macOS. Resolved once, here, not on every audited open.
             places |= {os.path.realpath(place) for place in places}
             cls._allowed = tuple(Watch.absolute(place) + os.sep for place in sorted(places))
             # The per-machine evidence key, loaded once per process on first use -- which was
@@ -193,7 +193,7 @@ class Watch:
             # The ecosystem facts, found through an entry point: `entry_points()` lists every
             # directory on sys.path (the working directory under `python -m`, the script's own
             # directory, site-packages), a read outside the package that kept each worker's first
-            # file out of the cache (4 Nov; a one-file scan never hit). Loaded here, once, too.
+            # file out of the cache (a one-file scan never hit). Loaded here, once, too.
             EcosystemFactsProvider.facts()
             sys.addaudithook(cls._audit)
             cls._installed = True
@@ -748,13 +748,11 @@ class ScanCache:
         try:
             key_directory = self.key_dir()
             key_directory.mkdir(parents=True, exist_ok=True)
-            # 0700 on the directory, so another user cannot read the key or
-            # plant entries even if they can reach the path.
-            with contextlib.suppress(OSError):
-                key_directory.chmod(0o700)
+            # Closed to everyone else (0700 on POSIX, a protected access list on Windows), so another user cannot
+            # read the key or plant entries even if they can reach the path.
+            Ownership.make_private(key_directory)
             self.directory.mkdir(parents=True, exist_ok=True)
-            with contextlib.suppress(OSError):
-                self.directory.chmod(0o700)
+            Ownership.make_private(self.directory)
             material = secrets.token_bytes(32)
             handle = os.open(
                 str(path), os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_BINARY", 0), 0o600
@@ -791,7 +789,7 @@ class ScanCache:
             info = path.stat()
         except OSError:
             return False
-        return Ownership.private(info)
+        return Ownership.private(info, path)
 
     def _mac(self, body: bytes, key: CacheKey) -> str | None:
         """MAC over the payload, the key it is filed under, and who owns it.

@@ -102,3 +102,69 @@ class TestRealFiles:
             literal = value if value.lstrip("-").isdigit() else '"' + value + '"'
             rule = f'import "pe"\nimport "elf"\nrule r {{ condition: {call} == {literal} }}'
             assert Rules.compile(rule).match(data), call
+
+
+class TestDeclaredShapes:
+    def test_a_scalar_names_itself_and_a_nan_reads_as_undefined(self) -> None:
+        import math
+
+        from cordon_scanner.detect.binary.modules.values import Data, Scalar
+
+        assert repr(Scalar.INT) == "Scalar.INT"
+        assert Data.signed(math.nan) is None
+
+    def test_each_wrong_shape_is_named(self) -> None:
+        from cordon_scanner.detect.binary.modules.values import (
+            Data,
+            Dual,
+            Keyed,
+            Record,
+            Scalar,
+            Seq,
+        )
+
+        assert Data.conforms(Record({"a": Scalar.INT}), 5) == [".: not a record"]
+        assert Data.conforms(Seq(Scalar.INT), "x") == [".: not a table"]
+        assert Data.conforms(Seq(Scalar.INT), {-1: 1, "k": 2}) == [
+            "[-1]: a key of the wrong kind",
+            "['k']: a key of the wrong kind",
+        ]
+        assert Data.conforms(Keyed(Scalar.INT), {1: 1}) == ["[1]: a key of the wrong kind"]
+        assert Data.conforms(Dual(Scalar.INT, Scalar.TEXT, ("yara", "yara-x")), 5) == [
+            ".: not a pair of shapes"
+        ]
+        assert Data.conforms(object(), 5) == [".: an unknown declaration"]
+
+
+class TestPeFunctionForms:
+    """`pe.imports` with flags on a file that has standard and delayed imports, by name and by
+    ordinal, and `pe.calculate_checksum` over a file whose size is not a multiple of four."""
+
+    @staticmethod
+    def wmi() -> bytes:
+        return (RealFiles.DIR / "cpython-wmi.pyd").read_bytes()
+
+    @pytest.mark.parametrize(
+        ("condition", "matches"),
+        [
+            ('pe.imports(pe.IMPORT_ANY, "propsys.dll", "VariantToString")', True),
+            ('pe.imports(pe.IMPORT_ANY, "ole32.dll", "CoInitializeEx")', True),
+            ('pe.imports(pe.IMPORT_STANDARD, "ole32.dll", "CoInitializeEx")', False),
+            ('pe.imports(pe.IMPORT_ANY, "propsys.dll", 65000) == 0', True),
+        ],
+    )
+    def test_import_flags_choose_the_tables(self, condition: str, matches: bool) -> None:
+        rules = Rules.compile('import "pe" rule r { condition: ' + condition + " }")
+        assert bool(rules.match(self.wmi())) is matches
+
+    def test_a_checksum_over_a_size_not_a_multiple_of_four_is_computed(self) -> None:
+        rules = Rules.compile('import "pe" rule r { condition: pe.calculate_checksum() > 0 }')
+        assert rules.match(self.wmi() + b"\x01")
+
+    def test_console_hex_logs_a_value_in_hex(self) -> None:
+        rules = Rules.compile(
+            'import "console" rule r { condition: console.hex(255) and console.hex("v: ", -1) }'
+        )
+        logged: list[str] = []
+        rules.match(b"x", console=logged.append)
+        assert logged == ["0xff", "v: 0xffffffffffffffff"]

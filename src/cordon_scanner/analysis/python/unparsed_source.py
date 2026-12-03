@@ -19,7 +19,7 @@ when the package is installed or imported, and that this Python will not parse, 
   otherwise: no CPython compiles it, so it runs nothing ────────────────► SOURCE.BROKEN, said
 ```
 
-The last line is the one exemption (cordon-47, 2026-11-07): a file no grammar accepts executes
+The last line is the one exemption: a file no grammar accepts executes
 nothing under CPython, but another module could still slice it and run the pieces, so a file
 carrying any act token stays a gap. setup.py itself is the manifest parser's (MANIFEST.UNPARSED /
 NOT_PYTHON3). A file nothing runs at install or import -- a test, a template, an unused module -- is
@@ -51,9 +51,8 @@ class Decision:
 class UnparsedSource:
     RULE = "OPERATIONAL.SOURCE.UNPARSED"
     BROKEN = "OPERATIONAL.SOURCE.BROKEN"
-    #: The gap as a verdict (owner's fail-closed rule): code that will run and cannot be read
-    #: blocks. 17 of 16,267 benign units carry the gap, 7 already blocking (package-37's gate
-    #: rows, 2026-11-11): at most 10 added.
+    #: The gap as a verdict (fail closed): code that will run and cannot be read
+    #: blocks. 17 of 16,267 benign units carry the gap, 7 already blocking: at most 10 added.
     RUNNING = "SUSPECT.SOURCE.UNPARSED_RUNNING.001"
 
     #: Syntax newer than this Python (3.13, 3.14) on a line: type-parameter defaults, template
@@ -62,7 +61,7 @@ class UnparsedSource:
         r"^\s*(?:(?:async\s+)?def|class|type)\s+\w+\s*\[[^\]]*="
         r"|(?<![\w.'\"])(?:[tT][rR]?|[rR][tT])['\"]"
     )
-    #: What could run a file's pieces, or what a payload does (cordon-47's guard): code execution,
+    #: What could run a file's pieces, or what a payload does: code execution,
     #: imports by name, decoding, processes, the network, pickle and ctypes loads.
     ACT: ClassVar[re.Pattern[str]] = re.compile(
         r"\b(?:exec|eval|compile|__import__|importlib|base64|b64decode|b32decode|b16decode|"

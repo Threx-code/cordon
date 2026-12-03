@@ -56,6 +56,8 @@ class Reason:
     WALL = "wall"  # the wall-clock backstop: a unit that hangs without burning CPU
     DIED = "died"  # any other end: killed (the out-of-memory killer's SIGKILL), crashed
     FAILED = "failed"  # the unit raised: its exception's type and message follow, after ": "
+    # no worker could start here, so the unit never ran; why follows, after ": "
+    UNAVAILABLE = "unavailable"
 
 
 @dataclass(frozen=True, slots=True)
@@ -140,7 +142,7 @@ class Worker:
     #: Seconds a worker has to say it is ready. One that has not by then ends as a worker that
     #: ended before it was ready: tried once more, and a scan none can start is a scanner error.
     #: Without it a worker hung before it was ready, holding no unit, was waited for without a
-    #: timeout (macOS CI: a one-file scan spent its whole 900 s budget, 5 Nov).
+    #: timeout (macOS CI: a one-file scan spent its whole 900 s budget).
     START_BACKSTOP: ClassVar[float] = 120.0
 
     #: Seconds before the backstop at which a worker not yet ready writes its threads' stacks
@@ -149,7 +151,12 @@ class Worker:
 
     def __init__(self, context: BaseContext, setup: tuple[str, tuple[Any, ...]], work: str,
                  bounds: Bounds, template: Template | None = None,
-                 stacks: str | None = None) -> None:  # fmt: skip
+                 stacks: str | None = None, backstop: float | None = None,
+                 attempt: int = 0) -> None:  # fmt: skip
+        #: This worker's own start backstop: the class's, or a longer one when many were starting at once.
+        self.backstop = Worker.START_BACKSTOP if backstop is None else backstop
+        #: 0 for a worker started first, 1 for the one that replaced a worker that did not become ready.
+        self.attempt = attempt
         self.process: Any
         if template is not None:
             sock, pid = template.fork_worker()
@@ -157,14 +164,14 @@ class Worker:
             # forked before they existed: its first message. A worker already gone is seen as one
             # that ended before it was ready, not as an error here.
             with contextlib.suppress(OSError):
-                self.conn.send((setup, work, bounds, self.stacks_at(stacks)))
+                self.conn.send((setup, work, bounds, self.stacks_at(stacks, self.backstop)))
             self.process = TemplateProcess(template, pid, self.conn)
         else:
             ours, theirs = context.Pipe()
             self.conn = ours
             self.process = context.Process(  # type: ignore[attr-defined]  # spawn and forkserver have it
                 target=WorkerMain.run,
-                args=(theirs, setup, work, bounds, self.stacks_at(stacks)),
+                args=(theirs, setup, work, bounds, self.stacks_at(stacks, self.backstop)),
                 daemon=True,
             )
             self.process.start()
@@ -181,14 +188,14 @@ class Worker:
         self.user_at_give: int | None = None
 
     @staticmethod
-    def stacks_at(directory: str | None) -> tuple[str, float] | None:
+    def stacks_at(directory: str | None, backstop: float | None = None) -> tuple[str, float] | None:
         """Where and when a worker not ready writes its stacks: before the backstop, by
         `STACKS_BEFORE` or a quarter of it, whichever is less. The time is a wall-clock deadline
         counted from now, when the supervisor starts the worker, so the seconds the worker takes
         to start and import before it arms the dump do not push the dump past the backstop."""
         if directory is None:
             return None
-        backstop = Worker.START_BACKSTOP
+        backstop = Worker.START_BACKSTOP if backstop is None else backstop
         return directory, time.time() + backstop - min(Worker.STACKS_BEFORE, backstop / 4)
 
     def stacks(self, directory: str | None) -> str:
@@ -218,13 +225,13 @@ class Worker:
 
     def overdue(self, bounds: Bounds, now: float) -> bool:
         if not self.ready:
-            return now - self.started_at > Worker.START_BACKSTOP
+            return now - self.started_at > self.backstop
         return self.unit is not None and now - self.given_at > bounds.wall_budget(self.unit.size)
 
     def due(self, bounds: Bounds, now: float) -> float | None:
         """Seconds until `overdue`; None while it waits for no backstop (ready, holding nothing)."""
         if not self.ready:
-            return self.started_at + Worker.START_BACKSTOP - now
+            return self.started_at + self.backstop - now
         if self.unit is not None:
             return self.given_at + bounds.wall_budget(self.unit.size) - now
         return None
@@ -241,11 +248,10 @@ class Worker:
         """Why no worker could start, from the last one tried. `ended`: the supervisor ended it, a
         worker still alive at the start backstop, rather than it ending by itself. Both show as
         SIGKILL (exit -9) once it is gone, so the message says which, and when: macOS CI's "died,
-        exit -9" could not tell a worker hung at its start from one the system killed
-        (2026-11-14)."""
+        exit -9" could not tell a worker hung at its start from one the system killed."""
         after = f"{time.monotonic() - worker.started_at:.0f} s after it started"
         how = (
-            f"no ready message within {Worker.START_BACKSTOP:.0f} s, ended by the start backstop"
+            f"no ready message within {worker.backstop:.0f} s, ended by the start backstop"
             if ended
             else f"{worker.reason()}, exit {worker.process.exitcode}"
         )
@@ -263,7 +269,7 @@ class Worker:
             return Reason.MEMORY
         # SIGXCPU only where the platform has it: the old fallback, `-getattr(signal, "SIGXCPU", -1)`,
         # was 1 on Windows, so every worker there that exited with code 1 -- an ordinary failure --
-        # was reported as a unit past its CPU budget (Windows CI, 2026-11-15).
+        # was reported as a unit past its CPU budget (Windows CI).
         sigxcpu = getattr(signal, "SIGXCPU", None)
         if (sigxcpu is not None and code == -sigxcpu) or self.past_cpu_budget():
             return Reason.CPU
@@ -273,7 +279,7 @@ class Worker:
         """Windows: it ended holding a unit that had used its whole CPU budget, which is the Job
         Object's per-process time limit ending it (`JobLimits.cpu_for_next`). Read from its user
         time, what the system documents checking; the exit code it then gives is not documented,
-        and on Windows CI it was not ERROR_NOT_ENOUGH_QUOTA (2026-11-14). False elsewhere, where
+        and on Windows CI it was not ERROR_NOT_ENOUGH_QUOTA. False elsewhere, where
         SIGXCPU says it."""
         if self.user_at_give is None or self.unit is None:
             return False
@@ -318,7 +324,7 @@ class WorkerMain:
         # not start processes: a detector's nested scan (an MCP server's installed copy,
         # `ScanContext.nested_scan`) starts its own workers. The worker clears the flag on itself:
         # on Windows the MCP package check failed on every file ("daemonic processes are not
-        # allowed to have children", 5 Nov). Spawned non-daemonic instead, they are joined, not
+        # allowed to have children"). Spawned non-daemonic instead, they are joined, not
         # ended, when their parent exits; the Windows test job ended interrupted at its exit.
         multiprocessing.current_process().daemon = False
         isolation = Limits.apply(bounds)
@@ -353,13 +359,46 @@ class WorkerMain:
 class StartStacks:
     """A worker's threads written to `<directory>/<pid>.stack` if it is still not ready shortly
     before the start backstop kills it: without them, a run where no worker could start ends in
-    "exit -9" and nothing else. Python's own `faulthandler` writes them from
-    its watchdog thread, so a worker stuck in C code or a lock still says where. The file is the
-    worker's own, created exclusively in the supervisor's private directory; disarmed and removed
-    once the worker is ready."""
+    "exit -9" and nothing else. Python's own `faulthandler` writes them from a signal handler
+    (POSIX: a real-time timer's SIGALRM) or its watchdog thread (Windows), so a worker stuck in C
+    code or a lock still says where. The file is the worker's own, created exclusively in the
+    supervisor's private directory; disarmed and removed once the worker is ready.
+
+    Never `faulthandler.dump_traceback_later` where a worker can be forked: a host that armed it
+    (pytest's `faulthandler_timeout` does in every test; any application may) holds its watchdog's
+    lock in a thread the fork does not copy, and arming or cancelling it in the child waits on that
+    lock forever. Every worker then hung before it was ready until the start backstop ended it, and
+    a scan of three files took eight minutes and lost its units."""
 
     #: The folders after which a traceback path is kept: what an installation holds, never where it is installed.
     KEEP_AFTER = ("/site-packages/", "/dist-packages/", "/cordon_scanner/")
+    #: The signal the start timer raises (POSIX); None where there is none, and the watchdog thread is used.
+    TIMER_SIGNAL: ClassVar[int | None] = (
+        getattr(signal, "SIGALRM", None) if hasattr(signal, "setitimer") else None
+    )
+
+    @classmethod
+    def _dump_after(cls, seconds: float, handle: Any) -> Any:
+        """The threads written to `handle` in `seconds`; what `_cancel` needs to undo it."""
+        if cls.TIMER_SIGNAL is None:
+            faulthandler.dump_traceback_later(seconds, repeat=False, file=handle)
+            return None
+        faulthandler.register(cls.TIMER_SIGNAL, file=handle, all_threads=True, chain=False)
+        return signal.setitimer(signal.ITIMER_REAL, seconds), time.monotonic()
+
+    @classmethod
+    def _cancel(cls, previous: Any) -> None:
+        """The timer `_dump_after` set, ended; a real-time timer the process had before, set again for what it had
+        left (one already due falls due at once)."""
+        if cls.TIMER_SIGNAL is None:
+            faulthandler.cancel_dump_traceback_later()
+            return
+        signal.setitimer(signal.ITIMER_REAL, 0)
+        faulthandler.unregister(cls.TIMER_SIGNAL)
+        (delay, interval), since = previous
+        if delay > 0:
+            left = max(delay - (time.monotonic() - since), 0.001)
+            signal.setitimer(signal.ITIMER_REAL, left, interval)
 
     @classmethod
     def redacted(cls, text: str) -> str:
@@ -382,8 +421,8 @@ class StartStacks:
                 return quote + (f"cordon_scanner/{kept}" if marker == "/cordon_scanner/" else kept)
         return quote + body.rsplit("/", 1)[-1]
 
-    @staticmethod
-    def arm(stacks: tuple[str, float] | None) -> tuple[Any, Path] | None:
+    @classmethod
+    def arm(cls, stacks: tuple[str, float] | None) -> tuple[Any, Path, Any] | None:
         if stacks is None:
             return None
         directory, deadline = stacks
@@ -406,17 +445,17 @@ class StartStacks:
         # Never later than the start backstop from now: the deadline was read on the supervisor's clock, and a worker
         # spawned fresh (Windows) reads its own, which a test may have moved; Windows also refuses a timeout past about
         # 49 days. A dump after the backstop could not help: the worker is ended by then.
-        faulthandler.dump_traceback_later(
-            min(max(deadline - time.time(), 0.1), Worker.START_BACKSTOP), repeat=False, file=handle
+        previous = cls._dump_after(
+            min(max(deadline - time.time(), 0.1), Worker.START_BACKSTOP), handle
         )
-        return handle, path
+        return handle, path, previous
 
-    @staticmethod
-    def disarm(armed: tuple[Any, Path] | None) -> None:
+    @classmethod
+    def disarm(cls, armed: tuple[Any, Path, Any] | None) -> None:
         if armed is None:
             return
-        faulthandler.cancel_dump_traceback_later()
-        handle, path = armed
+        handle, path, previous = armed
+        cls._cancel(previous)
         handle.close()
         with contextlib.suppress(OSError):
             path.unlink()
@@ -578,13 +617,44 @@ class Supervisor:
                 self._stacks = None
         return self.outcome
 
-    def _start(self) -> Worker:
-        return Worker(self.context, self.setup, self.work, self.bounds, self.template, self._stacks)
+    #: The most a start backstop is scaled by: a worker started again, when others were starting beside it, waits this many times
+    #: the backstop at most (a loaded machine starts them slowly; a machine that cannot start them at all is still found out).
+    START_SCALE_MAX: ClassVar[int] = 4
+    #: How many times one worker slot is replaced when its worker never became ready; after that the slot is dropped.
+    MAX_START_ATTEMPTS: ClassVar[int] = 2
+
+    def _start(self, scale: int = 1, attempt: int = 0) -> Worker:
+        backstop = Worker.START_BACKSTOP * max(1, min(scale, self.START_SCALE_MAX))
+        return Worker(
+            self.context,
+            self.setup,
+            self.work,
+            self.bounds,
+            self.template,
+            self._stacks,
+            backstop,
+            attempt,
+        )
+
+    def run_or_lose(self, units: Iterable[Unit]) -> Outcome:
+        """`run`, except that a run in which no worker could start (`IsolationUnavailable`) is reported, not raised: every unit it did not run is
+        lost (`Reason.UNAVAILABLE`, the cause after ": "), and none is read in this process (the parent never parses scanned content). The
+        scan ends incomplete naming each file, which the default policy blocks: a verdict, not a scanner error."""
+        queued = list(units)
+        try:
+            return self.run(queued)
+        except IsolationUnavailable as unavailable:
+            why = str(unavailable)
+            self.outcome.isolation["start"] = why
+            short = why.split("; its threads before the backstop:", 1)[0]
+            for unit in queued:
+                if unit.index not in self.outcome.results and unit.index not in self.outcome.failed:
+                    self.outcome.failed[unit.index] = f"{Reason.UNAVAILABLE}: {short}"
+            return self.outcome
 
     def _drain(self, pool: list[Worker], queue: deque[Unit], *, retried: bool) -> None:
         """Every unit of `queue` run on `pool`, a dead worker replaced while units remain."""
         started_any = False
-        unready_ends = 0
         try:
             while pool and (queue or any(w.unit is not None for w in pool)):
                 if self.deadline is not None and self.clock() >= self.deadline:
@@ -621,24 +691,34 @@ class Supervisor:
                     if not worker.ready:
                         # It ended before it was ready: tried once more in a fresh worker; when no
                         # worker has started at all and that one ends too, nothing can run here.
-                        unready_ends += 1
                         stacks = worker.stacks(self._stacks)
-                        if not started_any and unready_ends >= 2:
+                        if not started_any and worker.attempt >= 1:
                             where = (
                                 f"; its threads before the backstop:\n{stacks}" if stacks else ""
                             )
                             raise IsolationUnavailable(
                                 Worker.never_ready(worker, ended=alive) + where
                             )
-                        pool.append(self._start())
+                        # Once more, its backstop scaled by the workers starting beside it; a slot
+                        # replaced MAX_START_ATTEMPTS times is given up, and the pool shrinks.
+                        if worker.attempt < self.MAX_START_ATTEMPTS:
+                            starting = 1 + sum(1 for other in pool if not other.ready)
+                            pool.append(self._start(starting, worker.attempt + 1))
                     elif queue:
                         pool.append(self._start())
+            # A pool that shrank to nothing with units left: each is reported lost, never left
+            # unstarted with no finding.
+            for unit in queue:
+                self.outcome.failed[unit.index] = (
+                    f"{Reason.UNAVAILABLE}: every worker slot ended before it was ready"
+                )
+            queue.clear()
         finally:
             self._stop(pool)
 
     #: Seconds an idle worker told to stop has to end on its own before it is killed: it reads
     #: the stop and returns at once. Killed straight after the message, none ever finished its own
-    #: way out (the test suite's coverage of worker code was lost there, 5 Nov).
+    #: way out (the test suite's coverage of worker code was lost there).
     STOP_GRACE: ClassVar[float] = 2.0
 
     @staticmethod

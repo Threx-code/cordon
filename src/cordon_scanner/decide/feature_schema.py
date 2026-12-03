@@ -92,7 +92,7 @@ class FeatureSchema:
     SAME_AS: ClassVar[dict[str, tuple[str, str]]] = {
         # 56 phase (a), producer 1: the verdict's source facts from the workers (b2d0711f).
         # Identity: test_verdict_facts.py::TestTheVerdictIsIdentical (record, vector, score ==).
-        # Rows A/B, 1 Nov: a seeded 500-unit npm sample (411 benign, 89 malware) scanned by this tree
+        # Rows A/B: a seeded 500-unit npm sample (411 benign, 89 malware) scanned by this tree
         # and by it without item 56's five commits; 0 differences in 500 on every verdict field and
         # feature key, findings and exit (outer-layer scratchpad fsab/: base/, new/, compare.py).
         "fs1-133be8fc1234279d": (
@@ -103,7 +103,7 @@ class FeatureSchema:
         # per-file half and the reached-flow facts from the workers. Identity:
         # tests/unit/engine/isolation/test_analysis_facts.py (profile and intent from the workers'
         # facts equal to the same producer run on each unit's bytes, every malicious corpus sample).
-        # Rows A/B, 2 Nov: the same seeded 500 units scanned by 295b785f and by this tree; 0
+        # Rows A/B: the same seeded 500 units scanned by 295b785f and by this tree; 0
         # differences in 500 on every verdict field and feature key, findings and exit (outer-layer
         # scratchpad fsab2/).
         "fs1-6c6f93207f6315c8": (
@@ -113,7 +113,7 @@ class FeatureSchema:
         # S2 (c4dc1480): `ReachedFlows.facts` no longer turns a raising `JsFlow.flows` into no
         # flows; the raise escapes to a recorder that blocks. A value changes only where the reader
         # raised. Identity: test_silent_drops.py::TestTheFlowFactsAreUnchanged (every corpus
-        # JavaScript file reads without a raise). Rows A/B, 10 Nov: 1,055 PyPI units (ben600 + F472)
+        # JavaScript file reads without a raise). Rows A/B: 1,055 PyPI units (ben600 + F472)
         # on d1b75222 and 739d751b; 0 differences in any `*_flow_*` feature. The 22 units that differ
         # do so in rule and unit counts only: C1's cleared findings, and Python 2 readings now on
         # the running set (cordon-ef scratchpad, rows /out/security/s2-probe/).
@@ -302,12 +302,12 @@ class FeatureFold:
 
     Applied only where features reach a model: the fit's reader (`FeatureRecord.read`) and the
     scanner's scoring (`Verdict.decide`, before `VerdictModel.score`), so a model is scored on the
-    features it was fitted on. WIDTH was measured on the package place (2026-11-13, the PyPI work
+    features it was fitted on. WIDTH was measured on the package place (the PyPI work
     half of 11,011 units, out-of-fold, folds by malware family, sparse gradient boosting): benign
     blocked at 98% malware 4.94% with no code features, 2.30% at 512 (1.5k features), 1.74% at 8192,
     1.48% at 65536 (132k features kept), 1.66% unfolded (498k): the best width, and unfolding was no
     better. (Before it, 512 was the smallest width inside the unfolded interval on the skills and npm
-    work halves, 2026-10-30, for the reached places alone.) It divides `CodeFeatures.HASH_MOD`."""
+    work halves, for the reached places alone.) It divides `CodeFeatures.HASH_MOD`."""
 
     WIDTH: ClassVar[int] = 65536
     HASHED: ClassVar[re.Pattern[str]] = re.compile(r"^(pkg:code_[a-z]+_(?:tok|apih))_(\d+)$")

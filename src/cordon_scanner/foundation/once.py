@@ -3,7 +3,7 @@
 A loader decorated with `OneOff.cache` is cached like `functools.cache`, cleared with
 `cache_clear`. It once also recorded the time its first call took, so a file's time budget could
 leave out the cost of a load that file happened to need first. No time budget cuts a file now
-(2026-10-31: a scan's answer must not depend on how loaded the machine is), so nothing is timed.
+(a scan's answer must not depend on how loaded the machine is), so nothing is timed.
 """
 
 from __future__ import annotations

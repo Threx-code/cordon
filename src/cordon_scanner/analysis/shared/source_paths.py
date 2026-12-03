@@ -91,6 +91,18 @@ class RuleMaterialContent(Protocol):
 #: into a README leaks exactly as far as one in a settings file, and plenty have
 #: been. It stays in the report, below the severity that fails a build, with the
 #: caveat saying why.
+DOCUMENTATION_BUILD_CODE = (
+    # Sphinx runs a documentation folder's `conf.py` as Python on every build, and imports the
+    # extensions it names, conventionally kept in `_ext/`.
+    "**/docs/**/conf.py",
+    "**/doc/**/conf.py",
+    "**/documentation/**/conf.py",
+    "**/docs/**/_ext/**",
+    "**/doc/**/_ext/**",
+    "**/documentation/**/_ext/**",
+)
+"""Files under a documentation folder that a documentation build executes: graded as code, not prose."""
+
 DOCUMENTATION_PATHS = (
     "**/docs/**",
     "**/doc/**",
@@ -334,7 +346,7 @@ class SourcePaths:
         MALICIOUS, or a posture rule that names an act (a download piped to a shell in a Makefile declares egress and
         spawn, and is a dropper however it is filed) -- never in a
         published package, and never in a file an install hook, an entry point, their closures or an
-        agent runs (fail-open audit, 2 Nov, option B): the judgement is read from text the file's
+        agent runs (fail-open audit, option B): the judgement is read from text the file's
         author writes, so an attacker's own file could otherwise lower its own findings. Rule
         corpora's false alarms on attack findings are the known cost; they are handled, if at all,
         by a mechanism the scanned text cannot supply."""
@@ -366,7 +378,7 @@ class SourcePaths:
     def is_documentation_here(path: str, ctx: EntryPaths) -> bool:
         """`is_documentation`, except for a file something runs: a path ceiling applies to an
         unreached file, and reached code is graded as code (item 36's rule, the modelling team's
-        ruling, 1 Nov). `node lib/run.md` in a lifecycle script runs the .md, so its findings are
+        ruling). `node lib/run.md` in a lifecycle script runs the .md, so its findings are
         not documentation's, whatever its name; nor is a published package's import entry."""
         if path in ctx.install_hook_paths or path in ctx.import_entry_paths:
             return False
@@ -374,8 +386,12 @@ class SourcePaths:
 
     @staticmethod
     def is_documentation(path: str) -> bool:
-        """Whether a path holds prose written to be read rather than executed."""
-        return SourcePaths._names(path, DOCUMENTATION_PATHS)
+        """Whether a path holds prose written to be read rather than executed. Code a documentation build
+        runs is not: Sphinx executes `conf.py` and loads the extensions beside it on every build, in a
+        developer's checkout and in the CI job that publishes the docs, with that job's secrets."""
+        return SourcePaths._names(path, DOCUMENTATION_PATHS) and not SourcePaths._names(
+            path, DOCUMENTATION_BUILD_CODE
+        )
 
     @staticmethod
     def is_build_tooling(path: str) -> bool:

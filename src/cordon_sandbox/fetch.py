@@ -23,30 +23,38 @@ any point, and the install runs with `--no-index` against the local file.
 
 from __future__ import annotations
 
+import io
 import json
 import re
+import tarfile
 import urllib.error
 import urllib.parse
 import urllib.request
 from dataclasses import dataclass
 from pathlib import PurePosixPath
 
+from cordon_sandbox.fetch_oci import OciImage
+from cordon_sandbox.fetch_table import FetchTable
 from cordon_sandbox.isolation import IsolationError
+from cordon_scanner.version import USER_AGENT
 
 TIMEOUT_SECONDS = 30.0
 MAX_ARTEFACT_BYTES = 256 << 20
 """Ceiling on what will be downloaded. A package larger than this is not
 something to analyse by accident."""
 
-USER_AGENT = "cordon-sandbox (+https://github.com/Threx-code/cordon)"
-
-ALLOWED_HOSTS = frozenset(
-    {
-        "pypi.org",
-        "files.pythonhosted.org",
-        "registry.npmjs.org",
-        "rubygems.org",
-    }
+ALLOWED_HOSTS = (
+    frozenset(
+        {
+            "pypi.org",
+            "files.pythonhosted.org",
+            "registry.npmjs.org",
+            "rubygems.org",
+        }
+    )
+    | FetchTable.hosts()
+    | OciImage.HOSTS
+    | frozenset({"github.com", "codeload.github.com", "objects.githubusercontent.com"})
 )
 """The only hosts this component will talk to.
 
@@ -73,7 +81,12 @@ class _ValidatingRedirect(urllib.request.HTTPRedirectHandler):
 
     def redirect_request(self, req, fp, code, msg, headers, newurl):  # type: ignore[no-untyped-def]
         ArtefactFetcher._check_url(newurl)
-        return super().redirect_request(req, fp, code, msg, headers, newurl)
+        follow = super().redirect_request(req, fp, code, msg, headers, newurl)
+        if follow is not None and urllib.parse.urlsplit(newurl).hostname != req.host:
+            follow.remove_header(
+                "Authorization"
+            )  # a token is for the host that issued it, not for its CDN
+        return follow
 
 
 class ArtefactFetcher:
@@ -120,11 +133,16 @@ class ArtefactFetcher:
         return candidate or fallback
 
     @staticmethod
-    def _get(url: str, *, accept: str) -> bytes:
+    def _get_with(url: str, headers: dict[str, str]) -> bytes:
+        """`_get` with extra request headers (a bearer token, a media-type list)."""
+        return ArtefactFetcher._get(url, accept=headers.get("Accept", "*/*"), extra=headers)
+
+    @staticmethod
+    def _get(url: str, *, accept: str, extra: dict[str, str] | None = None) -> bytes:
         ArtefactFetcher._check_url(url)
 
         request = urllib.request.Request(  # noqa: S310  (scheme and host checked above)
-            url, headers={"User-Agent": USER_AGENT, "Accept": accept}, method="GET"
+            url, headers={"User-Agent": USER_AGENT, **(extra or {}), "Accept": accept}, method="GET"
         )
         opener = urllib.request.build_opener(_ValidatingRedirect)
         try:
@@ -155,7 +173,50 @@ class ArtefactFetcher:
             return ArtefactFetcher._npm(package)
         if ecosystem == "rubygems":
             return ArtefactFetcher._rubygems(package)
+        if ecosystem in FetchTable.SPECS or ecosystem in FetchTable.FROM_GITHUB:
+            from cordon_sandbox.fetch_images import ImageDelivery
+
+            return ImageDelivery.attach(
+                ecosystem, ArtefactFetcher._table(ecosystem, package), ArtefactFetcher._get_with
+            )
+        if ecosystem == "image":
+            filename, data, source = OciImage.fetch(package, ArtefactFetcher._get_with)
+            return Artefact(filename=filename, data=data, source_url=source)
         raise IsolationError(f"no fetcher is defined for {ecosystem!r}")
+
+    @staticmethod
+    def _table(ecosystem: str, package: str) -> Artefact:
+        """An ecosystem described as data in `fetch_table.py`: the artefact is checked against the digest its registry
+        publishes, when it publishes one, before anything is handed to the installer."""
+        import base64
+        import hashlib
+
+        found = FetchTable.find(
+            ecosystem, package, lambda url: ArtefactFetcher._get(url, accept="application/json")
+        )
+        if found.members:
+            data = FetchTable.bundle(
+                found,
+                f"ports/{package.partition('@')[0]}",
+                lambda url: ArtefactFetcher._get(url, accept="application/octet-stream"),
+            )
+        else:
+            data = ArtefactFetcher._get(found.url, accept="application/octet-stream")
+        if found.digest:
+            actual = hashlib.sha512(data) if found.digest_algo == "sha512" else hashlib.sha256(data)
+            if found.digest_algo == "sri-sha256":
+                matches = "sha256-" + base64.b64encode(actual.digest()).decode() == found.digest
+            else:
+                matches = actual.hexdigest() == found.digest.lower()
+            if not matches:
+                raise IsolationError(
+                    f"{found.filename} does not match the SHA-{512 if found.digest_algo == 'sha512' else 256} its registry publishes; nothing was run"
+                )
+        return Artefact(
+            filename=ArtefactFetcher.safe_artefact_name(found.filename, "package"),
+            data=data,
+            source_url=found.url,
+        )
 
     @staticmethod
     def _split(package: str, separator: str) -> tuple[str, str | None]:
@@ -284,6 +345,24 @@ class Artefact:
     filename: str
     data: bytes
     source_url: str
+    #: Container images the package runs, as `(file name, docker-save archive)`: delivered into the run's `/work/images`.
+    images: tuple[tuple[str, bytes], ...] = ()
+
+    def payload(self) -> bytes:
+        """What goes in on the container's standard input: the artefact alone, or a tar of the artefact (as `.artefact`) and `images/<name>`."""
+        if not self.images:
+            return self.data
+        out = io.BytesIO()
+        with tarfile.open(fileobj=out, mode="w") as archive:
+            for name, data in (
+                (".artefact", self.data),
+                *((f"images/{n}", d) for n, d in self.images),
+            ):
+                info = tarfile.TarInfo(name)
+                info.size = len(data)
+                info.mode = 0o644
+                archive.addfile(info, io.BytesIO(data))
+        return out.getvalue()
 
 
 __all__ = ["MAX_ARTEFACT_BYTES", "TIMEOUT_SECONDS", "Artefact", "ArtefactFetcher"]

@@ -381,6 +381,10 @@ class TestSelfScan(CorpusFixtures):
             # encoded `rm -rf /` -- as arguments, by construction, like the agent benchmark.
             and f.location.path != "tests/unit/judge/test_tool_call_guard.py"
             and f.location.path != "tests/unit/analysis/python/test_pattern_literals.py"
+            # The clipper detector names every clipboard read and write it matches, as the vocabulary it
+            # reads code for; detector material by construction, never run.
+            and f.location.path
+            != "src/cordon_scanner/analysis/python/flows/implants/clipboard_replace.py"
             # Cordon's own rule material, reported at MEDIUM since rule material no longer lowers a
             # secret or attack finding (1c00b353, the outer layer's fail-open fix): the secrets
             # tests' credential-shaped fixtures, one rule pack and the rule-material markers. The
@@ -392,6 +396,9 @@ class TestSelfScan(CorpusFixtures):
             and not f.location.path.startswith("src/cordon_scanner/rules/builtin/mcp-techniques-")
             and f.location.path != "tests/unit/detect/agents/mcp_servers/technique_fixtures.json"
             and f.location.path != "src/cordon_scanner/foundation/samples.py"
+            # The flow engine's debugger checks and unattended-agent flags, as data for the same reason
+            # as the agent-switch flags: the names a flow is read in, never run.
+            and f.location.path != "src/cordon_scanner/detect/data/flow-vocabulary.json"
             # Recovered malware shapes, rebuilt as minimal fixtures to keep them caught.
             and f.location.path
             != "tests/unit/detect/code/capability/test_recovered_malware_shapes.py"
@@ -401,6 +408,10 @@ class TestSelfScan(CorpusFixtures):
             != "tests/unit/detect/code/capability/javascript/test_js_spelling_matrix.py"
             # Campaign behaviours rebuilt as inert fixtures, each a rule's test positive.
             and f.location.path != "tests/unit/detect/code/test_npm_campaign_behaviours.py"
+            # The Python behaviour rules' positives -- an inline decode handed to exec -- each a rule's
+            # test positive, by construction.
+            and f.location.path
+            != "tests/unit/detect/code/python_behaviours/test_python_behaviour_rules.py"
             and f.location.path != "tests/unit/detect/agents/test_agents.py"
             # The JavaScript dataflow's fixtures are attack-shaped fixtures by construction -- a
             # credential read reaching a request, a decoded blob reaching a spawn -- each the
@@ -453,6 +464,17 @@ class TestSelfScan(CorpusFixtures):
             # source, an install script. `tests/conformance/test_cases.py` asserts those
             # findings; here they are not this project's own.
             and not f.location.path.startswith("tests/conformance/cases/")
+            # The same for the captured lock files and the bottle the installer and fix-writer tests read: other
+            # projects' dependency files as their package managers wrote them, old pins and git sources included,
+            # each listed with its source in the folder's CAPTURES.md.
+            and f.location.path
+            not in {
+                "tests/unit/cloud/fixes/fix_captures/Manifest.toml",
+                "tests/unit/cloud/fixes/fix_captures/Podfile",
+                "tests/unit/sources/install/julia_captures/Manifest.toml",
+                "tests/unit/sources/install/managers/hackage_captures/cabal.project.freeze",
+                "tests/unit/sources/install/homebrew_captures/cowsay.bottle.tar.gz!cowsay/3.8.4/sbom.spdx.json",
+            }
         ]
         assert not offending, "Cordon does not pass its own scan:\n" + "\n".join(
             f"  {f.severity} {f.rule_id} at {f.location}" for f in offending

@@ -107,7 +107,7 @@ class Taint(Sinks):
             and self.is_name(k - 2, "process")
             and not (self.is_p(k + 1, ".") or self.is_p(k + 1, "[") or self.is_p(k + 1, "?."))
         ):
-            if not (self.is_p(k - 4, "(") and self.is_name(k - 5, "keys")):
+            if not (self.is_p(k - 3, "(") and self.is_name(k - 4, "keys")):
                 return ("src", "environment")
             return None  # `Object.keys(process.env)`: the names, not the values
         if v in _IDENTITY and self.is_p(k + 1, "(") and self._chain(k)[0][0] == "os":
@@ -462,7 +462,7 @@ class Taint(Sinks):
             return out
         return whole
 
-    #: The labels field sensitivity narrows (item 59, the fallback cordon-47 set): what a reply makes
+    #: The labels field sensitivity narrows (the fallback for an unknown field): what a reply makes
     #: run. Every other label -- a credential, the identity, the environment -- reaches a read of any
     #: field of the object holding it, as before: over-approximating what is sent is the safe side.
     NARROWED: ClassVar[frozenset[str]] = frozenset({"network_response", "decoded"})

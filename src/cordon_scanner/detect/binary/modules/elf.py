@@ -307,8 +307,7 @@ class Elf:
             grid = Grid(cur, phoff, Shape.PHDR32 if cls32 else Shape.PHDR64, phnum, sizes)
             for i in range(phnum):
                 row = grid.row(i)
-                if row is None:
-                    break
+                assert row is not None  # noqa: S101 - the table was bounds-checked above
                 if row["vaddr"] <= rva < (row["vaddr"] + row["memsz"]) & mask:
                     return int((row["offset"] + (rva - row["vaddr"])) & Elf.MASK64)
             return None
@@ -317,8 +316,7 @@ class Elf:
         grid = Grid(cur, shoff, Shape.SHDR, shnum, sizes)
         for i in range(shnum):
             row = grid.row(i)
-            if row is None:
-                break
+            assert row is not None  # noqa: S101 - the table was bounds-checked above
             if (
                 row["type"] not in (0, 8)
                 and row["addr"] <= rva < (row["addr"] + row["size"]) & mask

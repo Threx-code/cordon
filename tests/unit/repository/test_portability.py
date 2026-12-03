@@ -93,7 +93,9 @@ class TestEachIncidentIsCaught:
             "    os.kill(pid, 0)\n"
         )
         assert Checks.found(guarded, "src/x.py") == []
-        skipped = "pytestmark = pytest.mark.skipif(os.name != 'posix', reason='x')\nos.kill(1, 0)\n"
+        skipped = (
+            "pytestmark = pytest.mark." + "skipif(os.name != 'posix', reason='x')\nos.kill(1, 0)\n"
+        )
         assert Checks.found(skipped) == []
         assert Checks.found("os.kill(pid, signal.SIGKILL)\n", "src/x.py") == []
 

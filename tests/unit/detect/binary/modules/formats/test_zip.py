@@ -141,3 +141,112 @@ class TestRules:
     def test_a_file_that_is_not_a_zip(self) -> None:
         rules = Rules.compile('import "zip" rule r { condition: not zip.is_zip }')
         assert rules.match(b"MZ plain")
+
+
+class TestZip64AndDamage:
+    def test_saturated_central_sizes_are_read_from_the_zip64_extra(self) -> None:
+        file = bytearray(Archive.of({"a": b"hello"}, method=zipfile.ZIP_STORED))
+        central = file.index(b"PK\x01\x02")
+        name = struct.unpack_from("<H", file, central + 28)[0]
+        assert struct.unpack_from("<H", file, central + 30)[0] == 0
+        struct.pack_into("<II", file, central + 20, 0xFFFFFFFF, 0xFFFFFFFF)
+        struct.pack_into("<H", file, central + 30, 20)
+        at = central + 46 + name
+        file[at:at] = struct.pack("<HHQQ", 0x0001, 16, 5, 5)
+        eocd = file.rindex(b"PK\x05\x06")
+        size = struct.unpack_from("<I", file, eocd + 12)[0]
+        struct.pack_into("<I", file, eocd + 12, size + 20)
+        entry = Zip.data(bytes(file))["entries"][0]
+        assert (entry["file_path"], entry["compressed_size"], entry["uncompressed_size"]) == (
+            b"a",
+            5,
+            5,
+        )
+
+    def test_an_archive_past_the_classic_entry_count_is_read_through_its_zip64_end(self) -> None:
+        out = io.BytesIO()
+        with zipfile.ZipFile(out, "w", compression=zipfile.ZIP_STORED) as archive:
+            for index in range(0xFFFF + 1):
+                archive.writestr(f"{index:05x}", b"")
+        assert len(Zip.data(out.getvalue())["entries"]) == 0xFFFF + 1
+
+    def test_every_damaged_byte_of_the_directory_and_its_end_is_read_without_failing(self) -> None:
+        original = Archive.of({"one": b"1" * 50, "two": b"2" * 50}, method=zipfile.ZIP_STORED)
+        start = original.index(b"PK\x01\x02")
+        for at in range(start, len(original)):
+            for flip in (0x01, 0x80, 0xFF):
+                damaged = bytearray(original)
+                damaged[at] ^= flip
+                out = Zip.data(bytes(damaged))
+                assert isinstance(out["is_zip"], bool)  # read, never raised
+
+
+class TestAZip64EndRecord:
+    @staticmethod
+    def zip64(members: dict[str, bytes]) -> bytes:
+        """A small archive whose end record defers to a ZIP64 end record and its locator, as a writer
+        does past 65,535 entries or 4 GiB."""
+        plain = Archive.of(members, method=zipfile.ZIP_STORED)
+        eocd = plain.rindex(b"PK\x05\x06")
+        count, cd_size, cd_offset = struct.unpack_from("<HII", plain, eocd + 10)
+        record = struct.pack(
+            "<IQHHIIQQQQ", 0x06064B50, 44, 45, 45, 0, 0, count, count, cd_size, cd_offset
+        )
+        locator = struct.pack("<IIQI", 0x07064B50, 0, eocd, 1)
+        end = struct.pack("<IHHHHIIH", 0x06054B50, 0, 0, 0xFFFF, 0xFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0)
+        return plain[:eocd] + record + locator + end
+
+    def test_its_entries_are_read_through_the_zip64_record(self) -> None:
+        assert Archive.paths(self.zip64({"a": b"1", "b": b"2"})) == [b"a", b"b"]
+
+    def test_a_locator_pointing_away_from_the_record_finds_it_nearby(self) -> None:
+        file = bytearray(self.zip64({"a": b"1"}))
+        locator = file.rindex(b"PK\x06\x07")
+        struct.pack_into("<Q", file, locator + 8, 0)
+        assert Archive.paths(bytes(file)) == [b"a"]
+
+    def test_every_word_of_the_record_and_locator_damaged_is_read_without_failing(self) -> None:
+        original = self.zip64({"a": b"1", "b": b"2"})
+        start = original.rindex(b"PK\x06\x06")
+        for at in range(start, len(original) - 4, 2):
+            for word in (0, 1, 0xFFFF):
+                damaged = bytearray(original)
+                damaged[at : at + 2] = struct.pack("<H", word)
+                assert isinstance(Zip.data(bytes(damaged))["is_zip"], bool)
+
+
+class TestCentralEntrySizes:
+    """`Entries._sizes` on a hand-laid central entry whose sizes are saturated: each way its ZIP64
+    extra field can fail to give them, and the field it reads them from."""
+
+    @staticmethod
+    def entry(extra: bytes, *, compressed: int = 0xFFFFFFFF, extra_len: int | None = None) -> bytes:
+        header = bytearray(46)
+        header[0:4] = b"PK\x01\x02"
+        struct.pack_into("<II", header, 20, compressed, 10)  # compressed, uncompressed
+        struct.pack_into("<HH", header, 28, 0, len(extra) if extra_len is None else extra_len)
+        return bytes(header) + extra
+
+    @staticmethod
+    def sizes(data: bytes) -> object:
+        from cordon_scanner.detect.binary.modules.formats.zip import Entries
+        from cordon_scanner.detect.binary.modules.layout import Cursor
+
+        return Entries._sizes(Cursor(data), 0)
+
+    def test_the_zip64_field_gives_the_saturated_size(self) -> None:
+        field = struct.pack("<HHQ", 0x0001, 8, 123456789012)
+        assert self.sizes(self.entry(field)) == (123456789012, 10)
+
+    def test_a_field_too_short_for_the_size_it_must_hold_gives_none(self) -> None:
+        assert self.sizes(self.entry(struct.pack("<HHI", 0x0001, 4, 1))) is None
+
+    def test_a_field_running_past_the_extra_area_gives_none(self) -> None:
+        assert self.sizes(self.entry(struct.pack("<HH", 0x0001, 40))) is None
+
+    def test_an_extra_area_over_its_bound_or_without_the_field_gives_none(self) -> None:
+        assert self.sizes(self.entry(b"", extra_len=300)) is None
+        assert self.sizes(self.entry(struct.pack("<HHI", 0x5455, 4, 0))) is None
+
+    def test_sizes_that_are_not_saturated_are_taken_as_written(self) -> None:
+        assert self.sizes(self.entry(b"", compressed=5)) == (5, 10)

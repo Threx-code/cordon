@@ -51,8 +51,6 @@ class RestrictedYamlParser:
         value, index = RestrictedYamlParser._parse_block(lines, 0, lines[0][0], source=source)
         if index != len(lines):
             raise _YamlError(f"{source}:{lines[index][2]}: unexpected indentation")
-        if value is None:
-            return {}
         if not isinstance(value, dict):
             raise _YamlError(f"{source}: top level must be a mapping")
         return value

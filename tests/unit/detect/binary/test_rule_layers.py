@@ -17,7 +17,6 @@ import pytest
 
 from cordon_scanner.detect.binary.rule_files import BUILTIN, RuleFileEngine
 from cordon_scanner.detect.binary.rule_layers import RuleLayers
-from support import requires_forked_workers
 
 MARK = b"CORDON-LAYER-PROBE-PAYLOAD-0001"
 _STRING = f'strings: $m = "{MARK.decode()}" condition: $m }}'
@@ -127,15 +126,14 @@ class TestThroughTheScan:
 
 
 class TestALayerFailsClosed:
-    @requires_forked_workers
     def test_a_layer_past_the_bound_fails_the_scan(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, worker_patch, worker_start
     ) -> None:
         """The raw file is base64 text with no zero byte in it; its decoded layer is 256 KB of
         zeros, past a lowered bound. The layer's refusal fails the scan as the raw file's would."""
         from cordon_scanner.detect.binary.rule_engine.anchoring.places import Places
 
-        monkeypatch.setattr(Places, "MOST", 100_000)
+        worker_patch(f"{Places.__module__}:{Places.__qualname__}.MOST", data=100_000)
         rules = tmp_path / "z.yar"
         rules.write_text(
             'rule z { meta: layers = "decoded" category = "malicious" '
@@ -157,3 +155,21 @@ class TestALayerFailsClosed:
         ids = {f["rule_id"]: f["severity"] for f in report["findings"]}
         assert ids.get("SUSPECT.RULEFILE.UNMATCHED.001") == "high"
         assert code.value.code not in (0, None)
+
+
+class TestDecodingEdges:
+    def test_text_that_does_not_decode_gives_no_layer(self) -> None:
+        from cordon_scanner.detect.binary.rule_layers import RuleLayers
+
+        assert RuleLayers._decode(b"abc", "base16") is None
+        assert RuleLayers._decode(b"@@@@", "base64") is None
+
+    def test_layers_stop_at_their_bound(self, monkeypatch) -> None:
+        import base64
+
+        from cordon_scanner.detect.binary.rule_layers import RuleLayers
+
+        monkeypatch.setattr(RuleLayers, "MAX_LAYERS", 1)
+        inner = base64.b64encode(b"powershell -enc " * 4)
+        data = base64.b64encode(inner) + b" " + base64.b64encode(b"another payload text here " * 3)
+        assert len(RuleLayers.of(data)) <= 1

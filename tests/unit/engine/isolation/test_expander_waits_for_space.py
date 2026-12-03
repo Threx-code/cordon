@@ -7,7 +7,6 @@ is the archive reported, and then as the machine's temp space, never as the pack
 
 from __future__ import annotations
 
-import errno
 import io
 import os
 import tarfile
@@ -19,7 +18,6 @@ from cordon_scanner.engine.isolation.expander import ArchiveExpander
 from cordon_scanner.foundation.config.settings import Config
 from cordon_scanner.foundation.files.spill import Spill
 from cordon_scanner.foundation.limits import DEFAULT_LIMITS
-from support import requires_forked_workers
 
 MEMBER_REJECTED = "OPERATIONAL.ARCHIVE.MEMBER_REJECTED"
 
@@ -41,22 +39,17 @@ class Scene:
         return target
 
     @staticmethod
-    def full_for(tmp_path: Path, monkeypatch: Any, writes: int) -> Path:
-        """The first `writes` spill files cannot be made (no space left); the count is kept in a file, because each try is a new process."""
+    def full_for(tmp_path: Path, worker_patch: Any, writes: int) -> Path:
+        """The first `writes` spill files cannot be made (no space left), in every process the scan starts; the count
+        is kept in a file, because each try is a new process."""
         counter = tmp_path / "full-for"
         counter.write_text(str(writes), encoding="utf-8")
-        real = Spill.writer
-
-        def writer() -> Any:
-            left = int(counter.read_text(encoding="utf-8"))
-            if left > 0:
-                counter.write_text(str(left - 1), encoding="utf-8")
-                raise OSError(errno.ENOSPC, "No space left on device")
-            return real()
-
-        monkeypatch.setattr(Spill, "writer", staticmethod(writer))
-        monkeypatch.setattr(ArchiveExpander, "PAUSE_LEAST", 0.0)
-        monkeypatch.setattr(ArchiveExpander, "PAUSE_STEP", 0.01)
+        worker_patch("worker_fakes:SpillFakes.COUNTER", data=str(counter))
+        worker_patch(
+            f"{Spill.__module__}:Spill.writer", call="worker_fakes:SpillFakes.writer", static=True
+        )
+        worker_patch(f"{ArchiveExpander.__module__}:ArchiveExpander.PAUSE_LEAST", data=0.0)
+        worker_patch(f"{ArchiveExpander.__module__}:ArchiveExpander.PAUSE_STEP", data=0.01)
         return counter
 
     @staticmethod
@@ -72,37 +65,37 @@ class Scene:
 
 
 class TestWaitingForSpace:
-    @requires_forked_workers
-    def test_with_space_the_member_is_read_and_the_scan_is_complete(self, tmp_path: Path) -> None:
+    def test_with_space_the_member_is_read_and_the_scan_is_complete(
+        self, tmp_path: Path, worker_start
+    ) -> None:
         result = Scene.scan(Scene.tarball(tmp_path))
         assert MEMBER_REJECTED not in Scene.rules(result) and result.content_complete
 
-    @requires_forked_workers
     def test_space_that_comes_back_after_a_few_tries_gives_the_same_result_as_never_missing(
-        self, tmp_path: Path, monkeypatch: Any
+        self, tmp_path: Path, monkeypatch: Any, worker_patch, worker_start
     ) -> None:
         alone = Scene.scan(Scene.tarball(tmp_path))
-        Scene.full_for(tmp_path, monkeypatch, 3)
+        Scene.full_for(tmp_path, worker_patch, 3)
         loaded = Scene.scan(Scene.tarball(tmp_path))
         assert Scene.rules(loaded) == Scene.rules(alone)
         assert loaded.content_complete is alone.content_complete
 
-    @requires_forked_workers
     def test_it_does_try_again_each_time_the_space_is_missing(
-        self, tmp_path: Path, monkeypatch: Any
+        self, tmp_path: Path, monkeypatch: Any, worker_patch, worker_start
     ) -> None:
-        counter = Scene.full_for(tmp_path, monkeypatch, 3)
+        counter = Scene.full_for(tmp_path, worker_patch, 3)
         Scene.scan(Scene.tarball(tmp_path))
         assert (
             counter.read_text(encoding="utf-8") == "0"
         )  # three refused writes were each followed by another expansion
 
-    @requires_forked_workers
     def test_space_that_never_comes_back_is_reported_not_passed(
-        self, tmp_path: Path, monkeypatch: Any
+        self, tmp_path: Path, monkeypatch: Any, worker_patch, worker_start
     ) -> None:
-        Scene.full_for(tmp_path, monkeypatch, 10_000)
-        monkeypatch.setattr(ArchiveExpander, "SPACE_WAITS", 2)
+        Scene.full_for(tmp_path, worker_patch, 10_000)
+        worker_patch(
+            f"{ArchiveExpander.__module__}:{ArchiveExpander.__qualname__}.SPACE_WAITS", data=2
+        )
         result = Scene.scan(Scene.tarball(tmp_path))
         assert not result.content_complete
         assert Scene.rules(result) & {MEMBER_REJECTED, "OPERATIONAL.ARCHIVE.TEMP_SPACE"}

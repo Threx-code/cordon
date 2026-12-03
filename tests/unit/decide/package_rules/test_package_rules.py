@@ -194,6 +194,25 @@ class TestARederivedRuleIsNotCoveredByTheOldSuppression:
         new = self.fingerprints(tmp_path / "b", self.SAME_ID_NEW_PREDICATE)
         assert old and new and not old & new
 
+    @staticmethod
+    def learned(root, rule: str):
+        root.mkdir(parents=True, exist_ok=True)
+        result = PackageKit.scan(root, index="module.exports = (a, b) => a + b;\n", rule=rule)
+        return [f for f in result.findings if f.rule_id.startswith("LEARNED.")]
+
+    def test_a_baseline_of_the_old_predicate_suppresses_it_and_does_not_cover_the_new_one(
+        self, tmp_path
+    ) -> None:
+        from cordon_scanner.decide.policy import Baseline
+
+        old = self.learned(tmp_path / "a", RULE)
+        baseline = Baseline.from_fingerprints([f.fingerprint for f in old])
+        assert old and all(f.is_suppressed for f in baseline.apply(old))
+        again = self.learned(tmp_path / "b", RULE)
+        assert all(f.is_suppressed for f in baseline.apply(again))
+        new = self.learned(tmp_path / "c", self.SAME_ID_NEW_PREDICATE)
+        assert new and not any(f.is_suppressed for f in baseline.apply(new))
+
 
 LEARNED_BLOCK = """    learned:
       families: 4
@@ -389,3 +408,45 @@ class TestThePreTestAndTheScannerReadTheSameFacts:
             "const helper = require('./lib/helper');\nmodule.exports = helper;\n",
         ):
             yield tempfile.mkdtemp(), index
+
+
+class TestWhatTheFactsRead:
+    @staticmethod
+    def facts(findings, **ctx_fields):
+        from cordon_scanner.decide.package_rules import PackageFacts
+        from cordon_scanner.detect.base import ScanContext
+        from cordon_scanner.rules.loader import RuleLoader, RuleSet
+
+        ctx = ScanContext(
+            config=Config.default(), rules=RuleSet(RuleLoader.load_builtin()), **ctx_fields
+        )
+        return PackageFacts(findings, ctx, {})
+
+    def test_an_image_scan_is_an_image_target(self) -> None:
+        from types import SimpleNamespace
+
+        facts = TestWhatTheFactsRead.facts([], image=SimpleNamespace())
+        assert ("target", "image") in facts.package
+
+    def test_a_suppressed_finding_adds_nothing_and_a_files_capabilities_are_its(self) -> None:
+        from cordon_scanner.foundation.capabilities import Capability
+        from cordon_scanner.foundation.models import Location, Suppression
+        from support import Support
+
+        quiet = Support.a_finding(
+            rule_id="SUSPECT.QUIET.001", location=Location(path=".")
+        ).with_suppression(
+            Suppression(
+                rule="SUSPECT.QUIET.001",
+                path=".",
+                justification="reviewed and accepted here",
+                expires="2099-01-01",
+            )
+        )
+        loud = replace(
+            Support.a_finding(rule_id="SUSPECT.LOUD.001", location=Location(path="lib/a.js")),
+            capabilities=frozenset({Capability.EXECUTE}),
+        )
+        facts = TestWhatTheFactsRead.facts([quiet, loud])
+        assert not any("SUSPECT.QUIET.001" in str(term) for term in facts.package)
+        assert facts._capabilities["lib/a.js"] == {str(Capability.EXECUTE)}

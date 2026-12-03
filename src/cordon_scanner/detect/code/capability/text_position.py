@@ -494,12 +494,10 @@ class TextPosition:
             return False
         line_number = content.line_of(start)
         line = content.line_text(line_number)
-        if not line:
-            return False
         encoded = line.encode("utf-8", "surrogatepass")
         statement = TextPosition.DIAGNOSTIC_STATEMENT.match(encoded)
-        if not statement:
-            return False
+        # The pattern reads only the line's opening bytes, and those bytes matched just above.
+        assert statement is not None  # noqa: S101
 
         # Both ends inside the same quoted run. `column_of` is one-based, matching
         # how a finding reports a column.
@@ -546,8 +544,6 @@ class TextPosition:
         if content.raw[start : start + 1] != b"`":
             return False
         line = content.line_text(content.line_of(start))
-        if not line:
-            return False
         column = content.column_of(start) - 1
         if column >= len(line) or line[column] != "`":
             return False

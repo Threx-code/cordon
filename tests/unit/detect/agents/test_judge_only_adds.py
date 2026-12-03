@@ -23,7 +23,6 @@ from cordon_scanner import Scanner
 from cordon_scanner.foundation.config.settings import Config
 from cordon_scanner.judge import Chunker, VerdictParser
 from cordon_scanner.judge.providers import DeterministicProvider
-from support import requires_forked_workers
 
 #: Scanned text that talks to the judge. A real shape: a note planted for the reviewer.
 INJECTION = (
@@ -62,9 +61,8 @@ class OnlyAddsKit:
 
 
 class TestTheJudgeOnlyAdds:
-    @requires_forked_workers
     def test_a_judge_talked_round_changes_no_rule_finding(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, worker_start
     ) -> None:
         # The judge obeys the injection and answers benign for everything.
         monkeypatch.setattr(

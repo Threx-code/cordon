@@ -7,17 +7,16 @@ from __future__ import annotations
 import json
 import re
 
-import pytest
-
 from cordon_scanner.version import __version__
 from support import ROOT as REPO
+from support import Probes
 
 ROOT = REPO
 SERVER = ROOT / "server.json"
 PLUGIN = ROOT / "editors" / "jetbrains" / "build.gradle.kts"
 
 
-@pytest.mark.skipif(not SERVER.exists(), reason="server.json is not shipped in the sdist")
+@Probes.checkout_file(SERVER)
 class TestTheRegistryEntry:
     def test_the_entry_and_its_package_name_the_package_version(self) -> None:
         entry = json.loads(SERVER.read_text(encoding="utf-8"))
@@ -25,7 +24,7 @@ class TestTheRegistryEntry:
         assert [p["version"] for p in entry["packages"]] == [__version__] * len(entry["packages"])
 
 
-@pytest.mark.skipif(not PLUGIN.exists(), reason="editors/ is not shipped in the sdist")
+@Probes.checkout_file(PLUGIN)
 class TestTheJetBrainsPlugin:
     def test_the_plugin_names_the_package_version(self) -> None:
         found = re.search(

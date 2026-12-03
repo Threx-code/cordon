@@ -397,8 +397,6 @@ class _Walker:
                 if element is not None:
                     for name in _Walker.pattern_names(element):
                         scope.names[name] = ""
-        elif target.type == "AssignmentPattern":
-            self.bind(target["left"], init, scope, constant=constant)
 
     def origin(self, node: Node | None, scope: Scope) -> str:
         """What a value is, as an alias: a module path, `REQUIRE`, a name to follow (`@a.b`), or
@@ -471,10 +469,8 @@ class _Walker:
                     if key is None:
                         return None
                     parts.append(key)
-                elif prop.type in ("Identifier", "PrivateIdentifier"):
+                else:  # a name that is not computed is an Identifier or a PrivateIdentifier
                     parts.append(prop["name"])
-                else:
-                    return None
                 current = current["object"]
                 continue
             if current.type == "Identifier":

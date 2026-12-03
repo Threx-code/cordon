@@ -425,6 +425,12 @@ class TestTheWeightsFile:
             (lambda m: m.update(scanner_commit=""), "scanner_commit"),
             (lambda m: m["threshold_benign"].update(upper=0.006), "T5"),
             (lambda m: m.update(scope=[]), "M3"),
+            (lambda m: m.update(format=99), "format 99"),
+            (lambda m: m.update(threshold=0), "no positive threshold"),
+            (lambda m: m.update(rows=[]), "no rows"),
+            (lambda m: m["rows"].update(hook="heavy"), "hook: not a row"),
+            (lambda m: m["rows"]["hook"].update(ratio=0.5), "conservative ratio not above 1"),
+            (lambda m: m.pop("envelopes"), "no purpose envelopes"),
         ],
     )
     def test_a_file_breaking_a_rule_is_refused(self, breakage, complaint) -> None:
@@ -432,6 +438,9 @@ class TestTheWeightsFile:
         breakage(model)
         problems = IntentWeights.problems(model)
         assert any(complaint in p for p in problems), problems
+
+    def test_a_file_that_is_not_an_object_is_refused(self) -> None:
+        assert IntentWeights.problems(["rows"]) == ["not an object"]
 
     def test_every_admitted_fact_is_content_and_nothing_else_is(self) -> None:
         assert IntentFacts.provenance("t:install:egress") == IntentFacts.CONTENT
@@ -629,3 +638,73 @@ class TestWhatACommandLoads:
         )
         result = Kit.scan(pkg, Kit.model())
         assert result.verdict["intent"].get("decision") != "unknown"
+
+
+class TestIntentEdges:
+    def test_flags_and_texts_are_not_package_counts(self) -> None:
+        assert IntentFacts.base({"hook": True, "purpose_text": "a tool", "n_files": 2.0}) == {
+            "n_files<=3",
+            "n_files<=10",
+        }
+
+    def test_with_no_purpose_measured_and_no_envelope_for_all_nothing_is_a_mismatch(self) -> None:
+        envelopes = {"time": {"n": 10, "zero": 0.3, "upper": {}}}
+        assert (
+            IntentFacts.mismatched({"purpose_time", "t:import:egress"}, envelopes, 0.01, 50)
+            == set()
+        )
+
+    @staticmethod
+    def observed(file_facts, monkeypatch, *, limit: int | None = None):
+        from types import SimpleNamespace
+
+        from cordon_scanner.detect.base import FileUnit
+        from cordon_scanner.foundation.content import FileContent
+
+        if limit is not None:
+            monkeypatch.setattr(IntentObserver, "MAX_FILES", limit)
+        unit = FileUnit(content=FileContent.from_bytes("pkg/install.js", b"require('x')\n"))
+        ctx = SimpleNamespace(install_hook_paths={unit.path}, install_entry_paths=set())
+        return IntentObserver.observe([unit], ctx, file_facts, lambda seeds: set())  # type: ignore[arg-type]
+
+    def test_a_running_file_past_the_file_limit_is_said_unexamined(self, monkeypatch) -> None:
+        observation = self.observed(lambda unit: ([], set()), monkeypatch, limit=0)
+        assert observation.unexamined == ["pkg/install.js: past the 0-file limit"]
+
+    def test_a_running_file_whose_reading_failed_is_said_unexamined(self, monkeypatch) -> None:
+        def fails(unit):
+            raise ValueError("labelling raised")
+
+        observation = self.observed(fails, monkeypatch)
+        assert observation.unexamined == ["pkg/install.js: could not be analysed"]
+
+
+class TestGateEdges:
+    def test_a_check_with_nothing_after_it_gates_nothing(self) -> None:
+        from cordon_scanner.decide.intent import IntentObserver
+
+        assert IntentObserver._gates("if (process.env.CI)", [0]) == set()
+
+    def test_a_statement_body_without_braces_is_read_to_its_semicolon(self) -> None:
+        from cordon_scanner.decide.intent import IntentObserver
+
+        text = "if (process.env.CI) run(fetch(x));\n"
+        assert IntentObserver._gates(text, [text.index("run")]) == {"gate:env"}
+
+    def test_an_import_that_binds_no_name_has_no_uses(self) -> None:
+        from cordon_scanner.decide.intent import IntentObserver
+
+        assert IntentObserver._uses("import {} from 'm'\nm()\n", 0) is None
+
+    def test_a_capability_that_is_no_effect_is_not_observed(self) -> None:
+        from types import SimpleNamespace
+
+        from cordon_scanner.decide.intent import IntentObserver
+        from cordon_scanner.detect.base import FileUnit
+        from cordon_scanner.foundation.content import FileContent
+
+        unit = FileUnit(content=FileContent.from_bytes("pkg/install.js", b"go()\n"))
+        ctx = SimpleNamespace(install_hook_paths={unit.path}, install_entry_paths=set())
+        mark = SimpleNamespace(capability=SimpleNamespace(value="not_an_effect"), byte_start=0)
+        facts = IntentObserver.file_facts(unit, ctx, ([mark], ()))  # type: ignore[arg-type]
+        assert not [fact for fact in facts if fact[0] == "intent.effect"]

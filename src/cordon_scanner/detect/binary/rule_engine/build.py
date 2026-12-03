@@ -602,8 +602,7 @@ class _BuilderQuantifiers(_BuilderOperators):
             return lambda f, count, total: count == 0
         assert q.amount is not None  # noqa: S101 - a quantity is a word or an amount
         kind, amount = self.node(q.amount)
-        if q.amount.TEST:
-            raise RuleError("a quantity is a value")
+        assert not q.amount.TEST  # noqa: S101 - the grammar reads a quantity only from a value
         Builder.integer(kind, "a quantity")
         if q.percent:
 
@@ -818,8 +817,7 @@ class Builder(_BuilderQuantifiers):
 
     def node(self, node: Node) -> tuple[Any, Fn]:
         build = Builder.BUILDS.get(type(node))
-        if build is None:
-            raise RuleError(f"a condition of an unknown kind: {type(node).__name__}")
+        assert build is not None  # noqa: S101 - every condition the grammar makes has a build
         result: tuple[Any, Fn] = build(self, node)
         return result
 

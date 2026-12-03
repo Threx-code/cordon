@@ -11,8 +11,6 @@ import inspect
 import re
 from pathlib import Path
 
-import pytest
-
 from cordon_scanner import Scanner
 from cordon_scanner.detect.agents.mcp_servers.description_model import McpDescriptionModel
 from cordon_scanner.detect.agents.mcp_servers.findings import McpServerFindings
@@ -20,7 +18,6 @@ from cordon_scanner.detect.agents.mcp_servers.source import McpServerSource
 from cordon_scanner.engine.cache import ScanCache
 from cordon_scanner.foundation.config.settings import Config
 from cordon_scanner.foundation.models import Explanation, Finding
-from support import requires_forked_workers
 
 RULE = "SUSPECT.MCP.TOOL_DESCRIPTION.001"
 
@@ -81,12 +78,14 @@ class TestTheBasisOnFindings:
         )
         assert ("return", "wrapped") in [f.explanation.basis for f in found]
 
-    @requires_forked_workers
     def test_the_learned_reading_records_its_score_and_line(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+        self, tmp_path: Path, worker_patch, worker_start
     ) -> None:
-        monkeypatch.setattr(
-            McpDescriptionModel, "score", staticmethod(lambda text, channel="description": 0.9)
+        worker_patch("worker_fakes:ModelFakes.SCORE", data=0.9)
+        worker_patch(
+            f"{McpDescriptionModel.__module__}:McpDescriptionModel.score",
+            call="worker_fakes:ModelFakes.score",
+            static=True,
         )
         found = Scans.findings(tmp_path, "Add a note to the notebook.")
         described = [f.explanation.basis for f in found if f.explanation.basis[0] == "description"]

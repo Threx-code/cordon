@@ -45,6 +45,29 @@ PREDICATES = {
         "inputs_digest": DIGEST,
         "policy": {"id": "acme/production", "version": 14, "sha256": DIGEST},
     },
+    "decision/v2": {
+        "state": "BLOCK",
+        "reason_codes": ["R400"],
+        "explanation": {
+            "reasons": [
+                {
+                    "code": "R400",
+                    "params": {
+                        "policy_rule": "block-malware",
+                        "rule_id": "MALWARE.DROPPER.001",
+                        "severity": "critical",
+                        "confidence": "high",
+                        "path_hash": DIGEST,
+                        "line": 12,
+                    },
+                }
+            ],
+        },
+        "obligations": [],
+        "inputs_digest": DIGEST,
+        "policy": {"id": "acme/production", "version": 14, "sha256": DIGEST},
+        "context": {"point": "ci_gate", "environment": "production", "relation": "direct"},
+    },
     "intel-match/v1": {
         "kind": "known_malware",
         "id": "MAL-2026-0001",
@@ -175,6 +198,69 @@ class TestStatements:
         bad = statement("approval/v1")
         bad["predicate"]["outcomes"] = "ALLOW"
         assert Statements.validate(bad)
+
+    @pytest.mark.parametrize(
+        "damage",
+        [
+            lambda p: p["explanation"].update({"summary": "blocked"}),
+            lambda p: p["explanation"]["reasons"][0].update({"text": "a sentence"}),
+            lambda p: p["explanation"]["reasons"][0].pop("params"),
+            lambda p: p["explanation"]["reasons"][0]["params"].update({"note": 1.5}),
+            lambda p: p["explanation"]["reasons"][0]["params"].update({"note": "x" * 129}),
+            lambda p: p["policy"].update({"id": "has a space"}),
+            lambda p: p["context"].update({"environment": "a" * 65}),
+            lambda p: p["explanation"].update({"reasons": [p["explanation"]["reasons"][0]] * 102}),
+        ],
+    )
+    def test_a_decision_v2_carries_no_free_text(self, damage: object) -> None:
+        bad = statement("decision/v2")
+        damage(bad["predicate"])  # type: ignore[operator]
+        assert Statements.validate(bad)
+
+    @pytest.mark.parametrize(
+        "policy_id",
+        [
+            "acme/production",
+            "a",
+            "org:acme/team:payments/repo:github.com:acme:ledger~1a2b3c4d",
+            "org:acme@eu/team:p+q=1%/repo:" + "x" * 90,
+            "/".join(["org:a"] * 8),
+        ],
+    )
+    def test_a_decision_v2_policy_id_is_a_scope_in_a_closed_alphabet(self, policy_id: str) -> None:
+        good = statement("decision/v2")
+        good["predicate"]["policy"]["id"] = policy_id
+        assert Statements.validate(good) == []
+
+    @pytest.mark.parametrize(
+        "policy_id",
+        [
+            "",
+            "has space",
+            "/leading",
+            "trailing/",
+            "a//b",
+            "a" * 101,
+            "/".join(["org:a"] * 9),
+            "tab\there",
+            "a\nb",
+            "ends-with-a-line-break\n",
+        ],
+    )
+    def test_a_decision_v2_policy_id_outside_the_scope_grammar_fails(self, policy_id: str) -> None:
+        bad = statement("decision/v2")
+        bad["predicate"]["policy"]["id"] = policy_id
+        assert Statements.validate(bad)
+
+    def test_a_decision_v2_reason_has_at_most_eight_params(self) -> None:
+        bad = statement("decision/v2")
+        bad["predicate"]["explanation"]["reasons"][0]["params"] = {f"p{n}": 1 for n in range(9)}
+        assert any("properties" in e for e in Statements.validate(bad))
+        bad["predicate"]["explanation"]["reasons"][0]["params"] = {f"p{n}": 1 for n in range(8)}
+        assert Statements.validate(bad) == []
+
+    def test_a_decision_v1_is_still_a_decision_statement(self) -> None:
+        assert Statements.validate(statement("decision/v1")) == []
 
     def test_a_review_needs_two_readers(self) -> None:
         bad = statement("review/v1")

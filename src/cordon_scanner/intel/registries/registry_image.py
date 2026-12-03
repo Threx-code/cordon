@@ -36,8 +36,10 @@ from typing import IO, Any, Final
 
 from cordon_scanner.foundation.network.downloads import Download
 from cordon_scanner.foundation.network.failures import NetworkFailure
+from cordon_scanner.foundation.network.pinned import PinnedHTTPS
 from cordon_scanner.foundation.network.redirects import ClosedErrors
 from cordon_scanner.intel.registries.challenge import Challenge
+from cordon_scanner.version import USER_AGENT
 
 MEDIA_INDEX: Final = (
     "application/vnd.oci.image.index.v1+json",
@@ -76,21 +78,17 @@ class _AuthOnlyToRegistry(urllib.request.HTTPRedirectHandler):
 
     def redirect_request(self, req, fp, code, msg, headers, newurl):  # type: ignore[no-untyped-def]
         new = super().redirect_request(req, fp, code, msg, headers, newurl)
-        if new is not None:
-            new.remove_header("Authorization")
-            target = urllib.parse.urlsplit(newurl)
-            # HTTPS, or a host on this machine (a registry under test), and nothing else.
-            if target.scheme != "https" and target.hostname not in (
-                "localhost",
-                "127.0.0.1",
-                "::1",
-            ):
-                return None
+        assert new is not None  # noqa: S101 - urllib raises HTTPError for a redirect it refuses; it never returns None
+        new.remove_header("Authorization")
+        target = urllib.parse.urlsplit(newurl)
+        # HTTPS, or a host on this machine (a registry under test), and nothing else.
+        if target.scheme != "https" and target.hostname not in ("localhost", "127.0.0.1", "::1"):
+            return None
         return new
 
 
 class RegistryImage:
-    def __init__(self, registry: str | None, repository: str) -> None:
+    def __init__(self, registry: str | None, repository: str, *, public_only: bool = False) -> None:
         self.host = registry or HUB
         self.repository = repository
         bare = (
@@ -100,7 +98,11 @@ class RegistryImage:
         )
         self.scheme = "http" if bare in LOCAL_HOSTS else "https"
         self.token: str | None = None
-        self.opener = urllib.request.build_opener(_AuthOnlyToRegistry, ClosedErrors)
+        # `public_only`: the registry's name is resolved once and every address it gives must be a public one (a host named by scanned
+        # content must not reach the network the scan runs in), and a blob's redirect is held to the same rule.
+        self.opener = urllib.request.build_opener(
+            _AuthOnlyToRegistry, ClosedErrors, PinnedHTTPS(public_only=public_only)
+        )
 
     # -- HTTP ----------------------------------------------------------------------------
 
@@ -108,9 +110,10 @@ class RegistryImage:
         return f"{self.scheme}://{self.host}/v2/{self.repository}/{kind}/{reference}"
 
     def _open(self, url: str, accept: str | None = None) -> Any:
-        for attempt in range(2):
+        attempt = 0
+        while True:
             request = urllib.request.Request(url)  # noqa: S310 - https, or a registry on localhost
-            request.add_header("User-Agent", "cordon-scanner")
+            request.add_header("User-Agent", USER_AGENT)
             if accept:
                 request.add_header("Accept", accept)
             if self.token:
@@ -121,6 +124,7 @@ class RegistryImage:
                 NetworkFailure.release(exc)
                 exc.close()
                 if exc.code == 401 and attempt == 0 and self._authenticate(exc.headers):
+                    attempt += 1
                     continue
                 if exc.code in (401, 403):
                     raise RegistryImageError(
@@ -136,7 +140,6 @@ class RegistryImage:
                 raise RegistryImageError(
                     f"{self.host} could not be reached ({NetworkFailure.reason(exc)})"
                 ) from exc
-        raise RegistryImageError(f"{self.host} refused the anonymous token it issued")
 
     def _authenticate(self, headers: Any) -> bool:
         """The anonymous `pull` token a public registry issues on a 401's challenge."""
@@ -156,7 +159,7 @@ class RegistryImage:
             query["scope"] = f"repository:{self.repository}:pull"
         url = f"{realm}?{urllib.parse.urlencode(query)}"
         try:
-            request = urllib.request.Request(url, headers={"User-Agent": "cordon-scanner"})  # noqa: S310
+            request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})  # noqa: S310
             with urllib.request.urlopen(request, timeout=TIMEOUT) as response:  # noqa: S310
                 body = json.loads(Download.read(response, 1 << 20))
         except (urllib.error.URLError, http.client.HTTPException, OSError, ValueError) as exc:

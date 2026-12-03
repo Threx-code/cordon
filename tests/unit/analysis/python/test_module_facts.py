@@ -188,24 +188,32 @@ SCANNED = {
 }
 
 
-#: Cases written in syntax only a newer Python parses (PEP 701's f-strings are 3.12's): not a module
-#: on an older one, so not a case there.
-SCANNED = {
-    name: text
-    for name, text in SCANNED.items()
-    if "(3.12)" not in name or sys.version_info >= (3, 12)
-}
+#: Cases written in syntax only a newer Python parses (PEP 701's f-strings are 3.12's) are cases on every Python: where the
+#: Python parses the file its starts are the tokenizer's; where it does not, the scan still reads the file and says so.
+NEWER = {name for name in SCANNED if "(3.12)" in name}
 
 
 class TestTheScan:
     @pytest.mark.parametrize("name", sorted(SCANNED))
     def test_its_starts_are_the_tokenizer_s(self, name: str) -> None:
         text = SCANNED[name]
-        ast.parse(text)  # a guard on the fixture: only a module that parses has true starts
+        try:
+            ast.parse(text)  # a guard on the fixture: only a module that parses has true starts
+        except SyntaxError:
+            assert name in NEWER and sys.version_info < (3, 12), (
+                "only a 3.12 fixture on an older Python"
+            )
+            assert StatementScan.starts(text)[0] == 0  # read without failing, from its first line
+            return
         assert StatementScan.starts(text) == PythonStatements.starts(text)
 
     def test_every_case_s_pieces_parse(self) -> None:
-        for text in (*SCANNED.values(), *(textwrap.dedent(t) for t in CASES.values())):
+        parsing = [
+            text
+            for name, text in SCANNED.items()
+            if name not in NEWER or sys.version_info >= (3, 12)
+        ]
+        for text in (*parsing, *(textwrap.dedent(t) for t in CASES.values())):
             starts = [*StatementScan.starts(text), len(text)]
             for at, end in itertools.pairwise(starts):
                 ast.parse(text[at:end])

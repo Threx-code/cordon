@@ -496,3 +496,28 @@ class TestContent:
 
     def test_ordinary_text_is_not_examined_for_strings(self) -> None:
         assert BinaryHelpers.ids_for("notes.md", b"See https://example.com and run /bin/sh\n") == []
+
+
+class TestDetectorEntryEdges:
+    def test_a_unit_that_is_not_a_file_gives_nothing(self) -> None:
+        assert tuple(BinaryDetector().inspect(object(), None)) == ()  # type: ignore[arg-type]
+
+    def test_a_later_part_of_an_image_members_strings_has_no_head_to_judge(self) -> None:
+        from types import SimpleNamespace
+
+        ctx = SimpleNamespace(image=object())
+        assert BinaryDetector.real_head("img.tar!usr/bin/x!strings-2", ctx) == b""  # type: ignore[arg-type]
+        assert BinaryDetector.real_head("img.tar!usr/bin/x", SimpleNamespace(image=None)) is None  # type: ignore[arg-type]
+
+
+class TestLibraryKindEdges:
+    """ELF tables that are not all in the file are read as absent."""
+
+    def test_headers_and_symbols_not_all_here_are_absent(self) -> None:
+        from cordon_scanner.detect.binary.library_kind import LibraryKind
+
+        raw = b"\x00" * 64
+        assert LibraryKind._program_headers(raw, True, "<") is None
+        assert LibraryKind._program_headers(raw, False, "<") is None
+        assert LibraryKind._defines_symbols(raw, True, "<") is False
+        assert LibraryKind._dynamic(raw, None, True, "<") == (0, False)

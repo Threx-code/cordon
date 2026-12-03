@@ -48,7 +48,7 @@ class PackageEntries:
     """The scripts a person runs to use a published project (`npm run dev`, `npm start`), with
     the pre and post scripts npm runs around them. Item 72: 323 of 374 npm malware misses with
     code outside every reach set were app projects whose payload runs on these, not on install;
-    the owner's ruling is a strict scanner (3 Nov), so what they run is reached code."""
+    the scanner is strict, so what they run is reached code."""
 
     TOOL_CONFIG: ClassVar[re.Pattern[str]] = re.compile(r"^[\w.-]+\.config\.[cm]?[jt]s$")
     """A build tool's configuration beside the manifest (`next.config.mjs`, `vite.config.ts`):

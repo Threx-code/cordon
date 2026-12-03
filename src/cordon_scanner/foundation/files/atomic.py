@@ -18,7 +18,7 @@ from pathlib import Path
 class AtomicFile:
     #: How long a replace Windows refuses is retried. Windows denies a rename onto a file another
     #: process is renaming onto or has open at that moment ("Access is denied"); eight writers on
-    #: one file failed that way (5 Nov). POSIX renames never fail so.
+    #: one file failed that way. POSIX renames never fail so.
     WINDOWS_RETRY_SECONDS = 5.0
     #: Whether renames here are Windows': read on each replace, so a test can take that path.
     WINDOWS = os.name == "nt"

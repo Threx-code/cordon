@@ -91,8 +91,7 @@ class PackageArchive:
                             OSError,
                         ):
                             continue
-                        if len(body) > MAX_FILE:
-                            continue
+                        # A member reads no more than its stated size, checked above.
                         total += len(body)
                         out.append((info.filename, body))
             except (zipfile.BadZipFile, OSError, ValueError):
@@ -106,11 +105,10 @@ class PackageArchive:
                         if not member.isfile() or member.size > MAX_FILE:
                             continue
                         extracted = archive.extractfile(member)
-                        if extracted is None:
-                            continue
-                        body = extracted.read(MAX_FILE + 1)
-                        if len(body) > MAX_FILE:
-                            continue
+                        assert extracted is not None  # noqa: S101 - a regular file always has a reader
+                        body = extracted.read(
+                            MAX_FILE + 1
+                        )  # no more than its stated size, checked above
                         total += len(body)
                         out.append((member.name, body))
             except (tarfile.TarError, EOFError, OSError, zlib.error, ValueError):

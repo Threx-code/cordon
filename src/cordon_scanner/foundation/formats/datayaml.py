@@ -239,8 +239,7 @@ class _Reader:
             return True
         if rest[:1] in ("'", '"'):
             end = _Reader._closing_quote(rest, rest[0])
-            if end < 0:
-                return False
+            assert end >= 0  # noqa: S101 - the reader joins an open quote first
             after = rest[end + 1 :].lstrip()
             return after.startswith(":") and after[1:].lstrip()[:1] in ("[", "{")
         match = _KEY_END.search(rest)
@@ -294,8 +293,7 @@ class _Reader:
     def key(self, content: str, number: int) -> tuple[str, str]:
         if content[0] in "'\"":
             end = _Reader._closing_quote(content, content[0])
-            if end < 0:
-                raise DataYamlError(f"{self.source}:{number}: unterminated quoted key")
+            assert end >= 0  # noqa: S101 - the reader joins an open quote first
             key = _Reader._unquote(content[: end + 1], number, self.source)
             rest = content[end + 1 :].lstrip()
             if not rest.startswith(":"):
@@ -386,8 +384,7 @@ class _Reader:
             line_indent, content, number = self.lines[index]
             if line_indent < indent or not (content == "-" or content.startswith("- ")):
                 break
-            if line_indent > indent:
-                raise DataYamlError(f"{self.source}:{number}: unexpected indentation in a sequence")
+            assert line_indent == indent  # noqa: S101 - a deeper dash continues the item
             item = content[1:].strip()
             if _BLOCK_SCALAR.fullmatch(item):
                 text, index = self.block_scalar(index)
@@ -543,8 +540,7 @@ class _Reader:
         if depth > MAX_DEPTH:
             raise DataYamlError(f"{self.source}:{number}: nested deeper than {MAX_DEPTH}")
         text = text.strip()
-        if not text:
-            return None
+        assert text  # noqa: S101 - callers pass text that is not empty
         if text[0] in "'\"":
             return _Reader._unquote(text, number, self.source)
         if text[0] == "[":
@@ -597,11 +593,16 @@ class _Reader:
         parts: list[str] = []
         depth = 0
         quote = ""
+        escaped = False
         current: list[str] = []
         for character in inner:
             if quote:
                 current.append(character)
-                if character == quote:
+                if escaped:
+                    escaped = False
+                elif quote == '"' and character == "\\":
+                    escaped = True
+                elif character == quote:
                     quote = ""
                 continue
             if character in "'\"":
@@ -638,8 +639,7 @@ class _Reader:
     def _unquote(text: str, number: int, source: str) -> str:
         quote = text[0]
         end = _Reader._closing_quote(text, quote)
-        if end < 0:
-            raise DataYamlError(f"{source}:{number}: unterminated quoted string")
+        assert end >= 0  # noqa: S101 - callers check the quote closes
         body = text[1:end]
         if quote == "'":
             return body.replace("''", "'")

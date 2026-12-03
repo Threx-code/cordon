@@ -224,8 +224,7 @@ class BundleChain:
             verdict, current = cls._follows(current, offered)
             if verdict == "new":
                 state = "new"
-        if current is None:
-            raise BundleRefused(BundleRefused.GAP, "no bundle was taken")
+        assert current is not None  # noqa: S101 - the list is not empty, so the loop took one
         return state, current
 
     @classmethod

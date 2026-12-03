@@ -26,6 +26,9 @@ asserts its discovery found something whenever the directory exists.
 
 from __future__ import annotations
 
+import os
+import sys
+import tempfile
 from pathlib import Path
 
 import pytest
@@ -59,7 +62,6 @@ class CoverageTree:
         import atexit
         import shutil
         import tarfile
-        import tempfile
 
         dest = Path(tempfile.mkdtemp(prefix="cordon-coverage-")) / "coverage"
         dest.mkdir()
@@ -170,16 +172,133 @@ requires_workflows = pytest.mark.skipif(
     reason=".github/ is not shipped in the sdist",
 )
 
-requires_forked_workers = pytest.mark.skipif(
-    not hasattr(__import__("os"), "fork"),
-    reason=(
-        "patches code or data in the test process, then scans; on Windows a scan's workers are "
-        "spawned fresh and never see the patch. The same code is tested on Linux and macOS, "
-        "where workers are forked"
-    ),
-)
-""" For a test that patches the scanner in the test process and then scans (4 Nov: 27 Windows
-failures, every one reproduced on Linux by spawning workers instead of forking them). """
+
+class NoFork:
+    """Where the host cannot fork (Windows) the scan's template does not exist: its fork path needs `os.fork` and
+    `socket.send_fds`. A test of the template checks there what such a platform does instead, unpatched: no template is
+    offered and starting one gives none, so every scan's workers are spawned. `NoFork.here()` is True after checking."""
+
+    @staticmethod
+    def here() -> bool:
+        import os
+
+        from cordon_scanner.engine.isolation.template import Template
+
+        if hasattr(os, "fork"):
+            return False
+        assert Template.available() is False
+        assert Template.start(lambda sock: None) is None
+        return True
+
+
+class ColdMcp:
+    """The MCP server's warm scanner forks a child per tool call, so it exists only on POSIX. Where it cannot (Windows)
+    a warm-scanner test checks what the server does instead, unpatched: the warm scanner is not wanted even when asked
+    for, so every call runs cold. `ColdMcp.here()` is True after checking."""
+
+    @staticmethod
+    def here() -> bool:
+        import os
+
+        from cordon_scanner.mcp.warm import WarmScanner
+
+        if os.name == "posix":
+            return False
+        assert WarmScanner.wanted({**os.environ, "CORDON_MCP_WARM": "on"}) is False
+        return True
+
+
+class Probes:
+    @staticmethod
+    def checkout_file(path: Path) -> pytest.MarkDecorator:
+        """Skip a test that reads `path` only where the repository is not checked out (an sdist ships no docs or
+        release files). In a checkout a missing file fails the test, so a rename never turns it off silently."""
+        in_checkout = (ROOT / ".git").exists()
+        return pytest.mark.skipif(
+            not in_checkout and not path.exists(),
+            reason=f"{path.relative_to(ROOT)} is not part of this distribution",
+        )
+
+
+class Private:
+    """Whether what the product made is closed to other users on this platform.
+
+    POSIX: the owner-only mode bits (`mode` when the exact bits are the claim, else nothing for group and others). Windows: a file's
+    `st_mode` means nothing there (0o666 whatever its ACL says), so the file's own security descriptor is read through the public
+    `Ownership.private(st, path)`: its owner is this user or Administrators and only this user, SYSTEM and Administrators are allowed. Where the file is says nothing about who can read it."""
+
+    @staticmethod
+    def holds(path: Path, mode: int | None = None) -> bool:
+        if os.name == "nt":
+            from cordon_scanner.foundation.files.ownership import Ownership
+
+            return Ownership.private(path.stat(), path)  # type: ignore[call-arg]
+        found = path.stat().st_mode
+        return found & 0o777 == mode if mode is not None else found & 0o077 == 0
+
+    @staticmethod
+    def closed_to_writers(path: Path) -> bool:
+        """Nobody but the owner can write `path`: no group or world write bit on POSIX; on Windows the file's ACL, as in `holds`."""
+        if os.name == "nt":
+            from cordon_scanner.foundation.files.ownership import Ownership
+
+            return Ownership.others_cannot_write(path.stat(), path)  # type: ignore[call-arg]
+        return path.stat().st_mode & 0o022 == 0
+
+
+class Unreadable:
+    """A file the account may not read, whatever makes it so: mode bits on POSIX, an access list on Windows, or an account (root) the mode
+    bits do not bind. The refusal is made at the calls a read goes through (`os.open`, `Path.read_text`, `Path.read_bytes`), so the same
+    test runs on every platform and as any user."""
+
+    @staticmethod
+    def refuse(monkeypatch: pytest.MonkeyPatch, named: Path) -> None:
+        target = os.path.normcase(os.path.realpath(named))
+
+        def refused(path: object) -> bool:
+            return os.path.normcase(os.path.realpath(os.fsdecode(path))) == target  # type: ignore[arg-type]
+
+        real_open = os.open
+        real_text = Path.read_text
+        real_bytes = Path.read_bytes
+
+        def opening(path, *args, **kwargs):  # type: ignore[no-untyped-def]
+            if refused(path):
+                raise PermissionError(13, "Permission denied", os.fsdecode(path))
+            return real_open(path, *args, **kwargs)
+
+        def text(self, *args, **kwargs):  # type: ignore[no-untyped-def]
+            if refused(self):
+                raise PermissionError(13, "Permission denied", str(self))
+            return real_text(self, *args, **kwargs)
+
+        def raw(self):  # type: ignore[no-untyped-def]
+            if refused(self):
+                raise PermissionError(13, "Permission denied", str(self))
+            return real_bytes(self)
+
+        monkeypatch.setattr(os, "open", opening)
+        monkeypatch.setattr(Path, "read_text", text)
+        monkeypatch.setattr(Path, "read_bytes", raw)
+
+
+class Links:
+    """Symbolic links for a test that needs one. A runner that cannot make one fails the job (the platform's own link handling
+    must run there: a Windows runner's account has the privilege); a developer account that cannot skips, saying why."""
+
+    @staticmethod
+    def make(link: Path, target: Path, *, directory: bool = False) -> None:
+        try:
+            link.symlink_to(target, target_is_directory=directory)
+        except (OSError, NotImplementedError) as error:
+            if os.environ.get("CI"):
+                pytest.fail(
+                    f"this runner cannot create symbolic links, which the test needs: {error}"
+                )
+            pytest.skip(
+                f"this account cannot create symbolic links here ({error}); a Windows account needs a privilege or developer mode"
+            )
+
 
 __all__ = [
     "BENIGN",
@@ -187,9 +306,14 @@ __all__ = [
     "MALICIOUS",
     "ROOT",
     "WORKFLOWS",
+    "ColdMcp",
+    "Links",
+    "NoFork",
+    "Private",
+    "Probes",
     "Support",
+    "Unreadable",
     "requires_corpus",
-    "requires_forked_workers",
     "requires_malicious_corpus",
     "requires_workflows",
 ]
@@ -253,7 +377,6 @@ class PeakMemory:
         except ImportError:  # not on Windows
             return 0
         peak = int(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss)
-        import sys
 
         return peak // 1024 if sys.platform == "darwin" else peak
 

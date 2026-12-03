@@ -151,3 +151,31 @@ class TestTheScanResultSaysSo(Timed):
             b"".join(Registry().reporter("json").render(result, ReportOptions(color=False)))
         )
         assert "budget of 200 ms" in body["stats"]["rule_gaps"][GOOD]
+
+
+class TestMeasuringAPack:
+    def test_a_packs_text_rules_are_run_over_the_corpus_and_a_stopped_one_is_infinite(
+        self, monkeypatch
+    ) -> None:
+        from cordon_scanner.rules import pack_time
+        from cordon_scanner.rules.pack import RuleOverBudget
+
+        text = (
+            "pack:\n  id: t.pack\n  version: 1.0.0\n  license: Apache-2.0\n"
+            "rules:\n  - id: TEST.RULE.001\n    category: suspicious\n    severity: high\n"
+            "    confidence: medium\n    title: t\n    message: m\n    remediation: r\n"
+            "    match:\n      kind: regex\n      pattern: 'dangerous_call'\n"
+            "    tests:\n      positive: ['dangerous_call(x)']\n      negative: ['safe_call(x)']\n"
+        )
+        pack = RuleLoader().load_text(text, source="t.yaml")
+        monkeypatch.setattr(
+            pack_time.CalibrationCorpus, "files", staticmethod(lambda: [b"a dangerous_call here"])
+        )
+        assert pack_time.PackTime.measure(pack) >= 0.0
+
+        def stopped(self, regex, data):
+            raise RuleOverBudget("TEST.RULE.001", 2.0, 1.0)
+
+        match = pack.rules[0].match
+        monkeypatch.setattr(type(match), "matches", stopped)
+        assert pack_time.PackTime.measure(pack) == float("inf")

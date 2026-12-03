@@ -25,9 +25,11 @@ import argparse
 import sys
 from collections.abc import Sequence
 
-from cordon_sandbox.fetch import ArtefactFetcher
+from cordon_sandbox.executors import MacExecutor, MacRun, Transport
+from cordon_sandbox.fetch import Artefact, ArtefactFetcher
 from cordon_sandbox.isolation import IsolationError, IsolationRuntime
 from cordon_sandbox.observe import DEFAULT_CLOCK_SHIFT_DAYS, Observation, Observer, Run
+from cordon_sandbox.runs import EcosystemRuns
 
 CLEAN = 0
 OBSERVED = 1
@@ -150,6 +152,20 @@ class SandboxCli:
         )
 
     @staticmethod
+    def mac_transport() -> Transport | None:
+        """The macOS runner this deployment has, or None. None here: the verdict is then `NOT_RUN`, never a Linux fallback and never a pass."""
+        return None
+
+    @staticmethod
+    def mac_pass(ecosystem: str, artefact: Artefact) -> MacRun | None:
+        run = EcosystemRuns.TABLE.get(ecosystem)
+        if run is None or run.executor != "macos":
+            return None
+        return MacExecutor(SandboxCli.mac_transport()).run(
+            artefact.filename, artefact.data, run.mac_steps, dict(run.env)
+        )
+
+    @staticmethod
     def main(argv: Sequence[str] | None = None) -> int:
         parser = SandboxCli.build_parser()
         args = parser.parse_args(argv)
@@ -171,6 +187,11 @@ class SandboxCli:
                 run = SandboxCli.with_clock_pass(run, shifted, args.clock_shift)
         except IsolationError as exc:
             print(str(exc), file=sys.stderr)
+            return FAILED
+
+        mac = SandboxCli.mac_pass(args.ecosystem, artefact)
+        if mac is not None and not mac.ran:
+            print(mac.verdict, file=sys.stderr)
             return FAILED
 
         if args.json:

@@ -28,14 +28,6 @@ class TestAPythonTwoConstruct:
         [
             ('import os\nprint "building"\n', "a print statement"),
             ('exec "x = 1"\n', "an exec statement"),
-            pytest.param(
-                "try:\n    pass\nexcept ValueError, e:\n    pass\n",
-                "except A, e",
-                # PEP 758: Python 3.14 reads `except A, B:` as two exception types, so it parses.
-                marks=pytest.mark.skipif(
-                    sys.version_info >= (3, 14), reason="valid Python 3.14 (PEP 758)"
-                ),
-            ),
             # argweaver 0.8.1's setup.py, line 109 (item 27's count)
             (
                 "def f():\n    raise DistutilsSetupError, \\\n        ('in libraries')\n",
@@ -49,6 +41,18 @@ class TestAPythonTwoConstruct:
     )
     def test_is_named(self, text: str, named: str) -> None:
         assert PythonTwoKit.construct(text) == named
+
+    def test_the_comma_form_of_except_is_named_where_this_python_does_not_read_it(self) -> None:
+        """PEP 758: Python 3.14 reads `except A, B:` as two exception types, so it parses and is not a Python 2 construct there."""
+        text = "try:\n    pass\nexcept ValueError, e:\n    pass\n"
+        try:
+            tree = ast.parse(text)
+        except SyntaxError:
+            assert PythonTwoKit.construct(text) == "except A, e"
+        else:
+            assert sys.version_info >= (3, 14)
+            handler = next(n for n in ast.walk(tree) if isinstance(n, ast.ExceptHandler))
+            assert isinstance(handler.type, ast.Tuple) and len(handler.type.elts) == 2
 
     @pytest.mark.parametrize(
         "text",

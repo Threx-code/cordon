@@ -4192,3 +4192,30 @@ rules:
         - path_glob: ".github/**"
         - path_glob: "**/*.yml"
         - path_glob: "**/*.yaml"
+
+  - id: SUSPECT.EXFIL.CAPTURE_TO_RAW_IP.001
+    version: 1.0.0
+    category: suspicious
+    severity: high
+    confidence: medium
+    title: Collects what the person sees or types, and the package sends a request to a numeric IP address
+    message: >
+      One file of this package collects what the person sees, types or keeps (the clipboard, the screen, keystrokes, the
+      microphone or camera, documents), and a file of the same package sends a request to a numeric IP address written in
+      the code. The parts need not sit in one file: multi-file malware keeps the capture and the upload apart. A capture with
+      a drop box at a bare address is how a screen or keystroke logger reports.
+    remediation: Do not install. Find what is collected and who runs the address.
+    evidence_policy: masked
+    tests:
+      facts_positive:
+        - {"files": [{"reached": true, "places": ["import_entry"], "capabilities": ["collect"]}, {"reached": true, "places": ["library_closure"], "capabilities": ["egress_ip"]}], "package": {}}
+        - {"files": [{"reached": true, "places": ["import_entry"], "capabilities": ["collect", "egress_ip"]}], "package": {}}
+      facts_negative:
+        - {"files": [{"reached": true, "places": ["import_entry"], "capabilities": ["collect"]}, {"reached": true, "places": ["library_closure"], "capabilities": ["egress"]}], "package": {}}
+        - {"files": [{"reached": true, "places": ["import_entry"], "capabilities": ["egress_ip"]}], "package": {}}
+    match:
+      kind: composite
+      scope: package
+      all:
+        - file: {where: any, capabilities: [collect]}
+        - file: {where: any, capabilities: [egress_ip]}

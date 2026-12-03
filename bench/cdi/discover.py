@@ -3,7 +3,7 @@
 The rapid-response lane of CDI (§3F): when new malware the scanner misses shares concrete text --
 a C2 address, a planted step, a dropper's command line -- a pack that matches that text can reach every
 scanner through the feed within the hour, while a general rule waits for a release. Written by hand
-once (the GhostAction indicator pack, 2026-10-23); this does it from the samples:
+once (the GhostAction indicator pack); this does it from the samples:
 
 1. Read every text file of each miss (only dev-split, factory-eligible misses: never held-out data).
 2. Candidate anchors are normalised lines (whitespace collapsed, 24 to 300 bytes) that recur across
@@ -32,6 +32,8 @@ import zipfile
 from collections.abc import Iterable, Iterator
 from pathlib import Path
 from typing import Any
+
+from bench.cdi.hypothesis import Hypotheses
 
 TEXT_SUFFIXES = (
     ".yml",
@@ -151,18 +153,20 @@ class Discovery:
         return seen
 
     @staticmethod
-    def candidates(
-        misses: dict[str, dict[bytes, str]], benign: set[bytes], min_support: int
-    ) -> dict[bytes, set[str]]:
+    def recurring(misses: dict[str, dict[bytes, str]], min_support: int) -> dict[bytes, set[str]]:
+        """Every anchor line that recurs in at least `min_support` misses, whether or not a benign file has it."""
         support: dict[bytes, set[str]] = {}
         for unit, lines in misses.items():
             for line in lines:
                 support.setdefault(line, set()).add(unit)
-        return {
-            line: units
-            for line, units in support.items()
-            if len(units) >= min_support and line not in benign
-        }
+        return {line: units for line, units in support.items() if len(units) >= min_support}
+
+    @staticmethod
+    def candidates(
+        misses: dict[str, dict[bytes, str]], benign: set[bytes], min_support: int
+    ) -> dict[bytes, set[str]]:
+        recurring = Discovery.recurring(misses, min_support)
+        return {line: units for line, units in recurring.items() if line not in benign}
 
     @staticmethod
     def cover(candidates: dict[bytes, set[str]], max_rules: int) -> list[tuple[bytes, set[str]]]:
@@ -179,6 +183,56 @@ class Discovery:
             chosen.append((line, gain | (candidates[line] & reached)))
             reached |= gain
         return chosen
+
+    @staticmethod
+    def hypothesis(
+        *,
+        pack_id: str,
+        misses: dict[str, dict[bytes, str]],
+        benign: set[bytes],
+        min_support: int,
+        chosen: list[tuple[bytes, set[str]]],
+    ) -> dict[str, Any] | None:
+        """What a cluster of misses sharing text says, as a hypothesis record and not a label: the samples it rests on, the
+        anchors that counter it (recurring in the misses and also in a benign file), what it should cover, where it stops and
+        how it is to be tested. None when no anchor generalises: nothing is claimed. A lane that has only text can say no more
+        than that the text recurs; whether it is malicious is for the gate and a confirmed label."""
+        if not chosen:
+            return None
+        covered = sorted(set().union(*(units for _, units in chosen)))
+        shared = Discovery.recurring(misses, min_support)
+        also_benign = sorted(
+            hashlib.sha256(line).hexdigest()[:12] for line in shared if line in benign
+        )
+        counterexamples = (
+            [
+                f"{len(also_benign)} recurring anchors also found in benign files: "
+                + ", ".join(also_benign)
+            ]
+            if also_benign
+            else ["none found"]
+        )
+        return Hypotheses.build(
+            hypothesis_id=f"{pack_id}.H1",
+            statement=(
+                f"{len(covered)} missed samples share {len(chosen)} anchor lines that no benign file of the "
+                "reference corpus contains; text of that shape marks this cluster."
+            ),
+            supporting_samples=covered,
+            counterexamples=counterexamples,
+            expected_coverage=(
+                f"{len(covered)} of {len(misses)} missed samples by {len(chosen)} rules"
+            ),
+            limits=(
+                "Literal shared text only: a sample that changes the text, or shares none, is not reached "
+                f"({len(misses) - len(covered)} of {len(misses)} here). The benign search is the corpus given, "
+                "and the misses are the development split."
+            ),
+            validation_plan=(
+                "Run the pack through bench/cdi/gate.py on the full development, validation and held-out sets "
+                "and the adversarial transforms; a pass earns shadow only."
+            ),
+        )
 
     @staticmethod
     def pattern(line: bytes) -> str:
@@ -281,6 +335,9 @@ class Discovery:
             "misses_covered": len(covered),
             "uncovered": sorted(set(misses) - covered),
         }
+        report["hypothesis"] = Discovery.hypothesis(
+            pack_id=pack_id, misses=misses, benign=benign, min_support=min_support, chosen=chosen
+        )
         if not chosen:
             return None, report  # nothing generalisable: reported, not forced
         negative = next(iter(sorted(benign)), b"benign line").decode("utf-8", "replace")
@@ -327,11 +384,15 @@ class Discovery:
         out = Path(args.out)
         out.mkdir(parents=True, exist_ok=True)
         (out / "discovery_report.json").write_text(json.dumps(report, indent=1), encoding="utf-8")
+        if report["hypothesis"] is not None:
+            (out / "hypothesis.json").write_text(
+                json.dumps(report["hypothesis"], indent=1), encoding="utf-8"
+            )
         if pack is not None:
             (out / f"rulepack-{args.pack_id.replace('.', '-')}.yaml").write_text(
                 pack, encoding="utf-8"
             )
-        print(json.dumps({k: v for k, v in report.items() if k != "uncovered"}))
+        print(json.dumps({k: v for k, v in report.items() if k not in ("uncovered", "hypothesis")}))
         return 0 if pack is not None else 1
 
 

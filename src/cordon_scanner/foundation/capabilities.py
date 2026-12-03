@@ -165,6 +165,16 @@ class Capability(enum.StrEnum):
     EGRESS = "egress"
     """Opens an outbound network connection."""
 
+    EGRESS_IP = "egress_ip"
+    """Sends a request to a numeric IP address written in the code, not to a named host.
+
+    Split out of `EGRESS` because a named host can be a service and an address with no name is how a drop box is
+    reached: a machine someone stood up for this purpose. Private, loopback and link-local ranges are left out (a
+    local test server, a device on the same network). A rule asks for it beside another capability, for example
+    collecting what the person types or sees: that pairing, across the files of one package, is what a package-scope
+    composite reads.
+    """
+
     PERSIST = "persist"
     """Installs itself somewhere that survives a reboot or a new shell."""
 

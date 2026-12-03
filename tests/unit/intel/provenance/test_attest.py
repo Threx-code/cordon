@@ -642,3 +642,56 @@ class TestAPolicyListOfSigningIdentities:
             bundle, digest_hex="cd" * 64, algorithm="sha512", allowed=[signer]
         )
         assert result.outcome is Outcome.INVALID and "subject" in result.detail
+
+
+class TestAttestationRefusals:
+    def test_a_pinned_digest_that_is_not_hex_is_unverifiable(self) -> None:
+        result = attest.SigstoreVerification.verify(
+            {}, digest_hex="zz", algorithm="sha256", source_repo="o/r"
+        )
+        assert result.outcome is Outcome.UNVERIFIABLE and "not valid hex" in result.detail
+
+    def test_a_github_certificate_naming_no_repository_is_invalid(self) -> None:
+        from types import SimpleNamespace
+
+        class Cert:
+            @staticmethod
+            def extension_text(oid: str, der_string: bool) -> str | None:
+                return (
+                    attest.GITHUB_OIDC_ISSUER
+                    if oid == attest.SigstoreVerification._ISSUER_V2
+                    else None
+                )
+
+        result = attest.SigstoreVerification._identity_refusal(
+            SimpleNamespace(certificate=Cert()), "o/r"
+        )  # type: ignore[arg-type]
+        assert (
+            result is not None
+            and result.outcome is Outcome.INVALID
+            and "names no GitHub workflow" in result.detail
+        )
+
+    @pytest.mark.parametrize(
+        ("payload", "why"), [(b"{", "did not parse"), (b"[]", "names no subject")]
+    )
+    def test_a_statement_that_names_nothing_is_unverifiable(self, payload: bytes, why: str) -> None:
+        result = attest.SigstoreVerification._subject(
+            attest._IN_TOTO_PAYLOAD_TYPE, payload, "aa", "sha256"
+        )
+        assert result.outcome is Outcome.UNVERIFIABLE and why in result.detail
+
+    @pytest.mark.parametrize(
+        "attestation",
+        [
+            {"version": 2},
+            {"version": 1, "verification_material": [], "envelope": {}},
+            {
+                "version": 1,
+                "verification_material": {"certificate": 1, "transparency_entries": []},
+                "envelope": {},
+            },
+        ],
+    )
+    def test_a_pep740_attestation_of_the_wrong_shape_is_no_bundle(self, attestation: Any) -> None:
+        assert attest.AttestationDocuments._pep740_bundle(attestation) is None

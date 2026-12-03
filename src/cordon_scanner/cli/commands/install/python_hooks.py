@@ -33,12 +33,13 @@ class PythonHooks:
         """Fetch, verify and scan the sdist pip would build; its version and build requirements if
         it passes."""
         from cordon_scanner.cli.commands.install.context import SdistBlocked
-        from cordon_scanner.intel.registries.registry_client import RegistryClient, RegistryError
+        from cordon_scanner.intel.registries.archive_sources.table import ArchiveSources
+        from cordon_scanner.intel.registries.registry_client import RegistryError
         from cordon_scanner.sources.install.pip import BuildRequires
         from cordon_scanner.sources.install.plan import InstallRefused, PrivateDirectory
 
         try:
-            archive = RegistryClient.package_archive("pypi", name, version or None)
+            archive = ArchiveSources.package_archive("pypi", name, version or None)
         except RegistryError as exc:
             raise InstallRefused(
                 f"{name} needs a source build and its sdist could not be fetched: {exc}"
@@ -172,8 +173,7 @@ class BuildRetry:
             InstallGuard.fetch(
                 InstallPlan("pypi", tools), self.scratch, self.context.registries.fetch
             )
-        if done is None:
-            return 1
+        assert done is not None  # noqa: S101 - ROUNDS is positive, so the loop ran at least once
         for stream, text in ((sys.stdout, done.stdout), (self.context.out, done.stderr)):
             if text:
                 print(text.rstrip()[-4000:], file=stream)

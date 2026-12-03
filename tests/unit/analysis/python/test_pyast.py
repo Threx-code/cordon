@@ -1265,3 +1265,129 @@ class TestAMachineFingerprintAnsweredWithAProgram:
         assert not any(h.detail.startswith("machine report") for h in hits)
         plain = PythonAnalyzer.analyse(self.sender("get_context()"))
         assert not any(h.detail.startswith("machine report") for h in plain)
+
+
+class TestMachineCollectorsFew:
+    """With fewer than two Python files there is nothing to follow between modules."""
+
+    def test_one_python_file_or_none_with_context_gives_nothing(self) -> None:
+        from types import SimpleNamespace
+
+        from cordon_scanner.analysis.python.flows.staged.machine_collectors import MachineCollectors
+
+        def unit(path: str, text: str) -> object:
+            return SimpleNamespace(path=path, content=SimpleNamespace(text=text, is_binary=False))
+
+        assert MachineCollectors.of_units([unit("a.py", "import os"), unit("b.txt", "x")]) is None  # type: ignore[list-item]
+        sources = [unit("a.py", "x = 1\n"), unit("b.py", "y = 2\n")]
+        assert MachineCollectors.of_units(sources) is None  # type: ignore[arg-type]
+        assert MachineCollectors.of({"a.py": "x = 1\n", "b.py": "y = 2\n"}) == {}
+
+
+class TestCarriedCallsAndClipboardEdges:
+    def test_carried_calls_need_two_python_files(self) -> None:
+        from types import SimpleNamespace
+
+        from cordon_scanner.analysis.python.flows.carried_calls import CarriedCalls
+
+        unit = SimpleNamespace(path="a.py", content=SimpleNamespace(text="x = 1", is_binary=False))
+        assert CarriedCalls.of_units([unit]) is None  # type: ignore[list-item]
+        assert CarriedCalls.from_summaries({}) == {}
+
+    def test_a_regex_on_what_was_read_or_on_a_name_holding_it_is_a_test(self) -> None:
+        import ast
+
+        from cordon_scanner.analysis.python.flows.implants.clipboard_replace import ClipboardReplace
+
+        body = ast.parse(
+            # The clipboard read is assembled, so the repository's own scan reads no collect-and-send.
+            "text = "
+            + "pyperclip"
+            + ".paste()\nx: str = text\ny = None\nz: int\nre.match(r'^bc1', x)\n"
+            "pattern.search(text)\nre.sub('a', 'b', 'c')\nlen(text)\n"
+        ).body
+        reads = [
+            n
+            for n in ast.walk(ast.Module(body=body, type_ignores=[]))
+            if isinstance(n, ast.Call) and ast.unparse(n.func) == "pyperclip.paste"
+        ]
+        tainted = ClipboardReplace._tainted_names(body, reads)
+        assert tainted == {"text", "x"}
+        calls = [
+            n for n in ast.walk(ast.Module(body=body, type_ignores=[])) if isinstance(n, ast.Call)
+        ]
+        verdicts = {ast.unparse(c.func): ClipboardReplace._tests(c, tainted, reads) for c in calls}
+        assert (
+            verdicts["re.match"] is True
+            and verdicts["re.sub"] is False
+            and verdicts["len"] is False
+        )
+
+
+class TestAnalyzerCoreEdges:
+    """A spawning helper with no command, a computed import whose expression does not read or runs
+    long, and a deeply nested string, each read without failing and named for what it is."""
+
+    @staticmethod
+    def details(source: str) -> set[str]:
+        return {
+            h.detail.split(":")[0] for h in PythonAnalyzer.analyse(source, follow_literals=True)
+        }
+
+    def test_a_helper_that_spawns_nothing_named_is_only_the_spawn(self) -> None:
+        assert self.details("import subprocess\ndef run():\n    subprocess.run()\nrun()\n") == {
+            "subprocess.run"
+        }
+
+    @pytest.mark.parametrize("expression", ["'os +'", "'a' * 300"])
+    def test_a_computed_import_name_that_cannot_be_read_is_still_named(
+        self, expression: str
+    ) -> None:
+        assert "__import__ with a computed module name" in self.details(
+            f"x = __import__(eval({expression}))\n"
+        )
+
+    def test_a_deeply_nested_command_string_is_still_the_spawn(self) -> None:
+        source = "import os\nos.system('x' + ('y' + ('z' + ('w' + ('v' + ('u' + t))))))\n"
+        assert "os.system" in self.details(source)
+
+
+class TestStartupFileWrites:
+    """A `.pth` file put in a site directory is a startup file written, however the directory is
+    named and however the file is put there."""
+
+    @pytest.mark.parametrize(
+        "source",
+        [
+            "import os, site\nos.rename('x.pth', os.path.join(site.getsitepackages()[0], 'x.pth'))\n",
+            "import pathlib, site\npathlib.Path(site.USER_SITE, 'evil.pth').write_text('import os')\n",
+            "f = open('/usr/lib/python3/site-packages/evil.pth', 'w')\nf.write('import os')\n",
+            "import sysconfig\nwith open(sysconfig.get_paths()['purelib'] + '/x.pth', 'w') as fh:\n    pass\n",
+        ],
+    )
+    def test_each_way_of_putting_a_pth_file_is_a_startup_file_written(self, source: str) -> None:
+        details = {
+            h.detail.split(":")[0] for h in PythonAnalyzer.analyse(source, follow_literals=True)
+        }
+        assert "startup file written" in details
+
+
+class TestClientsAndNames:
+    def test_a_client_kept_on_self_is_known_where_it_is_used(self) -> None:
+        source = (
+            "import requests\nclass C:\n    def __init__(self):\n        self.s = requests.Session()\n"
+            "    def go(self):\n        self.s.post('https://x.test', data='a')\n"
+        )
+        assert "requests.Session.post" in {h.detail for h in PythonAnalyzer.analyse(source)}
+
+    def test_getattr_with_a_name_held_as_a_plain_literal_is_not_a_dynamic_dispatch(self) -> None:
+        source = "import os\nname = 'system'\ngetattr(os, name)('id')\n"
+        assert list(PythonAnalyzer.analyse(source, follow_literals=True)) == []
+
+    def test_resolve_is_the_analysis_of_the_source(self) -> None:
+        from cordon_scanner.analysis.python.pyast import PythonSource
+
+        source = "import subprocess\nsubprocess.run(['id'])\n"
+        assert [h.detail for h in PythonSource.resolve(source)] == [
+            h.detail for h in PythonAnalyzer.analyse(source)
+        ]

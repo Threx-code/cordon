@@ -631,3 +631,254 @@ class TestTheShippedPackVersion:
         from cordon_scanner.version import RULEPACK_VERSION
 
         assert RuleSet(RuleLoader.load_builtin()).version == RULEPACK_VERSION
+
+
+class TestEveryPackMistakeIsNamed:
+    MATCH = "    match:\n      kind: regex\n      pattern: 'dangerous_call\\s*\\('\n"
+
+    @staticmethod
+    def with_match(block: str) -> str:
+        return MINIMAL_PACK.replace(TestEveryPackMistakeIsNamed.MATCH, block)
+
+    @staticmethod
+    def with_key(line: str) -> str:
+        return MINIMAL_PACK.replace(
+            "    remediation: Fix it.\n", "    remediation: Fix it.\n" + line
+        )
+
+    @pytest.mark.parametrize(
+        ("text", "complaint"),
+        [
+            ("with_key", ("    evidence_policy: shouted\n", "evidence_policy must be one of")),
+            ("with_key", ("    capability: teleport\n", "unknown capability")),
+            ("with_key", ("    paths: [src]\n", "`paths` must be a mapping")),
+            ("with_key", ("    provenance: somewhere\n", "`provenance` must be a mapping")),
+            ("with_match", ("    match: dangerous\n", "`match` must be a mapping")),
+            ("with_match", ("    match:\n      kind: literal\n", "literal match requires")),
+            (
+                "with_match",
+                ("    match:\n      kind: structural\n", "declared but not implemented"),
+            ),
+            ("with_match", ("    match:\n      kind: regex\n", "regex match requires")),
+            (
+                "with_match",
+                ("    match:\n      kind: ast\n      calls: []\n", "non-empty `calls` list"),
+            ),
+            (
+                "with_match",
+                ("    match:\n      kind: ast\n      calls: [1]\n", "must be a dotted name"),
+            ),
+            (
+                "with_match",
+                (
+                    "    match:\n      kind: ast\n      calls: ['os.system()']\n",
+                    "not call expressions",
+                ),
+            ),
+            (
+                "with_match",
+                (
+                    "    match:\n      kind: ast\n      calls: [eval]\n      argument_matches: ''\n",
+                    "`argument_matches` must be a non-empty",
+                ),
+            ),
+            (
+                "with_match",
+                (
+                    "    match:\n      kind: ast\n      calls: [eval]\n      argument_index: -1\n",
+                    "non-negative integer",
+                ),
+            ),
+            (
+                "with_match",
+                (
+                    "    match:\n      kind: ast\n      calls: [eval]\n      argument_index: 0\n",
+                    "and none is present",
+                ),
+            ),
+            (
+                "with_match",
+                (
+                    "    match:\n      kind: ast\n      calls: [eval]\n      argument_constructed: maybe\n",
+                    "must be true or false",
+                ),
+            ),
+        ],
+    )
+    def test_the_loader_refuses_it(self, text: str, complaint: tuple[str, str]) -> None:
+        block, reason = complaint
+        pack = getattr(TestEveryPackMistakeIsNamed, text)(block)
+        with pytest.raises(RulePackError, match=re.escape(reason)):
+            RulesHelpers.load(pack)
+
+    def test_tests_that_are_not_a_mapping_or_have_unknown_keys_are_refused(self) -> None:
+        start, end = MINIMAL_PACK.index("    tests:"), len(MINIMAL_PACK)
+        with pytest.raises(RulePackError, match="`tests` must be a mapping"):
+            RulesHelpers.load(MINIMAL_PACK[:start] + "    tests: none\n" + MINIMAL_PACK[end:])
+        with pytest.raises(RulePackError, match="unknown tests key"):
+            RulesHelpers.load(
+                MINIMAL_PACK[:start] + "    tests:\n      maybe: []\n" + MINIMAL_PACK[end:]
+            )
+
+    def test_a_pack_file_that_is_missing_is_refused(self, tmp_path) -> None:
+        with pytest.raises(RulePackError, match="rule pack not found"):
+            RuleLoader().load_file(tmp_path / "absent.yaml")
+
+
+class TestAPackSignatureStatement:
+    PACK = b"pack: {id: t, version: 1.0.0}\n"
+
+    @staticmethod
+    def entry(**statement_changes: object) -> dict:
+        from cordon_scanner.rules.pack_signatures import PackSignatures
+
+        decision = {"candidate_digest": PackSignatures.digest(TestAPackSignatureStatement.PACK)}
+        statement = {
+            "decision_sha256": PackSignatures.digest(PackSignatures.canonical(decision)),
+            "yaml_sha256": PackSignatures.digest(TestAPackSignatureStatement.PACK),
+            "enforcement": "block",
+            "approval": {
+                "id": "A-1",
+                "yaml_sha256": PackSignatures.digest(TestAPackSignatureStatement.PACK),
+            },
+            **statement_changes,
+        }
+        return {
+            "decision": decision,
+            "statement": statement,
+            "signatures": {"gate": "g", "pack": "p"},
+            "enforcement": "block",
+        }
+
+    @pytest.fixture(autouse=True)
+    def signatures_hold(self, monkeypatch):
+        from cordon_scanner.rules.pack_signatures import PackSignatures
+
+        monkeypatch.setattr(
+            PackSignatures, "verifies", classmethod(lambda cls, s, keys, message: True)
+        )
+
+    @pytest.mark.parametrize(
+        ("changes", "reason"),
+        [
+            ({"decision_sha256": "0" * 64}, "about another decision"),
+            ({"yaml_sha256": "0" * 64}, "about other pack text"),
+            ({"approval": None}, "carries no approval"),
+            ({"approval": {"id": "", "yaml_sha256": "x"}}, "carries no approval"),
+        ],
+    )
+    def test_a_statement_that_does_not_hold_is_refused(self, changes: dict, reason: str) -> None:
+        from cordon_scanner.rules.pack_signatures import PackSignatures
+
+        assert reason in (PackSignatures.problem(self.entry(**changes), self.PACK) or "")
+
+    def test_a_statement_that_holds_is_accepted(self) -> None:
+        from cordon_scanner.rules.pack_signatures import PackSignatures
+
+        assert PackSignatures.problem(self.entry(), self.PACK) is None
+
+    def test_a_warning_list_signed_but_not_of_the_form_is_refused(self) -> None:
+        from cordon_scanner.rules.pack_signatures import PackSignatures
+
+        assert (
+            PackSignatures.warn_problem({"warn": "bogus"}, {"warn": "bogus"})
+            == "the warning list is not of the form"
+        )
+
+
+class TestTheSampleRunnerAtItsEdges:
+    def test_a_literal_rules_samples_are_checked_as_literals(self) -> None:
+        text = MINIMAL_PACK.replace(
+            TestEveryPackMistakeIsNamed.MATCH,
+            "    match:\n      kind: literal\n      literal: dangerous_call\n",
+        )
+        pack = RulesHelpers.load(text)
+        assert RuleTester.run(pack) == ()
+        [compiled] = pack.rules
+        assert RuleTester._sample_matches(compiled, "dangerous_call(x)") is True
+        assert RuleTester._sample_matches(compiled, "safe_call(x)") is False
+
+    def test_an_ast_rule_in_a_language_with_no_reader_is_skipped(self, monkeypatch) -> None:
+        from cordon_scanner.analysis.shared.ast_providers import AstProviders
+
+        text = MINIMAL_PACK.replace(
+            TestEveryPackMistakeIsNamed.MATCH, "    match:\n      kind: ast\n      calls: [eval]\n"
+        ).replace('        - "dangerous_call(x)"', '        - "eval(x)"')
+        pack = RulesHelpers.load(text)
+        monkeypatch.setattr(AstProviders, "ast_provider_for", staticmethod(lambda language: None))
+        assert RuleTester._sample_matches(pack.rules[0], "eval(x)") is None
+
+
+class TestPatternCompilerEdges:
+    def test_an_atomic_group_gives_its_literal_as_the_prefilter(self) -> None:
+        assert PatternCompiler._extract_prefilter(rb"(?>child_process)\.exec") != ()
+
+    def test_bounded_repeats_nested_past_their_product_are_refused(self) -> None:
+        with pytest.raises(UnsafePatternError, match="nested repeats multiply"):
+            PatternCompiler.validate_pattern("(?:(?:ab){1,900}c){1,900}", rule_id="T.1")
+
+    def test_a_backreference_is_refused_even_when_the_parser_cannot_read_the_pattern(
+        self, monkeypatch
+    ) -> None:
+        monkeypatch.setattr(PatternCompiler, "_parse", staticmethod(lambda pattern, rule_id: None))
+        with pytest.raises(UnsafePatternError, match="backreference"):
+            PatternCompiler.validate_pattern(r"(a)\1", rule_id="T.2")
+
+    def test_a_node_that_is_not_one_opcode_is_no_wildcard(self) -> None:
+        assert PatternCompiler._is_wildcard([1, 2]) is False
+        assert PatternCompiler._is_wildcard([object()]) is False
+
+
+class TestARegexWithoutBranches:
+    def test_runs_whole_where_its_prefilter_admits_the_data(self) -> None:
+        import re
+
+        from cordon_scanner.rules.pack import CompiledMatch, MatchKind
+
+        regex = re.compile(rb"dangerous_call\(")
+        compiled = CompiledMatch(kind=MatchKind.REGEX, regex=regex, prefilter=(b"dangerous_call",))
+        assert compiled.regex_for(b"x = dangerous_call(1)") is regex
+        assert compiled.regex_for(b"nothing here") is None
+
+
+class TestLoaderEdges:
+    def test_a_pack_file_that_cannot_be_read_is_refused(self, tmp_path, monkeypatch) -> None:
+        from pathlib import Path
+
+        pack = tmp_path / "pack.yaml"
+        pack.write_text(MINIMAL_PACK, encoding="utf-8")
+
+        def unreadable(self, *args, **kwargs):
+            raise OSError("unreadable")
+
+        monkeypatch.setattr(Path, "read_text", unreadable)
+        with pytest.raises(RulePackError, match="cannot read rule pack"):
+            RuleLoader().load_file(pack)
+
+    def test_an_empty_requirement_clause_is_passed_over(self) -> None:
+        RuleLoader._check_engine_requirement(">=0.0,,", source="test.yaml")
+
+    def test_a_match_that_is_not_a_mapping_is_refused(self) -> None:
+        with pytest.raises(RulePackError, match="must be a mapping"):
+            RuleLoader()._compile_match("regex", "R", "test.yaml")
+
+    def test_an_entropy_match_keeps_its_threshold_and_window(self) -> None:
+        compiled = RuleLoader()._compile_match(
+            {"kind": "entropy", "threshold": 5, "window": 32}, "R", "w"
+        )
+        assert (compiled.threshold, compiled.window) == (5.0, 32)
+
+    def test_a_negative_proximity_is_refused(self) -> None:
+        with pytest.raises(RulePackError, match="proximity must not be negative"):
+            RuleLoader()._compile_match(
+                {"kind": "composite", "all": ["a"], "proximity": -1}, "R", "w"
+            )
+
+    def test_a_glob_that_does_not_compile_is_refused(self) -> None:
+        with pytest.raises(RulePackError):
+            RuleLoader._validate_globs({"include": ["[z-a]"]}, where="w")
+
+    def test_an_empty_rule_set_has_the_zero_version(self) -> None:
+        from cordon_scanner.rules.loader import RuleSet
+
+        assert RuleSet(()).version == "0.0.0"

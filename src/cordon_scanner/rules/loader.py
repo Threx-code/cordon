@@ -109,6 +109,7 @@ _MATCH_KEYS = frozenset(
         "argument_index",
         "argument_excludes",
         "argument_constructed",
+        "argument_calls",
     }
 )
 
@@ -315,6 +316,10 @@ class RuleLoader:
         for required in ("category", "severity", "confidence", "title", "message", "match"):
             if required not in raw:
                 raise RulePackError(f"{where}: `{required}` is required")
+        # Read as a mapping by the sample check before it is compiled: its shape is checked first,
+        # so a pack that writes `match: some text` is refused by name, never by a crash.
+        if not isinstance(raw["match"], dict):
+            raise RulePackError(f"{where}: `match` must be a mapping")
 
         try:
             category = Category(str(raw["category"]))
@@ -519,14 +524,12 @@ class RuleLoader:
         # nothing. Refused until something implements them -- an error naming
         # the reason costs an author a minute, and a silent no-op costs them
         # whatever the rule was written to catch.
-        if kind in UNIMPLEMENTED_KINDS:
-            raise RulePackError(
-                f"{where}: match kind {kind.value!r} is declared but not implemented, "
-                f"so a rule using it could never match. Implemented kinds: "
-                f"{', '.join(sorted(k.value for k in MatchKind if k not in UNIMPLEMENTED_KINDS))}."
-            )
-
-        return CompiledMatch(kind=kind, raw=dict(raw))
+        assert kind in UNIMPLEMENTED_KINDS  # noqa: S101 - every implemented kind returned above
+        raise RulePackError(
+            f"{where}: match kind {kind.value!r} is declared but not implemented, "
+            f"so a rule using it could never match. Implemented kinds: "
+            f"{', '.join(sorted(k.value for k in MatchKind if k not in UNIMPLEMENTED_KINDS))}."
+        )
 
     @staticmethod
     def _compile_composite(raw: dict[str, Any], kind: MatchKind, where: str) -> CompiledMatch:
@@ -679,15 +682,26 @@ class RuleLoader:
             not isinstance(index, int) or isinstance(index, bool) or index < 0
         ):
             raise RulePackError(f"{where}: `argument_index` must be a non-negative integer")
-        if index is not None and pattern is None and excludes is None:
+        if (
+            index is not None
+            and pattern is None
+            and excludes is None
+            and not raw.get("argument_calls")
+        ):
             raise RulePackError(
-                f"{where}: `argument_index` narrows `argument_matches` or `argument_excludes`, "
-                "and neither is present"
+                f"{where}: `argument_index` narrows `argument_matches`, `argument_excludes` or "
+                "`argument_calls`, and none is present"
             )
 
         constructed = raw.get("argument_constructed", False)
         if not isinstance(constructed, bool):
             raise RulePackError(f"{where}: `argument_constructed` must be true or false")
+
+        nested_raw = raw.get("argument_calls", [])
+        if not isinstance(nested_raw, list) or not all(
+            isinstance(n, str) and n.strip() and "(" not in n and ")" not in n for n in nested_raw
+        ):
+            raise RulePackError(f"{where}: `argument_calls` takes a list of dotted names")
 
         return CompiledMatch(
             kind=MatchKind.AST,
@@ -697,6 +711,7 @@ class RuleLoader:
                 argument_index=index,
                 argument_excludes=excludes,
                 argument_constructed=constructed,
+                argument_calls=frozenset(n.strip() for n in nested_raw),
             ),
             raw=dict(raw),
         )

@@ -333,3 +333,80 @@ class TestFailuresNeverRaise:
             channels=[Broken()],
         ).send(["broken"], NotifierHelpers.result(), reason="r", exit_code=1)
         assert not delivery.ok and delivery.error == "RuntimeError"
+
+
+class TestTheHttpsTransport:
+    @staticmethod
+    def opening(monkeypatch, answer: object) -> None:
+        from cordon_scanner.notify import transport
+
+        class Response:
+            def __init__(self, status: int) -> None:
+                self.status = status
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *exc: object) -> None:
+                return None
+
+        class Opening:
+            def open(self, request, timeout: float = 0):
+                if isinstance(answer, BaseException):
+                    raise answer
+                return Response(answer)  # type: ignore[arg-type]
+
+        monkeypatch.setattr(transport.urllib.request, "build_opener", lambda *handlers: Opening())
+
+    def test_a_delivered_post_is_its_status(self, monkeypatch) -> None:
+        from cordon_scanner.notify.transport import HttpsTransport
+
+        TestTheHttpsTransport.opening(monkeypatch, 204)
+        assert HttpsTransport.post("https://hooks.example/x", b"{}", {}).status == 204
+
+    def test_a_refused_post_carries_its_retry_after(self, monkeypatch) -> None:
+        from email.message import Message as Headers
+
+        from cordon_scanner.notify.transport import HttpsTransport
+
+        headers = Headers()
+        headers["Retry-After"] = "7"
+        TestTheHttpsTransport.opening(
+            monkeypatch,
+            urllib.error.HTTPError("https://hooks.example/x", 429, "slow", headers, None),
+        )
+        reply = HttpsTransport.post("https://hooks.example/x", b"{}", {})
+        assert (reply.status, reply.retry_after) == (429, 7.0)
+
+    @pytest.mark.parametrize(
+        ("value", "seconds"), [(None, None), ("", None), ("soon", None), ("-1", None), ("2.5", 2.5)]
+    )
+    def test_a_retry_after_is_read_only_when_it_is_seconds(
+        self, value: str | None, seconds: float | None
+    ) -> None:
+        from cordon_scanner.notify.transport import RetryPolicy
+
+        assert RetryPolicy.seconds(value) == seconds
+
+
+class TestDeliveryEdges:
+    def test_no_channels_send_nothing_and_an_unknown_one_is_said(self) -> None:
+        notifier = Notifier({}, transport=_Recorder())
+        assert notifier.send([], NotifierHelpers.result(), reason="r", exit_code=1) == []
+        [delivery] = notifier.send(["no-such"], NotifierHelpers.result(), reason="r", exit_code=1)
+        assert not delivery.ok and "no notify channel named" in delivery.error
+
+    def test_every_attempt_answered_with_a_retryable_status_ends_unsent(self) -> None:
+        def busy(url, body, headers):
+            return Reply(503)
+
+        policy = RetryPolicy(attempts=2)
+        [delivery] = Notifier(
+            ENV, transport=busy, sleep=lambda s: None, clock=lambda: 0.0, policy=policy
+        ).send(["webhook"], NotifierHelpers.result(), reason="r", exit_code=1)
+        assert not delivery.ok and "HTTP 503" in delivery.error
+
+
+class TestTheEventSignature:
+    def test_a_header_without_a_timestamp_does_not_verify(self) -> None:
+        assert not EventSignature.verify(["s"], "v1=abc", b"{}", now=0.0)

@@ -15,7 +15,10 @@ from datetime import datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Final
 
+from cordon_scanner.cloud.agent.canary_settings import CanarySettings
 from cordon_scanner.cloud.agent.cloud_decisions import CloudAsk, CloudDecisions
+from cordon_scanner.cloud.agent.decision_delegation import DecisionDelegation
+from cordon_scanner.cloud.agent.rug_pull import RugPull
 from cordon_scanner.cloud.local_runtime import LocalRuntime
 from cordon_scanner.cloud.local_store import LocalStore
 from cordon_scanner.cloud.runtime import CordonRuntime, Sources
@@ -73,6 +76,7 @@ class DeviceRuntime:
         cloud: CloudAsk | None = None,
     ) -> tuple[CordonRuntime, LocalStore] | None:
         store = LocalStore(directory)
+        CanarySettings.announce(store)
         pinned = cls.pins(store)
         if pinned is None:
             return None
@@ -85,11 +89,15 @@ class DeviceRuntime:
             store=store,
         )
         local.resume(now)
-        asked = CloudDecisions.source(pinned, now, cloud) if cloud is not None else None
+        asked = (
+            CloudDecisions.source(pinned, now, cloud, DecisionDelegation.stored(store))
+            if cloud is not None
+            else None
+        )
         return CordonRuntime(
             local,
-            resolvers=cls.resolvers(archive),
-            sources=Sources(cloud=asked, rules_version=RULES_VERSION),
+            resolvers={**cls.resolvers(archive), "mcp_tool": RugPull.resolver(store)},
+            sources=Sources(scan=RugPull.scan(store), cloud=asked, rules_version=RULES_VERSION),
         ), store
 
     @staticmethod
@@ -129,9 +137,9 @@ class DeviceRuntime:
         cls, archive: Callable[[str, str, str | None], Any] | None = None
     ) -> dict[str, Callable[[str], Resolution]]:
         if archive is None:
-            from cordon_scanner.intel.registries.registry_client import RegistryClient
+            from cordon_scanner.intel.registries.archive_sources.table import ArchiveSources
 
-            archive = RegistryClient.package_archive
+            archive = ArchiveSources.package_archive
         return {
             "package": cls.package(archive),
             "mcp_server": cls.unresolved("mcp_server", "mcp", "source_unreachable"),

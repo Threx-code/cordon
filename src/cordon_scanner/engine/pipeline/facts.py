@@ -31,6 +31,7 @@ from cordon_scanner.detect.base import (
     FileUnit,
     ScanContext,
 )
+from cordon_scanner.engine.pipeline.flows.engine_flows import EngineFlows
 from cordon_scanner.engine.pipeline.history import History
 from cordon_scanner.foundation.errors import SourceError
 
@@ -79,7 +80,7 @@ class TreeFacts:
 
         try:
             info = GitRepository.discover(root)
-        except (SourceError, OSError):  # pragma: no cover - defensive
+        except (SourceError, OSError):
             return (False, None, None, False)
         if info is None:
             return (False, None, None, False)
@@ -88,7 +89,7 @@ class TreeFacts:
         # symlinked or relative target does not read as a subdirectory of itself.
         try:
             at_root = Path(info.root).resolve() == Path(root).resolve()
-        except OSError:  # pragma: no cover - defensive
+        except OSError:
             at_root = False
         return (True, info.revision, info.remote, at_root)
 
@@ -274,7 +275,10 @@ class ScanFactsGathering:
     ) -> tuple[dict[str, float], dict[str, Any]]:
         """(the verdict's facts, the modules' facts). `facts` is the workers' (`Accumulator.facts`)."""
         verdict = ScanFactsGathering.verdict(engine, units, ctx, facts)
+        engine_flows, engine_complete = EngineFlows.of(units, ctx)
         return verdict, {
+            "engine_flows": engine_flows,
+            "engine_complete": engine_complete,
             "identity": ScanFactsGathering.identity(units),
             "can": ScanFactsGathering.capabilities(verdict),
             "flows": ScanFactsGathering.flows(verdict),

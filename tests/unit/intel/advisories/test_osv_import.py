@@ -12,7 +12,6 @@ from __future__ import annotations
 
 import gzip
 import json
-import os
 from pathlib import Path
 from typing import Any, ClassVar
 
@@ -25,6 +24,7 @@ from cordon_scanner.intel.advisories.advisories import (
     AdvisoryFiles,
     DatabaseMeta,
 )
+from support import Private
 
 
 class OsvImportHelpers:
@@ -335,6 +335,7 @@ class TestEcosystemFiltering:
             "hackage",
             "julia",
             "opam",
+            "image",
         }
         assert set(osv_import.ECOSYSTEM_OSV_NAMES) == expected
 
@@ -496,14 +497,11 @@ class TestWriteOutput:
         assert meta["record_count"] == 1
         assert meta["sources"]
 
-    @pytest.mark.skipif(os.name == "nt", reason="POSIX permission bits")
     def test_written_files_are_not_group_or_world_writable(self, tmp_path: Path) -> None:
         """Not a secrecy requirement -- this is public OSV data -- but a
         different local user on a shared machine must not be able to plant
         or tamper with a file this project later reads back and trusts. Same
         reasoning `ScanCache`'s own key file uses, applied here."""
-        import stat
-
         advisory = Advisory(
             ecosystem="npm",
             name="left-pad",
@@ -517,9 +515,7 @@ class TestWriteOutput:
         osv_import.OsvImport.write_output(result, tmp_path)
 
         for path in (tmp_path / "advisories-npm.json.gz", tmp_path / "advisories-meta.json"):
-            mode = stat.S_IMODE(path.stat().st_mode)
-            assert not (mode & stat.S_IWGRP), f"{path} is group-writable: {oct(mode)}"
-            assert not (mode & stat.S_IWOTH), f"{path} is world-writable: {oct(mode)}"
+            assert Private.closed_to_writers(path), f"{path} can be written by someone else"
 
     def test_a_resync_overwrites_rather_than_failing_on_an_existing_file(
         self, tmp_path: Path
@@ -612,3 +608,37 @@ class TestOsvImport:
         assert OsvImport.advisories_from_osv_record("pypi", record) == ()
         record.pop("withdrawn")
         assert OsvImport.advisories_from_osv_record("pypi", record)
+
+
+class TestBitnamiImages:
+    """Bitnami's records name the application; an image reference names `bitnami/<application>`."""
+
+    def test_a_bitnami_record_is_keyed_as_the_image(self) -> None:
+        assert osv_import.OsvImport.package_name_for("image", "nginx") == "bitnami/nginx"
+        assert osv_import.OsvImport.package_name_for("image", " Redis ") == "bitnami/redis"
+
+    def test_other_ecosystems_keep_osvs_name(self) -> None:
+        assert osv_import.OsvImport.package_name_for("npm", "left-pad") == "left-pad"
+
+
+class TestRecordsWithoutWhatIsLookedFor:
+    def test_without_an_advisory_reference_the_first_address_is_taken(self) -> None:
+        from cordon_scanner.intel.advisories.osv_import import OsvImport
+
+        record = {
+            "references": [
+                {"type": "ADVISORY", "url": ""},
+                {"type": "WEB", "url": "https://x.test/a"},
+            ]
+        }
+        assert OsvImport._reference_of(record) == "https://x.test/a"
+
+    def test_a_last_known_range_that_is_not_text_is_no_bound(self) -> None:
+        from cordon_scanner.intel.advisories.osv_import import OsvImport
+
+        assert (
+            OsvImport._last_known_bound(
+                {"database_specific": {"last_known_affected_version_range": 5}}
+            )
+            is None
+        )

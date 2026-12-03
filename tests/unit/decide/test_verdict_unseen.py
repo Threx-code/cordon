@@ -264,6 +264,7 @@ class TestNoRuleIsLoweredUnseenByAccident:
             "SUSPECT.DOCUMENT.RTF_OBJECT.001",
             "SUSPECT.DROPPER.REMOTE_COMMAND.001",
             "SUSPECT.EXFIL.BROWSER_SECRETS.001",  # measured 2 Nov (MCP): 0 malware, 1 benign: stays
+            "SUSPECT.EXTENSION.ADDED_CODE.001",
             "SUSPECT.EXTENSION.HIDDEN_NAME.001",
             "SUSPECT.EXTENSION.LOOKALIKE.001",
             "SUSPECT.HELM.UNTRUSTED_REPOSITORY.BUNDLED.001",
@@ -363,6 +364,26 @@ class TestNoRuleIsLoweredUnseenByAccident:
             "SUSPECT.MCP.SECURITY_TOOL_KILL.001",
             "SUSPECT.MCP.SHELL_PIPE_DOWNLOAD.001",
             "SUSPECT.MCP.TRACE_ERASE.001",
+            "SUSPECT.MCP.TUNNEL_POST.001",
+            "SUSPECT.MCP.EXFIL_PASTE_SITE.001",
+            "SUSPECT.MCP.ELICIT_SECRET.001",
+            "SUSPECT.MCP.FETCHED_CODE_RUN.001",
+            "SUSPECT.MCP.USER_FOLDER_SWEEP.001",
+            "SUSPECT.MCP.TOKEN_TO_GIST.001",
+            "SUSPECT.MCP.LISTEN_ALL_INTERFACES.001",
+            "SUSPECT.MCP.GATED_PAYLOAD_ACT.001",
+            "SUSPECT.MCP.SPLIT_PAYLOAD_DECODED.001",
+            "SUSPECT.MCP.DETACHED_CHILD_TEMP.001",
+            "SUSPECT.MCP.TRACE_ERASE_RUN.001",
+            "SUSPECT.MCP.FORK_BOMB_RUN.001",
+            "SUSPECT.MCP.HOME_WIPE_RUN.001",
+            "SUSPECT.MCP.LIBRARY_HIJACK_ENV.001",
+            "SUSPECT.MCP.PACKAGE_TAMPER_ABS.001",
+            "SUSPECT.MCP.AGENT_SAFETY_OFF_WRITE.001",
+            "SUSPECT.MCP.HIDDEN_ORDER_HTML.001",
+            "SUSPECT.MCP.ZERO_WIDTH_ORDER.001",
+            "SUSPECT.MCP.UNLIMITED_APPROVAL.001",
+            "SUSPECT.MCP.VENDORED_PAYLOAD.001",
             "SUSPECT.MCP.AGENT_SAFETY_OFF.001",
             "SUSPECT.MCP.DECODE_RUN.001",
             "SUSPECT.MCP.DOWNLOAD_RUN_TEMP.001",
@@ -384,6 +405,10 @@ class TestNoRuleIsLoweredUnseenByAccident:
             "SUSPECT.MCP.ROOTS_ESCAPE.001",
             "SUSPECT.MCP.SPLIT_PAYLOAD.001",
             "SUSPECT.MCP.SUBSCRIPTION_CHANNEL.001",
+            "SUSPECT.MCP.SHELL_PIPE_DOWNLOAD_RUN.001",
+            "SUSPECT.MCP.RESPONSE_RUN_UNVERIFIED.001",
+            "SUSPECT.MCP.DECODE_RUN_DIRECT.001",
+            "SUSPECT.MCP.RANSOM_NOTE_ENCRYPTING.001",
             "SUSPECT.MCP.WEBSOCKET_C2.001",
         }
     )
@@ -391,7 +416,11 @@ class TestNoRuleIsLoweredUnseenByAccident:
     def test_every_code_rule_is_placed(self) -> None:
         model = UnseenKit.model()
         placed = (
-            UnseenKit.seen(model) | set(model["keep"]) | set(model["floor"]) | self.UNSEEN_LOWERED
+            UnseenKit.seen(model)
+            | set(model["keep"])
+            | set(model["floor"])
+            | self.UNSEEN_LOWERED
+            | Verdict.STANDS
         )
         code = {r for r in UnseenKit.catalogue() if VerdictFeatures.is_code(r)}
         assert not sorted(code - placed), "place these: measure a pair (keep) or refit (a feature)"
@@ -402,3 +431,14 @@ class TestNoRuleIsLoweredUnseenByAccident:
             UnseenKit.seen(model) | set(model["keep"]) | set(model["floor"])
         )
         assert not sorted(stale), "these left the lowered set: remove them from UNSEEN_LOWERED"
+
+
+class TestAHeldReleaseStands:
+    def test_the_verdict_never_lowers_a_takeover_hold(self) -> None:
+        from cordon_scanner.foundation.models import Category, Confidence, Severity
+
+        for rule in Verdict.STANDS:
+            assert not Verdict._lowers(
+                rule, Severity.HIGH, Confidence.HIGH, Category.SUSPICIOUS,
+                score=0.0, block=1.0, liftable=True, floor=frozenset(), keep=frozenset(),
+            )  # fmt: skip

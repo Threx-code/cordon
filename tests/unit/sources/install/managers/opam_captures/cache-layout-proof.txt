@@ -1,0 +1,13 @@
+Official image ocaml/opam:debian-12-ocaml-4.14 (opam 2.1.6, OCaml 4.14.5), run with --network none --cap-drop ALL --security-opt no-new-privileges.
+Package ascii85.0.4 (leaf: depends on ocaml and jbuilder); its opam file lists sha256=e7681c45...3165. The archive is the real v0.4.zip.
+
+CONTROL, cache not seeded:
+  opam install --download-only ascii85.0.4
+  Fetch_fail("https://github.com/lindig/ascii85/archive/v0.4.zip (Curl failed ...
+SEEDED: the archive copied to ~/.opam/download-cache/sha256/e7/e7681c458d47219e2b8417dc8dd0f56f52cbeb5ad84b31b04a7946e2f6973165
+  opam install --download-only ascii85.0.4
+  the first fetch failure is now jbuilder.1.0+beta20.2 (a dependency, not seeded); ascii85.0.4 is no longer asked of the network.
+LAYOUT opam itself wrote in the same cache when the image was built (listed after the run):
+  ~/.opam/download-cache/sha256/79/79f2a1a5044a91350a0eb6ce12e261a72a2855c094c425cddf3860e58c486678
+  ~/.opam/download-cache/sha256/60/608c30e5b97fc4568741db8e5e674a5a081ef08a3c4d17172deb1dc6c8825037
+  ~/.opam/download-cache/sha256/e7/e7681c458d47219e2b8417dc8dd0f56f52cbeb5ad84b31b04a7946e2f6973165 (the seeded one)

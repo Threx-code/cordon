@@ -28,12 +28,15 @@ from __future__ import annotations
 
 import errno
 import os
+import re
+import stat as stat_module
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, ClassVar
 
 from cordon_scanner.foundation.files.globs import PathGlob
 from cordon_scanner.foundation.files.names import Names
+from cordon_scanner.foundation.formats.scanned_json import ScannedJson
 from cordon_scanner.foundation.limits import DEFAULT_LIMITS, Limits
 
 if TYPE_CHECKING:
@@ -193,6 +196,33 @@ class WalkError:
         return self.cause in WalkError.MACHINE
 
 
+class Links:
+    """What counts as a link the walk never goes through: a symbolic link, and on Windows any reparse point.
+
+    A Windows directory junction is not a symbolic link (`S_ISLNK` is false for it, and `Path.is_symlink()` is false
+    before 3.12), so a check for symlinks alone walked into one: `repo/x -> C:\\Users\\me\\.ssh` read the user's
+    keys as the repository's files. Python 3.15's `os.walk` skips junctions; 3.11's is not relied on, so the walker
+    checks each directory itself.
+    """
+
+    #: `FILE_ATTRIBUTE_REPARSE_POINT`, named here because `stat` has it only on Windows.
+    REPARSE_POINT: ClassVar[int] = 0x400
+
+    @staticmethod
+    def is_link(st: os.stat_result) -> bool:
+        return stat_module.S_ISLNK(st.st_mode) or bool(
+            getattr(st, "st_file_attributes", 0) & Links.REPARSE_POINT
+        )
+
+    @staticmethod
+    def named(path: Path) -> bool:
+        """Whether `path` itself, not what it points to, is a link or a reparse point. False when it cannot be read."""
+        try:
+            return Links.is_link(path.lstat())
+        except OSError:
+            return False
+
+
 @dataclass
 class WalkStats:
     """What the traversal did. Reported, never silently discarded."""
@@ -201,6 +231,8 @@ class WalkStats:
     files_yielded: int = 0
     dirs_pruned: int = 0
     symlinks_skipped: int = 0
+    #: The named root was itself a link or a junction, and the walk went through it (the engine reports it).
+    root_was_link: bool = False
     excluded_by_pattern: dict[str, int] = field(default_factory=dict)
     unmatched_patterns: tuple[str, ...] = ()
     limit_hit: str | None = None
@@ -212,6 +244,10 @@ class WalkStats:
     # for a directory holding ten thousand files or for none.
     files_excluded: int = 0
     files_not_included: int = 0
+
+    vendored_packages_read: int = 0
+    """Packages under a pruned `node_modules` that declare an install script and were entered for it (`Walker.read_vendored`).
+    The directory is still counted in `pruned_dirs`: everything else in it was skipped."""
 
     too_deep: list[str] = field(default_factory=list)
     """Directories abandoned for exceeding `max_path_depth`.
@@ -301,13 +337,16 @@ class Walker:
         prune_dirs: frozenset[str] = DEFAULT_PRUNE_DIRS,
         descend_into: frozenset[str] = DEFAULT_DESCEND_INTO,
         follow_symlinks: bool = False,
+        vendored_scripts: bool = True,
     ) -> None:
         self.exclude = tuple(exclude)
         self.include = tuple(include)
         self.limits = limits
         self.prune_dirs = prune_dirs
         self.descend_into = descend_into
+        self._base_descend = descend_into
         self.follow_symlinks = follow_symlinks
+        self.vendored_scripts = vendored_scripts
         self.stats = WalkStats()
 
     def walk(self, root: str | Path) -> Iterator[WalkEntry]:
@@ -317,19 +356,19 @@ class Walker:
         between runs on the same system, and constraint C5 requires that two
         scans of identical content produce identical output.
         """
-        # `lstat` before `resolve`, so a named symlink is recognised as one.
-        # `resolve()` follows it, and the `is_file()` test then described the
-        # target -- so `scan link-to-/etc/hosts` read and scanned the target,
-        # contradicting "symlinks are never followed" on the one path that says
-        # it. Operator-directed, so it is reported rather than refused: a
-        # deliberate `scan ./link` is a reasonable thing to type, and doing it
-        # without saying so is not.
+        # A root that is itself a link (or a Windows junction) is the one link the walk goes through: the operator
+        # named it. Counted here, and reported by the engine (`ScanStages.resolve_target`,
+        # OPERATIONAL.FILE.SYMLINK_TARGET), since `resolve()` below is what loses it. Links met during the walk are
+        # never followed (`_keep_directories`, `_walk_files`).
+        named_link = Links.named(Path(root))
         root_path = Path(root).resolve()
         if root_path.is_file():
             yield from self._walk_single_file(root_path)
             return
 
         self.stats = WalkStats()
+        self.descend_into = self._base_descend
+        self.stats.root_was_link = named_link
         matched_patterns: set[str] = set()
         total_bytes = 0
         visited: set[tuple[int, int]] = set()
@@ -416,7 +455,9 @@ class Walker:
             # every other loose file at that level.
             if (
                 self._inside_pruned(rel_dir)
-                and not any(rel.startswith(f"{wanted}/") for wanted in self.descend_into)
+                and not any(
+                    rel == wanted or rel.startswith(f"{wanted}/") for wanted in self.descend_into
+                )
                 # An explicit include reaches inside a pruned tree. Without
                 # this, `--include 'node_modules/**'` walked into the
                 # directory and then dropped every file in it, scanning
@@ -446,9 +487,7 @@ class Walker:
                 self.stats.errors.append(WalkError.of(rel, exc))
                 continue
 
-            import stat as stat_module
-
-            if stat_module.S_ISLNK(stat.st_mode) and not self.follow_symlinks:
+            if Links.is_link(stat) and not self.follow_symlinks:
                 self.stats.symlinks_skipped += 1
                 yield WalkEntry(full, Names.text(rel, backslash=True), 0, is_symlink=True)
                 continue
@@ -478,6 +517,18 @@ class Walker:
         kept: list[str] = []
         for name in sorted(dirnames):
             child_rel = f"{rel_dir}/{name}" if rel_dir else name
+            if not self.follow_symlinks:
+                try:
+                    linked = Links.is_link((current / name).lstat())
+                except OSError as exc:
+                    self.stats.errors.append(WalkError.of(child_rel, exc))
+                    continue
+                if linked:
+                    # A link to a directory, or a junction: never entered, so nothing outside the root is read.
+                    self.stats.symlinks_skipped += 1
+                    continue
+            if self.vendored_scripts and name == "node_modules" and name in self.prune_dirs:
+                self._read_vendored(current / name, child_rel)
             if self._prune(name, child_rel):
                 self.stats.dirs_pruned += 1
                 # A user exclusion covering an already-pruned directory is
@@ -510,6 +561,85 @@ class Walker:
                 continue
             kept.append(name)
         dirnames[:] = kept
+
+    #: Install hooks a package runs when it is installed, and what a script may name as the file it runs.
+    _HOOKS: ClassVar[tuple[str, ...]] = ("preinstall", "install", "postinstall")
+    _SCRIPT_FILE = re.compile(
+        r"(?:^|[\s;&|])(?:node|sh|bash|python3?)(?:[ \t]+-[\w=.-]{1,60}){0,3}[ \t]+(\.?/?[\w@./-]{1,120}\.(?:c?js|mjs|sh|py))\b"
+    )
+    MAX_VENDORED_PACKAGES = 20_000
+    MAX_VENDORED_MANIFEST = 262_144
+
+    def _read_vendored(self, folder: Path, rel: str) -> None:
+        """Enter the packages of a pruned `node_modules` that declare an install script, for their manifest and the files
+        those scripts name. Everything else stays pruned, and `node_modules` is still counted as pruned."""
+        wanted: set[str] = set()
+        packages = 0
+        try:
+            names = sorted(child.name for child in folder.iterdir())
+        except OSError as exc:
+            self.stats.errors.append(WalkError.of(rel, exc))
+            return
+        for name in names:
+            if name.startswith("."):
+                continue
+            children = [name]
+            if name.startswith("@"):
+                try:
+                    children = [
+                        f"{name}/{c}"
+                        for c in sorted(child.name for child in (folder / name).iterdir())
+                    ]
+                except OSError:
+                    continue
+            for child in children:
+                packages += 1
+                if packages > self.MAX_VENDORED_PACKAGES:
+                    self.stats.errors.append(
+                        WalkError(
+                            rel,
+                            "more packages than the walk reads install hooks of",
+                            WalkError.UNKNOWN,
+                        )
+                    )
+                    break
+                wanted |= self._vendored_files(folder / child, f"{rel}/{child}")
+        if wanted:
+            self.descend_into = self._base_descend | frozenset(wanted)
+            # Entered for these files only: the directory is still one the walk did not read, and says so.
+            self.stats.pruned_dirs[rel] = self.stats.pruned_dirs.get(rel, 0) + 1
+
+    def _vendored_files(self, package: Path, rel: str) -> set[str]:
+        """The manifest and the existing files an install hook of this package names, as walk-relative paths."""
+        manifest = package / "package.json"
+        try:
+            info = manifest.lstat()
+            if not stat_module.S_ISREG(info.st_mode) or info.st_size > self.MAX_VENDORED_MANIFEST:
+                return set()
+            scripts = ScannedJson.loads(manifest.read_text(encoding="utf-8", errors="replace")).get(
+                "scripts"
+            )
+        except (OSError, ValueError, AttributeError):
+            return set()
+        if not isinstance(scripts, dict):
+            return set()
+        hooks = [scripts[h] for h in self._HOOKS if isinstance(scripts.get(h), str)]
+        if not hooks:
+            return set()
+        found = {f"{rel}/package.json"}
+        for hook in hooks:
+            for match in self._SCRIPT_FILE.finditer(hook):
+                relative = os.path.normpath(match.group(1))
+                if relative.startswith(("..", "/")) or Path(relative).is_absolute():
+                    continue
+                target = package / relative
+                try:
+                    if stat_module.S_ISREG(target.lstat().st_mode):
+                        found.add(f"{rel}/{Path(relative).as_posix()}")
+                except OSError:
+                    continue
+        self.stats.vendored_packages_read += 1
+        return found
 
     def _walk_single_file(self, path: Path) -> Iterator[WalkEntry]:
         """Yield one named file.

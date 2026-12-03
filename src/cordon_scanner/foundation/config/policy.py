@@ -266,8 +266,11 @@ class PolicyComparisons:
         return "*" in first or "?" in first
 
     @staticmethod
-    def _suppression_violation(s: Suppression, c: OrgConstraints) -> str | None:
-        """Check one suppression against the organisation ceiling."""
+    def _suppression_violation(
+        s: Suppression, c: OrgConstraints, today: date | None = None
+    ) -> str | None:
+        """Check one suppression against the organisation ceiling, counting the expiry from `today` (the
+        caller's date, so one check reads one day; the real date when none is given)."""
         if c.require_justification and len(s.justification.strip()) < MIN_JUSTIFICATION_CHARS:
             return "justification is too short"
         if c.require_approver and not s.approved_by:
@@ -298,7 +301,7 @@ class PolicyComparisons:
             expires = date.fromisoformat(s.expires)
         except ValueError:
             return "expiry is not a valid date"
-        horizon = (expires - date.today()).days
+        horizon = (expires - (today or date.today())).days
         if horizon > c.max_suppression_days:
             return (
                 f"expiry is {horizon} days away, exceeding the maximum of {c.max_suppression_days}"

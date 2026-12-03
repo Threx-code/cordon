@@ -624,7 +624,9 @@ class RpmDatabase:
                 ).fetchall()
             finally:
                 connection.close()
-        return [bytes(blob) for (blob,) in rows]
+        # A row whose blob is not bytes (a damaged or hand-edited database) is skipped, not the whole
+        # database: the other packages are still the image's.
+        return [bytes(blob) for (blob,) in rows if isinstance(blob, bytes | bytearray | memoryview)]
 
     @staticmethod
     def rpm_sqlite(database: bytes, wal: bytes | None = None) -> list[OsPackage]:

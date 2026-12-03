@@ -105,8 +105,8 @@ class CodeModelScores(BaseDetector):
             # The parent keeps one of these a scan (`CodeModelPass`).
             note = self.unavailable_note(unit.path)
             return () if note is None else (note,)
-        # Every window of the file, however large: no size escapes the model (the owner's no-caps
-        # rule). The file's score is its highest window's; a file within one window scores as trained.
+        # Every window of the file, however large: no size escapes the model (no
+        # caps). The file's score is its highest window's; a file within one window scores as trained.
         score: float = 0.0
         carriers: list[str] = []
         for buckets, names in CodeFeatures.windows(unit.content.text):

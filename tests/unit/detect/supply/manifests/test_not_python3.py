@@ -70,11 +70,13 @@ class UnparsedKit:
 
     @staticmethod
     def newer_than_this_python() -> str:
-        """The first fixture this interpreter refuses; a skip when every one is older than it."""
+        """The first fixture this interpreter refuses: the last one is syntax no Python has, so there is always one."""
         for version, text in UnparsedKit.NEWER:
             if sys.version_info[:2] < version:
                 return text
-        pytest.skip(f"no syntax newer than Python {sys.version_info[0]}.{sys.version_info[1]}")
+        raise AssertionError(
+            f"no fixture is newer than Python {sys.version_info[0]}.{sys.version_info[1]}"
+        )
 
     @staticmethod
     def gapped(result) -> bool:
@@ -99,7 +101,7 @@ class TestPackageSourceThatDoesNotParse:
         assert UnparsedKit.gapped(result)
 
     def test_a_running_module_that_does_not_parse_blocks(self, tmp_path) -> None:
-        # timeweave 1.0.0: the module `__init__` imports does not parse (owner's fail-closed rule).
+        # timeweave 1.0.0: the module `__init__` imports does not parse (fail closed).
         result = UnparsedKit.sdist(
             tmp_path, {"pkg/__init__.py": "from .core import run\n", "pkg/core.py": self.BROKEN}
         )
