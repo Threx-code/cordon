@@ -74,6 +74,16 @@ class RuleModuleFakes:
         Rules.BUILT_IN["pe"] = Module(Rules.BUILT_IN["pe"].schema, RuleModuleFakes.broken)
 
 
+class RegistryRefusals:
+    """A registry that refuses every package archive, in every process a scan starts."""
+
+    @staticmethod
+    def refused(ecosystem, name, version):  # type: ignore[no-untyped-def]
+        from cordon_scanner.intel.registry import RegistryError
+
+        raise RegistryError("HTTP 404")
+
+
 class SkillModelFakes:
     """The skill model's reading fixed: every SKILL.md scored `SCORE` against a block line of 0.9."""
 

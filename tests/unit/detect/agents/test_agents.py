@@ -1450,20 +1450,19 @@ class TestTheAtrGradeIsDeclared:
 
 class TestMcpPackagesWhereTheyAre:
     def test_a_package_the_registry_will_not_serve_is_unresolved(
-        self, tmp_path, monkeypatch, worker_start
+        self, tmp_path, worker_patch, worker_start
     ) -> None:
-        from cordon_scanner.intel.registry import RegistryError
-
-        def refused(ecosystem, name, version):
-            raise RegistryError("HTTP 404")
-
-        monkeypatch.setattr(ArchiveSources, "package_archive", staticmethod(refused))
+        worker_patch(
+            f"{ArchiveSources.__module__}:ArchiveSources.package_archive",
+            call="worker_fakes:RegistryRefusals.refused",
+            static=True,
+        )
         config = {"mcpServers": {"tool": {"command": "npx", "args": ["-y", "tool@1.0.0"]}}}
         found = AgentsHelpers._rules(
             AgentsHelpers._scan(tmp_path, {".mcp.json": json.dumps(config)}, offline=False)
         )
         [hit] = found["OPERATIONAL.MCP.UNRESOLVED"]
-        assert "could not be fetched" in hit.message
+        assert "could not be fetched (HTTP 404)" in hit.message
 
     def test_a_python_server_is_found_among_other_packages_in_the_venv(
         self, tmp_path, monkeypatch
