@@ -100,7 +100,9 @@ class TestOnThisPlatform:
 class TestWhatThePlatformGrantsTheOwner:
     OWNER_RIGHTS = "S-1-3-4"
 
-    def test_an_entry_for_the_owner_s_own_rights_does_not_open_the_file_to_anyone_else(self) -> None:
+    def test_an_entry_for_the_owner_s_own_rights_does_not_open_the_file_to_anyone_else(
+        self,
+    ) -> None:
         # `mkdir(mode=0o700)` on Windows lists OWNER RIGHTS beside SYSTEM and the Administrators, and what is made
         # inside inherits it: it names whoever owns the file, who the rule already requires to be this user.
         assert WindowsAcl.judge(ME, [ME, SYSTEM, ADMINS, self.OWNER_RIGHTS], ME) is True

@@ -230,7 +230,8 @@ class WindowsAcl:
         if owner != user and owner not in WindowsAcl.TRUSTED_SIDS:
             return False
         return all(
-            sid in (user, WindowsAcl.OWNER_RIGHTS) or sid in WindowsAcl.TRUSTED_SIDS for sid in allowed
+            sid in (user, WindowsAcl.OWNER_RIGHTS) or sid in WindowsAcl.TRUSTED_SIDS
+            for sid in allowed
         )
 
     @staticmethod
