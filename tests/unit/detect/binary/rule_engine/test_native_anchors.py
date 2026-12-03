@@ -18,7 +18,15 @@ from cordon_scanner.detect.binary.rule_engine.anchoring.automaton import Automat
 from support import ROOT, PeakMemory
 
 EXAMPLES = int(os.environ.get("CORDON_NATIVE_EXAMPLES", "2000"))
-NATIVE = pytest.mark.skipif(not Automaton.NATIVE, reason=str(Automaton.WHY))
+
+
+def NATIVE(test):
+    """Runs only on the native anchor matcher: marked `native_matcher`, so the pure-matcher job deselects it, and
+    skipped where the native matcher is not built."""
+    return pytest.mark.native_matcher(
+        pytest.mark.skipif(not Automaton.NATIVE, reason=str(Automaton.WHY))(test)
+    )
+
 
 BYTES = st.sampled_from([b"a", b"b", b"A", b"\x00", b"\xff", b"ab", b"aa"])
 NEEDLE = st.one_of(

@@ -17,7 +17,16 @@ from cordon_scanner.detect.binary.rule_engine.anchoring.automaton import Automat
 from cordon_scanner.detect.binary.rule_engine.lang import RuleError, Rules
 
 EXAMPLES = int(os.environ.get("CORDON_HEXFIND_EXAMPLES", "500"))
-NATIVE = pytest.mark.skipif(not Automaton.NATIVE, reason=str(Automaton.WHY))
+
+
+def NATIVE(test):
+    """Runs only on the native anchor matcher: marked `native_matcher`, so the pure-matcher job deselects it, and
+    skipped where the native matcher is not built."""
+    return pytest.mark.native_matcher(
+        pytest.mark.skipif(not Automaton.NATIVE, reason=str(Automaton.WHY))(test)
+    )
+
+
 TOKEN = st.sampled_from(["61", "62", "00", "41", "??", "6?", "?1", "~61", "~?2", "4?"])
 JUMP = st.sampled_from(["[1]", "[2]", "[0-2]", "[1-3]", "[0-5]", "[4-9]", "[2-15]", "[3-40]"])
 PIECE = st.lists(TOKEN, min_size=1, max_size=4).map(" ".join)

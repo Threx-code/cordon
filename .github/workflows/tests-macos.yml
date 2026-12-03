@@ -133,7 +133,12 @@ jobs:
           cache-dependency-path: pyproject.toml
       - run: python -m pip install --upgrade pip
       - run: pip install --require-hashes -r ci/dev-requirements.txt && pip install --no-deps -e .
+      # The GPL apps the APK reader is held to, fetched as the test jobs fetch them (each by its recorded SHA-256).
+      - name: Fetch the GPL F-Droid apps
+        shell: bash
+        run: python scripts/checks/fetch_fdroid_apks.py tests/unit/data/rule_reference/android/fdroid/PROVENANCE.tsv "$RUNNER_TEMP/apks" >> "$GITHUB_ENV"
+      # The native matcher's own tests are deselected here (`native_matcher`): the test jobs run them on the native matcher.
       - name: Test the rule engine with the pure matcher
         env:
           CORDON_NO_NATIVE: "1"
-        run: pytest -q -n auto tests/unit/detect/binary
+        run: pytest -q -n auto -m "not perf and not fuzz and not network and not native_matcher" tests/unit/detect/binary
