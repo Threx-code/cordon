@@ -753,7 +753,13 @@ class Engine:
 
             hooks.extend(Hooks.hooks_for(entry.rel_path))
 
-            eco = EcosystemRegistry.manifest_ecosystem(entry.rel_path)
+            # A manifest inside `node_modules` is a dependency's, read for its install payload (the walker
+            # enters those packages for it): not a project of this repository and not its hooks.
+            eco = (
+                None
+                if "node_modules" in entry.rel_path.split("/")[:-1]
+                else EcosystemRegistry.manifest_ecosystem(entry.rel_path)
+            )
             if eco:
                 manifests.setdefault(eco, []).append(entry.rel_path)
                 if hasattr(EcosystemRegistry.get(eco), "hooks_from_tree"):

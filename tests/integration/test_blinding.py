@@ -839,7 +839,8 @@ class TestPrunedInstalledCodeIsIncomplete:
 
     def test_a_default_scan_stays_quiet(self, tmp_path) -> None:
         """The note is still low and the default gate still passes: the fix adds
-        a signal for the operator who asks for one, it does not add noise."""
+        a signal for the operator who asks for one, it does not add noise. The dependency's hook here is a build,
+        not a download: one that fetches and runs a program is read and blocks (`test_vendored_dependency_payload`)."""
         result = Scanner(Config.default().with_overrides(use_cache=False)).scan(
             self._tree(tmp_path, "node_modules", hook="node-gyp rebuild")
         )
