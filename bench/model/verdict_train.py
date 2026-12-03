@@ -731,7 +731,7 @@ class VerdictTrain:
             "--line-upper",
             type=float,
             default=None,
-            help="hold every area's line so that the upper end of the 95% interval of the legitimate "
+            help="hold every area's line so that the upper end of the 95%% interval of the legitimate "
             "work-set share it blocks is within this fraction (0.005), and record the bound per area",
         )
         p.add_argument(
@@ -881,6 +881,7 @@ class VerdictTrain:
             data, size = cls.read_prepared(a.prepared)
         import numpy as np
         from sklearn.ensemble import HistGradientBoostingClassifier
+
         p8_halves: dict[str, str] = {}
         if a.p8_split:
             for row in cls.rows_any(a.p8_split):

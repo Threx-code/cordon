@@ -9,7 +9,12 @@ from __future__ import annotations
 import shlex
 import subprocess
 
+import pytest
+
 from cordon_sandbox.runs import EcosystemRuns
+
+# Real runs need a Docker daemon and the network: deselected by default, selected only by the sandbox-real workflow.
+pytestmark = pytest.mark.sandbox_real
 
 SWIFT_MANIFEST_WAITS_FOR_ITS_CHILD = """
 mkdir -p /tmp/m/Sources/x && cd /tmp/m
