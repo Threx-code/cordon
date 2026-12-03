@@ -57,7 +57,8 @@ class TestTheFixtureItself:
                 if want["effect"] == "fetch_exec":
                     named.add(Capability.EXECUTE)
         # FLOW is not a primitive: it is what this engine is evidence of
-        assert set(Capability) - named - {Capability.FLOW} == set()
+        # EGRESS_IP is read from a request to a numeric address by a pattern rule, which no flow source or effect names
+        assert set(Capability) - named - {Capability.FLOW, Capability.EGRESS_IP} == set()
 
 
 class TestEveryFlowIsFound:

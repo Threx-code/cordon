@@ -381,6 +381,10 @@ class TestSelfScan(CorpusFixtures):
             # encoded `rm -rf /` -- as arguments, by construction, like the agent benchmark.
             and f.location.path != "tests/unit/judge/test_tool_call_guard.py"
             and f.location.path != "tests/unit/analysis/python/test_pattern_literals.py"
+            # The clipper detector names every clipboard read and write it matches, as the vocabulary it
+            # reads code for; detector material by construction, never run.
+            and f.location.path
+            != "src/cordon_scanner/analysis/python/flows/implants/clipboard_replace.py"
             # Cordon's own rule material, reported at MEDIUM since rule material no longer lowers a
             # secret or attack finding (1c00b353, the outer layer's fail-open fix): the secrets
             # tests' credential-shaped fixtures, one rule pack and the rule-material markers. The

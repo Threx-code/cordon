@@ -154,6 +154,9 @@ class TestCategoryAndCapability:
             # Opening the machine or the session to others (a listener on every interface, any origin with credentials, the
             # token or session id a client sent), its own primitive so ordinary servers feed no credential or egress composite.
             "expose",
+            # A request to a numeric address written in the code, separated from `egress` because a named host can be a
+            # service and a bare address is how a drop box is reached.
+            "egress_ip",
             "lateral",
             # Identifying the machine, separated from `credential` for the fifth
             # instance of the same mistake and the clearest of them. Nothing
