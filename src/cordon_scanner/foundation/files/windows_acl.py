@@ -6,8 +6,8 @@ the user's profile, but the cache folder follows `CORDON_CACHE_DIR` and the prof
 folder another user can write was trusted, and with it the keys that sign every cached result and pickled rule pack.
 
 `WindowsAcl.private(path)` reads the owner and the DACL (`GetNamedSecurityInfoW`) and answers True only when the owner is
-this user and every access-allowed entry names this user, SYSTEM or the Administrators group (who control the machine
-whatever an access list says). A NULL DACL (everyone), an entry it cannot read, or any error is not private.
+this user and every access-allowed entry names this user, SYSTEM, the Administrators group (who control the machine
+whatever an access list says) or OWNER RIGHTS (the owner, again). A NULL DACL (everyone), an entry it cannot read, or any error is not private.
 `WindowsAcl.make_private(path)` gives a folder a protected DACL of this user and SYSTEM, inheriting nothing.
 """
 
@@ -30,6 +30,9 @@ class WindowsAcl:
     ACL_SIZE_INFORMATION_CLASS: ClassVar[int] = 2
     #: SIDs whose access does not make a file shared: the account the system runs as, and the local administrators.
     TRUSTED_SIDS: ClassVar[frozenset[str]] = frozenset({"S-1-5-18", "S-1-5-32-544"})
+    #: OWNER RIGHTS: an entry that stands for whoever owns the file, which `judge` already requires to be this user or a
+    #: trusted SID. A folder made with `mkdir(mode=0o700)` lists it, and what is made inside inherits it.
+    OWNER_RIGHTS: ClassVar[str] = "S-1-3-4"
 
     @staticmethod
     def declared(advapi: Any, kernel: Any) -> tuple[Any, Any]:
@@ -226,7 +229,19 @@ class WindowsAcl:
             return False
         if owner != user and owner not in WindowsAcl.TRUSTED_SIDS:
             return False
-        return all(sid == user or sid in WindowsAcl.TRUSTED_SIDS for sid in allowed)
+        return all(
+            sid in (user, WindowsAcl.OWNER_RIGHTS) or sid in WindowsAcl.TRUSTED_SIDS for sid in allowed
+        )
+
+    @staticmethod
+    def explain(path: Path) -> str:  # pragma: no cover - only Windows runs this
+        """The inputs of `private` as SIDs, for the message of a test that expected a private file: the owner, each
+        access-allowed entry and this user."""
+        try:
+            owner, allowed = WindowsAcl.allowed_sids(path)
+            return f"owner={owner} allowed={allowed} user={WindowsAcl.current_user()}"
+        except (OSError, ValueError, AttributeError) as error:
+            return f"unreadable: {type(error).__name__}"
 
     @staticmethod
     def private(path: Path) -> bool:  # pragma: no cover - only Windows runs this

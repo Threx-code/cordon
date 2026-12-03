@@ -95,3 +95,27 @@ class TestOnThisPlatform:
         else:
             folder.chmod(0o755)
         assert Ownership.private(folder.stat(), folder) is False
+
+
+class TestWhatThePlatformGrantsTheOwner:
+    OWNER_RIGHTS = "S-1-3-4"
+
+    def test_an_entry_for_the_owner_s_own_rights_does_not_open_the_file_to_anyone_else(self) -> None:
+        # `mkdir(mode=0o700)` on Windows lists OWNER RIGHTS beside SYSTEM and the Administrators, and what is made
+        # inside inherits it: it names whoever owns the file, who the rule already requires to be this user.
+        assert WindowsAcl.judge(ME, [ME, SYSTEM, ADMINS, self.OWNER_RIGHTS], ME) is True
+        assert WindowsAcl.judge(ADMINS, [SYSTEM, ADMINS, self.OWNER_RIGHTS], ME) is True
+
+    def test_it_does_not_make_a_file_another_user_owns_private(self) -> None:
+        assert WindowsAcl.judge(OTHER, [OTHER, self.OWNER_RIGHTS], ME) is False
+        assert WindowsAcl.judge(ME, [ME, self.OWNER_RIGHTS, OTHER], ME) is False
+
+    def test_a_file_made_in_a_folder_made_with_mode_0700_is_private(self, tmp_path: Path) -> None:
+        import tempfile
+
+        folder = tmp_path / "ab"
+        folder.mkdir(mode=0o700)
+        descriptor, name = tempfile.mkstemp(dir=folder)
+        os.close(descriptor)
+        entry = Path(name)
+        assert Ownership.private(entry.stat(), entry), WindowsAcl.explain(entry)
