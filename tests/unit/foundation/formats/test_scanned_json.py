@@ -302,3 +302,19 @@ class TestDepthMatchesTheCharacterWalk:
             assert ServedJson.depth(text) == self.walk(text), repr(text)
             for limit in range(4):
                 assert ServedJson.deeper_than(text, limit) == (self.walk(text) > limit), repr(text)
+
+
+class TestAByteOrderMarkIsRead:
+    """A manifest saved with a UTF-8 byte-order mark is installed by npm and pip; the scanner
+    must read it too, or the install hook it declares is never seen."""
+
+    @pytest.mark.parametrize(
+        "text",
+        ['\ufeff{"scripts":{"preinstall":"x"}}', b'\xef\xbb\xbf{"scripts":{"preinstall":"x"}}'],
+    )
+    def test_a_leading_mark_is_dropped(self, text: str | bytes) -> None:
+        assert ScannedJson.loads(text) == {"scripts": {"preinstall": "x"}}
+
+    def test_a_mark_inside_the_document_is_still_an_error(self) -> None:
+        with pytest.raises(ValueError):
+            ScannedJson.loads('{"a":1}\ufeff')

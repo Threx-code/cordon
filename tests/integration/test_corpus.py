@@ -404,6 +404,10 @@ class TestSelfScan(CorpusFixtures):
             != "tests/unit/detect/code/capability/javascript/test_js_spelling_matrix.py"
             # Campaign behaviours rebuilt as inert fixtures, each a rule's test positive.
             and f.location.path != "tests/unit/detect/code/test_npm_campaign_behaviours.py"
+            # The Python behaviour rules' positives -- an inline decode handed to exec -- each a rule's
+            # test positive, by construction.
+            and f.location.path
+            != "tests/unit/detect/code/python_behaviours/test_python_behaviour_rules.py"
             and f.location.path != "tests/unit/detect/agents/test_agents.py"
             # The JavaScript dataflow's fixtures are attack-shaped fixtures by construction -- a
             # credential read reaching a request, a decoded blob reaching a spawn -- each the

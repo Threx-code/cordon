@@ -27,7 +27,6 @@ vendored dependencies.
 from __future__ import annotations
 
 import errno
-import json
 import os
 import re
 import stat as stat_module
@@ -37,6 +36,7 @@ from typing import TYPE_CHECKING, ClassVar
 
 from cordon_scanner.foundation.files.globs import PathGlob
 from cordon_scanner.foundation.files.names import Names
+from cordon_scanner.foundation.formats.scanned_json import ScannedJson
 from cordon_scanner.foundation.limits import DEFAULT_LIMITS, Limits
 
 if TYPE_CHECKING:
@@ -616,7 +616,7 @@ class Walker:
             info = manifest.lstat()
             if not stat_module.S_ISREG(info.st_mode) or info.st_size > self.MAX_VENDORED_MANIFEST:
                 return set()
-            scripts = json.loads(manifest.read_text(encoding="utf-8", errors="replace")).get(
+            scripts = ScannedJson.loads(manifest.read_text(encoding="utf-8", errors="replace")).get(
                 "scripts"
             )
         except (OSError, ValueError, AttributeError):

@@ -11,7 +11,6 @@ the original), different is `modified` (the copy derives from it), and a package
 from __future__ import annotations
 
 import hashlib
-import json
 import os
 import stat as stat_module
 import urllib.parse
@@ -21,6 +20,7 @@ from pathlib import Path
 from typing import Any, ClassVar
 
 from cordon_scanner.contracts.digests import ArtifactDigests
+from cordon_scanner.foundation.formats.scanned_json import ScannedJson
 
 
 @dataclass(frozen=True, slots=True)
@@ -289,7 +289,7 @@ class VendoredCopies:
     @classmethod
     def _purl(cls, data: bytes) -> str | None:
         try:
-            manifest = json.loads(data)
+            manifest = ScannedJson.loads(data)
         except ValueError:
             return None  # S2: a manifest that is not JSON names no package
         name = manifest.get("name") if isinstance(manifest, dict) else None

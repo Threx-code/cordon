@@ -291,7 +291,7 @@ class NpmEcosystem(NpmProjects, NpmRelease, NpmPackageCode, BaseEcosystem):
         """A published tarball's runtime dependencies: its package.json's, optional ones too."""
         manifest = next((f for f in files if f.path.endswith("!package/package.json")), None)
         try:
-            document = json.loads(manifest.content.text) if manifest is not None else {}
+            document = ScannedJson.loads(manifest.content.text) if manifest is not None else {}
         except ValueError:
             return frozenset()
         if not isinstance(document, dict):
