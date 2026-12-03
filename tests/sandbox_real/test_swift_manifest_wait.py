@@ -6,6 +6,7 @@ workflow. Nothing here is a sample: each fixture is written by the test.
 
 from __future__ import annotations
 
+import shlex
 import subprocess
 
 from cordon_sandbox.runs import EcosystemRuns
@@ -58,7 +59,7 @@ class TestSwiftEvaluatesAManifestThatWaitsForAChild:
                 "sh",
                 image,
                 "-c",
-                f"timeout -s KILL 90 sh -c '{SWIFT_MANIFEST_WAITS_FOR_ITS_CHILD}'",
+                f"timeout -s KILL 90 sh -c {shlex.quote(SWIFT_MANIFEST_WAITS_FOR_ITS_CHILD)}",
             ],
             capture_output=True,
             text=True,
