@@ -18,12 +18,18 @@ from cordon_scanner.detect.binary.rule_engine.lang import RuleError, Rules
 EXAMPLES = int(os.environ.get("CORDON_TEXTFIND_EXAMPLES", "500"))
 
 
-def NATIVE(test):
+class NativeOnly:
     """Runs only on the native anchor matcher: marked `native_matcher`, so the pure-matcher job deselects it, and
     skipped where the native matcher is not built."""
-    return pytest.mark.native_matcher(
-        pytest.mark.skipif(not Automaton.NATIVE, reason=str(Automaton.WHY))(test)
-    )
+
+    @staticmethod
+    def mark(test):
+        return pytest.mark.native_matcher(
+            pytest.mark.skipif(not Automaton.NATIVE, reason=str(Automaton.WHY))(test)
+        )
+
+
+NATIVE = NativeOnly.mark
 
 
 TEXT = st.text(alphabet="abA1 ", min_size=1, max_size=8).filter(

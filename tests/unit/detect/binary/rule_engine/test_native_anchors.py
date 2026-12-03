@@ -20,12 +20,18 @@ from support import ROOT, PeakMemory
 EXAMPLES = int(os.environ.get("CORDON_NATIVE_EXAMPLES", "2000"))
 
 
-def NATIVE(test):
+class NativeOnly:
     """Runs only on the native anchor matcher: marked `native_matcher`, so the pure-matcher job deselects it, and
     skipped where the native matcher is not built."""
-    return pytest.mark.native_matcher(
-        pytest.mark.skipif(not Automaton.NATIVE, reason=str(Automaton.WHY))(test)
-    )
+
+    @staticmethod
+    def mark(test):
+        return pytest.mark.native_matcher(
+            pytest.mark.skipif(not Automaton.NATIVE, reason=str(Automaton.WHY))(test)
+        )
+
+
+NATIVE = NativeOnly.mark
 
 
 BYTES = st.sampled_from([b"a", b"b", b"A", b"\x00", b"\xff", b"ab", b"aa"])
