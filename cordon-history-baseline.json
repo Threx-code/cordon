@@ -53,7 +53,11 @@
     "c38b7124b679316c",
     "f0cd9ebe381afdc2",
     "e6a5e8408e6a0448",
-    "642ac408c338c535"
+    "642ac408c338c535",
+    "d80def491b17e679",
+    "30253a519a48a682",
+    "c6eac14d7909a165",
+    "532c57d94767cf62"
   ],
   "entries": [
     {
@@ -433,6 +437,30 @@
       "rule": "SECRET.GITHUB.TOKEN.001",
       "path": "tests/unit/detect/secrets/test_secret_history_edges.py",
       "note": "git history only (c1afcbc8e043): a detector test fixture - fabricated, assembled from parts, a placeholder, or a public third-party string used as a test case. Reviewed 2026-11-29; nothing to rotate."
+    },
+    {
+      "fingerprint": "d80def491b17e679",
+      "rule": "SECRET.STRIPE.WEBHOOK_SECRET.001",
+      "path": "tests/unit/detect/secrets/test_review_defects.py",
+      "note": "git history only (8b466cb4a688, reformatted in 74b1c675c): a detector test fixture - fabricated, assembled from parts, a placeholder, or a public third-party string used as a test case. Reviewed 2026-12-03; nothing to rotate."
+    },
+    {
+      "fingerprint": "30253a519a48a682",
+      "rule": "SECRET.GENERIC.ASSIGNMENT.001",
+      "path": "tests/unit/detect/secrets/test_review_defects.py",
+      "note": "git history only (8b466cb4a688, reformatted in 74b1c675c): a detector test fixture - fabricated, assembled from parts, a placeholder, or a public third-party string used as a test case. Reviewed 2026-12-03; nothing to rotate."
+    },
+    {
+      "fingerprint": "c6eac14d7909a165",
+      "rule": "SECRET.GOOGLE.API_KEY.001",
+      "path": "tests/unit/detect/secrets/test_review_defects.py",
+      "note": "git history only (8b466cb4a688, reformatted in 74b1c675c): a detector test fixture - fabricated, assembled from parts, a placeholder, or a public third-party string used as a test case. Reviewed 2026-12-03; nothing to rotate."
+    },
+    {
+      "fingerprint": "532c57d94767cf62",
+      "rule": "SECRET.URL.CREDENTIAL.001",
+      "path": "tests/unit/detect/secrets/test_review_defects.py",
+      "note": "git history only (8b466cb4a688, reformatted in 74b1c675c): a detector test fixture - fabricated, assembled from parts, a placeholder, or a public third-party string used as a test case. Reviewed 2026-12-03; nothing to rotate."
     }
   ]
 }
