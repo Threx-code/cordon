@@ -87,11 +87,9 @@ class ClamavFixtures:
 
     @pytest.fixture
     def clamd(self):
-        if not hasattr(socket, "AF_UNIX"):
-            pytest.skip(
-                "the fake daemon listens on a Unix socket, which this platform does not have"
-            )
-        fake = FakeClamd()
+        # A Unix socket where the platform has one; loopback TCP where it does not (Windows), so
+        # every test runs on every platform.
+        fake = FakeClamd(tcp=not hasattr(socket, "AF_UNIX"))
         yield fake
         fake.close()
 
