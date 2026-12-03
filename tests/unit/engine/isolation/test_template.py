@@ -175,10 +175,16 @@ class TestTheTemplateLeavesNothingBehind(TemplateFixtures):
 
     @staticmethod
     def alive(pid: int) -> bool:
-        try:
-            return Path(f"/proc/{pid}/stat").read_text(encoding="ascii").split()[2] != "Z"
-        except OSError:
-            return False
+        """Running and not a zombie: from /proc where the platform has it (Linux), else from `ps` (macOS)."""
+        if Path("/proc/self/stat").exists():
+            try:
+                return Path(f"/proc/{pid}/stat").read_text(encoding="ascii").split()[2] != "Z"
+            except OSError:
+                return False
+        state = subprocess.run(
+            ["ps", "-o", "stat=", "-p", str(pid)], capture_output=True, text=True, check=False
+        ).stdout.strip()
+        return bool(state) and not state.startswith("Z")
 
     def test_killing_the_parent_ends_the_template_and_its_workers(self) -> None:
         """Linux holds this with the kernel's PR_SET_PDEATHSIG; macOS has none, and the template ends when its control socket

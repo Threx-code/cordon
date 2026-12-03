@@ -10,8 +10,8 @@ from __future__ import annotations
 from typing import Any
 
 import pytest
-import yaml
 
+from cordon_scanner.foundation.formats.datayaml import DataYaml
 from support import ROOT
 
 WORKFLOWS = ROOT / ".github" / "workflows"
@@ -22,7 +22,7 @@ BUILD = "python scripts/build/native_in_place.py"
 class Workflow:
     @staticmethod
     def jobs(name: str) -> dict[str, Any]:
-        return yaml.safe_load((WORKFLOWS / name).read_text(encoding="utf-8"))["jobs"]
+        return DataYaml.load((WORKFLOWS / name).read_text(encoding="utf-8"), source=name)["jobs"]
 
     @staticmethod
     def runs(job: dict[str, Any]) -> list[str]:

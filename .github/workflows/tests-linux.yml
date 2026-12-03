@@ -205,7 +205,7 @@ jobs:
       - run: pip install --require-hashes -r ci/dev-requirements.txt && pip install --no-deps -e .
       - run: pip install --require-hashes -r bench/model/requirements.txt
       - name: Test the benchmark and the training lane
-        run: pytest -q -n auto tests/unit/bench
+        run: pytest -q -n auto -m "not perf and not fuzz and not network" tests/unit/bench
 
   coverage:
     # The parts' coverage joined, and the gate (`fail_under` in pyproject.toml) applied to the whole

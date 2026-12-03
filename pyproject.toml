@@ -388,7 +388,7 @@ addopts = [
     # CI job that selects it explicitly, and a command-line `-m` overrides this
     # one because pytest takes the last such option.
     "-m",
-    "not perf and not fuzz and not network",
+    "not perf and not fuzz and not network and not training",
     "--strict-markers",
     "--strict-config",
     "--tb=short",
@@ -406,6 +406,7 @@ markers = [
     "network: checks bundled data against a live upstream; deselected by default",
     "fuzz: property tests over arbitrary bytes; deselected by default",
     "native_matcher: runs only on the native anchor matcher; the pure-matcher jobs deselect it",
+    "training: needs the training libraries (lightgbm); deselected by default, run by the bench job that installs them",
     "conformance(ecosystem, *clauses): proves support-contract clauses (tests/conformance/test_contract.py)",
 ]
 

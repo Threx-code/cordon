@@ -86,6 +86,7 @@ class TestTheRulePackLaneNeverRetrains:
 
 
 class TestTheModelLaneRunsThroughTheOneEntryPoint:
+    @pytest.mark.training
     def test_the_fixture_area_runs_end_to_end_and_writes_the_model_its_metrics_and_the_list_hash(
         self, tmp_path: Path
     ) -> None:
