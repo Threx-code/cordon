@@ -100,6 +100,11 @@ NAME_PROVENANCE_RULES = frozenset(
         "SUSPECT.PACKAGE.PLACEHOLDER_RELEASE.001",
     }
 )
+#: Code-evidence rules the verdict keeps at their own grade: it never re-grades a finding of one of them, so the code model's own reading of a package
+#: (`SUSPECT.CODE.MODEL.001`) blocks at the grade the rule gives it.
+CODE_EVIDENCE_KEPT = frozenset({"SUSPECT.CODE.MODEL.001"})
+#: Every rule shipped in `keep`, apart from the thin-support ones.
+ALWAYS_KEPT = NAME_PROVENANCE_RULES | CODE_EVIDENCE_KEPT
 GENERATED = re.compile(r"__(CI|PI|MIXED)_(B\d+)$")
 #: A corpus directory and the ecosystem it is part of.
 ECOSYSTEM = {"popular-npm": "npm", "popular-pypi": "pypi"}
@@ -1069,7 +1074,7 @@ class VerdictTrain:
         own_areas = VerdictTrain.own_trees(a.separate, area_malware, a.keep_rule_min)
         print(
             f"keep-rule-min={a.keep_rule_min}: {len(rare_rules)} thin-support rules + "
-            f"{len(NAME_PROVENANCE_RULES)} name/provenance rules in `keep`; "
+            f"{len(ALWAYS_KEPT)} name, provenance and code-evidence rules in `keep`; "
             f"lift_areas (>={a.keep_rule_min} work malware): {sorted(lift_areas)}"
         )
 
@@ -1085,7 +1090,7 @@ class VerdictTrain:
                     not code
                     or (f[0] in floor_set and f[2] in ("high", "confirmed"))
                     or not trained(f[0])
-                    or f[0] in NAME_PROVENANCE_RULES
+                    or f[0] in ALWAYS_KEPT
                 )
                 if kept and cls.trips(f):
                     return True
@@ -1311,7 +1316,7 @@ class VerdictTrain:
             "floor": floor,
             "add_only": sorted(add_only_areas),
             "lift_areas": sorted(lift_areas),
-            "keep": sorted(rare_rules | NAME_PROVENANCE_RULES),
+            "keep": sorted(rare_rules | ALWAYS_KEPT),
             "benign_blocked": {},
             "malware_caught": {},
         }
@@ -1411,7 +1416,7 @@ class VerdictTrain:
                 "floor": floor,
                 "add_only": sorted(add_only_areas),
                 "lift_areas": sorted(lift_areas),
-                "keep": sorted(rare_rules | NAME_PROVENANCE_RULES),
+                "keep": sorted(rare_rules | ALWAYS_KEPT),
                 "rules": VerdictModel.reads(exported),
                 # Format 3: fitted on folded features; loaded only at this tree's fold.
                 **FeatureFold.stamp(),
