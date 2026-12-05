@@ -51,7 +51,7 @@ jobs:
     # Only on the canonical repository. A fork that enables Actions would
     # otherwise run this weekly against seven registries for no reason, and open
     # pull requests nobody asked for.
-    if: github.repository == 'Threx-code/cordon'
+    if: github.repository == 'cordonscan/cordon'
     permissions:
       contents: write
       # `issues: write`, not `pull-requests: write`. This job pushes a branch
