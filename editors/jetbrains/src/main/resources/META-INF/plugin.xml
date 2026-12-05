@@ -1,7 +1,7 @@
 <idea-plugin>
   <id>dev.cordon.jetbrains</id>
   <name>Cordon Supply-Chain Scanner</name>
-  <vendor url="https://github.com/Threx-code/cordon">Cordon</vendor>
+  <vendor url="https://github.com/cordonscan/cordon">Cordon</vendor>
   <description><![CDATA[
     <p>Malicious packages, install-time behaviour, AI agent files, skills and MCP servers, secrets
     and vulnerable dependencies, marked in the editor and listed in the Cordon tool window.</p>

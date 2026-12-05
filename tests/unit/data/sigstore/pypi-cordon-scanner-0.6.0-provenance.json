@@ -64,14 +64,14 @@
         "publisher": {
           "environment": "pypi",
           "kind": "GitHub",
-          "repository": "Threx-code/cordon",
+          "repository": "cordonscan/cordon",
           "workflow": "release.yml"
         }
       }
     ],
     "version": 1
   },
-  "repository": "Threx-code/cordon",
+  "repository": "cordonscan/cordon",
   "sha256": "03cac1cbc5adc0a2c149b3edce88665c405fe9139f99aa9f5c4602dfc624a475",
   "version": "0.6.0"
 }

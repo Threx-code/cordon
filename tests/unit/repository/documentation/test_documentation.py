@@ -335,8 +335,8 @@ class TestActionInstallIsVerified:
         `action.yml` at it.
 
         The Action lives in `action/`, so the reference is
-        `Threx-code/cordon/action@<ref>`. The README said
-        `Threx-code/cordon@<ref>` in both places it showed one, which GitHub
+        `cordonscan/cordon/action@<ref>`. The README said
+        `cordonscan/cordon@<ref>` in both places it showed one, which GitHub
         resolves to the repository root and fails with "Can't find 'action.yml'"
         -- before any of the pinning this project does for a living has a chance
         to matter. `action/README.md` had it right the whole time, which is the
@@ -344,7 +344,7 @@ class TestActionInstallIsVerified:
         one people read is not.
         """
         text = (ROOT / path).read_text(encoding="utf-8")
-        for reference in re.findall(r"uses: Threx-code/cordon(\S*)@", text):
+        for reference in re.findall(r"uses: cordonscan/cordon(\S*)@", text):
             subdirectory = reference.lstrip("/")
             manifest = ROOT / subdirectory / "action.yml" if subdirectory else ROOT / "action.yml"
             assert manifest.exists(), (
@@ -547,7 +547,7 @@ class TestEveryDocumentLinkResolves:
     the README needs so the links work on PyPI, where relative paths do not.
     """
 
-    BLOB = re.compile(r"https://github\.com/Threx-code/cordon/(?:blob|tree)/main/([^)\s]+)")
+    BLOB = re.compile(r"https://github\.com/cordonscan/cordon/(?:blob|tree)/main/([^)\s]+)")
     RELATIVE = re.compile(r"\[([^\]]+)\]\(([^)]+)\)")
 
     def documents(self) -> list:
@@ -670,7 +670,7 @@ class TestDocumentationIsPinnedToThisVersion:
         assert spec is not None and spec.loader is not None
         module = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(module)
-        raw = "https://raw.githubusercontent.com/Threx-code/cordon"
+        raw = "https://raw.githubusercontent.com/cordonscan/cordon"
         text = (
             '<source srcset="docs/assets/logo-dark.svg"><img src="docs/assets/logo-light.svg">'
             f'<img src="{raw}/release/0.7.0/docs/assets/terminal.svg">'

@@ -200,7 +200,7 @@ class TestClone(GitWorld):
         assert (occupied / "mine.txt").read_text(encoding="utf-8") == "keep"
 
     def test_the_default_directory_is_the_one_git_would_choose(self) -> None:
-        assert Incoming.default_directory("https://github.com/Threx-code/cordon.git") == "cordon"
+        assert Incoming.default_directory("https://github.com/cordonscan/cordon.git") == "cordon"
         assert Incoming.default_directory("git@github.com:org/app") == "app"
 
 

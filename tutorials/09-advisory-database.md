@@ -1,6 +1,6 @@
 # 09 · The advisory database
 
-> **For Cordon 0.7.0.** Using another version? Open the tutorials at its tag: `https://github.com/Threx-code/cordon/tree/v<version>/tutorials`. `cordon-scanner --help` prints the link for the version you have installed.
+> **For Cordon 0.7.0.** Using another version? Open the tutorials at its tag: `https://github.com/cordonscan/cordon/tree/v<version>/tutorials`. `cordon-scanner --help` prints the link for the version you have installed.
 
 The malicious/vulnerable-package lists (tutorial 03) ship *with* the tool. A scan reads
 them locally, and by default first asks OSV for what changed since they were built: the same

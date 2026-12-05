@@ -81,7 +81,7 @@ exit codes:
   "the scanner broke" from "your code is bad" gets configured to ignore both.
 
 tutorials for this version ({__version__}):
-  https://github.com/Threx-code/cordon/tree/v{__version__}/tutorials
+  https://github.com/cordonscan/cordon/tree/v{__version__}/tutorials
 """
 
     @classmethod

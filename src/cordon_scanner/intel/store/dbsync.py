@@ -68,7 +68,7 @@ SIGNATURE_NAME = "cordon-advisories.tar.gz.sig"
 
 MAX_BUNDLE_BYTES = 256 << 20
 TIMEOUT_SECONDS = 60.0
-USER_AGENT = "cordon-scanner advisory-sync (+https://github.com/Threx-code/cordon)"
+USER_AGENT = "cordon-scanner advisory-sync (+https://github.com/cordonscan/cordon)"
 
 
 class BundleError(Exception):

@@ -263,7 +263,7 @@ sample each, every one a permanent regression test:
 ## 3. Enterprise deployment architecture
 
 > **What exists, and what is still design.** The wheel, the GitHub Action, the
-> container image (`ghcr.io/threx-code/cordon`), the air-gapped bundle and the
+> container image (`ghcr.io/cordonscan/cordon`), the air-gapped bundle and the
 > `cordon-scanner bundle create|verify|install` commands exist today (tutorial 11).
 > The standalone binary is designed, not yet built. It is recorded here because
 > CI images without Python need it, and an operator evaluating the tool needs to
@@ -280,8 +280,8 @@ sample each, every one a permanent regression test:
 |---|---|---|
 | PyPI | `cordon-scanner` wheel + sdist | PEP 740 attestations, Sigstore |
 | pipx / uvx | `uvx cordon-scanner scan .` | as above |
-| Container | `ghcr.io/threx-code/cordon:<ver>` distroless, non-root, amd64 and arm64 | cosign, referenced by digest |
-| Runner container | `ghcr.io/threx-code/cordon-runner:<ver>`: the scanner plus git, uid 10001, amd64 and arm64. The distroless image has no git and cannot run `runner` | cosign, SLSA provenance |
+| Container | `ghcr.io/cordonscan/cordon:<ver>` distroless, non-root, amd64 and arm64 | cosign, referenced by digest |
+| Runner container | `ghcr.io/cordonscan/cordon-runner:<ver>`: the scanner plus git, uid 10001, amd64 and arm64. The distroless image has no git and cannot run `runner` | cosign, SLSA provenance |
 | Standalone binary | PyInstaller single file, linux/macos/windows × amd64/arm64 | cosign + SHA256SUMS |
 | GitHub Action | composite, pinned to a digest | cosign |
 | Air-gapped bundle | `cordon-<ver>-offline.tar.gz`: wheel + rule packs + advisory DB + SBOM + signatures | detached signature + manifest |

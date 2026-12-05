@@ -24,9 +24,9 @@ from pathlib import Path
 ROOT = next(
     (p for p in (Path.cwd(), *Path.cwd().parents) if (p / "src" / "cordon_scanner").is_dir()), None
 ) or sys.exit("run this from inside the Cordon repository")
-REPOSITORY = "https://github.com/Threx-code/cordon"
+REPOSITORY = "https://github.com/cordonscan/cordon"
 LINK = re.compile(re.escape(REPOSITORY) + r"/(blob|tree)/([^/\s)\"'>]+)/")
-RAW = "https://raw.githubusercontent.com/Threx-code/cordon"
+RAW = "https://raw.githubusercontent.com/cordonscan/cordon"
 #: An image the README names by a path in the repository, or by a raw URL on some ref.
 IMAGE = re.compile(r'(src|srcset)="(?:' + re.escape(RAW) + r'/[^"\s]+?/)?(docs/assets/[^"\s]+)"')
 FILES = ("README.md", "CHANGELOG.md", "docs/*.md", "tutorials/*.md", "editors/vscode/README.md")

@@ -57,7 +57,7 @@ STATUS_RULE: Final = "OPERATIONAL.RULEFILE.STATUS"
 UNAVAILABLE_RULE: Final = "OPERATIONAL.RULEFILE.UNAVAILABLE"
 SHAPE_RULE: Final = "OPERATIONAL.RULEFILE.SHAPE"
 UNMATCHED_RULE: Final = "SUSPECT.RULEFILE.UNMATCHED.001"
-REFERENCE: Final = "https://github.com/Threx-code/cordon/blob/main/tutorials/31-rule-files.md"
+REFERENCE: Final = "https://github.com/cordonscan/cordon/blob/main/tutorials/31-rule-files.md"
 MATCH_TIMEOUT_SECONDS: Final = 10
 #: The operator's own rule file, not the scanned data: large enough for YARA-Forge's full pack
 #: (over 16 MiB), its compile still bounded by the time it takes, and kept by the pack cache.

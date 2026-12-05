@@ -212,7 +212,7 @@ jobs:
 
       - id: repo
         # ghcr.io requires a lowercase path; `github.repository` is this
-        # repository's actual case ("Threx-code/cordon").
+        # repository's actual case ("cordonscan/cordon").
         run: echo "lower=$(echo '${{ github.repository }}' | tr '[:upper:]' '[:lower:]')" >> "$GITHUB_OUTPUT"
 
       - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
@@ -861,7 +861,7 @@ jobs:
   github-action-mirror:
     name: copy the GitHub Action to its own repository, for the GitHub Marketplace
     # The Marketplace lists an action whose `action.yml` is at the ROOT of a public repository, so
-    # `action/` is mirrored to `Threx-code/cordon-action` at each release and tagged with the same
+    # `action/` is mirrored to `cordonscan/cordon-action` at each release and tagged with the same
     # version; the listing itself is a click on that repository's release page. Skipped, with a
     # notice, until the mirror's token (contents: write on that one repository) is configured.
     needs: github-release
@@ -885,7 +885,7 @@ jobs:
             exit 0
           fi
           mirror="$(mktemp -d)"
-          git clone --quiet "https://x-access-token:${ACTION_MIRROR_TOKEN}@github.com/Threx-code/cordon-action.git" "$mirror"
+          git clone --quiet "https://x-access-token:${ACTION_MIRROR_TOKEN}@github.com/cordonscan/cordon-action.git" "$mirror"
           find "$mirror" -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf {} +
           cp -R action/. "$mirror/"
           cp LICENSE "$mirror/" 2>/dev/null || true
@@ -900,7 +900,7 @@ jobs:
 
   mcp-registry:
     name: publish server.json to the MCP Registry
-    # The server is `io.github.threx-code/cordon`, so GitHub's own OIDC token for this repository is
+    # The server is `io.github.cordonscan/cordon`, so GitHub's own OIDC token for this repository is
     # the login: no personal token is stored. The registry checks the PyPI package names the server
     # (the README's `mcp-name` line), so this runs after PyPI has the release. The publisher is built
     # from source at an exact version (Go verifies every module against its checksum database).

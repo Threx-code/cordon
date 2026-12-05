@@ -16,7 +16,7 @@ from support import ROOT
 
 sys.path.insert(0, str(ROOT / "src"))
 
-REPOSITORY = "Threx-code/cordon"
+REPOSITORY = "cordonscan/cordon"
 WORKFLOW = f"https://github.com/{REPOSITORY}/.github/workflows/release.yml"
 ISSUER = "https://token.actions.githubusercontent.com"
 
@@ -44,7 +44,7 @@ class SigningKeysPage:
             "",
             "```bash",
             "# the container image",
-            "cosign verify ghcr.io/threx-code/cordon@sha256:<digest> \\",
+            "cosign verify ghcr.io/cordonscan/cordon@sha256:<digest> \\",
             f"  --certificate-identity-regexp '^{WORKFLOW}@refs/tags/v' \\",
             f"  --certificate-oidc-issuer {ISSUER}",
             "",

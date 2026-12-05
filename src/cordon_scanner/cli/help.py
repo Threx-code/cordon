@@ -604,7 +604,7 @@ class HelpScreen:
         (4, "incomplete"),
     )
 
-    TUTORIALS = f"https://github.com/Threx-code/cordon/tree/v{__version__}/tutorials"
+    TUTORIALS = f"https://github.com/cordonscan/cordon/tree/v{__version__}/tutorials"
 
     INDENT = "  "
     GAP = 4

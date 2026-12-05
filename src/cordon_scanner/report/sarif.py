@@ -94,7 +94,7 @@ class SarifReporter(BaseReporter):
                 "driver": {
                     "name": "Cordon",
                     "version": __version__,
-                    "informationUri": "https://github.com/Threx-code/cordon",
+                    "informationUri": "https://github.com/cordonscan/cordon",
                     "semanticVersion": __version__,
                     "rules": rules,
                 }

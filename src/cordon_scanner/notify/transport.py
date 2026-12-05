@@ -36,7 +36,7 @@ class HttpsTransport:
     """POST over HTTPS without following redirects."""
 
     TIMEOUT_SECONDS: Final = 5.0
-    USER_AGENT: Final = f"cordon-scanner/{__version__} (+https://github.com/Threx-code/cordon)"
+    USER_AGENT: Final = f"cordon-scanner/{__version__} (+https://github.com/cordonscan/cordon)"
 
     @staticmethod
     def post(url: str, body: bytes, headers: Mapping[str, str]) -> Reply:

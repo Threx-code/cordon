@@ -1,6 +1,6 @@
 # 32 · Putting Cordon to work: choose your path
 
-> **For Cordon 0.7.0.** Using another version? Open the tutorials at its tag: `https://github.com/Threx-code/cordon/tree/v<version>/tutorials`. `cordon-scanner --help` prints the link for the version you have installed.
+> **For Cordon 0.7.0.** Using another version? Open the tutorials at its tag: `https://github.com/cordonscan/cordon/tree/v<version>/tutorials`. `cordon-scanner --help` prints the link for the version you have installed.
 
 The tutorials from here on are ready-made implementations: each one is something you copy
 into a machine, a repository or a pipeline and it works. They start with one developer's

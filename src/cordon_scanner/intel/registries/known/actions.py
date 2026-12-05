@@ -182,7 +182,7 @@ NAMES: Final = frozenset(
         "super-linter/super-linter",
         "swatinem/rust-cache",
         "taiki-e/install-action",
-        "threx-code/cordon",
+        "cordonscan/cordon",
         "tj-actions/branch-names",
         "tj-actions/changed-files",
         "tj-actions/verify-changed-files",

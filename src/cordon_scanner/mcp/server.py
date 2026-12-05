@@ -130,7 +130,7 @@ class Server:
             info["description"] = (
                 "Checks packages, install commands, skills, MCP servers, agent files and code before an agent acts."
             )
-            info["websiteUrl"] = "https://github.com/Threx-code/cordon"
+            info["websiteUrl"] = "https://github.com/cordonscan/cordon"
             info["icons"] = ICONS
         return info
 

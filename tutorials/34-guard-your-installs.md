@@ -1,6 +1,6 @@
 # 34 · Guard your installs: pnpm, npm and pip
 
-> **For Cordon 0.7.0.** Using another version? Open the tutorials at its tag: `https://github.com/Threx-code/cordon/tree/v<version>/tutorials`. `cordon-scanner --help` prints the link for the version you have installed.
+> **For Cordon 0.7.0.** Using another version? Open the tutorials at its tag: `https://github.com/cordonscan/cordon/tree/v<version>/tutorials`. `cordon-scanner --help` prints the link for the version you have installed.
 
 The moment a package is most dangerous is the install: `postinstall`, `setup.py` and build
 backends run with your user's rights before anyone has read a line. Your package manager's
@@ -155,7 +155,7 @@ passes, so check it there before anything is installed:
 # GitHub Actions: the scan and the dependency review run before anything is installed
 steps:
   - uses: actions/checkout@v4
-  - uses: Threx-code/cordon/action@v0.7.0
+  - uses: cordonscan/cordon/action@v0.7.0
     with:
       fail-on: high
       dependency-review: "true"          # on a pull request: what the lockfile change adds

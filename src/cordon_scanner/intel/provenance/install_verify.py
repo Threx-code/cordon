@@ -289,12 +289,32 @@ class ReleaseCheck:
     code against the trust root it ships, then the attested wheel's RECORD against the installed one.
 
     The identity is the certificate's, never PyPI's unsigned publisher block: issued to GitHub Actions
-    for Threx-code/cordon (`SigstoreVerification`), by release.yml at the tag of the installed version
+    for cordonscan/cordon (`SigstoreVerification`), by release.yml at the tag of the installed version
     (Fulcio's Build Signer URI), so a genuine signature from another workflow or release does not pass.
     """
 
-    REPOSITORY: Final = ("github.com", "Threx-code", "cordon")
-    SIGNER: Final = "https://github.com/Threx-code/cordon/.github/workflows/release.yml@refs/tags/v"
+    REPOSITORY: Final = ("github.com", "cordonscan", "cordon")
+    SIGNER: Final = "https://github.com/cordonscan/cordon/.github/workflows/release.yml@refs/tags/v"
+    #: Releases before 0.8.0 were built while the repository belonged to its first owner, and their
+    #: certificates name that repository. Each release is checked against the identity it was
+    #: built under, and no other: a 0.8.0 wheel signed under the old name is refused.
+    FIRST_REPOSITORY: Final = ("github.com", "Threx-code", "cordon")
+    FIRST_SIGNER: Final = (
+        "https://github.com/Threx-code/cordon/.github/workflows/release.yml@refs/tags/v"
+    )
+    FIRST_OWNER_UNTIL: Final = (0, 8)
+
+    @classmethod
+    def identity(cls, version: str) -> tuple[tuple[str, str, str], str]:
+        """(the repository, the signer prefix) a release of `version` was built under."""
+        parts: list[int] = []
+        for piece in version.split(".")[:2]:
+            digits = "".join(ch for ch in piece if ch.isdigit())
+            parts.append(int(digits) if digits else 0)
+        if tuple(parts) < cls.FIRST_OWNER_UNTIL:
+            return cls.FIRST_REPOSITORY, cls.FIRST_SIGNER
+        return cls.REPOSITORY, cls.SIGNER
+
     SIGNER_URI_OID: Final = "1.3.6.1.4.1.57264.1.9"
     HOSTS: Final = frozenset({"pypi.org", "files.pythonhosted.org"})
     #: What an installer writes beside a wheel's own files, so absent from the wheel's RECORD: its own
@@ -322,9 +342,10 @@ class ReleaseCheck:
         if not bundles:
             return "the provenance holds no attestation Cordon can read"
         why = ""
+        repository, signer_prefix = cls.identity(version)
         for bundle in bundles:
             result = SigstoreVerification.verify(
-                bundle, digest_hex=wheel_sha256, algorithm="sha256", source_repo=cls.REPOSITORY
+                bundle, digest_hex=wheel_sha256, algorithm="sha256", source_repo=repository
             )
             if result.outcome is not Outcome.VERIFIED:
                 why = result.detail
@@ -342,7 +363,7 @@ class ReleaseCheck:
                 if certificate is not None
                 else None
             )
-            if signer != cls.SIGNER + version:
+            if signer != signer_prefix + version:
                 why = f"signed by {signer!r}, not release.yml at v{version}"
                 continue
             return None

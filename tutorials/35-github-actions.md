@@ -1,6 +1,6 @@
 # 35 · GitHub Actions, from one step to a full workflow
 
-> **For Cordon 0.7.0.** Using another version? Open the tutorials at its tag: `https://github.com/Threx-code/cordon/tree/v<version>/tutorials`. `cordon-scanner --help` prints the link for the version you have installed.
+> **For Cordon 0.7.0.** Using another version? Open the tutorials at its tag: `https://github.com/cordonscan/cordon/tree/v<version>/tutorials`. `cordon-scanner --help` prints the link for the version you have installed.
 
 Level 2, every repository's pipeline. The Cordon action installs the scanner (checked
 against the hash pinned in the action), scans, writes SARIF for code scanning and a summary
@@ -39,7 +39,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: Threx-code/cordon/action@v0.7.0
+      - uses: cordonscan/cordon/action@v0.7.0
 ```
 
 The defaults are the safe ones: `fail-on: high`, `fail-on-incomplete: true` (a scan that
@@ -60,7 +60,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: Threx-code/cordon/action@v0.7.0
+      - uses: cordonscan/cordon/action@v0.7.0
         with:
           dependency-review: "true"           # added · upgraded · downgraded · removed
           dependency-review-online: "true"    # fetch, verify and compare each changed release
@@ -102,7 +102,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: Threx-code/cordon/action@v0.7.0
+      - uses: cordonscan/cordon/action@v0.7.0
         with:
           fail-on: high
           dependency-review: "true"
@@ -112,7 +112,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: Threx-code/cordon/action@v0.7.0
+      - uses: cordonscan/cordon/action@v0.7.0
         id: cordon
         continue-on-error: true      # makes the backlog visible without blocking anyone
         with:
@@ -138,7 +138,7 @@ jobs:
       security-events: write
     steps:
       - uses: actions/checkout@v4
-      - uses: Threx-code/cordon/action@v0.7.0
+      - uses: cordonscan/cordon/action@v0.7.0
         with:
           verify-install: "true"      # the wheel's PyPI provenance, signed by Cordon's release
                                       # workflow, and every installed file against it
@@ -157,7 +157,7 @@ permissions:
 
 steps:
   - uses: actions/checkout@v4
-  - uses: Threx-code/cordon/action@v0.7.0
+  - uses: cordonscan/cordon/action@v0.7.0
     with:
       upload: "true"
       cloud-url: https://core-api.cordonscan.com   # a fixed value, never from github.event
@@ -195,7 +195,7 @@ as a comment; the `ci/github/cordon-pin-bump.yml` workflow (tutorial 24) keeps i
 with a pull request per new release:
 
 ```yaml
-      - uses: Threx-code/cordon/action@<40-character commit id>   # v0.7.0
+      - uses: cordonscan/cordon/action@<40-character commit id>   # v0.7.0
 ```
 
 Next: **[36 · GitLab CI](36-gitlab-ci.md)**.

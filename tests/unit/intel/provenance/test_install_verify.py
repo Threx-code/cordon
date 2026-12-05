@@ -13,6 +13,8 @@ import py_compile
 from pathlib import Path
 from typing import ClassVar
 
+import pytest
+
 from cordon_scanner.intel.provenance.install_verify import (
     InstallRecord,
     InstallReport,
@@ -281,3 +283,22 @@ class _Dist:
 
     def locate_file(self, name: str) -> Path:
         return self.root / name
+
+
+class TestEachReleaseIsCheckedUnderTheNameItWasBuiltUnder:
+    @pytest.mark.parametrize(
+        ("version", "owner"),
+        [
+            ("0.5.0", "Threx-code"),
+            ("0.7.0", "Threx-code"),
+            ("0.7.9", "Threx-code"),
+            ("0.8.0", "cordonscan"),
+            ("0.8.0rc1", "cordonscan"),
+            ("0.10.2", "cordonscan"),
+            ("1.0.0", "cordonscan"),
+        ],
+    )
+    def test_the_owner_follows_the_version(self, version: str, owner: str) -> None:
+        repository, signer = ReleaseCheck.identity(version)
+        assert repository[1] == owner
+        assert signer.startswith(f"https://github.com/{owner}/cordon/")

@@ -450,7 +450,7 @@ class TestReleaseWorkflowPublishesTheImage:
 
     def test_the_repository_name_is_lowercased_for_ghcr(self) -> None:
         """ghcr.io refuses an uppercase path, and this project's own name has
-        one (`Threx-code/cordon`)."""
+        one (`cordonscan/cordon`)."""
         assert "tr '[:upper:]' '[:lower:]'" in self.body()
 
 

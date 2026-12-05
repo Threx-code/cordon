@@ -74,7 +74,7 @@ MAX_UNCOMPRESSED_RECORD_BYTES = 8 << 20
 """One vulnerability record's JSON. A record this large is not a normal OSV
 entry and is not read past this bound."""
 
-USER_AGENT = "cordon-scanner (+https://github.com/Threx-code/cordon)"
+USER_AGENT = "cordon-scanner (+https://github.com/cordonscan/cordon)"
 
 #: cordon ecosystem id -> OSV's own ecosystem name in its bulk export paths.
 #: https://ossf.github.io/osv-schema/#affectedpackage-field lists the set.
