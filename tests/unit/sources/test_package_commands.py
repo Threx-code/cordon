@@ -14,7 +14,7 @@ import io
 import json
 import os
 import tarfile
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 
 import pytest
@@ -28,7 +28,7 @@ from cordon_scanner.cli.commands.suppressions import (
 )
 from cordon_scanner.cli.main import CommandLine
 from cordon_scanner.cli.parser import CommandParser
-from cordon_scanner.foundation.config.policy import OrgConstraints
+from cordon_scanner.foundation.config.policy import MAX_SUPPRESSION_DAYS, OrgConstraints
 from cordon_scanner.foundation.errors import ConfigError, ExitCode
 from cordon_scanner.foundation.models import Category, Suppression
 from cordon_scanner.intel.registries import registry_client, registry_request
@@ -43,6 +43,10 @@ from cordon_scanner.intel.registries.registry_request import RegistryRequest
 from cordon_scanner.sources.package import PackageTarget, PackageTargetError
 
 TODAY = date(2026, 10, 3)
+#: The scanner's own checks of an expiry read the real clock, so the dates a test needs from it are made from it too:
+#: one still ahead (an active suppression) and one past the longest a suppression may run.
+SOON = (date.today() + timedelta(days=30)).isoformat()
+TOO_FAR = (date.today() + timedelta(days=MAX_SUPPRESSION_DAYS + 30)).isoformat()
 GOOD = "Downloads the pinned toolchain and verifies its sha256 before running it."
 
 
@@ -319,7 +323,7 @@ class TestSuppressionFile:
         "  - rule: SUSPECT.DROPPER.001\n"
         "    path: scripts/fetch.sh\n"
         f'    justification: "{GOOD}"\n'
-        '    expires: "2026-12-01"\n'
+        f'    expires: "{SOON}"\n'
         "\n"
         "evidence: masked\n"
     )
@@ -358,7 +362,7 @@ class TestSuppressionFile:
         file = self.write(tmp_path)
         states = [self.rules().state(s, TODAY) for s in file.suppressions()]
         assert [s.state for s in states] == ["expired", "active"]
-        assert states[1].detail == "expires in 59 day(s)"
+        assert states[1].detail == f"expires in {(date.fromisoformat(SOON) - TODAY).days} day(s)"
 
     def test_a_suppression_naming_no_rule_is_refused_in_the_listing(self, tmp_path) -> None:
         file = self.write(tmp_path, self.TEXT.replace("SUSPECT.DROPPER.001", "SUSPECT.DROPER.001"))
@@ -406,7 +410,7 @@ class TestSuppressionFile:
             ({"path": "**/setup.sh"}, "`\\*\\*`"),
             ({"path": "*"}, "wildcard"),
             ({"expires": "2026-10-03"}, "future"),
-            ({"expires": "2027-12-01"}, "exceeding the maximum"),
+            ({"expires": TOO_FAR}, "exceeding the maximum"),
             ({"expires": "next week"}, "ISO date"),
             ({"days": 0}, "at least 1"),
             ({"justification": GOOD + "\x1b[31m"}, "control characters"),
