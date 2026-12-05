@@ -503,6 +503,7 @@ class HelpScreen:
             ),
         ),
         ("POLICY", ("rules", "config", "baseline", "suppress", "guard", "verify", "notify")),
+        ("SET UP", ("integrate",)),
         (
             "INSTALL, CHECKED FIRST",
             (
@@ -570,6 +571,7 @@ class HelpScreen:
         "ansible-galaxy": "galaxy install, scanned",
         "mix": "mix deps.get from the lock",
         "sbom": "CycloneDX or SPDX SBOM",
+        "integrate": "set Cordon up in this project",
         "report": "re-render a saved JSON result",
         "rules": "list, test and show the rules",
         "config": "check the repo configuration",

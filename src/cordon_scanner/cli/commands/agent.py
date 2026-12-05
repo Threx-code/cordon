@@ -44,8 +44,14 @@ class AgentCommand:
         approve.add_argument(
             "target", nargs="?", default=".", help="repository directory (default: .)"
         )
-        agent.add_parser(
-            "hook", help="an agent's pre-tool hook: PreToolUse JSON in, allow or deny out"
+        hook = agent.add_parser(
+            "hook", help="an agent's pre-tool hook: its hook JSON in, allow or deny out"
+        )
+        hook.add_argument(
+            "--format",
+            choices=("claude-code", "cursor", "gemini-cli"),
+            default="claude-code",
+            help="the agent whose hook format to read and answer (default: claude-code)",
         )
 
     @classmethod
