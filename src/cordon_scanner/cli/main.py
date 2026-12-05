@@ -37,6 +37,7 @@ from cordon_scanner.cli.commands.config import ConfigCommand
 from cordon_scanner.cli.commands.decision.decide import DecideCommand
 from cordon_scanner.cli.commands.decision.pr_comment import PrCommentCommand
 from cordon_scanner.cli.commands.guard import GuardCommand
+from cordon_scanner.cli.commands.integrate.command import IntegrateCommand
 from cordon_scanner.cli.commands.intel import IntelCommand
 from cordon_scanner.cli.commands.inventory import InventoryCommand
 from cordon_scanner.cli.commands.notify import NotifyCommand
@@ -114,11 +115,9 @@ class CommandLine:
             return handed
         parser = CommandParser.build()
         args = parser.parse_args(argv)
-
         if not args.command:
             parser.print_help()
             return int(ExitCode.CLEAN)
-
         group = GroupHelp.missing(args)
         if group is not None:
             GroupHelp.show(parser, group, sys.stderr)
@@ -145,6 +144,7 @@ class CommandLine:
             "agent": AgentCommand.run,
             "whoami": WhoamiCommand.run,
             "sbom": SbomCommand.run,
+            "integrate": IntegrateCommand.run,
             "verify": VerifyInstallCommand.run,
             "deps": DepsCommand.run,
             "review": ReviewCommand.run,

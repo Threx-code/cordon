@@ -44,6 +44,7 @@ class Layout:
         "sources": 2,
         "rules": 2,
         "decide": 3,
+        "integrate": 3,
         "engine": 4,
         "judge": 5,
         "model": 5,

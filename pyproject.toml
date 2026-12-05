@@ -296,6 +296,8 @@ sources = ["src/cordon_scanner/_native/anchors.c"]
 # consequence of leaving them out is quiet, which is why they are declared in
 # both places that govern an artefact.
 "cordon_scanner.detect.data" = ["*.json", "*.json.gz"]
+# The scanner release `integrate` pins generated pipelines to, by the hash of every published file.
+"cordon_scanner.integrate" = ["data/*.txt"]
 
 [tool.ruff]
 target-version = "py311"

@@ -18,6 +18,7 @@ from cordon_scanner.cli.commands.config import ConfigCommand
 from cordon_scanner.cli.commands.decision.decide import DecideCommand
 from cordon_scanner.cli.commands.decision.pr_comment import PrCommentCommand
 from cordon_scanner.cli.commands.guard import GuardCommand
+from cordon_scanner.cli.commands.integrate.command import IntegrateCommand
 from cordon_scanner.cli.commands.intel import IntelCommand
 from cordon_scanner.cli.commands.inventory import InventoryCommand
 from cordon_scanner.cli.commands.notify import NotifyCommand
@@ -130,6 +131,7 @@ tutorials for this version ({__version__}):
         IntelCommand.add_parser(sub)
         NotifyCommand.add_parser(sub)
         SbomCommand.add_parser(sub)
+        IntegrateCommand.add_parser(sub)
         VerifyInstallCommand.add_parser(sub)
 
         from cordon_scanner.cli.commands.completion import CompletionCommand
