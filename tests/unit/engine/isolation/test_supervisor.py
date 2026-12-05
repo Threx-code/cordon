@@ -10,6 +10,7 @@ import signal
 import subprocess
 import sys
 import time
+import warnings
 from pathlib import Path
 
 import pytest
@@ -420,6 +421,7 @@ class TestStartStacks:
         from cordon_scanner.engine.isolation.supervisor import StartStacks, Worker
 
         asked = []
+        monkeypatch.setattr(StartStacks, "by_timer_signal", staticmethod(lambda: False))
         monkeypatch.setattr(
             faulthandler, "dump_traceback_later", lambda timeout, **kw: asked.append(timeout)
         )
@@ -429,6 +431,83 @@ class TestStartStacks:
             assert asked and 0 < asked[0] <= Worker.START_BACKSTOP
         finally:
             StartStacks.disarm(armed)
+
+    @pytest.mark.skipif(
+        not hasattr(os, "fork"),
+        reason="a worker is forked from its host only where there is a fork",
+    )
+    def test_a_worker_forked_from_a_host_with_a_faulthandler_watchdog_still_arms(
+        self, tmp_path
+    ) -> None:
+        """A host that armed `faulthandler.dump_traceback_later` (pytest's `faulthandler_timeout`) leaves its watchdog
+        state in every fork, and arming again in the fork waited for ever for a thread the fork does not have."""
+        import faulthandler
+
+        from cordon_scanner.engine.isolation.supervisor import StartStacks
+
+        faulthandler.dump_traceback_later(600, repeat=False)
+        try:
+            with warnings.catch_warnings():
+                # 3.15 warns at a fork with another thread alive; the watchdog thread being alive is the point here.
+                warnings.filterwarnings(
+                    "ignore",
+                    message=r"This process \(pid=\d+\) is multi-threaded",
+                    category=DeprecationWarning,
+                )
+                pid = os.fork()
+            if pid == 0:
+                code = 1
+                try:
+                    armed = StartStacks.arm((str(tmp_path), time.time() + 60))
+                    StartStacks.disarm(armed)
+                    code = 0
+                finally:
+                    os._exit(code)
+            done = 0
+            for _ in range(100):  # ten seconds: it takes microseconds
+                done, status = os.waitpid(pid, os.WNOHANG)
+                if done:
+                    break
+                time.sleep(0.1)
+            if not done:
+                os.kill(pid, signal.SIGKILL)
+                os.waitpid(pid, 0)
+            assert done and status == 0, (
+                "the forked worker never finished arming and disarming its stack dump"
+            )
+        finally:
+            faulthandler.cancel_dump_traceback_later()
+
+    @pytest.mark.skipif(
+        not hasattr(os, "fork"), reason="a template is forked only where there is a fork"
+    )
+    def test_a_scan_under_pytests_faulthandler_timeout_finishes_in_seconds(self, tmp_path) -> None:
+        """The real option, in a real pytest run: a scan in the test process waited out both start backstops."""
+        project = tmp_path / "project"
+        project.mkdir()
+        (project / "package.json").write_text('{"name": "a", "version": "1.0.0"}', encoding="utf-8")
+        (project / "index.js").write_text("module.exports = 1\n", encoding="utf-8")
+        inner = tmp_path / "test_inner.py"
+        inner.write_text(
+            "from cordon_scanner.cli.main import CommandLine\n\n\n"
+            "def test_scan():\n"
+            f"    args = ['scan', {str(project)!r}, '--offline', '--no-cache', '--quiet']\n"
+            "    assert CommandLine.run(args) in (0, 1)\n",
+            encoding="utf-8",
+        )
+        started = time.monotonic()
+        command = [sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider"]
+        command += ["-o", "faulthandler_timeout=600", "--rootdir", str(tmp_path), "-c", os.devnull]
+        done = subprocess.run(
+            [*command, str(inner)],
+            capture_output=True,
+            text=True,
+            timeout=100,
+            cwd=tmp_path,
+            check=False,
+        )
+        assert done.returncode == 0, done.stdout[-800:] + done.stderr[-800:]
+        assert time.monotonic() - started < 60
 
     def test_a_dead_workers_file_under_a_reused_pid_is_replaced(self, tmp_path) -> None:
         from cordon_scanner.engine.isolation.supervisor import StartStacks

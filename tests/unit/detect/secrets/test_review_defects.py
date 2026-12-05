@@ -14851,7 +14851,7 @@ class TestAZeroTimeoutMeansNoBudget:
 
 
 class TestAGoogleKeyInClientAppSource:
-    KEY: ClassVar[str] = "AIza" + "SyDyT5W0Jh49F30Pqqtyfdf7pDLFKLJoAnw"
+    KEY: ClassVar[str] = "AIza" + "SyB7xQ2mVt9Xb1NpLr4Ws8Dy3Fz6Hj0Cg5A"
 
     @staticmethod
     def _severity(tmp_path, name: str, body: str):
