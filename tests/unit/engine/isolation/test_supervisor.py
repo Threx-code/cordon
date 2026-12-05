@@ -450,7 +450,9 @@ class TestStartStacks:
             with warnings.catch_warnings():
                 # 3.15 warns at a fork with another thread alive; the watchdog thread being alive is the point here.
                 warnings.filterwarnings(
-                    "ignore", message=r"This process \(pid=\d+\) is multi-threaded", category=DeprecationWarning
+                    "ignore",
+                    message=r"This process \(pid=\d+\) is multi-threaded",
+                    category=DeprecationWarning,
                 )
                 pid = os.fork()
             if pid == 0:
