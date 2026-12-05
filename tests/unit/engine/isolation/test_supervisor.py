@@ -10,6 +10,7 @@ import signal
 import subprocess
 import sys
 import time
+import warnings
 from pathlib import Path
 
 import pytest
@@ -446,7 +447,12 @@ class TestStartStacks:
 
         faulthandler.dump_traceback_later(600, repeat=False)
         try:
-            pid = os.fork()
+            with warnings.catch_warnings():
+                # 3.15 warns at a fork with another thread alive; the watchdog thread being alive is the point here.
+                warnings.filterwarnings(
+                    "ignore", message=r"This process \(pid=\d+\) is multi-threaded", category=DeprecationWarning
+                )
+                pid = os.fork()
             if pid == 0:
                 code = 1
                 try:
