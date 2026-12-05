@@ -49,7 +49,15 @@
     "d0baff70d4fea9d8",
     "2213257b1f26b022",
     "63d40e9ce462a8c9",
-    "35c4e25d8a9adfa2"
+    "35c4e25d8a9adfa2",
+    "fa312b8c0b390c83",
+    "8d932061453b7475",
+    "81f8b784f2f77522",
+    "8f933fb0cdd5826e",
+    "c38b7124b679316c",
+    "f0cd9ebe381afdc2",
+    "e6a5e8408e6a0448",
+    "642ac408c338c535"
   ],
   "entries": [
     {
@@ -405,6 +413,54 @@
       "rule": "SECRET.GITHUB.TOKEN.001",
       "path": "tests/unit/cloud/test_secret_never_leaves.py",
       "note": "git history only (added in 0c5f3ee9, replaced by a derived value in 0b549a03, both in PR #98): a fabricated token (fingerprint as computed over the live branches) written as two joined string halves in a test that proves a secret never leaves in a report, upload or log; not a credential. Reviewed 2026-11-22 (PR #98 CI, owner sign-off on PR #96): fabricated and inert; nothing to rotate."
+    },
+    {
+      "fingerprint": "fa312b8c0b390c83",
+      "rule": "SECRET.STRIPE.WEBHOOK_SECRET.001",
+      "path": "tests/unit/detect/secrets/test_review_defects.py",
+      "note": "git history only: a `whsec_` value whose tail is the sample in Stripe's public documentation, used as a detector test case; the working tree no longer holds it. Reviewed in PR #114 (CI): a fixture of a detector test, fabricated or a published third-party sample; no live credential, nothing to rotate. Fingerprint computed over GitHub's live branches."
+    },
+    {
+      "fingerprint": "8d932061453b7475",
+      "rule": "SECRET.GENERIC.ASSIGNMENT.001",
+      "path": "tests/unit/detect/secrets/test_review_defects.py",
+      "note": "git history only: six assignments in the review-defect cases: a public semgrep-rules sample (`ruleid: adafruit-api-key`), a random-looking `API_KEY`, `KEY`/`token` strings of keyboard-pattern characters, and rclone's published obscured client secret (shipped in rclone's source); the working tree no longer holds it. Reviewed in PR #114 (CI): a fixture of a detector test, fabricated or a published third-party sample; no live credential, nothing to rotate. Fingerprint computed over GitHub's live branches."
+    },
+    {
+      "fingerprint": "81f8b784f2f77522",
+      "rule": "SECRET.GOOGLE.API_KEY.001",
+      "path": "tests/unit/detect/secrets/test_review_defects.py",
+      "note": "git history only: a Google API key written as two joined halves, in the case that an Android app's key is below the gate: a public YouTube client key that ships in open-source Android apps' source, never a private credential; the working tree no longer holds it. Reviewed in PR #114 (CI): a fixture of a detector test, fabricated or a published third-party sample; no live credential, nothing to rotate. Fingerprint computed over GitHub's live branches."
+    },
+    {
+      "fingerprint": "8f933fb0cdd5826e",
+      "rule": "SECRET.URL.CREDENTIAL.001",
+      "path": "tests/unit/detect/secrets/test_review_defects.py",
+      "note": "git history only: five connection-string cases: a made-up `admin:` password on an internal-looking host, a sample from another scanner's public tests (`userbla:Passw0rd@server.org`), and a documentation-style sample on `c0.ex.mongodb.net`; the working tree no longer holds it. Reviewed in PR #114 (CI): a fixture of a detector test, fabricated or a published third-party sample; no live credential, nothing to rotate. Fingerprint computed over GitHub's live branches."
+    },
+    {
+      "fingerprint": "c38b7124b679316c",
+      "rule": "SECRET.GITHUB.TOKEN.001",
+      "path": "tests/unit/detect/secrets/detector/test_detector_edges.py",
+      "note": "git history only: a `ghp_` token of sequential characters (A1b2C3d4...) assembled from parts in the detector-edges test; the working tree no longer holds it. Reviewed in PR #114 (CI): a fixture of a detector test, fabricated or a published third-party sample; no live credential, nothing to rotate. Fingerprint computed over GitHub's live branches."
+    },
+    {
+      "fingerprint": "f0cd9ebe381afdc2",
+      "rule": "SECRET.GENERIC.ASSIGNMENT.001",
+      "path": "tests/unit/detect/secrets/detector/test_detector_edges.py",
+      "note": "git history only: a made-up `api_key` of keyboard-pattern characters in the detector-edges test; the working tree no longer holds it. Reviewed in PR #114 (CI): a fixture of a detector test, fabricated or a published third-party sample; no live credential, nothing to rotate. Fingerprint computed over GitHub's live branches."
+    },
+    {
+      "fingerprint": "e6a5e8408e6a0448",
+      "rule": "SECRET.URL.CREDENTIAL.001",
+      "path": "tests/unit/detect/secrets/detector/test_detector_edges.py",
+      "note": "git history only: a made-up connection string on `prod-db.acme-corp.net` in the detector-edges test; the working tree no longer holds it. Reviewed in PR #114 (CI): a fixture of a detector test, fabricated or a published third-party sample; no live credential, nothing to rotate. Fingerprint computed over GitHub's live branches."
+    },
+    {
+      "fingerprint": "642ac408c338c535",
+      "rule": "SECRET.GITHUB.TOKEN.001",
+      "path": "tests/unit/detect/secrets/test_secret_history_edges.py",
+      "note": "git history only: a `ghp_` token whose body is the word MADEUP six times, assembled from parts in the history-edges test; the working tree no longer holds it. Reviewed in PR #114 (CI): a fixture of a detector test, fabricated or a published third-party sample; no live credential, nothing to rotate. Fingerprint computed over GitHub's live branches."
     }
   ]
 }
