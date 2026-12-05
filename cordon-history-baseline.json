@@ -430,7 +430,7 @@
       "fingerprint": "81f8b784f2f77522",
       "rule": "SECRET.GOOGLE.API_KEY.001",
       "path": "tests/unit/detect/secrets/test_review_defects.py",
-      "note": "git history only: a Google API key written as two joined halves, in the case that an Android app's key is below the gate: a public YouTube client key that ships in open-source Android apps' source, never a private credential; the working tree no longer holds it. Reviewed in PR #114 (CI): a fixture of a detector test, fabricated or a published third-party sample; no live credential, nothing to rotate. Fingerprint computed over GitHub's live branches."
+      "note": "git history only: a Google API key written as two joined halves, in the case that an Android app's key is below the gate; the history copy matches the shape of the public Android client key that open-source apps ship in their source, and the current tree now holds a fabricated key of the same shape, so no new commit carries the real-looking one; the working tree no longer holds the old one. Reviewed in PR #114 (CI): no private credential, nothing to rotate. Fingerprint computed over GitHub's live branches."
     },
     {
       "fingerprint": "8f933fb0cdd5826e",
