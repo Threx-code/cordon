@@ -470,6 +470,37 @@ class TestStartStacks:
         finally:
             faulthandler.cancel_dump_traceback_later()
 
+    @pytest.mark.skipif(
+        not hasattr(os, "fork"), reason="a template is forked only where there is a fork"
+    )
+    def test_a_scan_under_pytests_faulthandler_timeout_finishes_in_seconds(self, tmp_path) -> None:
+        """The real option, in a real pytest run: a scan in the test process waited out both start backstops."""
+        project = tmp_path / "project"
+        project.mkdir()
+        (project / "package.json").write_text('{"name": "a", "version": "1.0.0"}', encoding="utf-8")
+        (project / "index.js").write_text("module.exports = 1\n", encoding="utf-8")
+        inner = tmp_path / "test_inner.py"
+        inner.write_text(
+            "from cordon_scanner.cli.main import CommandLine\n\n\n"
+            "def test_scan():\n"
+            f"    args = ['scan', {str(project)!r}, '--offline', '--no-cache', '--quiet']\n"
+            "    assert CommandLine.run(args) in (0, 1)\n",
+            encoding="utf-8",
+        )
+        started = time.monotonic()
+        command = [sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider"]
+        command += ["-o", "faulthandler_timeout=600", "--rootdir", str(tmp_path), "-c", os.devnull]
+        done = subprocess.run(
+            [*command, str(inner)],
+            capture_output=True,
+            text=True,
+            timeout=100,
+            cwd=tmp_path,
+            check=False,
+        )
+        assert done.returncode == 0, done.stdout[-800:] + done.stderr[-800:]
+        assert time.monotonic() - started < 60
+
     def test_a_dead_workers_file_under_a_reused_pid_is_replaced(self, tmp_path) -> None:
         from cordon_scanner.engine.isolation.supervisor import StartStacks
 
