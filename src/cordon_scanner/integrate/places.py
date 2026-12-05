@@ -120,20 +120,59 @@ class Hooks:
 
 
 class Agents:
-    #: Agents whose pre-tool hook Cordon answers today, and where the project setting lives.
-    SUPPORTED: ClassVar[dict[str, str]] = {"claude-code": ".claude/settings.json"}
-    #: Agents Cordon does not answer yet, and what covers them meanwhile.
-    NOT_YET: ClassVar[dict[str, str]] = {
-        "cursor": (
-            "Cursor's hooks use their own input and output format, which Cordon does not answer "
-            "yet; the device agent reports Cursor's MCP servers and the firewall covers its installs"
+    #: Each agent Cordon answers: where its project hook setting lives, and the setting.
+    SUPPORTED: ClassVar[dict[str, tuple[str, dict[str, object]]]] = {
+        "claude-code": (
+            ".claude/settings.json",
+            {
+                "hooks": {
+                    "PreToolUse": [
+                        {
+                            "matcher": "Bash|Skill",
+                            "hooks": [{"type": "command", "command": "cordon-scanner agent hook"}],
+                        }
+                    ]
+                }
+            },
         ),
+        "cursor": (
+            ".cursor/hooks.json",
+            {
+                "version": 1,
+                "hooks": {
+                    "beforeShellExecution": [
+                        {"command": "cordon-scanner agent hook --format cursor", "timeout": 30}
+                    ]
+                },
+            },
+        ),
+        "gemini-cli": (
+            ".gemini/settings.json",
+            {
+                "hooks": {
+                    "BeforeTool": [
+                        {
+                            "matcher": "run_shell_command",
+                            "hooks": [
+                                {
+                                    "type": "command",
+                                    "name": "cordon",
+                                    "command": "cordon-scanner agent hook --format gemini-cli",
+                                }
+                            ],
+                        }
+                    ]
+                }
+            },
+        ),
+    }
+    #: Agents with no hook Cordon can answer, and what covers them meanwhile.
+    NOT_YET: ClassVar[dict[str, str]] = {
         "copilot": (
             "GitHub Copilot has no pre-tool hook to answer; the device agent reports its MCP "
             "servers and the firewall covers its installs"
         ),
         "windsurf": "Windsurf has no pre-tool hook Cordon answers; the device agent and firewall cover it",
-        "gemini-cli": "Gemini CLI's hook format is not answered yet; the device agent and firewall cover it",
         "codex": "Codex has no pre-tool hook Cordon answers; the device agent and firewall cover it",
     }
 
@@ -142,40 +181,33 @@ class Agents:
         return (*cls.SUPPORTED, *cls.NOT_YET)
 
     @classmethod
+    def text(cls, agent: str) -> str:
+        return json.dumps(cls.SUPPORTED[agent][1], indent=2) + "\n"
+
+    @classmethod
     def place(cls, root: Path, agent: str) -> Placement:
         placement = Placement()
         if agent in cls.NOT_YET:
             placement.notes.append(f"{agent}: {cls.NOT_YET[agent]}.")
             return placement
-        path = cls.SUPPORTED[agent]
-        settings = {
-            "hooks": {
-                "PreToolUse": [
-                    {
-                        "matcher": "Bash|Skill",
-                        "hooks": [{"type": "command", "command": "cordon-scanner agent hook"}],
-                    }
-                ]
-            }
-        }
-        text = json.dumps(settings, indent=2)
+        path, settings = cls.SUPPORTED[agent]
         why = (
-            "Before the agent runs a command, installs a package, adds an MCP server or loads a "
-            "skill, it asks Cordon, which answers allow or deny with the reason the agent shows. "
-            "It fails closed: no answer is a deny. The device needs the policy bundle once: "
-            "`cordon-scanner policy pull`."
+            "Before the agent runs a command (and, for Claude Code, loads a skill), it asks Cordon, "
+            "which answers allow or deny with the reason the agent shows. Installs and MCP adds "
+            "are judged as such. It fails closed: no answer is a deny. The device needs the policy "
+            "bundle once: `cordon-scanner policy pull`."
         )
         if (root / path).exists():
             placement.manual.append(
-                f"{agent}: {path} already exists; add this under its top level (merge into an "
-                f"existing `hooks`): {json.dumps(settings['hooks'])}"
+                f"{agent}: {path} already exists; merge this into it: "
+                + json.dumps(settings, separators=(",", ":"))
             )
         else:
             placement.writes.append(
                 Write(
                     path,
                     "",
-                    tuple(Line(row) for row in text.splitlines()),
+                    tuple(Line(row) for row in cls.text(agent).splitlines()),
                     f"{agent}'s pre-tool hook",
                     whole_file_only=True,
                 )

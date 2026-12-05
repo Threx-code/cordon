@@ -463,12 +463,72 @@ jobs:
             echo "and the committed pin below matches what it serves."
             cat action/requirements.txt
           else
-            echo "Commit this as action/requirements.txt and move the release tag onto that"
-            echo "commit, so that pinning this Action by SHA also pins what pip downloads."
+            echo "The pin-the-action job commits this as action/requirements.txt and moves the"
+            echo "release tag onto that commit, so pinning this Action by SHA also pins what pip downloads."
             # From the artefact, because on the release that PUBLISHES a version
             # the repository has no pin yet -- that is the whole ordering.
             cat artefacts/action/requirements.txt
           fi
+
+  pin-the-action:
+    name: commit the Action's hash pin and move the tag onto it
+    # The last step of a release, done by the release itself. When it was a printed instruction
+    # for a person, 0.7.0 went out without it: the tag held no `action/requirements.txt`, so the
+    # Action refused to install the scanner and the GitLab and Azure templates could not fetch the
+    # pin, for every user of that tag. Runs only on the run that published (a moved tag runs this
+    # workflow again, which then verifies instead), and only after `confirm` has read the digests
+    # back from the index.
+    needs: [build, confirm]
+    if: needs.build.outputs.published == 'false' && startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      # To push the pin commit and move this release's tag onto it.
+      contents: write
+    steps:
+      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
+        with:
+          ref: ${{ github.ref }}
+          fetch-depth: 1
+      - uses: actions/setup-python@e797f83bcb11b83ae66e0230d6156d7c80228e7c # v6.0.0
+        with:
+          python-version: "3.12"
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          name: dist
+          path: artefacts
+      - name: The pin names exactly what the index serves
+        run: |
+          set -euo pipefail
+          cp artefacts/action/requirements.txt action/requirements.txt
+          python scripts/release/pin_action_requirements.py \
+            --version "${{ needs.build.outputs.version }}" --from-pypi --check
+      - name: The pin installs the scanner, as a user's job will
+        run: |
+          set -euo pipefail
+          python -m venv /tmp/pin-check
+          /tmp/pin-check/bin/pip install --disable-pip-version-check --quiet \
+            --require-hashes --no-deps -r action/requirements.txt
+          /tmp/pin-check/bin/cordon-scanner --version | grep -q "^cordon-scanner ${{ needs.build.outputs.version }}"
+      - name: Commit the pin and move the tag onto it
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add action/requirements.txt
+          git commit --quiet -m "Pin the Action to cordon-scanner ${{ needs.build.outputs.version }}"
+          git tag --force "$TAG" HEAD
+          # A push made with this workflow's own token starts no workflow, so the verification
+          # run the moved tag would have started is the two steps above and the one below.
+          git push --quiet --force origin "refs/tags/$TAG"
+      - name: The tag now carries the pin
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          git fetch --quiet --force origin "refs/tags/$TAG:refs/tags/$TAG"
+          git show "$TAG:action/requirements.txt" | grep -q "^cordon-scanner==${{ needs.build.outputs.version }} "
 
   pipe-image:
     name: build and publish the Bitbucket pipe image

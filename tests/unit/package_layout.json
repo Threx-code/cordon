@@ -932,6 +932,7 @@
   "test_content_rule.py": "contracts",
   "test_agent_hook.py": "contracts",
   "test_agent_hook_command.py": "cli",
+  "test_agent_hook_formats.py": "cli",
   "test_integrate_managed_block.py": "integrate",
   "test_integrate_installers.py": "integrate",
   "test_integrate_ci_jobs.py": "integrate",

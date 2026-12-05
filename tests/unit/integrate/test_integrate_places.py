@@ -71,6 +71,24 @@ class TestAgents:
         assert not placement.writes
         assert "PreToolUse" in placement.manual[0]
 
+    @pytest.mark.parametrize(
+        ("agent", "path", "command"),
+        [
+            ("cursor", ".cursor/hooks.json", "cordon-scanner agent hook --format cursor"),
+            (
+                "gemini-cli",
+                ".gemini/settings.json",
+                "cordon-scanner agent hook --format gemini-cli",
+            ),
+        ],
+    )
+    def test_cursor_and_gemini_get_their_own_hook_file(
+        self, tmp_path: Path, agent: str, path: str, command: str
+    ) -> None:
+        [write] = Agents.place(tmp_path, agent).writes
+        assert write.path == path
+        assert command in "".join(line.text for line in write.lines)
+
     @pytest.mark.parametrize("agent", sorted(Agents.NOT_YET))
     def test_an_agent_cordon_does_not_answer_yet_says_so(self, tmp_path: Path, agent: str) -> None:
         placement = Agents.place(tmp_path, agent)
