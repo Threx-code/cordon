@@ -4,18 +4,10 @@ from __future__ import annotations
 
 import gzip
 import json
-from pathlib import Path
-
 from bench.model.verdict_train import ALWAYS_KEPT, CODE_EVIDENCE_KEPT, NAME_PROVENANCE_RULES
+from support import ROOT
 
-MODEL = (
-    Path(__file__).resolve().parents[4]
-    / "src"
-    / "cordon_scanner"
-    / "detect"
-    / "data"
-    / "verdict.json.gz"
-)
+MODEL = ROOT / "src" / "cordon_scanner" / "detect" / "data" / "verdict.json.gz"
 
 
 class TestTheAlwaysKeptRules:

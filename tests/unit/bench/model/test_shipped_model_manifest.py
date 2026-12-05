@@ -14,8 +14,9 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from support import ROOT
 
-DATA = Path(__file__).resolve().parents[3] / "src" / "cordon_scanner" / "detect" / "data"
+DATA = ROOT / "src" / "cordon_scanner" / "detect" / "data"
 MODELS = sorted(DATA.glob("verdict*.json.gz"))
 IDENTIFIER = re.compile(r"[A-Za-z0-9_.:#\-]{1,120}")
 #: The measured-holdout record is by source, never by unit; a model with more entries than this is keyed by something finer.
@@ -64,5 +65,6 @@ class TestAShippedModelsManifest:
                 assert "/" not in str(entry) and "\\" not in str(entry)
 
 
-def test_there_is_a_shipped_model() -> None:
-    assert MODELS, f"no verdict model under {DATA}"
+class TestThereIsAShippedModel:
+    def test_there_is_a_shipped_model(self) -> None:
+        assert MODELS, f"no verdict model under {DATA}"

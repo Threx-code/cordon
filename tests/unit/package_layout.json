@@ -1555,7 +1555,7 @@
   "test_verdict_repository.py": "decide",
   "test_verdict_monotone.py": "decide/decision",
   "test_verdict_unseen.py": "decide",
-  "test_shipped_model_manifest.py": "decide",
+  "test_shipped_model_manifest.py": "bench/model",
   "test_verified_download.py": "detect/code",
   "test_wasm_glue.py": "detect/code",
   "test_yaml_data.py": "detect/code/yaml_data",
