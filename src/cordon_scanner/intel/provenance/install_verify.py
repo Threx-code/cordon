@@ -314,6 +314,7 @@ class ReleaseCheck:
         if tuple(parts) < cls.FIRST_OWNER_UNTIL:
             return cls.FIRST_REPOSITORY, cls.FIRST_SIGNER
         return cls.REPOSITORY, cls.SIGNER
+
     SIGNER_URI_OID: Final = "1.3.6.1.4.1.57264.1.9"
     HOSTS: Final = frozenset({"pypi.org", "files.pythonhosted.org"})
     #: What an installer writes beside a wheel's own files, so absent from the wheel's RECORD: its own
