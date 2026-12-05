@@ -290,7 +290,15 @@ class GitRepository:
             )
         return found
 
-    def run(self, args: list[str], *, check: bool = True, harden: bool = True) -> str:
+    def run(
+        self,
+        args: list[str],
+        *,
+        check: bool = True,
+        harden: bool = True,
+        extra_env: dict[str, str] | None = None,
+        timeout: float = GIT_TIMEOUT,
+    ) -> str:
         """Run one git command safely.
 
         Fixed argv, no shell, bounded time, and repository configuration
@@ -314,15 +322,19 @@ class GitRepository:
                 [self.binary(), *(HARDENING + self.driver_overrides() if harden else ()), *args],
                 cwd=self.root,
                 capture_output=True,
-                timeout=GIT_TIMEOUT,
+                timeout=timeout,
                 check=False,
                 text=False,
-                env=GitRepository._environment(),
+                # Extra variables never re-open what GIT_UNSET closed.
+                env={
+                    **GitRepository._environment(),
+                    **{k: v for k, v in (extra_env or {}).items() if k not in GIT_UNSET},
+                },
             )
         except FileNotFoundError as exc:
             raise SourceError("git could not be executed") from exc
         except subprocess.TimeoutExpired as exc:
-            raise SourceError(f"git {args[0]} timed out after {GIT_TIMEOUT}s") from exc
+            raise SourceError(f"git {args[0]} timed out after {timeout}s") from exc
 
         if check and completed.returncode != 0:
             detail = completed.stderr.decode("utf-8", errors="replace").strip()

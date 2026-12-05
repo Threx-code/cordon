@@ -46,6 +46,7 @@ class Plan:
     skipped: list[NoStep] = field(default_factory=list)
     steps: list[InstallStep] = field(default_factory=list)
     notes: list[str] = field(default_factory=list)
+    facts: ProjectFacts | None = None
 
     # -- building --------------------------------------------------------------------------------
 
@@ -63,8 +64,12 @@ class Plan:
         force: bool,
         places: Placement | None = None,
         firewall: bool = False,
+        fail_on: str = "high",
+        pip_index: str = "",
+        intel_bundle: str = "",
+        runner: str = "linux",
     ) -> Plan:
-        plan = cls(facts.root, pin.version)
+        plan = cls(facts.root, pin.version, facts=facts)
         for ecosystem in ecosystems:
             directories = facts.ecosystems.get(ecosystem, ())
             if not directories:
@@ -88,6 +93,10 @@ class Plan:
             tuple(plan.steps),
             organization=organization,
             firewall=firewall,
+            fail_on=fail_on,
+            pip_index=pip_index,
+            intel_bundle=intel_bundle,
+            runner=runner,
         )
         plan._add(
             ".cordon/scanner-pin.txt",

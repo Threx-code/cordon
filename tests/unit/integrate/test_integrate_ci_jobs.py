@@ -134,7 +134,7 @@ class TestInstallsRunEvenWhenTheScanFails:
 
     def test_azure_runs_the_installs_after_a_failure(self) -> None:
         jobs = DataYaml.load(render("azure", mode="block"))["jobs"]
-        [install] = [s for s in jobs[0]["steps"] if "npm ci" in str(s.get("script", ""))]
+        [install] = [s for s in jobs[0]["steps"] if "npm ci" in str(s.get("bash", ""))]
         assert install["condition"] == "succeededOrFailed()"
 
     def test_watch_mode_needs_no_deferral(self) -> None:

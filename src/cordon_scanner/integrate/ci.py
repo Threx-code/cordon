@@ -35,6 +35,14 @@ class JobSettings:
     organization: str = ""
     #: Install steps load `.cordon/firewall/env.sh`, which points the package managers at the firewall.
     firewall: bool = False
+    #: The severity that fails the job.
+    fail_on: str = "high"
+    #: An organisation's mirror of PyPI to install the scanner from (air-gapped and proxied networks).
+    pip_index: str = ""
+    #: A carried, signed advisory bundle to sync from instead of the network; the scan runs offline.
+    intel_bundle: str = ""
+    #: The runner's operating system: linux, windows or macos.
+    runner: str = "linux"
 
 
 @dataclass(frozen=True, slots=True)
@@ -100,17 +108,51 @@ class CiJobs:
     def lines(cls, system: str, settings: JobSettings) -> list[Line]:
         if settings.mode not in cls.MODES:
             raise ValueError(f"mode is one of {', '.join(cls.MODES)}, not {settings.mode!r}")
+        if settings.runner not in cls.RUNNERS:
+            raise ValueError(f"runner is one of {', '.join(cls.RUNNERS)}, not {settings.runner!r}")
+        if settings.fail_on not in cls.SEVERITIES:
+            raise ValueError(
+                f"fail_on is one of {', '.join(cls.SEVERITIES)}, not {settings.fail_on!r}"
+            )
         lines: list[Line] = getattr(cls, f"_{system}")(settings)
         return lines
 
     # -- shared pieces --------------------------------------------------------------------------
 
+    RUNNERS: ClassVar[tuple[str, ...]] = ("linux", "windows", "macos")
+    GITHUB_RUNNERS: ClassVar[dict[str, str]] = {
+        "linux": "ubuntu-latest",
+        "windows": "windows-latest",
+        "macos": "macos-latest",
+    }
+    AZURE_IMAGES: ClassVar[dict[str, str]] = {
+        "linux": "ubuntu-latest",
+        "windows": "windows-latest",
+        "macos": "macOS-latest",
+    }
+    SEVERITIES: ClassVar[tuple[str, ...]] = ("critical", "high", "medium", "low")
+
+    @classmethod
+    def _install(cls, s: JobSettings) -> str:
+        command = cls.INSTALL.format(pin=s.pin_path)
+        if s.pip_index:
+            command += f" --index-url {s.pip_index}"
+        return command
+
+    @classmethod
+    def _sync(cls, s: JobSettings) -> str:
+        if s.intel_bundle:
+            return f"cordon-scanner advisories sync --bundle {s.intel_bundle}"
+        return cls.SYNC
+
     @classmethod
     def _scan(cls, settings: JobSettings, formats: tuple[str, ...]) -> str:
         parts = [
-            "cordon-scanner scan . --fail-on high --fail-on-incomplete --no-color",
+            f"cordon-scanner scan . --fail-on {settings.fail_on} --fail-on-incomplete --no-color",
             *(f"--format {f}" for f in formats),
         ]
+        if settings.intel_bundle:
+            parts.append("--offline")
         if settings.upload:
             parts.append("--upload")
         return " ".join(parts)
@@ -188,7 +230,17 @@ class CiJobs:
             Line("  contents: read"),
             Line("jobs:"),
             Line("  cordon:"),
-            Line("    runs-on: ubuntu-latest"),
+            Line(
+                f"    runs-on: {cls.GITHUB_RUNNERS[s.runner]}",
+                ""
+                if s.runner == "linux"
+                else "Every step below runs in bash, which this runner has.",
+            ),
+            *(
+                [Line("    defaults:"), Line("      run:"), Line("        shell: bash")]
+                if s.runner != "linux"
+                else []
+            ),
             Line("    timeout-minutes: 30", "A hung scan fails instead of holding a runner."),
             Line("    permissions:", "Only what this job needs."),
             Line("      contents: read", "To check out the code."),
@@ -226,9 +278,9 @@ class CiJobs:
             Line("        with:"),
             Line('          python-version: "3.12"'),
             Line("      - name: Install Cordon", cls.WHY_INSTALL),
-            Line(f"        run: {cls.INSTALL.format(pin=s.pin_path)}"),
+            Line(f"        run: {cls._install(s)}"),
             Line("      - name: Refresh the advisory database", cls.WHY_SYNC),
-            Line(f"        run: {cls.SYNC}"),
+            Line(f"        run: {cls._sync(s)}"),
             Line("      - name: Scan", cls.WHY_SCAN + (" " + cls.WHY_UPLOAD if s.upload else "")),
             Line(
                 "        run: "
@@ -294,8 +346,8 @@ class CiJobs:
             ]
         lines += [
             Line("  script:"),
-            Line(f"    - {cls.INSTALL.format(pin=s.pin_path)}", cls.WHY_INSTALL),
-            Line(f"    - {cls.SYNC}", cls.WHY_SYNC),
+            Line(f"    - {cls._install(s)}", cls.WHY_INSTALL),
+            Line(f"    - {cls._sync(s)}", cls.WHY_SYNC),
             Line(
                 "    - "
                 + cls._scan(
@@ -351,7 +403,7 @@ class CiJobs:
             Line("pr:", "Runs on pull requests to any branch."),
             Line("  - '*'"),
             Line("pool:"),
-            Line("  vmImage: ubuntu-latest"),
+            Line(f"  vmImage: {cls.AZURE_IMAGES[s.runner]}"),
             Line("jobs:"),
             Line("  - job: cordon"),
             Line("    timeoutInMinutes: 30", "A hung scan fails instead of holding an agent."),
@@ -368,12 +420,12 @@ class CiJobs:
             Line("      - task: UsePythonVersion@0"),
             Line("        inputs:"),
             Line("          versionSpec: '3.12'"),
-            Line(f"      - script: {cls.INSTALL.format(pin=s.pin_path)}", cls.WHY_INSTALL),
+            Line(f"      - bash: {cls._install(s)}", cls.WHY_INSTALL),
             Line("        displayName: Install Cordon"),
-            Line(f"      - script: {cls.SYNC}", cls.WHY_SYNC),
+            Line(f"      - bash: {cls._sync(s)}", cls.WHY_SYNC),
             Line("        displayName: Refresh the advisory database"),
             Line(
-                "      - script: "
+                "      - bash: "
                 + cls._scan(s, ("text", "sarif:cordon.sarif", "junit:cordon-junit.xml")),
                 cls.WHY_SCAN,
             ),
@@ -396,7 +448,7 @@ class CiJobs:
         for step in s.steps:
             lines += [
                 Line(
-                    f"      - script: {cls._cd(step, s)}",
+                    f"      - bash: {cls._cd(step, s)}",
                     f"`{step.command}` {step.why}; nothing is installed if a package is malicious.",
                 ),
                 Line(f"        displayName: Install through Cordon ({step.tool})"),
@@ -439,8 +491,8 @@ class CiJobs:
         if s.mode == "watch":
             why += " " + cls._mode_why(s)
         lines = [
-            Line(f"{indent}- {cls.INSTALL.format(pin=s.pin_path)}", cls.WHY_INSTALL),
-            Line(f"{indent}- {cls.SYNC}", cls.WHY_SYNC),
+            Line(f"{indent}- {cls._install(s)}", cls.WHY_INSTALL),
+            Line(f"{indent}- {cls._sync(s)}", cls.WHY_SYNC),
             Line(f"{indent}- {scan}{tail}{cls._deferred(s)[0]}", why),
         ]
         for step in s.steps:
@@ -568,8 +620,8 @@ class CiJobs:
             )
         inner = "          " if catch else "        "
         lines += [
-            Line(f"{inner}sh '{cls.INSTALL.format(pin=s.pin_path)}'", cls.WHY_INSTALL),
-            Line(f"{inner}sh '{cls.SYNC}'", cls.WHY_SYNC),
+            Line(f"{inner}sh '{cls._install(s)}'", cls.WHY_INSTALL),
+            Line(f"{inner}sh '{cls._sync(s)}'", cls.WHY_SYNC),
             Line(
                 f"{inner}sh '"
                 + cls._scan(s, ("text", "junit:cordon-junit.xml"))
