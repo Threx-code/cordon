@@ -22,9 +22,9 @@ RELEASE = bump_module.Release("0.5.3", NEW, ("c" * 64, "d" * 64), "sha256:" + "e
 
 class TestEachPinForm:
     def test_the_action_by_commit(self) -> None:
-        text = f"      - uses: Threx-code/cordon/action@{OLD} # v0.5.2\n      - uses: actions/checkout@{OLD}\n"
+        text = f"      - uses: cordonscan/cordon/action@{OLD} # v0.5.2\n      - uses: actions/checkout@{OLD}\n"
         updated, bump = bump_module.CordonPins.bump(".github/workflows/ci.yml", text, RELEASE)
-        assert f"Threx-code/cordon/action@{NEW}  # v0.5.3" in updated
+        assert f"cordonscan/cordon/action@{NEW}  # v0.5.3" in updated
         assert f"actions/checkout@{OLD}" in updated  # not Cordon: untouched
         assert len(bump.changes) == 1
 
@@ -41,14 +41,14 @@ class TestEachPinForm:
 
     def test_pre_commit_rev_under_the_cordon_repo_only(self) -> None:
         text = (
-            "repos:\n  - repo: https://github.com/Threx-code/cordon\n    rev: v0.5.2\n    hooks:\n      - id: cordon\n"
+            "repos:\n  - repo: https://github.com/cordonscan/cordon\n    rev: v0.5.2\n    hooks:\n      - id: cordon\n"
             "  - repo: https://github.com/pre-commit/pre-commit-hooks\n    rev: v4.6.0\n"
         )
         updated, _ = bump_module.CordonPins.bump(".pre-commit-config.yaml", text, RELEASE)
         assert "rev: v0.5.3\n    hooks" in updated and "rev: v4.6.0" in updated
 
     def test_the_runner_image_by_digest(self) -> None:
-        text = "image: ghcr.io/threx-code/cordon-runner:0.5.2@sha256:" + "1" * 64 + "\n"
+        text = "image: ghcr.io/cordonscan/cordon-runner:0.5.2@sha256:" + "1" * 64 + "\n"
         updated, _ = bump_module.CordonPins.bump(".gitlab-ci.yml", text, RELEASE)
         assert updated.endswith("@sha256:" + "e" * 64 + "\n")
 
@@ -57,10 +57,10 @@ class TestARepository:
     def test_current_is_left_alone_and_a_readme_is_never_touched(self, tmp_path) -> None:
         (tmp_path / ".github/workflows").mkdir(parents=True)
         (tmp_path / ".github/workflows/ci.yml").write_text(
-            f"uses: Threx-code/cordon/action@{NEW}  # v0.5.3\n", encoding="utf-8"
+            f"uses: cordonscan/cordon/action@{NEW}  # v0.5.3\n", encoding="utf-8"
         )
         (tmp_path / "README.md").write_text(
-            f"uses: Threx-code/cordon/action@{OLD}\n", encoding="utf-8"
+            f"uses: cordonscan/cordon/action@{OLD}\n", encoding="utf-8"
         )
         assert bump_module.CordonPins.run(tmp_path, RELEASE) == []
         assert OLD in (tmp_path / "README.md").read_text(encoding="utf-8")

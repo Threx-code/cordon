@@ -14,7 +14,7 @@ const SEVERITY: Record<string, vscode.DiagnosticSeverity> = {
 const SAVE_DELAY_MS = 1500;
 const SCAN_TIMEOUT_MS = 5 * 60 * 1000;
 const INSTALL_COMMAND = "pipx install cordon-scanner";
-const GUIDE = "https://github.com/Threx-code/cordon#install";
+const GUIDE = "https://github.com/cordonscan/cordon#install";
 
 /** The scanner to run: read from the machine scope only, whatever a workspace's settings say. */
 function executable(): string {

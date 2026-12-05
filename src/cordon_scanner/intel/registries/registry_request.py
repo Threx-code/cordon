@@ -41,7 +41,7 @@ RETRY_STATUSES = frozenset({429, 500, 502, 503, 504})
 """Statuses that mean "ask again". Everything else is a decision: a 404 is the
 registry saying it does not have the package, and asking twice does not help."""
 
-USER_AGENT = "cordon-scanner (+https://github.com/Threx-code/cordon)"
+USER_AGENT = "cordon-scanner (+https://github.com/cordonscan/cordon)"
 
 
 class RegistryError(RuntimeError):

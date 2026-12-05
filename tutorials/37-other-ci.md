@@ -1,6 +1,6 @@
 # 37 · Jenkins, Azure Pipelines, Bitbucket, CircleCI, Buildkite, and any shell
 
-> **For Cordon 0.7.0.** Using another version? Open the tutorials at its tag: `https://github.com/Threx-code/cordon/tree/v<version>/tutorials`. `cordon-scanner --help` prints the link for the version you have installed.
+> **For Cordon 0.7.0.** Using another version? Open the tutorials at its tag: `https://github.com/cordonscan/cordon/tree/v<version>/tutorials`. `cordon-scanner --help` prints the link for the version you have installed.
 
 Every CI system gets the same contract, so moving from one to another changes nothing about
 what passes. Each template in `ci/` installs the scanner hash-verified from the pin committed
@@ -26,7 +26,7 @@ no secret is stored anywhere.
 ## Jenkins
 
 **As a shared library step.** Under *Manage Jenkins → System → Global Trusted Pipeline
-Libraries*, add a library named `cordon` from `https://github.com/Threx-code/cordon`, with
+Libraries*, add a library named `cordon` from `https://github.com/cordonscan/cordon`, with
 *Library Path* set to `ci/jenkins`. Then, in any `Jenkinsfile`:
 
 ```groovy
@@ -48,7 +48,7 @@ pipeline {
 with `--network none` and the workspace mounted read-only, publishes JUnit and SARIF in
 `post { always { … } }`, and turns each exit code into its own message, so a broken scanner
 and a real finding are never confused. Pin the image by its digest
-(`docker buildx imagetools inspect ghcr.io/threx-code/cordon:0.7.0` prints it): a tag can be
+(`docker buildx imagetools inspect ghcr.io/cordonscan/cordon:0.7.0` prints it): a tag can be
 moved, a digest cannot.
 
 ## Azure Pipelines
@@ -59,7 +59,7 @@ resources:
   repositories:
     - repository: cordon
       type: github
-      name: Threx-code/cordon
+      name: cordonscan/cordon
       ref: refs/tags/v0.7.0
       endpoint: github            # your GitHub service connection
 
@@ -85,7 +85,7 @@ pipelines:
       - step:
           name: Supply-chain scan
           script:
-            - pipe: docker://ghcr.io/threx-code/cordon-bitbucket-pipe:0.7.0
+            - pipe: docker://ghcr.io/cordonscan/cordon-bitbucket-pipe:0.7.0
               variables:
                 FAIL_ON: "high"
 ```
@@ -99,7 +99,7 @@ beside them. To upload, add `oidc: true` to the step and `UPLOAD: "true"` to the
 # .circleci/config.yml
 version: 2.1
 orbs:
-  cordon: threx-code/cordon@0.7.0
+  cordon: cordonscan/cordon@0.7.0
 
 workflows:
   supply-chain:
@@ -121,7 +121,7 @@ steps:
   - label: ":pipeline: Cordon"
     command: |
       curl -fsSLo .cordon-pipeline.yml \
-        https://raw.githubusercontent.com/Threx-code/cordon/v0.7.0/ci/buildkite/pipeline.yml
+        https://raw.githubusercontent.com/cordonscan/cordon/v0.7.0/ci/buildkite/pipeline.yml
       buildkite-agent pipeline upload .cordon-pipeline.yml
 ```
 
@@ -135,7 +135,7 @@ network, a read-only root, every capability dropped, an unprivileged user, cappe
 processes, the source mounted read-only, and the reports written to `./out`.
 
 ```bash
-curl -fsSLo cordon-scan.sh https://raw.githubusercontent.com/Threx-code/cordon/v0.7.0/ci/generic/scan.sh
+curl -fsSLo cordon-scan.sh https://raw.githubusercontent.com/cordonscan/cordon/v0.7.0/ci/generic/scan.sh
 sh cordon-scan.sh .                    # CORDON_FAIL_ON=medium to change the gate
 ```
 

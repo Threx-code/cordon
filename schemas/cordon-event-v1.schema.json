@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://github.com/Threx-code/cordon/schemas/cordon-event-v1.schema.json",
+  "$id": "https://github.com/cordonscan/cordon/schemas/cordon-event-v1.schema.json",
   "title": "Cordon event (cordon.event/v1)",
   "description": "The body of every Cordon webhook, from the CLI's --notify webhook and from Cordon Cloud. Delivered with headers X-Cordon-Event (the event type), X-Cordon-Delivery (idempotency key; receivers deduplicate on it) and X-Cordon-Signature: t=<unix seconds>,v1=<hex HMAC-SHA256 of \"t.body\">. Signatures older than five minutes are rejected. No payload ever carries a secret or source.",
   "type": "object",

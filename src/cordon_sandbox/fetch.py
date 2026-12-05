@@ -38,7 +38,7 @@ MAX_ARTEFACT_BYTES = 256 << 20
 """Ceiling on what will be downloaded. A package larger than this is not
 something to analyse by accident."""
 
-USER_AGENT = "cordon-sandbox (+https://github.com/Threx-code/cordon)"
+USER_AGENT = "cordon-sandbox (+https://github.com/cordonscan/cordon)"
 
 ALLOWED_HOSTS = frozenset(
     {

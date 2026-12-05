@@ -39,7 +39,7 @@ RANKED = (
     "?sort=downloads&order=desc&per_page=100&page={page}"
 )
 REGISTRIES = {"pypi": "pypi.org", "npm": "npmjs.org"}
-USER_AGENT = "cordon-benchmark (+https://github.com/Threx-code/cordon)"
+USER_AGENT = "cordon-benchmark (+https://github.com/cordonscan/cordon)"
 SEED = 20261001
 """Fixed so the GuardDog subset is the same sample on every run."""
 

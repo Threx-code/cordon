@@ -1,6 +1,6 @@
 # 38 · Containers and images: before they are pushed or run
 
-> **For Cordon 0.7.0.** Using another version? Open the tutorials at its tag: `https://github.com/Threx-code/cordon/tree/v<version>/tutorials`. `cordon-scanner --help` prints the link for the version you have installed.
+> **For Cordon 0.7.0.** Using another version? Open the tutorials at its tag: `https://github.com/cordonscan/cordon/tree/v<version>/tutorials`. `cordon-scanner --help` prints the link for the version you have installed.
 
 An image is everything a repository scan never sees: the base image's operating-system
 packages, what `npm install` or `pip install` put in the layers, a binary copied in by a
@@ -86,7 +86,7 @@ jobs:
       - uses: actions/checkout@v4
       - run: docker build -t ghcr.io/${{ github.repository }}:${{ github.sha }} .
       - run: docker save ghcr.io/${{ github.repository }}:${{ github.sha }} -o image.tar
-      - uses: Threx-code/cordon/action@v0.7.0
+      - uses: cordonscan/cordon/action@v0.7.0
         with:
           target: image.tar
           fail-on: high

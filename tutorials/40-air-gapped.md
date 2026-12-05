@@ -1,6 +1,6 @@
 # 40 · Air-gapped: a verified install and current intel with no network
 
-> **For Cordon 0.7.0.** Using another version? Open the tutorials at its tag: `https://github.com/Threx-code/cordon/tree/v<version>/tutorials`. `cordon-scanner --help` prints the link for the version you have installed.
+> **For Cordon 0.7.0.** Using another version? Open the tutorials at its tag: `https://github.com/cordonscan/cordon/tree/v<version>/tutorials`. `cordon-scanner --help` prints the link for the version you have installed.
 
 A machine with no network needs two things carried to it: the scanner, and intel recent
 enough to trust. Each crossing has to be checkable at the far end, because "somebody brought
@@ -32,7 +32,7 @@ On the connected side, fetch the wheel and its pin from the release:
 
 ```bash
 mkdir cordon-carry && cd cordon-carry
-curl -fsSLO https://raw.githubusercontent.com/Threx-code/cordon/v0.7.0/action/requirements.txt
+curl -fsSLO https://raw.githubusercontent.com/cordonscan/cordon/v0.7.0/action/requirements.txt
 python -m pip download --no-deps --only-binary=:all: --require-hashes -r requirements.txt -d .
 ```
 

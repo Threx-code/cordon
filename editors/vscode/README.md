@@ -1,6 +1,6 @@
 # Cordon for VS Code
 
-Shows what [Cordon](https://github.com/Threx-code/cordon) finds in the open workspace — malicious
+Shows what [Cordon](https://github.com/cordonscan/cordon) finds in the open workspace — malicious
 packages, install-time behaviour, agent and MCP configuration, secrets and vulnerable dependencies —
 as editor diagnostics, with the fix beside each one.
 

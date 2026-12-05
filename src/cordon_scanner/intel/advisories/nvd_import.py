@@ -44,7 +44,7 @@ CVE_FEED: Final = "https://nvd.nist.gov/feeds/json/cve/2.0/nvdcve-2.0-{year}"
 CPE_FEED: Final = "https://nvd.nist.gov/feeds/json/cpe/2.0/nvdcpe-2.0"
 FIRST_YEAR: Final = 2002
 MAX_FEED_BYTES: Final = 512 << 20
-AGENT: Final = "cordon-scanner (https://github.com/Threx-code/cordon)"
+AGENT: Final = "cordon-scanner (https://github.com/cordonscan/cordon)"
 _SEVERITIES: Final = ("cvssMetricV40", "cvssMetricV31", "cvssMetricV30", "cvssMetricV2")
 _BOUNDS: Final = (
     "versionStartIncluding",

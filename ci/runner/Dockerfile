@@ -1,6 +1,6 @@
 # The self-hosted runner image: `cordon-scanner runner`, with git.
 #
-# The main image is distroless and has no git, so `docker run ghcr.io/threx-code/cordon runner`
+# The main image is distroless and has no git, so `docker run ghcr.io/cordonscan/cordon runner`
 # failed every clone (audit `package.md` PK-04) and self-hosters fell back to images of their own.
 # This one carries git and nothing else beyond the scanner. The runner already invokes git with
 # hooks, the file protocol, symlinks, submodules and redirects off and `GIT_ALLOW_PROTOCOL=https`

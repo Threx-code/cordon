@@ -1,6 +1,6 @@
 # 36 · GitLab CI: the template, code quality and a merge-request gate
 
-> **For Cordon 0.7.0.** Using another version? Open the tutorials at its tag: `https://github.com/Threx-code/cordon/tree/v<version>/tutorials`. `cordon-scanner --help` prints the link for the version you have installed.
+> **For Cordon 0.7.0.** Using another version? Open the tutorials at its tag: `https://github.com/cordonscan/cordon/tree/v<version>/tutorials`. `cordon-scanner --help` prints the link for the version you have installed.
 
 Cordon ships a GitLab CI template, `ci/gitlab/cordon.gitlab-ci.yml`. It installs the scanner
 hash-verified (pip refuses anything whose digest is not in the pin committed at that tag), runs
@@ -29,7 +29,7 @@ request, JUnit in the test tab, SARIF and the JSON result as artifacts.
 ```yaml
 # .gitlab-ci.yml
 include:
-  - remote: 'https://raw.githubusercontent.com/Threx-code/cordon/v0.7.0/ci/gitlab/cordon.gitlab-ci.yml'
+  - remote: 'https://raw.githubusercontent.com/cordonscan/cordon/v0.7.0/ci/gitlab/cordon.gitlab-ci.yml'
 
 stages: [test]
 ```

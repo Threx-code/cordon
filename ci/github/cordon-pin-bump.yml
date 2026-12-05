@@ -37,15 +37,15 @@ jobs:
           GH_TOKEN: ${{ secrets.CORDON_BUMP_TOKEN }}
         run: |
           set -euo pipefail
-          tag=$(gh api repos/Threx-code/cordon/releases/latest --jq .tag_name)
+          tag=$(gh api repos/cordonscan/cordon/releases/latest --jq .tag_name)
           printf '%s' "$tag" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$' || { echo "::error::unexpected tag $tag"; exit 1; }
-          commit=$(gh api "repos/Threx-code/cordon/commits/$tag" --jq .sha)
+          commit=$(gh api "repos/cordonscan/cordon/commits/$tag" --jq .sha)
           printf '%s' "$commit" | grep -Eq '^[0-9a-f]{40}$' || { echo "::error::unexpected commit $commit"; exit 1; }
           version=${tag#v}
           # The wheel's published sha256, from PyPI: what a hash-pinned requirements file checks.
           curl -fsSL "https://pypi.org/pypi/cordon-scanner/$version/json" \
             | python3 -c 'import json,sys; print(" ".join(f["digests"]["sha256"] for f in json.load(sys.stdin)["urls"] if f["packagetype"] == "bdist_wheel"))' > wheels.txt
-          gh release view "$tag" --repo Threx-code/cordon --json body --jq .body > notes.md
+          gh release view "$tag" --repo cordonscan/cordon --json body --jq .body > notes.md
           { echo "tag=$tag"; echo "commit=$commit"; echo "version=$version"; } >> "$GITHUB_OUTPUT"
 
       - name: Fetch the bump script at that release
@@ -53,7 +53,7 @@ jobs:
           COMMIT: ${{ steps.release.outputs.commit }}
         run: |
           set -euo pipefail
-          curl -fsSL "https://raw.githubusercontent.com/Threx-code/cordon/${COMMIT}/package/scripts/bump_cordon_pins.py" -o bump.py
+          curl -fsSL "https://raw.githubusercontent.com/cordonscan/cordon/${COMMIT}/package/scripts/bump_cordon_pins.py" -o bump.py
 
       - name: Bump every repository that pins Cordon
         env:

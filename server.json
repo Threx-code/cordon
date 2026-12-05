@@ -1,17 +1,17 @@
 {
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
-  "name": "io.github.threx-code/cordon",
+  "name": "io.github.cordonscan/cordon",
   "title": "Cordon",
   "description": "Checks packages, install commands, skills and MCP servers for supply-chain attacks. Read-only.",
   "version": "0.7.0",
-  "websiteUrl": "https://github.com/Threx-code/cordon/blob/main/tutorials/30-mcp-server.md",
+  "websiteUrl": "https://github.com/cordonscan/cordon/blob/main/tutorials/30-mcp-server.md",
   "repository": {
-    "url": "https://github.com/Threx-code/cordon",
+    "url": "https://github.com/cordonscan/cordon",
     "source": "github"
   },
   "icons": [
     {
-      "src": "https://raw.githubusercontent.com/Threx-code/cordon/main/docs/assets/logo-mark.svg",
+      "src": "https://raw.githubusercontent.com/cordonscan/cordon/main/docs/assets/logo-mark.svg",
       "mimeType": "image/svg+xml",
       "sizes": ["any"]
     }

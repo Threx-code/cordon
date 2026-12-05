@@ -110,7 +110,7 @@ class ReleaseSbom:
             "dataLicense": "CC0-1.0",
             "SPDXID": "SPDXRef-DOCUMENT",
             "name": f"{name}-{version}",
-            "documentNamespace": f"https://github.com/Threx-code/cordon/spdx/{uuid.uuid4()}",
+            "documentNamespace": f"https://github.com/cordonscan/cordon/spdx/{uuid.uuid4()}",
             "creationInfo": {
                 "created": moment,
                 "creators": [f"Tool: cordon-scanner-{version}"],

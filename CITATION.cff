@@ -5,8 +5,8 @@ type: software
 authors:
   - given-names: Oluwatosin
     family-names: Amokeodo
-repository-code: "https://github.com/Threx-code/cordon"
-url: "https://github.com/Threx-code/cordon"
+repository-code: "https://github.com/cordonscan/cordon"
+url: "https://github.com/cordonscan/cordon"
 abstract: >-
   Cordon scans source trees for supply-chain compromise: malicious and
   vulnerable dependencies across eleven ecosystems, committed credentials,

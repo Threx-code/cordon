@@ -1,6 +1,6 @@
 # 31 · Rule files: your own signatures, matched against every file
 
-> **For Cordon 0.7.0.** Using another version? Open the tutorials at its tag: `https://github.com/Threx-code/cordon/tree/v<version>/tutorials`. `cordon-scanner --help` prints the link for the version you have installed.
+> **For Cordon 0.7.0.** Using another version? Open the tutorials at its tag: `https://github.com/cordonscan/cordon/tree/v<version>/tutorials`. `cordon-scanner --help` prints the link for the version you have installed.
 
 A security team keeps the signatures it trusts -- its own, its vendor's, a feed's -- in rule files.
 `--rule-file` matches every file of a scan against one, with cordon-rule, Cordon's own rule engine.

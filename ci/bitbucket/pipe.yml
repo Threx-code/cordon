@@ -1,13 +1,13 @@
 name: Cordon supply-chain scan
-image: ghcr.io/threx-code/cordon-bitbucket-pipe:0.7.0
+image: ghcr.io/cordonscan/cordon-bitbucket-pipe:0.7.0
 category: Security
 description: >-
   Scans the repository for malicious packages, install-time behaviour, exposed secrets, CI and
   agent-chain risks and known-vulnerable dependencies. Nothing from the repository is executed.
-repository: https://github.com/Threx-code/cordon
+repository: https://github.com/cordonscan/cordon
 maintainer:
   name: Cordon
-  website: https://github.com/Threx-code/cordon
+  website: https://github.com/cordonscan/cordon
 variables:
   - name: SEVERITY
     default: low

@@ -43,7 +43,7 @@ from public_skills import PublicSkills
 from run import Harness
 
 PREFIX = "NPMStudy/Dataset/"
-AGENT = {"User-Agent": "cordon-benchmark (research; github.com/Threx-code/cordon)"}
+AGENT = {"User-Agent": "cordon-benchmark (research; github.com/cordonscan/cordon)"}
 
 
 class PublicNpm:

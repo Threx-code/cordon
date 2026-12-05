@@ -4,7 +4,7 @@
 
 Report privately, not as a public issue.
 
-- GitHub: open a [private security advisory](https://github.com/Threx-code/cordon/security/advisories/new).
+- GitHub: open a [private security advisory](https://github.com/cordonscan/cordon/security/advisories/new).
 - Email: oluwatosin.amokeodo@gmail.com, with `cordon` in the subject.
 
 Include the version, the platform, and the smallest input that reproduces it. If

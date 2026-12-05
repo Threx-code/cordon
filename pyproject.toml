@@ -230,14 +230,14 @@ teams = "cordon_scanner.notify.channels.teams:TeamsChannel"
 
 [project.urls]
 Homepage = "https://cordonscan.com"
-Documentation = "https://github.com/Threx-code/cordon#readme"
-Repository = "https://github.com/Threx-code/cordon.git"
-"Bug Tracker" = "https://github.com/Threx-code/cordon/issues"
-Changelog = "https://github.com/Threx-code/cordon/blob/main/CHANGELOG.md"
-Releases = "https://github.com/Threx-code/cordon/releases"
-Security = "https://github.com/Threx-code/cordon/blob/main/SECURITY.md"
-Tutorials = "https://github.com/Threx-code/cordon/tree/main/tutorials"
-Architecture = "https://github.com/Threx-code/cordon/blob/main/docs/01-ARCHITECTURE.md"
+Documentation = "https://github.com/cordonscan/cordon#readme"
+Repository = "https://github.com/cordonscan/cordon.git"
+"Bug Tracker" = "https://github.com/cordonscan/cordon/issues"
+Changelog = "https://github.com/cordonscan/cordon/blob/main/CHANGELOG.md"
+Releases = "https://github.com/cordonscan/cordon/releases"
+Security = "https://github.com/cordonscan/cordon/blob/main/SECURITY.md"
+Tutorials = "https://github.com/cordonscan/cordon/tree/main/tutorials"
+Architecture = "https://github.com/cordonscan/cordon/blob/main/docs/01-ARCHITECTURE.md"
 
 [tool.cordon-build]
 version-file = "src/cordon_scanner/version.py"

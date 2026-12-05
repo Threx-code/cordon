@@ -3,7 +3,7 @@
 ## Getting set up
 
 ```bash
-git clone https://github.com/Threx-code/cordon
+git clone https://github.com/cordonscan/cordon
 cd cordon
 python -m venv .venv && . .venv/bin/activate
 pip install --require-hashes -r ci/dev-requirements.txt

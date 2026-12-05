@@ -1,6 +1,6 @@
 # 33 · On your laptop
 
-> **For Cordon 0.7.0.** Using another version? Open the tutorials at its tag: `https://github.com/Threx-code/cordon/tree/v<version>/tutorials`. `cordon-scanner --help` prints the link for the version you have installed.
+> **For Cordon 0.7.0.** Using another version? Open the tutorials at its tag: `https://github.com/cordonscan/cordon/tree/v<version>/tutorials`. `cordon-scanner --help` prints the link for the version you have installed.
 
 Level 1, one machine: install Cordon once, check a package before it is installed, scan
 the project you are working on, and put a hook in git so a commit that adds something

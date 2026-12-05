@@ -1,6 +1,6 @@
 # 41 · AI agents: Cordon as the check before an agent installs anything
 
-> **For Cordon 0.7.0.** Using another version? Open the tutorials at its tag: `https://github.com/Threx-code/cordon/tree/v<version>/tutorials`. `cordon-scanner --help` prints the link for the version you have installed.
+> **For Cordon 0.7.0.** Using another version? Open the tutorials at its tag: `https://github.com/cordonscan/cordon/tree/v<version>/tutorials`. `cordon-scanner --help` prints the link for the version you have installed.
 
 A coding agent runs `npm install`, loads a skill or adds an MCP server because a README told
 it to, and nobody reads the package first. `cordon-scanner mcp` gives the agent a tool to ask

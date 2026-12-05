@@ -192,7 +192,7 @@ class TestThePublishedPage(CeremonyFixtures):
     def test_the_release_identity_is_this_repositorys_release_workflow(self) -> None:
         page = CeremonyKit.page().render()
         assert (
-            "https://github.com/Threx-code/cordon/.github/workflows/release.yml@refs/tags/v" in page
+            "https://github.com/cordonscan/cordon/.github/workflows/release.yml@refs/tags/v" in page
         )
         assert (ROOT / ".github/workflows/release.yml").is_file()
 

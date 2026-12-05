@@ -12,12 +12,12 @@ workflow in this repository can present.
 
 ```bash
 # the container image
-cosign verify ghcr.io/threx-code/cordon@sha256:<digest> \
-  --certificate-identity-regexp '^https://github.com/Threx-code/cordon/.github/workflows/release.yml@refs/tags/v' \
+cosign verify ghcr.io/cordonscan/cordon@sha256:<digest> \
+  --certificate-identity-regexp '^https://github.com/cordonscan/cordon/.github/workflows/release.yml@refs/tags/v' \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 
 # the wheel and sdist (build provenance)
-gh attestation verify cordon_scanner-<version>-py3-none-any.whl --repo Threx-code/cordon
+gh attestation verify cordon_scanner-<version>-py3-none-any.whl --repo cordonscan/cordon
 ```
 
 ## Intel feed root

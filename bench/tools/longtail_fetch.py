@@ -45,7 +45,7 @@ from pathlib import Path
 from typing import ClassVar
 
 UA = {
-    "User-Agent": "cordon-benign-corpus-study (research; contact via github.com/Threx-code/cordon)"
+    "User-Agent": "cordon-benign-corpus-study (research; contact via github.com/cordonscan/cordon)"
 }
 MAX_ARCHIVE = 32 << 20
 SEED = 20261012

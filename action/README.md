@@ -9,7 +9,7 @@ stating because the two look similar in a file listing:
 | `action/` (here) | somebody else's repository | The Action they add to their workflow to scan their code |
 
 Nothing in this directory runs when Cordon's own CI runs. It is published so
-that a user can write `uses: Threx-code/cordon/action@v1` in their workflow.
+that a user can write `uses: cordonscan/cordon/action@v1` in their workflow.
 
 ```yaml
 permissions:
@@ -21,7 +21,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: Threx-code/cordon/action@v1
+      - uses: cordonscan/cordon/action@v1
         with:
           severity: high
           sarif: true
@@ -58,7 +58,7 @@ permissions:
   id-token: write          # the job's own identity; no secret is stored
 steps:
   - uses: actions/checkout@v4
-  - uses: Threx-code/cordon/action@v0.7.0
+  - uses: cordonscan/cordon/action@v0.7.0
     with:
       upload: "true"
       cloud-url: https://core-api.cordonscan.com   # or your organisation's API

@@ -32,7 +32,7 @@ from cordon_scanner.version import __version__
 
 BANNER = (
     f"> **For Cordon {__version__}.** Using another version? Open the tutorials at its tag: "
-    "`https://github.com/Threx-code/cordon/tree/v<version>/tutorials`. `cordon-scanner --help` "
+    "`https://github.com/cordonscan/cordon/tree/v<version>/tutorials`. `cordon-scanner --help` "
     "prints the link for the version you have installed."
 )
 
