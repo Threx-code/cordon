@@ -420,6 +420,7 @@ class TestStartStacks:
         from cordon_scanner.engine.isolation.supervisor import StartStacks, Worker
 
         asked = []
+        monkeypatch.setattr(StartStacks, "by_timer_signal", staticmethod(lambda: False))
         monkeypatch.setattr(
             faulthandler, "dump_traceback_later", lambda timeout, **kw: asked.append(timeout)
         )
@@ -429,6 +430,45 @@ class TestStartStacks:
             assert asked and 0 < asked[0] <= Worker.START_BACKSTOP
         finally:
             StartStacks.disarm(armed)
+
+    @pytest.mark.skipif(
+        not hasattr(os, "fork"),
+        reason="a worker is forked from its host only where there is a fork",
+    )
+    def test_a_worker_forked_from_a_host_with_a_faulthandler_watchdog_still_arms(
+        self, tmp_path
+    ) -> None:
+        """A host that armed `faulthandler.dump_traceback_later` (pytest's `faulthandler_timeout`) leaves its watchdog
+        state in every fork, and arming again in the fork waited for ever for a thread the fork does not have."""
+        import faulthandler
+
+        from cordon_scanner.engine.isolation.supervisor import StartStacks
+
+        faulthandler.dump_traceback_later(600, repeat=False)
+        try:
+            pid = os.fork()
+            if pid == 0:
+                code = 1
+                try:
+                    armed = StartStacks.arm((str(tmp_path), time.time() + 60))
+                    StartStacks.disarm(armed)
+                    code = 0
+                finally:
+                    os._exit(code)
+            done = 0
+            for _ in range(100):  # ten seconds: it takes microseconds
+                done, status = os.waitpid(pid, os.WNOHANG)
+                if done:
+                    break
+                time.sleep(0.1)
+            if not done:
+                os.kill(pid, signal.SIGKILL)
+                os.waitpid(pid, 0)
+            assert done and status == 0, (
+                "the forked worker never finished arming and disarming its stack dump"
+            )
+        finally:
+            faulthandler.cancel_dump_traceback_later()
 
     def test_a_dead_workers_file_under_a_reused_pid_is_replaced(self, tmp_path) -> None:
         from cordon_scanner.engine.isolation.supervisor import StartStacks

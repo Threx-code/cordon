@@ -406,16 +406,34 @@ class StartStacks:
         # Never later than the start backstop from now: the deadline was read on the supervisor's clock, and a worker
         # spawned fresh (Windows) reads its own, which a test may have moved; Windows also refuses a timeout past about
         # 49 days. A dump after the backstop could not help: the worker is ended by then.
-        faulthandler.dump_traceback_later(
-            min(max(deadline - time.time(), 0.1), Worker.START_BACKSTOP), repeat=False, file=handle
-        )
+        delay = min(max(deadline - time.time(), 0.1), Worker.START_BACKSTOP)
+        if StartStacks.by_timer_signal():
+            faulthandler.register(signal.SIGALRM, file=handle, all_threads=True, chain=False)
+            signal.setitimer(signal.ITIMER_REAL, delay)
+        else:
+            faulthandler.dump_traceback_later(delay, repeat=False, file=handle)
         return handle, path
+
+    @staticmethod
+    def by_timer_signal() -> bool:
+        """Whether the dump is timed by the kernel's timer signal, as it is wherever there is one.
+
+        `faulthandler.dump_traceback_later` keeps its watchdog thread in process-wide state, and a worker is a
+        fork of a host that may have armed it (pytest's `faulthandler_timeout`, a service's own watchdog). The
+        thread is not in the fork, but its state says it is: arming again waits for it to stop, for ever, and the
+        worker never becomes ready (every scan in a gate waited out both start backstops, 240 s each). A timer
+        signal has no thread and no such state."""
+        return hasattr(signal, "setitimer") and hasattr(faulthandler, "register")
 
     @staticmethod
     def disarm(armed: tuple[Any, Path] | None) -> None:
         if armed is None:
             return
-        faulthandler.cancel_dump_traceback_later()
+        if StartStacks.by_timer_signal():
+            signal.setitimer(signal.ITIMER_REAL, 0)
+            faulthandler.unregister(signal.SIGALRM)
+        else:
+            faulthandler.cancel_dump_traceback_later()
         handle, path = armed
         handle.close()
         with contextlib.suppress(OSError):
